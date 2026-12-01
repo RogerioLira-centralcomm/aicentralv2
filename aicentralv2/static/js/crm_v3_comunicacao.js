@@ -253,9 +253,17 @@
     });
   });
 
-  el.busca.addEventListener('input', function () { state.busca = el.busca.value; renderContas(); });
-  el.classificacao.addEventListener('change', function () { state.classificacao = el.classificacao.value; renderContas(); });
-  el.semEmail.addEventListener('change', function () { state.semEmail = el.semEmail.checked; renderContas(); });
+  // Depois de filtrar, a coluna 2 nunca mostra uma conta que saiu da lista.
+  function aposFiltro() {
+    var lista = visiveis();
+    var ativa = lista.some(function (c) { return c.id === state.contaAtiva; });
+    if (!ativa) state.contaAtiva = lista.length ? lista[0].id : null;
+    render();
+  }
+
+  el.busca.addEventListener('input', function () { state.busca = el.busca.value; aposFiltro(); });
+  el.classificacao.addEventListener('change', function () { state.classificacao = el.classificacao.value; aposFiltro(); });
+  el.semEmail.addEventListener('change', function () { state.semEmail = el.semEmail.checked; aposFiltro(); });
 
   el.todas.addEventListener('change', function () {
     var marcar = el.todas.checked;

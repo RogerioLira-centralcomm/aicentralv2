@@ -202,9 +202,9 @@ def _executivos() -> List[Dict[str, Any]]:
             for r in rows]
 
 
-def executivos_visiveis() -> List[Dict[str, Any]]:
+def executivos_visiveis(executivos: Optional[List[Dict[str, Any]]] = None) -> List[Dict[str, Any]]:
     """Admin vê (e dispara por) todos os executivos; executivo sem papel de admin vê só a própria carteira."""
-    executivos = _executivos()
+    executivos = _executivos() if executivos is None else executivos
     if is_internal_admin():
         return executivos
     user_id = session.get("user_id")
@@ -229,9 +229,10 @@ def api_carteira():
         executivo_id = int(request.args.get("executivo") or "")
     except ValueError:
         return jsonify({"success": False, "error": "Escolha um executivo."}), 400
-    executivo = next((e for e in executivos_visiveis() if e["id"] == executivo_id), None)
+    todos = _executivos()
+    executivo = next((e for e in executivos_visiveis(todos) if e["id"] == executivo_id), None)
     if not executivo:
-        if not is_internal_admin() and any(e["id"] == executivo_id for e in _executivos()):
+        if not is_internal_admin() and any(e["id"] == executivo_id for e in todos):
             return jsonify({"success": False, "error": "Você só pode abrir a sua própria carteira."}), 403
         return jsonify({"success": False, "error": "Executivo não encontrado."}), 404
     try:

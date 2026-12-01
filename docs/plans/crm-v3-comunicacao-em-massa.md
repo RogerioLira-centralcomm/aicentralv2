@@ -266,7 +266,7 @@ Limite próprio por executivo (`CRM_V3_MASSA_LIMITE_DIA`, proposta 200) separado
 | 1 | Página com colunas 1 e 2 (contas, pessoas com nome/e-mail/cargo) + seletor de executivo | contagens batem com a §1 |
 | 2 | Ficha de oferta + agente por conta + coluna 3 (gerar, regerar, editar, validação 150/4) | 10 contas geradas, nenhuma com apresentação ou número inventado |
 | 3 | Assinatura dos executivos + prévia + envio de teste | teste chega com assinatura e responder-para certo |
-| 4 | Migração + fila + Enviar tudo + descadastro + coluna 4 com status de envio | piloto com 2–3 contas reais |
+| 4 | Migração + fila + Enviar tudo + descadastro + coluna 4 com status de envio. Deduplicar e-mail na fila (pela seleção), não travando a 2ª conta na carteira | piloto com 2–3 contas reais |
 | 5 | Webhook → abertura/clique na coluna 4 + "Respondeu" manual + atividade na timeline | eventos aparecendo |
 | depois | Respostas automáticas via Gmail API | — |
 

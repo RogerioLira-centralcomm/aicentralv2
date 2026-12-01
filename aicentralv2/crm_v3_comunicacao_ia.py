@@ -231,6 +231,8 @@ def montar_prompt(conta: Dict[str, Any], oferta: Dict[str, Any], cta: str, *, ex
         "- O último parágrafo é uma pergunta curta e fácil de responder (um único pedido).\n"
         "- Tom direto, sem jargão, sem emojis, sem listas com marcadores.\n"
         "- Escreva os nomes de empresas exatamente como vierem abaixo.\n"
+        "- Em negrito, usando **asteriscos**: o nome do produto (pDOOH Max), o nome da conta quando aparecer "
+        "e cada cliente citado pelo nome. Nada além disso leva negrito.\n"
         f"- {regra_tipo}\n"
         "Estrutura do corpo (linha em branco entre os blocos):\n"
         f"{SAUDACAO}\n\n"

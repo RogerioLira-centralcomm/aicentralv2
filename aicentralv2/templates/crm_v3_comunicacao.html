@@ -5,7 +5,7 @@
 {% block page_subtitle %}Comunicação em massa por carteira{% endblock %}
 
 {% block styles %}
-<link rel="stylesheet" href="{{ url_for('static', filename='css/crm_v3_comunicacao.css') }}?v=8">
+<link rel="stylesheet" href="{{ url_for('static', filename='css/crm_v3_comunicacao.css') }}?v=9">
 {% endblock %}
 
 {% block content %}
@@ -74,7 +74,7 @@
         </label>
         <label class="crm-com-field crm-com-span2">
           <span>Chamada para ação</span>
-          <input id="crm-com-cta" class="crm-com-input" maxlength="300" placeholder="Ex.: marcar 15 minutos esta semana">
+          <input id="crm-com-cta" class="crm-com-input" maxlength="300" placeholder="Ex.: marcar 30 minutos de reunião esta semana">
         </label>
         <label class="crm-com-field crm-com-span2">
           <span>O que é</span>
@@ -163,5 +163,5 @@
     </section>
   </div>
 </div>
-<script src="{{ url_for('static', filename='js/crm_v3_comunicacao.js') }}?v=8"></script>
+<script src="{{ url_for('static', filename='js/crm_v3_comunicacao.js') }}?v=9"></script>
 {% endblock %}

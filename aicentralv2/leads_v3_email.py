@@ -150,13 +150,17 @@ def _paragrafos_html(texto):
         partes.append(html.escape(trecho[inicio:]))
         return "".join(partes)
 
+    def negrito(html_):
+        return re.sub(r"\*\*([^*\n]{1,120})\*\*", r"<strong>\1</strong>", html_)
+
     blocos = [b.strip("\n") for b in re.split(r"\n\s*\n", texto.strip()) if b.strip()]
-    return "".join(f'<p style="margin:0 0 12px">{"<br>".join(linha(l) for l in b.split(chr(10)))}</p>' for b in blocos)
+    return "".join(f'<p style="margin:0 0 12px">{negrito("<br>".join(linha(l) for l in b.split(chr(10))))}</p>' for b in blocos)
 
 
 def _texto_puro(texto):
-    """Versão texto do e-mail: '[texto](url)' vira 'texto (url)'."""
-    return re.sub(r"\[([^\]\n]{1,120})\]\((https?://[^\s)<>\"']+)\)", r"\1 (\2)", texto)
+    """Versão texto do e-mail: '[texto](url)' vira 'texto (url)' e '**negrito**' vira só o texto."""
+    texto = re.sub(r"\[([^\]\n]{1,120})\]\((https?://[^\s)<>\"']+)\)", r"\1 (\2)", texto)
+    return re.sub(r"\*\*([^*\n]{1,120})\*\*", r"\1", texto)
 
 
 def montar_email(texto, prefs, *, nome_usuario=None):

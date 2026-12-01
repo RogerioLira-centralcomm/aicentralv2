@@ -622,8 +622,9 @@
     var box = el.mensagem.querySelector('[data-previa]');
     if (!box) return;
     var nome = primeiroNome(conta);
+    var negrito = function (txt) { return esc(txt).replace(/\*\*([^*\n]{1,120})\*\*/g, '<strong>$1</strong>'); };
     box.innerHTML = '<div class="crm-com-previa-assunto">' + esc(m.assunto || '(sem assunto)') + '</div>' +
-      esc(String(m.corpo || '').split('{primeiro_nome}').join(nome));
+      negrito(String(m.corpo || '').split('{primeiro_nome}').join(nome));
   }
 
   // Ordem de revisão: contas selecionadas que passam nos filtros (das duas abas), agências primeiro.

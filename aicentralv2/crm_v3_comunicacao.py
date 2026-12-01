@@ -192,6 +192,10 @@ def carregar_carteira(executivo_id: int) -> Dict[str, Any]:
     return montar_carteira(contas, pessoas, vinculos, optout, invalidos)
 
 
+# Operam a comunicação em massa. Os demais executivos continuam no cadastro, fora desta tela.
+EXECUTIVOS_COMUNICACAO = (5, 52)  # João Figueiredo, Demetrius Decottignies
+
+
 def _executivos() -> List[Dict[str, Any]]:
     from . import db
     try:
@@ -199,8 +203,9 @@ def _executivos() -> List[Dict[str, Any]]:
     except Exception:  # noqa: BLE001 — a página abre mesmo sem a lista
         logger.warning("crm_v3_comunicacao: falha ao listar executivos", exc_info=True)
         return []
-    return [{"id": int(r["id_contato_cliente"]), "nome": r.get("nome_completo") or "", "email": r.get("email") or ""}
-            for r in rows]
+    lista = [{"id": int(r["id_contato_cliente"]), "nome": r.get("nome_completo") or "", "email": r.get("email") or ""}
+             for r in rows]
+    return [e for e in lista if e["id"] in EXECUTIVOS_COMUNICACAO]
 
 
 def executivos_visiveis(executivos: Optional[List[Dict[str, Any]]] = None) -> List[Dict[str, Any]]:

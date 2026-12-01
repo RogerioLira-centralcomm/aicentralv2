@@ -332,3 +332,15 @@ class AssinaturaExecutivoTest(TestCase):
             s.update(ADMIN)
         resp = c.put("/crm-v3/api/comunicacao/assinatura?executivo=52", json={"modelo_assinatura": "inexistente"})
         self.assertEqual(resp.status_code, 400)
+
+
+class ExecutivosComunicacaoTest(TestCase):
+    def test_so_demetrius_e_joao_na_lista(self, _):
+        from aicentralv2 import db as dbmod
+        with patch.object(dbmod, "obter_vendedores_centralcomm", return_value=[
+            {"id_contato_cliente": 5, "nome_completo": "João Figueiredo", "email": "joao@centralcomm.media"},
+            {"id_contato_cliente": 52, "nome_completo": "Demetrius Decottignies", "email": "demetrius@centralcomm.media"},
+            {"id_contato_cliente": 7, "nome_completo": "Luciana Dumont", "email": "luciana@centralcomm.media"},
+        ]):
+            ids = [e["id"] for e in com._executivos()]
+        self.assertEqual(sorted(ids), [5, 52])

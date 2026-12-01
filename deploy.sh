@@ -144,10 +144,67 @@ stop_service_for_deploy() {
 }
 
 # Build do frontend. Não depende do Python, então roda antes da parada do serviço.
-# A Área do Cliente (templates/area_cliente, css/area_cliente.css) não usa Tailwind
-# nem Vite: mudar só ela não dispara o build, que leva 15-30 min na VPS.
-# Modelos de e-mail (templates/emails) também não: o estilo é inline.
+# Só compila o que mudou desde o último build que deu certo (logs/.last-frontend-build-revision):
+#   - css: Tailwind (templates e JS em static/; segundos). Área do Cliente e e-mails não usam Tailwind.
+#   - cada tela em Vite só quando a pasta dela em frontend/, o que ela importa ou o vite.*.config dela mudar.
+#   - CSS e JS soltos em static/ (ex.: crm_v3_comunicacao.css) só recompilam o Tailwind, nunca as telas Vite.
+# package.json, package-lock.json, postcss.config.js ou os scripts de build mudaram: compila tudo.
+# Sem revisão anterior, com FORCE_FRONTEND_BUILD=1 ou com uma saída faltando: compila o que falta (ou tudo).
 # Roda antes da parada quando o requirements.txt muda (ver passo 2); no passo 4 só repete se faltou.
+FRONTEND_DS="frontend/cadu-design-system frontend/conversations-v2 aicentralv2/static/css/cadu-brand-lockup.css"
+FRONTEND_STUDIO_UI="frontend/cadu-studio-ui $FRONTEND_DS"
+
+# alvo|saída que precisa existir|caminhos que disparam o build (separados por espaço)
+FRONTEND_ALVOS="
+reports|aicentralv2/static/cadu_connect/react|frontend/reports-v1 $FRONTEND_DS vite.reports.config.mjs
+conversations|aicentralv2/static/cadu_workspace/conversations/react|$FRONTEND_DS vite.conversations.config.mjs tailwind.conversations.config.js
+planner|aicentralv2/static/cadu_planner/react|frontend/planner $FRONTEND_DS vite.planner.config.mjs
+auth|aicentralv2/static/cadu_auth|$FRONTEND_DS vite.auth.config.mjs
+editor|aicentralv2/static/cadu_studio/editor/react|frontend/cadu-studio-editor $FRONTEND_STUDIO_UI vite.studio-editor.config.mjs
+audio|aicentralv2/static/cadu_studio/audio/react|frontend/cadu-studio-audio $FRONTEND_STUDIO_UI vite.studio-audio.config.mjs
+studio-ui|aicentralv2/static/cadu_studio/ui|$FRONTEND_STUDIO_UI vite.studio-ui.config.mjs
+lab|aicentralv2/static/cadu_studio/lab/react|frontend/cadu-studio-lab $FRONTEND_STUDIO_UI vite.studio-lab.config.mjs
+studio-home|aicentralv2/static/cadu_studio/home/react|frontend/cadu-studio-home $FRONTEND_STUDIO_UI vite.studio-home.config.mjs
+video|aicentralv2/static/cadu_studio/video_editor|frontend/cadu-studio-video
+"
+
+frontend_mudou() {
+    # $1 = revisão do último build; demais = caminhos/pathspecs
+    local ultima="$1"
+    shift
+    ! git diff --quiet "$ultima" "$(git rev-parse HEAD)" -- "$@"
+}
+
+# Imprime os alvos a compilar ("all", uma lista ou nada).
+frontend_alvos() {
+    local estado="$1" ultima alvos="" linha nome saida caminhos
+    if [ "${FORCE_FRONTEND_BUILD:-0}" = "1" ] || [ ! -s "$estado" ]; then
+        echo "all"; return
+    fi
+    ultima="$(head -n 1 "$estado")"
+    if ! git cat-file -e "${ultima}^{commit}" 2>/dev/null; then
+        echo "all"; return
+    fi
+    if frontend_mudou "$ultima" package.json package-lock.json postcss.config.js build_frontend.sh build_frontend_fast.sh; then
+        echo "all"; return
+    fi
+    if frontend_mudou "$ultima" aicentralv2/templates aicentralv2/static \
+           tailwind.config.js tailwind.artifact.config.js tailwind.studio.config.js \
+           ':(exclude)aicentralv2/templates/area_cliente' ':(exclude)aicentralv2/static/css/area_cliente*.css' \
+           ':(exclude)aicentralv2/templates/emails' \
+       || [ ! -f "aicentralv2/static/css/tailwind/output.css" ]; then
+        alvos="css"
+    fi
+    while IFS='|' read -r nome saida caminhos; do
+        [ -n "$nome" ] || continue
+        # shellcheck disable=SC2086  # caminhos é uma lista separada por espaço de propósito
+        if [ ! -d "$saida" ] || frontend_mudou "$ultima" $caminhos; then
+            alvos="$alvos $nome"
+        fi
+    done <<< "$FRONTEND_ALVOS"
+    echo "$alvos" | xargs
+}
+
 frontend_build_step() {
     FRONTEND_STATE_FILE="${FRONTEND_STATE_FILE:-logs/.last-frontend-build-revision}"
     if [ "${SKIP_FRONTEND_BUILD:-0}" = "1" ] && [ -f "aicentralv2/static/css/tailwind/output.css" ]; then
@@ -156,48 +213,40 @@ frontend_build_step() {
         echo "  > SKIP_FRONTEND_BUILD=1: build do frontend pulado; os artefatos atuais continuam."
         return 0
     fi
-    if should_run "$FRONTEND_STATE_FILE" "${FORCE_FRONTEND_BUILD:-0}" \
-           frontend aicentralv2/templates aicentralv2/static/cadu_workspace \
-           aicentralv2/static/cadu_studio aicentralv2/static/css package.json \
-           package-lock.json build_frontend.sh postcss.config.js \
-           tailwind.config.js tailwind.artifact.config.js \
-           tailwind.conversations.config.js tailwind.studio.config.js \
-           vite.auth.config.mjs vite.conversations.config.mjs \
-           vite.reports.config.mjs vite.planner.config.mjs \
-           vite.studio-editor.config.mjs vite.studio-audio.config.mjs vite.studio-ui.config.mjs vite.studio-home.config.mjs \
-           ':(exclude)aicentralv2/templates/area_cliente' ':(exclude)aicentralv2/static/css/area_cliente*.css' \
-           ':(exclude)aicentralv2/templates/emails' \
-       || [ ! -f "aicentralv2/static/css/tailwind/output.css" ]; then
-        if [ -x "./build_frontend_fast.sh" ]; then
-            FRONTEND_BUILD_SCRIPT="./build_frontend_fast.sh"
-        elif [ -x "./build_frontend.sh" ]; then
-            FRONTEND_BUILD_SCRIPT="./build_frontend.sh"
-        else
-            echo "  > ERRO: build frontend indisponivel — output.css nao sera gerado"
-            exit 1
-        fi
-        # A saída completa (Tailwind, Vite, npm) vai só para o log; na tela fica um
-        # ponto por etapa concluída, para o deploy não parecer travado.
-        echo "  > Compilando com $FRONTEND_BUILD_SCRIPT (pode levar alguns minutos)..."
-        FRONTEND_STARTED=$SECONDS
-        bash "$FRONTEND_BUILD_SCRIPT" >> "$DEPLOY_LOG" 2>&1 &
-        FRONTEND_PID=$!
-        while kill -0 "$FRONTEND_PID" 2>/dev/null; do
-            printf '.'
-            sleep 2
-        done
-        echo ""
-        if ! wait "$FRONTEND_PID"; then
-            echo "  > ERRO no build do frontend — últimas linhas do log:"
-            tail -n 40 "$DEPLOY_LOG" 2>/dev/null || true
-            exit 1
-        fi
-        echo "  > Build concluído em $((SECONDS - FRONTEND_STARTED))s"
-        record_state "$FRONTEND_STATE_FILE"
-        echo "  > OK (frontend compilado para $(git rev-parse HEAD))"
-    else
+    FRONTEND_TARGETS="$(frontend_alvos "$FRONTEND_STATE_FILE")"
+    if [ -z "$FRONTEND_TARGETS" ]; then
         echo "  > Frontend sem alteracoes (ou ja compilado nesta revisao); pulando build."
+        record_state "$FRONTEND_STATE_FILE"
+        return 0
     fi
+    if [ -x "./build_frontend_fast.sh" ]; then
+        FRONTEND_BUILD_SCRIPT="./build_frontend_fast.sh"
+    elif [ -x "./build_frontend.sh" ]; then
+        FRONTEND_BUILD_SCRIPT="./build_frontend.sh"
+        FRONTEND_TARGETS="all"  # o script completo não sabe compilar só uma parte
+    else
+        echo "  > ERRO: build frontend indisponivel — output.css nao sera gerado"
+        exit 1
+    fi
+    # A saída completa (Tailwind, Vite, npm) vai só para o log; na tela fica um
+    # ponto a cada 2 s, para o deploy não parecer travado.
+    echo "  > Compilando com $FRONTEND_BUILD_SCRIPT: $FRONTEND_TARGETS"
+    FRONTEND_STARTED=$SECONDS
+    FRONTEND_TARGETS="$FRONTEND_TARGETS" bash "$FRONTEND_BUILD_SCRIPT" >> "$DEPLOY_LOG" 2>&1 &
+    FRONTEND_PID=$!
+    while kill -0 "$FRONTEND_PID" 2>/dev/null; do
+        printf '.'
+        sleep 2
+    done
+    echo ""
+    if ! wait "$FRONTEND_PID"; then
+        echo "  > ERRO no build do frontend — últimas linhas do log:"
+        tail -n 40 "$DEPLOY_LOG" 2>/dev/null || true
+        exit 1
+    fi
+    echo "  > Build concluído em $((SECONDS - FRONTEND_STARTED))s"
+    record_state "$FRONTEND_STATE_FILE"
+    echo "  > OK (frontend compilado para $(git rev-parse HEAD))"
 }
 
 # 1. Atualizar codigo

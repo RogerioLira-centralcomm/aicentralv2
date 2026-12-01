@@ -80,6 +80,18 @@ class ValidarTest(TestCase):
         problemas = ia.validar("A", generico, fontes_numericas=self.fontes)
         self.assertTrue(any("Vocabulário genérico" in p for p in problemas), problemas)
 
+    def test_ano_e_historico_negativo_sao_barrados(self):
+        corpo = BOM.replace("O PDOOH MAX cobre 40 cidades", "Sem campanhas anteriores conosco, em 2027 o PDOOH MAX cobre 40 cidades")
+        problemas = ia.validar("A", corpo, fontes_numericas=self.fontes + " 2027", ficha="Ficha sem ano")
+        self.assertTrue(any("ano" in p for p in problemas), problemas)
+        self.assertTrue(any("histórico" in p for p in problemas), problemas)
+
+    def test_texto_o_que_e_nao_vale_como_fonte_de_numero(self):
+        oferta = {"nome": "Bônus", "resumo": "Desde R$20.000,00 em 2026", "provas": "Investimento a partir de R$ 15 mil"}
+        fontes = ia.fontes_numericas({"nome": "X", "vinculados": [], "historico": []}, oferta)
+        self.assertNotIn("20.000", fontes)
+        self.assertIn("15 mil", fontes)
+
     def test_so_aceita_primeiro_nome_como_variavel(self):
         problemas = ia.validar("Oi {empresa}", BOM, fontes_numericas=self.fontes)
         self.assertTrue(any("{empresa}" in p for p in problemas), problemas)
@@ -101,7 +113,7 @@ class PromptTest(TestCase):
 
     def test_regras_do_apolo_no_prompt(self):
         system = ia.montar_prompt(AGENCIA, OFERTA, "", executivo_nome="X")["system"]
-        for trecho in ("150 palavras", "exatamente 4 parágrafos", "Não se apresente", "NUNCA use número",
+        for trecho in ("110 palavras", "exatamente 4 parágrafos", "Não se apresente", "NUNCA use número",
                        "U (1º parágrafo)", "Imagino que", "Vocabulário proibido"):
             self.assertIn(trecho, system)
 

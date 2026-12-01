@@ -74,7 +74,7 @@
     el.mensagem.insertAdjacentElement('afterend', el.pessoasMsg);
   }
 
-  var MAX_PALAVRAS = 150;
+  var MAX_PALAVRAS = 110;
   var PARAGRAFOS = 4;
   var PARALELO = 3;
   var POR_CONTA = 2; // quem recebe por padrão em cada conta
@@ -824,7 +824,7 @@
           '<input class="crm-com-input" data-campo="assunto" maxlength="300" value="' + esc(m.assunto) + '"' + (m.gerando ? ' disabled' : '') + '></label>' +
           '<label class="crm-com-field" style="flex:1"><span>Corpo</span>' +
           '<textarea class="crm-com-input" data-campo="corpo" rows="14"' + (m.gerando ? ' disabled' : '') + '>' + esc(m.corpo) + '</textarea></label>' +
-          '<div class="crm-com-dica">Linha {primeiro_nome}, e depois 4 parágrafos, até 150 palavras. A saudação não conta.</div>'
+          '<div class="crm-com-dica">Linha {primeiro_nome}, e depois 4 parágrafos curtos, até 110 palavras. A saudação não conta.</div>'
         : '<div class="crm-com-previa" data-previa></div>') +
       '<div class="crm-com-msg-acoes">' +
       '<button type="button" class="crm-com-btn crm-com-btn-sm" data-acao="escrever"' + dis + titulo + '>Escrever de novo</button>' +

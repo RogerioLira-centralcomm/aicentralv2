@@ -9,13 +9,18 @@ de novo, a mensagem volta marcada "revisar" para o executivo ajustar.
 from __future__ import annotations
 
 import json
+import os
 import logging
 import re
 from typing import Any, Callable, Dict, List, Optional
 
 logger = logging.getLogger(__name__)
 
-MAX_PALAVRAS = 150
+MAX_PALAVRAS = 110
+TENTATIVAS_EXTRAS = 2  # novas tentativas quando a mensagem não passa na revisão
+# Modelo só da comunicação em massa (as outras IAs do CRM seguem no CRM_V3_ACTIVITY_MODEL). No teste lado a lado
+# de 01/12/2026, o GPT-4o repetia vocabulário proibido e errava a estrutura; o GPT-5.4 passou na 1ª tentativa.
+MODELO = os.getenv("CRM_V3_COMUNICACAO_MODEL", "openai/gpt-5.4")
 PARAGRAFOS = 4
 MAX_CLIENTES_NO_PROMPT = 8
 VARIAVEL = "{primeiro_nome}"
@@ -109,8 +114,15 @@ def _numeros(texto: str) -> set:
 _VOCAB_PROIBIDO_RE = re.compile(
     r"\b(otimiz\w*|maximiz\w*|garant\w*|potencializ\w*|impulsion\w*|alavanc\w*|de forma eficaz|diferencial|"
     r"sinergia|ecossistema|jornada|robust\w*|inovador\w*|chave de ouro|forca total|nao perca|imperdivel|"
-    r"com certeza|sem duvida)\b"
+    r"com certeza|sem duvida|poderos\w*|a boa noticia|exatamente o que (voce|vocês|voces) precisa\w*|ao maximo|"
+    r"impactant\w*|oportunidade especial|agregar valor|excelente|diferenciad\w*|ampliar o impacto|"
+    r"expandir o impacto|o publico certo no momento certo|estrategi\w* (mais )?precis\w*)\b"
 )
+_HISTORICO_NEGATIVO_RE = re.compile(
+    r"\b(sem (campanhas?|historico|trabalhos?) (anteriores?|conosco|com a centralcomm)|nunca (trabalhamos|fizemos)|"
+    r"ainda nao (trabalhamos|fizemos)|primeira parceria|sem historico)\b"
+)
+_ANO_RE = re.compile(r"\b20[2-3]\d\b")
 _ABERTURA_GENERICA_RE = re.compile(
     r"^\W*(aumente|amplie|imagine|maximize|potencialize|descubra|alavanque|impulsione|transforme|otimize|"
     r"conheça|garanta|já pensou|você sabia|que tal|em um mercado|no cenário|hoje em dia)\b",
@@ -183,6 +195,11 @@ def validar(assunto: str, corpo: str, *, fontes_numericas: str, ancoras: Optiona
                       if m.group(0)[:5] not in da_ficha})
     if achados:
         problemas.append("Vocabulário genérico: " + ", ".join(achados) + ". Troque por fatos da conta.")
+    if _HISTORICO_NEGATIVO_RE.search(_normal(corpo)):
+        problemas.append("Não comente a falta de histórico com a Centralcomm; fale da oportunidade.")
+    anos = sorted(set(_ANO_RE.findall(f"{assunto}\n{corpo}")) - set(_ANO_RE.findall(ficha or "")))
+    if anos:
+        problemas.append("Não cite o ano (" + ", ".join(anos) + "); fale do mês ou do período.")
     primeiro = (paragrafos(corpo) or [""])[0]
     if primeiro and _ABERTURA_GENERICA_RE.search(primeiro):
         problemas.append("A abertura é genérica (\"" + primeiro.split()[0].strip(",.") + "…\"); comece pela conta.")
@@ -251,7 +268,7 @@ def montar_prompt(conta: Dict[str, Any], oferta: Dict[str, Any], cta: str, *, ex
     system = (
         "Você escreve e-mails comerciais curtos da Centralcomm (mídia programática e DOOH) em português do Brasil.\n"
         "Regras obrigatórias:\n"
-        f"- No máximo {MAX_PALAVRAS} palavras nos parágrafos (mire em 90 a 120), exatamente {PARAGRAFOS} parágrafos "
+        f"- No máximo {MAX_PALAVRAS} palavras nos parágrafos (mire em 70 a 100), exatamente {PARAGRAFOS} parágrafos "
         "separados por linha em branco, cada um com 1 ou 2 frases curtas.\n"
         "- Não repita o nome da empresa como saudação nem abra com \"Prezados\".\n"
         f"- Comece com a linha \"{SAUDACAO}\" sozinha (a variável fica literal, é trocada no envio) e depois "
@@ -273,6 +290,8 @@ def montar_prompt(conta: Dict[str, Any], oferta: Dict[str, Any], cta: str, *, ex
         "NUNCA use número que não esteja na ficha ou no histórico.\n"
 
         "- Tom direto, sem jargão, sem emojis, sem listas com marcadores.\n"
+        "- Não cite o ano (2026, 2027...) nem fale de virada de ano, a não ser que esteja nos dados e provas.\n"
+        "- Se a conta não tiver histórico com a Centralcomm, não comente isso (nada de \"sem campanhas anteriores\").\n"
         "- Escreva os nomes de empresas exatamente como vierem abaixo.\n"
         "- Texto puro: sem asteriscos, sem markdown e sem formatação (os nomes ganham negrito no envio).\n"
         f"- {regra_tipo}\n"
@@ -286,8 +305,8 @@ def montar_prompt(conta: Dict[str, Any], oferta: Dict[str, Any], cta: str, *, ex
     )
     oferta_txt = (
         f"Nome: {oferta.get('nome') or ''}\n"
-        f"O que é: {oferta.get('resumo') or ''}\n"
-        f"Dados e provas (os únicos números permitidos, além do histórico):\n{oferta.get('provas') or '(nenhum)'}\n"
+        f"Contexto da oferta (só para entender; não copie frases, tom nem números daqui):\n{oferta.get('resumo') or ''}\n"
+        f"Dados e provas (a fonte oficial; os únicos números permitidos, além do histórico):\n{oferta.get('provas') or '(nenhum)'}\n"
         f"Link: {oferta.get('link') or '(sem link)'}"
     )
     user = (
@@ -320,9 +339,10 @@ def montar_prompt(conta: Dict[str, Any], oferta: Dict[str, Any], cta: str, *, ex
 
 
 def fontes_numericas(conta: Dict[str, Any], oferta: Dict[str, Any], cta: str = "") -> str:
-    """Tudo de onde a IA pode tirar números (ficha, histórico, CTA, nomes que contêm números)."""
+    """De onde a IA pode tirar números: dados e provas da ficha, CTA, histórico e nomes que contêm números.
+    O texto livre "O que é" fica de fora: é contexto, e lá costumam estar anos e valores que não são o dado oficial."""
     return "\n".join([cta or "",
-        oferta.get("nome") or "", oferta.get("resumo") or "", oferta.get("provas") or "", oferta.get("link") or "",
+        oferta.get("nome") or "", oferta.get("provas") or "", oferta.get("link") or "",
         conta.get("nome") or "", " ".join(conta.get("vinculados") or []), _bloco_historico(conta.get("historico") or []),
         " ".join(nome_legivel(n) for n in conta.get("vinculados") or []),
     ])
@@ -386,21 +406,24 @@ def gerar(
     ancoras = ancoras_da_conta(conta)
     ficha = texto_ficha(oferta, cta)
     problemas = validar(resultado["assunto"], resultado["corpo"], fontes_numericas=fontes, ancoras=ancoras, ficha=ficha)
-    if problemas:
+    for _tentativa in range(TENTATIVAS_EXTRAS):
+        if not problemas:
+            break
         dica = ""
         if any("não cita a conta" in p or "abertura é genérica" in p for p in problemas):
             dica = ("\nO 1º parágrafo deve começar citando um destes nomes: "
                     + ", ".join(ancoras[:6]) + ".")
         retry = (user + "\n\nSua versão anterior:\n" + json.dumps(resultado, ensure_ascii=False)
                  + "\nCorrija estes problemas e devolva o JSON completo, com a saudação e exatamente "
-                 + f"{PARAGRAFOS} parágrafos:\n- " + "\n- ".join(problemas) + dica)
+                 + f"{PARAGRAFOS} parágrafos (o 4º é só a pergunta final), até {MAX_PALAVRAS} palavras:\n- "
+                 + "\n- ".join(problemas) + dica)
         try:
-            segunda = _parse(chamar(prompt["system"], retry))
-            problemas_2 = validar(segunda["assunto"], segunda["corpo"], fontes_numericas=fontes, ancoras=ancoras, ficha=ficha)
-            if len(problemas_2) <= len(problemas):
-                resultado, problemas = segunda, problemas_2
+            nova = _parse(chamar(prompt["system"], retry))
+            problemas_n = validar(nova["assunto"], nova["corpo"], fontes_numericas=fontes, ancoras=ancoras, ficha=ficha)
+            if len(problemas_n) <= len(problemas):
+                resultado, problemas = nova, problemas_n
         except ErroIA:
-            logger.info("crm_v3_comunicacao_ia: 2ª tentativa fora do formato; mantendo a 1ª")
+            logger.info("crm_v3_comunicacao_ia: nova tentativa fora do formato; mantendo a anterior")
     return {
         "assunto": resultado["assunto"],
         "corpo": resultado["corpo"],
@@ -425,11 +448,9 @@ def _chave_openrouter() -> str:
 
 
 def chamar_openrouter(system: str, user: str) -> str:
-    """Modelo padrão do CRM v3 (CRM_V3_ACTIVITY_MODEL). O teto de tokens fica muito acima de 150 palavras:
+    """Modelo da comunicação (CRM_V3_COMUNICACAO_MODEL). O teto de tokens fica muito acima de 110 palavras:
     a regra de tamanho é do texto, validada acima, não um corte na resposta."""
     import requests
-
-    from .crm_v3_routes import CRM_V3_ACTIVITY_MODEL
 
     chave = _chave_openrouter()
     if not chave:
@@ -439,7 +460,7 @@ def chamar_openrouter(system: str, user: str) -> str:
             "https://openrouter.ai/api/v1/chat/completions",
             headers={"Authorization": f"Bearer {chave}", "HTTP-Referer": "https://centralcomm.media",
                      "X-Title": "CentralComm AI - CRM comunicação"},
-            json={"model": CRM_V3_ACTIVITY_MODEL, "temperature": 0.4, "max_tokens": 4000,
+            json={"model": MODELO, "temperature": 0.4, "max_tokens": 4000,
                   "messages": [{"role": "system", "content": system}, {"role": "user", "content": user}]},
             timeout=90,
         )

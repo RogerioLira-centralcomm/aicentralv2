@@ -65,6 +65,15 @@
     pessoasMsg: document.getElementById('crm-com-pessoas-msg')
   };
 
+  // Durante o deploy o servidor pode entregar o HTML antigo com este JS novo: o bloco de mensagens por
+  // pessoa não existe nele. Cria o bloco no lugar certo para a página não quebrar.
+  if (!el.pessoasMsg && el.mensagem) {
+    el.pessoasMsg = document.createElement('div');
+    el.pessoasMsg.id = 'crm-com-pessoas-msg';
+    el.pessoasMsg.className = 'crm-com-pessoas-msg';
+    el.mensagem.insertAdjacentElement('afterend', el.pessoasMsg);
+  }
+
   var MAX_PALAVRAS = 150;
   var PARAGRAFOS = 4;
   var PARALELO = 3;

@@ -11,6 +11,7 @@ from __future__ import annotations
 import base64
 import hashlib
 import hmac
+import html as html_lib
 import logging
 import os
 import re
@@ -28,6 +29,8 @@ LIMITE_DIA = int(os.getenv("CRM_V3_MASSA_LIMITE_DIA", "200"))
 TAG = "crm-v3-campanha"
 _EMAIL_RE = re.compile(r"^[^@\s]+@[^@\s]+\.[^@\s]+$")
 _DOMINIOS_INTERNOS = ("centralcomm.media", "centralcomm.com.br")
+
+SAIDA_TEXTO = ('Se preferir não receber mais contatos por e-mail, responda "sair" e eu retiro seu nome da lista.')
 
 _threads: Dict[int, threading.Thread] = {}
 _lock = threading.Lock()
@@ -91,10 +94,8 @@ def montar_html(corpo: str, prefs: Dict[str, Any], nome_executivo: str, email_ex
     from . import leads_v3_email as email_mail
 
     assin_txt, assin_html = email_mail.assinatura(prefs, nome_usuario=nome_executivo, email=email_executivo)
-    descadastro = url_descadastro(email_destino)
-    rodape_txt = f"Não quer mais receber estes e-mails? {descadastro}"
-    rodape_html = (f'<p style="margin:18px 0 0;color:#888;font-size:12px">Não quer mais receber estes e-mails? '
-                   f'<a href="{descadastro}" style="color:#888">Descadastrar</a></p>')
+    rodape_txt = SAIDA_TEXTO
+    rodape_html = f'<p style="margin:18px 0 0;color:#888;font-size:12px">{html_lib.escape(SAIDA_TEXTO)}</p>'
     html_ = (f'<div style="font-family:Arial,Helvetica,sans-serif;font-size:14px;line-height:1.5;color:#222">'
              f'{email_mail._paragrafos_html(corpo, negrito=True)}{assin_html}{rodape_html}</div>')
     texto = "\n\n".join(p for p in (email_mail._texto_puro(corpo, negrito=True), assin_txt, rodape_txt) if p)
@@ -130,7 +131,7 @@ def enfileirar(cur, campanha_id: int, executivo: Dict[str, Any], prefs: Dict[str
     invalidos = {r["email"] for r in cur.fetchall()}
 
     remetente = (executivo["email"] or "").strip().lower()
-    contagem = {"fila": 0, "pulado": 0}
+    contagem = {"preparando": 0, "pulado": 0}
     vistos = set()
     for conta in contas:
         if conta["status_ia"] != "ok" or not (conta["corpo"] or "").strip():
@@ -153,9 +154,8 @@ def enfileirar(cur, campanha_id: int, executivo: Dict[str, Any], prefs: Dict[str
                 status, erro = "pulado", motivo
             else:
                 vistos.add(email)
-                status, erro = "fila", None
-            corpo = personalizar(conta["corpo"], contato["nome_completo"])
-            html_, texto = montar_html(corpo, prefs, executivo["nome"], remetente, email) if status == "fila" else ("", "")
+                status, erro = "preparando", None
+            html_, texto = "", ""
             cur.execute("""
                 INSERT INTO crm_v3_campanha_envios (id_campanha, id_cliente, id_contato, email, nome, remetente, assunto,
                                                     html_final, texto_final, status, erro)
@@ -164,8 +164,107 @@ def enfileirar(cur, campanha_id: int, executivo: Dict[str, Any], prefs: Dict[str
             """, (campanha_id, contato["id_cliente"], contato["id_contato_cliente"], email, contato["nome_completo"] or "",
                   remetente, personalizar(conta["assunto"], contato["nome_completo"]), html_, texto, status, erro))
             contagem[status] += 1
-    cur.execute("UPDATE crm_v3_campanhas SET status = 'enviando', atualizado_em = NOW() WHERE id = %s", (campanha_id,))
+    cur.execute("UPDATE crm_v3_campanhas SET status = 'preparando', atualizado_em = NOW() WHERE id = %s", (campanha_id,))
     return contagem
+
+
+def _cargo_do_contato(cur, contato_id: int) -> Dict[str, str]:
+    cur.execute("""SELECT ct.nome_completo, car.descricao AS cargo FROM tbl_contato_cliente ct
+                   LEFT JOIN tbl_cargo_contato car ON car.id_cargo_contato = ct.pk_id_tbl_cargo
+                   WHERE ct.id_contato_cliente = %s""", (contato_id,))
+    row = cur.fetchone() or {}
+    return {"nome": row.get("nome_completo") or "", "cargo": row.get("cargo") or ""}
+
+
+def _loop_preparo(app, campanha_id: int) -> None:
+    """Escreve o texto de cada pessoa. Não envia nada. Ao terminar, a campanha fica 'pronta' para a confirmação."""
+    from . import crm_v3_comunicacao as com
+    from . import crm_v3_comunicacao_ia as ia
+    from . import db
+
+    with app.app_context():
+        try:
+            conn = db.get_db()
+            with conn.cursor() as cur:
+                cur.execute("SELECT id_executivo, oferta, cta FROM crm_v3_campanhas WHERE id = %s", (campanha_id,))
+                camp = cur.fetchone()
+            executivo = com._executivo_completo(camp["id_executivo"])
+            prefs = com._pref_assinatura(camp["id_executivo"])
+            oferta = camp["oferta"] or {}
+            cta = camp["cta"] or ""
+            contas: Dict[int, Any] = {}
+            escritas: List[str] = []
+            ordem = 0
+            while True:
+                with conn.cursor() as cur:
+                    cur.execute("SELECT id, id_cliente, id_contato FROM crm_v3_campanha_envios "
+                                "WHERE id_campanha = %s AND status = 'preparando' ORDER BY id LIMIT 1", (campanha_id,))
+                    linha = cur.fetchone()
+                    if not linha:
+                        break
+                    pessoa = _cargo_do_contato(cur, linha["id_contato"])
+                if linha["id_cliente"] not in contas:
+                    contas[linha["id_cliente"]] = com.contexto_conta(linha["id_cliente"], camp["id_executivo"])
+                conta = contas[linha["id_cliente"]]
+                angulo = ia.ANGULOS[ordem % len(ia.ANGULOS)]
+                ordem += 1
+                res = ia.gerar(conta, oferta, cta, executivo_nome=executivo["nome"], chamar=ia.chamar_openrouter,
+                               pessoa=pessoa, angulo=angulo, evitar=escritas[-8:])
+                with conn.cursor() as cur:
+                    if res["status_ia"] == "ok":
+                        escritas.append(ia.abertura(res["corpo"]))
+                        corpo = personalizar(res["corpo"], pessoa["nome"])
+                        html_, texto = montar_html(corpo, prefs, executivo["nome"], executivo["email"],
+                                                   _email_do_envio(cur, linha["id"]))
+                        cur.execute("UPDATE crm_v3_campanha_envios SET assunto = %s, html_final = %s, texto_final = %s, "
+                                    "status = 'pronta', erro = NULL WHERE id = %s",
+                                    (personalizar(res["assunto"], pessoa["nome"]), html_, texto, linha["id"]))
+                    else:
+                        cur.execute("UPDATE crm_v3_campanha_envios SET status = 'erro', erro = %s WHERE id = %s",
+                                    ("Texto não passou na revisão: " + "; ".join(res.get("avisos") or []), linha["id"]))
+                conn.commit()
+            with conn.cursor() as cur:
+                cur.execute("UPDATE crm_v3_campanhas SET status = 'pronta', atualizado_em = NOW() WHERE id = %s", (campanha_id,))
+            conn.commit()
+        except Exception:  # noqa: BLE001
+            logger.exception("crm_v3_envio: preparo da campanha %s parou", campanha_id)
+            try:
+                db.get_db().rollback()
+            except Exception:  # noqa: BLE001
+                pass
+        finally:
+            with _lock:
+                _threads.pop(("preparo", campanha_id), None)
+
+
+def _email_do_envio(cur, envio_id: int) -> str:
+    cur.execute("SELECT email FROM crm_v3_campanha_envios WHERE id = %s", (envio_id,))
+    return (cur.fetchone() or {}).get("email") or ""
+
+
+def iniciar_preparo(campanha_id: int) -> bool:
+    app = current_app._get_current_object()
+    with _lock:
+        vivo = _threads.get(("preparo", campanha_id))
+        if vivo and vivo.is_alive():
+            return False
+        t = threading.Thread(target=_loop_preparo, args=(app, campanha_id), name=f"crm-v3-preparo-{campanha_id}", daemon=True)
+        _threads[("preparo", campanha_id)] = t
+        t.start()
+    return True
+
+
+def sair(cur, envio_id: int) -> Optional[str]:
+    """A pessoa respondeu 'sair': grava na lista de não envio e tira esta linha da fila. Devolve o e-mail."""
+    cur.execute("SELECT email FROM crm_v3_campanha_envios WHERE id = %s", (envio_id,))
+    row = cur.fetchone()
+    if not row:
+        return None
+    registrar_descadastro(cur, row["email"], origem="resposta")
+    cur.execute("UPDATE crm_v3_campanha_envios SET optout_em = COALESCE(optout_em, NOW()), "
+                "status = CASE WHEN status = 'pronta' THEN 'pulado' ELSE status END, "
+                "erro = CASE WHEN status = 'pronta' THEN 'Pediu para não receber' ELSE erro END WHERE id = %s", (envio_id,))
+    return row["email"]
 
 
 def _enviados_hoje(cur, executivo_email: str) -> int:
@@ -178,7 +277,7 @@ def _enviados_hoje(cur, executivo_email: str) -> int:
 
 
 def _proximo(cur, campanha_id: int) -> Optional[Dict[str, Any]]:
-    cur.execute("SELECT * FROM crm_v3_campanha_envios WHERE id_campanha = %s AND status = 'fila' ORDER BY id LIMIT 1",
+    cur.execute("SELECT * FROM crm_v3_campanha_envios WHERE id_campanha = %s AND status = 'pronta' ORDER BY id LIMIT 1",
                 (campanha_id,))
     return cur.fetchone()
 
@@ -263,13 +362,17 @@ def retomar_pendentes() -> None:
     from . import db
 
     with db.get_db().cursor() as cur:
-        cur.execute("SELECT id FROM crm_v3_campanhas WHERE status = 'enviando'")
-        ids = [int(r["id"]) for r in cur.fetchall()]
-        for cid in ids:
-            _destravar_presos(cur, cid)
+        cur.execute("SELECT id, status FROM crm_v3_campanhas WHERE status IN ('enviando', 'preparando')")
+        campanhas = [(int(r["id"]), r["status"]) for r in cur.fetchall()]
+        for cid, status in campanhas:
+            if status == "enviando":
+                _destravar_presos(cur, cid)
     db.get_db().commit()
-    for cid in ids:
-        iniciar(cid)
+    for cid, status in campanhas:
+        if status == "preparando":
+            iniciar_preparo(cid)
+        else:
+            iniciar(cid)
 
 
 # ---------------------------------------------------------------- teste e progresso
@@ -289,6 +392,8 @@ def enviar_teste(email_destino: str, corpo: str, assunto: str, prefs: Dict[str, 
 
 
 def progresso(cur, campanha_id: int) -> Dict[str, Any]:
+    cur.execute("SELECT status FROM crm_v3_campanhas WHERE id = %s", (campanha_id,))
+    camp = cur.fetchone() or {}
     cur.execute("""
         SELECT id, id_contato, id_cliente, nome, email, status, erro, enviado_em, aberto_em, clicado_em, respondeu_em,
                bounce_em, optout_em
@@ -298,7 +403,7 @@ def progresso(cur, campanha_id: int) -> Dict[str, Any]:
     for r in linhas:
         for k in ("enviado_em", "aberto_em", "clicado_em", "respondeu_em", "bounce_em", "optout_em"):
             r[k] = r[k].isoformat(timespec="minutes") if r[k] else None
-    cont = {"fila": 0, "enviando": 0, "enviado": 0, "erro": 0, "pulado": 0, "abertos": 0, "clicados": 0,
+    cont = {"preparando": 0, "pronta": 0, "fila": 0, "enviando": 0, "enviado": 0, "erro": 0, "pulado": 0, "abertos": 0, "clicados": 0,
             "respondeu": 0, "bounce": 0, "optout": 0}
     for r in linhas:
         cont[r["status"]] = cont.get(r["status"], 0) + 1
@@ -307,7 +412,7 @@ def progresso(cur, campanha_id: int) -> Dict[str, Any]:
         cont["respondeu"] += bool(r["respondeu_em"])
         cont["bounce"] += bool(r["bounce_em"])
         cont["optout"] += bool(r["optout_em"])
-    return {"contagem": cont, "envios": linhas}
+    return {"campanha": camp.get("status"), "contagem": cont, "envios": linhas}
 
 
 # ---------------------------------------------------------------- eventos da Brevo

@@ -321,6 +321,7 @@
     state.mensagens = {};
     state.rascunhoId = null;
     state.gerandoTudo = false;
+    campanhaStatus = null;
     el.progresso.textContent = '';
     render();
     if (!executivoId) {
@@ -360,11 +361,12 @@
   }
 
   // ------------------------------------------------------------ envio (fase 4)
+  // Etapa 1 "Preparar envio": a IA escreve o texto de cada pessoa. Etapa 2 "Confirmar envio": só depois de revisar a lista.
 
   var ENVIO_POLL_MS = 4000;
   var envioTimer = null;
+  var campanhaStatus = null;
 
-  // Mensagens e seleção vão ao servidor antes de enviar, para a fila pegar o que está na tela.
   function gravarTudo() {
     return Promise.all(Object.keys(state.mensagens).map(function (id) { return salvarConta(Number(id)); }));
   }
@@ -383,35 +385,39 @@
   function atualizarBotoesEnvio() {
     var temRascunho = !!state.rascunhoId && !state.migracaoPendente;
     var prontas = state.executivo ? prontasParaEnvio() : [];
-    el.enviar.disabled = !temRascunho || !prontas.length;
+    var ocupado = campanhaStatus === 'preparando' || campanhaStatus === 'enviando';
+    el.enviar.disabled = !temRascunho || ocupado || (campanhaStatus !== 'pronta' && !prontas.length);
+    el.enviar.textContent = campanhaStatus === 'pronta' ? 'Confirmar envio' : 'Preparar envio';
     el.teste.disabled = !temRascunho || !prontas.length;
     if (!state.executivo) return;
     if (!temRascunho) el.envioMsg.textContent = 'Gere as mensagens antes de enviar.';
-    else if (!prontas.length) el.envioMsg.textContent = 'Nenhuma mensagem pronta para enviar.';
-    else el.envioMsg.textContent = '';
+    else if (!prontas.length && campanhaStatus !== 'pronta') el.envioMsg.textContent = 'Nenhuma mensagem pronta para enviar.';
   }
 
   function renderEnvio(dados) {
     var c = dados.contagem;
     el.envioTotais.innerHTML =
-      '<div><b>' + c.enviado + '</b>enviados</div>' +
-      '<div><b>' + (c.abertos || 0) + '</b>abertos</div>' +
+      '<div><b>' + (c.pronta || 0) + '</b>prontas</div>' +
+      '<div><b>' + (c.enviado || 0) + '</b>enviados</div>' +
+      '<div><b>' + (c.abertos || 0) + '</b>abriram</div>' +
       '<div><b>' + (c.clicados || 0) + '</b>clicaram</div>' +
       '<div><b>' + (c.respondeu || 0) + '</b>responderam</div>' +
-      '<div><b>' + (c.bounce || 0) + '</b>voltaram</div>' +
-      '<div><b>' + (c.fila + c.enviando) + '</b>na fila</div>';
+      '<div><b>' + (c.erro || 0) + '</b>com erro</div>';
     el.envioLista.innerHTML = dados.envios.map(function (e) {
-      var rotulo = { fila: 'na fila', enviando: 'enviando', enviado: 'enviado', erro: 'erro', pulado: 'não enviado' }[e.status] || e.status;
+      var rotulo = { preparando: 'escrevendo', pronta: 'pronta para envio', fila: 'na fila', enviando: 'enviando',
+                     enviado: 'enviado', erro: 'erro', pulado: 'não enviado' }[e.status] || e.status;
       var extra = [];
       if (e.aberto_em) extra.push('abriu');
       if (e.clicado_em) extra.push('clicou');
       if (e.respondeu_em) extra.push('respondeu');
       if (e.bounce_em) extra.push('voltou');
-      if (e.optout_em) extra.push('descadastrou');
+      if (e.optout_em) extra.push('saiu da lista');
       var st = rotulo + (extra.length ? ' · ' + extra.join(', ') : '') + (e.erro ? ' — ' + e.erro : '');
       var classe = e.status === 'erro' ? 'is-erro' : (e.status === 'enviado' ? 'is-ok' : '');
+      var sair = (e.status === 'pronta' || e.status === 'enviado') && !e.optout_em
+        ? ' <button type="button" class="crm-com-btn crm-com-btn-sm" data-sair="' + e.id + '">Respondeu "sair"</button>' : '';
       return '<li><span class="e-nome" title="' + esc(e.email) + '">' + esc(e.nome || e.email) + '</span>' +
-        '<span class="e-st ' + classe + '">' + esc(st) + '</span></li>';
+        '<span class="e-st ' + classe + '">' + esc(st) + sair + '</span></li>';
     }).join('');
   }
 
@@ -420,22 +426,26 @@
     return api('/campanhas/' + state.rascunhoId + '/progresso').then(function (body) {
       renderEnvio(body.data);
       var c = body.data.contagem;
-      var ativo = c.fila + c.enviando > 0;
-      if (ativo) {
-        el.envioMsg.textContent = 'Enviando… pode fechar a página: o envio continua no servidor.';
-        clearTimeout(envioTimer);
+      campanhaStatus = body.data.campanha;
+      atualizarBotoesEnvio();
+      clearTimeout(envioTimer);
+      if (campanhaStatus === 'preparando') {
+        el.envioMsg.textContent = 'Escrevendo a mensagem de cada pessoa… (pode fechar a página)';
         envioTimer = setTimeout(consultarEnvio, ENVIO_POLL_MS);
-      } else {
-        el.envioMsg.textContent = c.enviado ? 'Envio concluído.' : '';
+      } else if (campanhaStatus === 'enviando') {
+        el.envioMsg.textContent = 'Enviando… pode fechar a página: o envio continua no servidor.';
+        envioTimer = setTimeout(consultarEnvio, ENVIO_POLL_MS);
+      } else if (campanhaStatus === 'pronta') {
+        el.envioMsg.textContent = c.pronta + ' mensagens prontas. Revise a lista e confirme o envio.';
+      } else if (campanhaStatus === 'enviada') {
+        el.envioMsg.textContent = 'Envio concluído.';
       }
-    }).catch(function () { /* sem campanha enviada ainda */ });
+    }).catch(function () { /* sem campanha ainda */ });
   }
 
-  function abrirModal() {
-    var contas = prontasParaEnvio();
-    el.modalResumo.innerHTML = '<p>Vai sair para <b>' + pessoasDe(contas) + '</b> pessoas em <b>' + contas.length +
-      '</b> contas, uma mensagem por pessoa, com o nome de cada uma.</p>' +
-      '<p>Quem não puder receber (sem e-mail, interno, descadastrado ou com bounce antes) fica de fora.</p>';
+  function abrirModal(pronta) {
+    el.modalResumo.innerHTML = '<p>Vão sair <b>' + pronta + '</b> e-mails, um para cada pessoa, cada um com o texto escrito para ela.</p>' +
+      '<p>Quem respondeu "sair" ou não pode receber (sem e-mail, interno, descadastrado ou com bounce antes) fica de fora.</p>';
     el.modalRemetente.textContent = state.executivo.email || state.executivo.nome;
     el.modalOk.checked = false;
     el.modalConfirmar.disabled = true;
@@ -445,7 +455,24 @@
   function fecharModal() { el.modal.hidden = true; }
 
   el.enviar.addEventListener('click', function () {
-    gravarTudo().then(abrirModal).catch(function (err) { status(textoErro(err), true); });
+    if (campanhaStatus === 'pronta') {
+      consultarEnvio().then(function () {
+        var n = Number(el.envioTotais.querySelector('b') ? el.envioTotais.querySelector('b').textContent : 0);
+        abrirModal(n);
+      });
+      return;
+    }
+    el.enviar.disabled = true;
+    el.envioMsg.textContent = 'Preparando…';
+    gravarTudo().then(function () {
+      return api('/campanhas/' + state.rascunhoId + '/enviar', { method: 'POST' });
+    }).then(function () {
+      campanhaStatus = 'preparando';
+      consultarEnvio();
+    }).catch(function (err) {
+      el.envioMsg.textContent = textoErro(err, 'Não foi possível preparar o envio.');
+      atualizarBotoesEnvio();
+    });
   });
 
   el.modalOk.addEventListener('change', function () { el.modalConfirmar.disabled = !el.modalOk.checked; });
@@ -456,14 +483,28 @@
   el.modalConfirmar.addEventListener('click', function () {
     if (!el.modalOk.checked) return;
     el.modalConfirmar.disabled = true;
-    api('/campanhas/' + state.rascunhoId + '/enviar', { method: 'POST' }).then(function (body) {
+    api('/campanhas/' + state.rascunhoId + '/confirmar', { method: 'POST' }).then(function () {
       fecharModal();
-      el.envioMsg.textContent = 'Fila criada: ' + body.data.fila + ' e-mails. Enviando…';
+      campanhaStatus = 'enviando';
+      el.envioMsg.textContent = 'Enviando…';
       consultarEnvio();
     }).catch(function (err) {
-      el.envioMsg.textContent = textoErro(err, 'Não foi possível enviar.');
+      el.envioMsg.textContent = textoErro(err, 'Não foi possível confirmar o envio.');
     }).then(function () {
       el.modalConfirmar.disabled = !el.modalOk.checked;
+    });
+  });
+
+  el.envioLista.addEventListener('click', function (ev) {
+    var b = ev.target.closest('[data-sair]');
+    if (!b) return;
+    b.disabled = true;
+    api('/envios/' + b.dataset.sair + '/sair', { method: 'POST' }).then(function () {
+      el.envioMsg.textContent = 'Registrado: a pessoa não recebe mais e-mails da lista.';
+      consultarEnvio();
+    }).catch(function (err) {
+      el.envioMsg.textContent = textoErro(err, 'Não foi possível registrar.');
+      b.disabled = false;
     });
   });
 
@@ -946,6 +987,7 @@
       el.progresso.textContent = (r.contas || []).length ? 'Rascunho de ' + r.atualizado_em.replace('T', ' ') + ' carregado.' : '';
       if (ofertaPronta()) state.roteiroAberto = false;
       render();
+      consultarEnvio();
     }).catch(function () { /* sem rascunho salvo */ });
   }
 
@@ -974,6 +1016,7 @@
     state.mensagens = {};
     state.rascunhoId = null;
     state.gerandoTudo = false;
+    campanhaStatus = null;
     state.selecionadas = new Set();
     state.contas.forEach(function (c) { marcarConta(c, true); });
     el.progresso.textContent = '';

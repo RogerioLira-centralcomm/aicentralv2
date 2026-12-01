@@ -755,9 +755,20 @@ def _executivo_completo(executivo_id: int) -> Optional[Dict[str, Any]]:
     return next((e for e in _executivos() if e["id"] == int(executivo_id)), None)
 
 
+def _dono_campanha(campanha_id: int):
+    """id_executivo da campanha em qualquer status (rascunho, preparando, pronta, enviando...). None se não existe."""
+    from . import db
+
+    with db.get_db().cursor() as cur:
+        cur.execute("SELECT id_executivo FROM crm_v3_campanhas WHERE id = %s", (campanha_id,))
+        row = cur.fetchone()
+    return row["id_executivo"] if row else None
+
+
 @bp.route("/api/comunicacao/campanhas/<int:campanha_id>/enviar", methods=["POST"])
 @centralcomm_required_api
 def api_enviar(campanha_id):
+    """Etapa 1: escreve o texto de cada pessoa (IA, em segundo plano). Não envia nada."""
     from . import crm_v3_envio as envio
     from . import db
 
@@ -774,18 +785,75 @@ def api_enviar(campanha_id):
         conn = db.get_db()
         with conn.cursor() as cur:
             contagem = envio.enfileirar(cur, campanha_id, executivo, _pref_assinatura(executivo["id"]))
-        if contagem["fila"] == 0:
-            conn.rollback()  # nada a enviar: a campanha continua rascunho
-            return _erro("Nenhuma pessoa para enviar: confira se as mensagens estão prontas e se há pessoas marcadas.")
+        if contagem["preparando"] == 0:
+            conn.rollback()
+            return _erro("Nenhuma pessoa para preparar: confira se as mensagens estão prontas e se há pessoas marcadas.")
         conn.commit()
     except LookupError as exc:
         return _erro(str(exc), 404)
     except Exception:  # noqa: BLE001
-        logger.exception("crm_v3_comunicacao: falha ao enfileirar campanha %s", campanha_id)
+        logger.exception("crm_v3_comunicacao: falha ao preparar campanha %s", campanha_id)
         _rollback()
-        return _erro("Não foi possível montar a fila agora.", 500)
-    envio.iniciar(campanha_id)
+        return _erro("Não foi possível preparar os envios agora.", 500)
+    envio.iniciar_preparo(campanha_id)
     return jsonify({"success": True, "data": contagem})
+
+
+@bp.route("/api/comunicacao/campanhas/<int:campanha_id>/confirmar", methods=["POST"])
+@centralcomm_required_api
+def api_confirmar(campanha_id):
+    """Etapa 2: só depois de revisar a lista, o executivo confirma e o envio começa."""
+    from . import crm_v3_envio as envio
+    from . import db
+
+    dono = _dono_campanha(campanha_id)
+    if dono is None:
+        return _erro("Campanha não encontrada.", 404)
+    executivo, erro = _resolver_executivo(dono)
+    if erro:
+        return erro
+    try:
+        with db.get_db().cursor() as cur:
+            cur.execute("UPDATE crm_v3_campanhas SET status = 'enviando', atualizado_em = NOW() "
+                        "WHERE id = %s AND status = 'pronta' RETURNING id", (campanha_id,))
+            ok = cur.fetchone()
+        if not ok:
+            db.get_db().rollback()
+            return _erro("Esta campanha ainda não está pronta para envio.", 409)
+        db.get_db().commit()
+    except Exception:  # noqa: BLE001
+        logger.exception("crm_v3_comunicacao: falha ao confirmar campanha %s", campanha_id)
+        _rollback()
+        return _erro("Não foi possível confirmar agora.", 500)
+    envio.iniciar(campanha_id)
+    return jsonify({"success": True})
+
+
+@bp.route("/api/comunicacao/envios/<int:envio_id>/sair", methods=["POST"])
+@centralcomm_required_api
+def api_sair(envio_id):
+    """A pessoa respondeu 'sair' ao e-mail: registra na lista de não envio e tira da fila."""
+    from . import crm_v3_envio as envio
+    from . import db
+
+    with db.get_db().cursor() as cur:
+        cur.execute("SELECT c.id_executivo FROM crm_v3_campanha_envios e JOIN crm_v3_campanhas c ON c.id = e.id_campanha "
+                    "WHERE e.id = %s", (envio_id,))
+        row = cur.fetchone()
+    if not row:
+        return _erro("Envio não encontrado.", 404)
+    executivo, erro = _resolver_executivo(row["id_executivo"])
+    if erro:
+        return erro
+    try:
+        with db.get_db().cursor() as cur:
+            email = envio.sair(cur, envio_id)
+        db.get_db().commit()
+    except Exception:  # noqa: BLE001
+        logger.exception("crm_v3_comunicacao: falha ao registrar saída %s", envio_id)
+        _rollback()
+        return _erro("Não foi possível registrar agora.", 500)
+    return jsonify({"success": True, "data": {"email": email}})
 
 
 @bp.route("/api/comunicacao/campanhas/<int:campanha_id>/teste", methods=["POST"])
@@ -830,17 +898,9 @@ def api_progresso(campanha_id):
     from . import crm_v3_envio as envio
     from . import db
 
-    try:
-        executivo_id = executivo_do_rascunho(campanha_id)
-    except MigracaoPendente:
-        return _migracao_pendente()
+    executivo_id = _dono_campanha(campanha_id)
     if executivo_id is None:
-        with db.get_db().cursor() as cur:
-            cur.execute("SELECT id_executivo FROM crm_v3_campanhas WHERE id = %s", (campanha_id,))
-            row = cur.fetchone()
-        if not row:
-            return _erro("Campanha não encontrada.", 404)
-        executivo_id = row["id_executivo"]
+        return _erro("Campanha não encontrada.", 404)
     executivo, erro = _resolver_executivo(executivo_id)
     if erro:
         return erro

@@ -38,8 +38,9 @@ class MontarHtmlTest(TestCase):
             prefs = {"modelo_assinatura": "essencial", "telefone": "(31) 99930-1638"}
             html, texto = envio.montar_html("Ana,\n\nOi.", prefs, "João Figueiredo", "joao@centralcomm.media", "ana@beta.com")
             self.assertIn("joao@centralcomm.media", html)
-            self.assertIn("/crm-v3/descadastro/", html)
-            self.assertIn("Não quer mais receber", texto)
+            self.assertNotIn("/crm-v3/descadastro/", html)
+            self.assertIn("responda", html)
+            self.assertIn("responda", texto)
 
 
 class FilaTest(TestCase):
@@ -68,11 +69,11 @@ class FilaTest(TestCase):
         cur = self._cur()
         with _app().app_context(), patch.object(envio, "montar_html", return_value=("<p>x</p>", "x")):
             c = envio.enfileirar(cur, 1, {"nome": "João", "email": "joao@centralcomm.media"}, {})
-        self.assertEqual(c, {"fila": 1, "pulado": 3})
+        self.assertEqual(c, {"preparando": 1, "pulado": 3})
         inserts = [call.args[1] for call in cur.execute.call_args_list if "INSERT INTO crm_v3_campanha_envios" in call.args[0]]
         self.assertEqual(len(inserts), 4)
-        self.assertEqual(sorted(i[9] for i in inserts), ["fila", "pulado", "pulado", "pulado"])
-        self.assertEqual(next(i for i in inserts if i[9] == "fila")[3], "ana@beta.com")
+        self.assertEqual(sorted(i[9] for i in inserts), ["preparando", "pulado", "pulado", "pulado"])
+        self.assertEqual(next(i for i in inserts if i[9] == "preparando")[3], "ana@beta.com")
 
     def test_evento_brevo_marca_campo_certo(self):
         cur = MagicMock()
@@ -96,3 +97,32 @@ class LoopTest(TestCase):
                 patch("aicentralv2.services.brevo_service.BrevoService") as brevo:
             envio._loop(_app(), 1)
         brevo.assert_not_called()
+
+
+class SairTest(TestCase):
+    def test_sair_tira_da_fila_e_grava_descadastro(self):
+        cur = MagicMock()
+        cur.fetchone.return_value = {"email": "ana@beta.com"}
+        with _app().app_context():
+            email = envio.sair(cur, 7)
+        self.assertEqual(email, "ana@beta.com")
+        sqls = [c.args[0] for c in cur.execute.call_args_list]
+        self.assertTrue(any("cadu_lead_optout" in s for s in sqls))
+        self.assertTrue(any("status = CASE WHEN status = 'pronta'" in s for s in sqls))
+
+
+class PreparoTest(TestCase):
+    def test_angulos_e_aberturas_sao_usados(self):
+        from aicentralv2 import crm_v3_comunicacao_ia as ia
+        prompt = ia.montar_prompt({"nome": "X", "tipo": "agencia", "vinculados": []}, {"nome": "O", "resumo": "r"}, "",
+                                  executivo_nome="J", pessoa={"nome": "Ana", "cargo": "Diretora"},
+                                  angulo=ia.ANGULOS[0], evitar=["Aumente o alcance"])
+        self.assertIn(ia.ANGULOS[0], prompt["user"])
+        self.assertIn("Aumente o alcance", prompt["user"])
+        self.assertIn("Ana (Diretora)", prompt["user"])
+        self.assertIn("Não copie frases da ficha", prompt["user"])
+
+    def test_abertura_pega_so_o_primeiro_paragrafo(self):
+        from aicentralv2 import crm_v3_comunicacao_ia as ia
+        texto = "{primeiro_nome},\n\nUma abertura diferente para esta conta hoje.\n\nSegundo parágrafo."
+        self.assertEqual(ia.abertura(texto, 4), "Uma abertura diferente para")

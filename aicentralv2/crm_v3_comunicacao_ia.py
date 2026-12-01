@@ -198,7 +198,26 @@ def _bloco_historico(historico: List[Dict[str, Any]]) -> str:
     return "\n".join(linhas)
 
 
-def montar_prompt(conta: Dict[str, Any], oferta: Dict[str, Any], cta: str, *, executivo_nome: str) -> Dict[str, str]:
+# Ângulos de abordagem: cada pessoa recebe um, para as mensagens não ficarem iguais.
+ANGULOS = [
+    "custo por mil impressões e eficiência do orçamento",
+    "alcance e frequência na praça e no horário certos",
+    "agilidade para ativar a campanha em poucos dias",
+    "relatório e acompanhamento de cada tela",
+    "o que a agência ganha ao atender os próprios clientes",
+    "o momento do negócio da conta e o que vem no fim do ano",
+]
+
+
+def abertura(texto: str, palavras: int = 6) -> str:
+    """Primeiras palavras do 1º parágrafo, sem a saudação: para não repetir aberturas na mesma campanha."""
+    blocos = paragrafos(texto)
+    return " ".join((blocos[0] if blocos else "").split()[:palavras]) if blocos else ""
+
+
+def montar_prompt(conta: Dict[str, Any], oferta: Dict[str, Any], cta: str, *, executivo_nome: str,
+                  pessoa: Optional[Dict[str, Any]] = None, angulo: Optional[str] = None,
+                  evitar: Optional[List[str]] = None) -> Dict[str, str]:
     agencia = conta.get("tipo") == "agencia"
     clientes = [nome_legivel(n) for n in (conta.get("vinculados") or [])[:MAX_CLIENTES_NO_PROMPT]]
     if agencia:
@@ -258,6 +277,22 @@ def montar_prompt(conta: Dict[str, Any], oferta: Dict[str, Any], cta: str, *, ex
         f"Chamada para ação desejada: {cta or 'responder o e-mail para conversar'}\n"
         f"Quem envia (não se apresenta, só para o tom): {executivo_nome}"
     )
+    if pessoa:
+        cargo = (pessoa.get("cargo") or "").strip()
+        user += (
+            f"\n\nDestinatário desta mensagem: {pessoa.get('nome') or 'contato'}"
+            + (f" ({cargo})" if cargo else " (cargo não informado)")
+            + ". Escreva pensando no papel dela na conta: decisão e diretoria pedem retorno e alcance; "
+            "planejamento e mídia pedem execução e dados; financeiro e administrativo pedem custo e eficiência. "
+            "Se o cargo não ajudar, fale da conta. Uma mensagem só para esta pessoa, nada genérico."
+        )
+        if angulo:
+            user += (f"\nÂngulo desta mensagem: {angulo}. Puxe o texto para esse ângulo, sem listar tudo da oferta.")
+        user += ("\nNão copie frases da ficha: use os mesmos fatos com outras palavras e outra ordem. "
+                 "Não escreva igual a um modelo de campanha.")
+        if evitar:
+            user += ("\nNão comece o 1º parágrafo como estas mensagens já começaram: "
+                     + " | ".join(f'"{e}"' for e in evitar[:8]) + ".")
     return {"system": system, "user": user}
 
 
@@ -308,13 +343,16 @@ def gerar(
     acao: str = "escrever",
     assunto: str = "",
     corpo: str = "",
+    pessoa: Optional[Dict[str, Any]] = None,
+    angulo: Optional[str] = None,
+    evitar: Optional[List[str]] = None,
 ) -> Dict[str, Any]:
-    """Escreve (ou melhora/corrige) a mensagem de uma conta. `chamar(system, user) -> texto` é o modelo."""
+    """Escreve (ou melhora/corrige) a mensagem de uma conta ou de uma pessoa. `chamar(system, user) -> texto` é o modelo."""
     if acao not in ACOES:
         raise ValueError("Ação inválida.")
     if acao != "escrever" and not (corpo or "").strip():
         raise ValueError("Não há texto para ajustar.")
-    prompt = montar_prompt(conta, oferta, cta, executivo_nome=executivo_nome)
+    prompt = montar_prompt(conta, oferta, cta, executivo_nome=executivo_nome, pessoa=pessoa, angulo=angulo, evitar=evitar)
     fontes = fontes_numericas(conta, oferta, cta)
     if acao != "escrever":
         # O texto do executivo pode ter números que ele mesmo pôs; eles valem como fonte.

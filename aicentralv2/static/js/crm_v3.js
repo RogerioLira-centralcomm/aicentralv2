@@ -1113,7 +1113,7 @@
         updatePillCounts();
 
         if (!filtrados.length) {
-            container.innerHTML = '<div class="crm-v3-contatos-empty p-3 text-sm text-slate-500">Nenhum cliente encontrado.</div>' + avisoGruposOcultos();
+            container.innerHTML = '<div class="crm-v3-contatos-empty p-3 text-sm text-slate-500">Nenhum cliente encontrado.</div>' + avisoGruposOcultos() + avisoMarcasAgencia();
             syncSelecaoComFiltros();
             return;
         }

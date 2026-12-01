@@ -335,7 +335,7 @@ class AssinaturaExecutivoTest(TestCase):
 
 
 class ExecutivosComunicacaoTest(TestCase):
-    def test_so_demetrius_e_joao_na_lista(self, _):
+    def test_so_demetrius_e_joao_na_lista(self):
         from aicentralv2 import db as dbmod
         with patch.object(dbmod, "obter_vendedores_centralcomm", return_value=[
             {"id_contato_cliente": 5, "nome_completo": "João Figueiredo", "email": "joao@centralcomm.media"},

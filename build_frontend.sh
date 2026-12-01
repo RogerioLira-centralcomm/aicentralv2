@@ -72,6 +72,36 @@ printf '%s\n' "$lock_hash" > "$lock_hash_file"
 
 chmod +x node_modules/.bin/* 2>/dev/null || true
 
+# Subprojetos usados pelos bundles do Workspace. Os scripts do package.json só
+# instalam quando node_modules não existe, então aqui decidimos pelo lockfile:
+# npm ci só roda se o lockfile mudou ou se a instalação anterior não terminou.
+# O hash é gravado só depois de um npm ci bem-sucedido. Mesmo arquivo de cache
+# que build_frontend_fast.sh (cache_prefix), então os dois scripts compartilham o estado.
+ensure_subproject_deps() {
+  local prefix="$1"
+  local lock_file="$NODE_DIR/$prefix/package-lock.json"
+  local hash_file="$NODE_DIR/logs/.cache-${prefix//\//-}.sha256"
+  local hash
+  [ -f "$lock_file" ] || return 0
+  if command -v sha256sum >/dev/null 2>&1; then
+    hash="$(sha256sum "$lock_file" | awk '{print $1}')"
+  else
+    hash="$(shasum -a 256 "$lock_file" | awk '{print $1}')"
+  fi
+  if [ -f "$hash_file" ] && [ "$(cat "$hash_file")" = "$hash" ] && [ -d "$NODE_DIR/$prefix/node_modules" ]; then
+    echo "[INFO] Cache OK: $prefix"
+    return 0
+  fi
+  echo "[INFO] Instalando dependências de $prefix (npm ci)..."
+  npm ci --prefix "$NODE_DIR/$prefix" --no-audit --no-fund --prefer-offline --progress=false
+  mkdir -p "$(dirname "$hash_file")"
+  printf '%s\n' "$hash" > "$hash_file"
+}
+
+for sub in frontend/reports-v1/untitled-kit frontend/cadu-design-system/untitled-kit frontend/planner/untitled-kit; do
+  ensure_subproject_deps "$sub"
+done
+
 if [ "${FULL_FRONTEND_BUILD:-0}" = "1" ]; then
   echo "[INFO] Gerando todos os bundles frontend..."
   npm run build

@@ -289,6 +289,29 @@ restore_generated_file() {
     echo "  > Artefato gerado salvo em $backup_file; restaurando versao do Git..."
     git restore --source=HEAD --worktree -- "$generated_file" 2>/dev/null || \
         git checkout -- "$generated_file"
+    # Guardado para devolver depois do build se nada o recompilar (ver devolver_compilados_do_servidor).
+    case "$backup_file" in *.patch) ;; *) COMPILADOS_DO_SERVIDOR+=("$generated_file|$backup_file") ;; esac
+}
+
+# O build só recompila o que mudou. Um compilado restaurado para a versão do Git que o pull não trocou e que o
+# build não reescreveu voltaria ao ar mais velho que o da véspera (o Git pode guardar um bundle antigo). Nesse caso
+# devolvemos a cópia que o próprio servidor tinha compilado.
+devolver_compilados_do_servidor() {
+    local item arquivo copia
+    for item in ${COMPILADOS_DO_SERVIDOR[@]+"${COMPILADOS_DO_SERVIDOR[@]}"}; do
+        arquivo="${item%%|*}"
+        copia="${item#*|}"
+        [ -f "$copia" ] || continue
+        # O pull trouxe uma versão nova do arquivo: vale a do commit.
+        git diff --quiet "$HEAD_ANTES_PULL" HEAD -- "$arquivo" || continue
+        # O build deste deploy reescreveu o arquivo: vale o novo.
+        if [ -f "$arquivo" ] && [ "$arquivo" -nt "$MARCA_BUILD" ]; then
+            continue
+        fi
+        mkdir -p "$(dirname "$arquivo")"
+        cp "$copia" "$arquivo"
+        echo "  > Mantido o compilado do servidor (nada o recompilou): $arquivo"
+    done
 }
 
 # Gerados por build. Os versionados que o .gitignore também cobre vêm do Git (um bundle novo ignorado não exige editar este
@@ -312,12 +335,19 @@ BUILD_OUTPUT_PATHS=(
     "aicentralv2/static/css/tailwind"
     "aicentralv2/static/css/video-studio.css"
 )
+COMPILADOS_DO_SERVIDOR=()
+HEAD_ANTES_PULL="$(git rev-parse HEAD)"
 while IFS= read -r generated_file; do
     restore_generated_file "$generated_file"
 done < <({ git ls-files -ci --exclude-standard -- aicentralv2/static; git ls-files -m -- "${BUILD_OUTPUT_PATHS[@]}"; } | sort -u)
 git pull origin main >> "$DEPLOY_LOG" 2>&1
 # Renormalizar line endings apos pull
 git checkout -- . 2>/dev/null || true
+# Arquivos escritos pelo build a partir daqui ficam mais novos que esta marca.
+MARCA_BUILD="logs/.marca-inicio-build"
+mkdir -p logs
+sleep 1
+touch "$MARCA_BUILD"
 echo "  > OK"
 step_done "git pull e artefatos gerados"
 
@@ -458,6 +488,7 @@ step_done "migracoes"
 echo ""
 echo "[4/9] Build frontend (Tailwind)..."
 frontend_build_step
+devolver_compilados_do_servidor
 step_done "build do frontend"
 
 # Tudo daqui até a parada roda com o site no ar: diretórios, nginx, catálogo de

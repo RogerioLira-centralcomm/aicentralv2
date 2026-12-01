@@ -745,14 +745,29 @@
   // Como no envio (crm_v3_envio.destacar_nomes): a conta, os clientes dela e a oferta em negrito, só fora das tags.
   function negritoNomes(html, nomes) {
     var sufixo = /[\s,.-]+(LTDA\.?|S\.?\s?\/?A\.?|EIRELI|ME|EPP)\s*$/i;
-    var alvos = nomes.map(function (n) { return String(n || '').replace(sufixo, '').trim(); })
+    var limpos = nomes.map(function (n) { return String(n || '').replace(sufixo, '').trim(); })
       .filter(function (n) { return n.length >= 3; })
-      .sort(function (a, b) { return b.length - a.length; })
-      .map(function (n) { return esc(n).replace(/[.*+?^${}()|[\]\\]/g, '\\$&'); });
-    if (!alvos.length) return html;
-    // Sem lookbehind (Safari antes do 16.4 não aceita): o caractere anterior vai no grupo 1.
-    var padrao = new RegExp('(^|[^\\wÀ-ÿ&])(' + alvos.join('|') + ')(?![\\wÀ-ÿ])', 'gi');
-    var marcar = function (txt) { return txt.replace(padrao, '$1<strong>$2</strong>'); };
+      .sort(function (a, b) { return b.length - a.length; });
+    if (!limpos.length) return html;
+    // O envio compara com maiúsculas exatas, depois de passar o nome todo em CAIXA ALTA para o nome legível.
+    // Aqui: nome em caixa mista só exato ("Caixa" não pega "caixa"); nome em CAIXA ALTA sem diferenciar.
+    var regex = function (lista, flags) {
+      if (!lista.length) return null;
+      // Sem lookbehind (Safari antes do 16.4 não aceita): o caractere anterior vai no grupo 1.
+      return new RegExp('(^|[^\\wÀ-ÿ&])(' + lista.map(function (n) {
+        return esc(n).replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+      }).join('|') + ')(?![\\wÀ-ÿ])', flags);
+    };
+    var caixaAlta = function (n) { return n === n.toUpperCase() && n !== n.toLowerCase(); };
+    var padroes = [regex(limpos.filter(caixaAlta), 'gi'), regex(limpos.filter(function (n) { return !caixaAlta(n); }), 'g')]
+      .filter(Boolean);
+    var marcar = function (txt) {
+      return padroes.reduce(function (t, p) {
+        return t.split(/(<strong>[^<]*<\/strong>)/).map(function (parte, i) {
+          return i % 2 ? parte : parte.replace(p, '$1<strong>$2</strong>');  // ímpar: já em negrito
+        }).join('');
+      }, txt);
+    };
     return html.replace(/>([^<]+)</g, function (_, txt) { return '>' + marcar(txt) + '<'; })
       .replace(/^([^<]+)/, function (_, txt) { return marcar(txt); });
   }

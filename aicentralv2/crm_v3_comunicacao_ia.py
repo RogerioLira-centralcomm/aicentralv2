@@ -106,8 +106,44 @@ def _numeros(texto: str) -> set:
     return {n.replace(".", "").replace(",", "") for n in _NUMERO_RE.findall(texto or "")}
 
 
-def validar(assunto: str, corpo: str, *, fontes_numericas: str) -> List[str]:
-    """Problemas que impedem a mensagem de sair como está. Lista vazia = ok."""
+_ABERTURA_GENERICA_RE = re.compile(
+    r"^\W*(aumente|amplie|imagine|maximize|potencialize|descubra|alavanque|impulsione|transforme|otimize|"
+    r"conheça|garanta|já pensou|você sabia|que tal|em um mercado|no cenário|hoje em dia)\b",
+    re.IGNORECASE,
+)
+# Palavras que aparecem em nome de muita empresa e não identificam a conta.
+_GENERICAS = {
+    "agencia", "comunicacao", "comunicacoes", "publicidade", "propaganda", "marketing", "digital", "grupo", "brasil",
+    "servicos", "solucoes", "midia", "midias", "ltda", "estrategia", "criativa", "integrada", "branding", "consultoria",
+    "campanha", "prefeitura", "secretaria", "estado", "governo", "municipal", "associacao", "companhia", "nacional",
+}
+
+
+def _normal(texto: str) -> str:
+    import unicodedata
+    return "".join(c for c in unicodedata.normalize("NFD", (texto or "").lower()) if unicodedata.category(c) != "Mn")
+
+
+def ancoras_da_conta(conta: Dict[str, Any]) -> List[str]:
+    """Do que a abertura pode falar para não ser genérica: a conta, seus clientes/agências, campanhas recentes."""
+    nomes = [nome_legivel(conta.get("nome") or "")]
+    nomes += [nome_legivel(n) for n in conta.get("vinculados") or []]
+    nomes += [h.get("titulo") or "" for h in conta.get("historico") or []]
+    return [n for n in nomes if n.strip()]
+
+
+def _cita_ancora(paragrafo: str, ancoras: List[str]) -> bool:
+    palavras = set(re.findall(r"[a-z0-9]+", _normal(paragrafo)))
+    for ancora in ancoras:
+        tokens = [w for w in re.findall(r"[a-z0-9]+", _normal(ancora)) if w not in _GENERICAS and len(w) >= 3]
+        if any(w in palavras for w in tokens):
+            return True
+    return False
+
+
+def validar(assunto: str, corpo: str, *, fontes_numericas: str, ancoras: Optional[List[str]] = None) -> List[str]:
+    """Problemas que impedem a mensagem de sair como está. Lista vazia = ok.
+    `ancoras`: nomes que tornam a abertura específica (ver ancoras_da_conta); None pula essa checagem."""
     problemas = []
     if not (assunto or "").strip():
         problemas.append("Falta o assunto.")
@@ -123,6 +159,11 @@ def validar(assunto: str, corpo: str, *, fontes_numericas: str) -> List[str]:
         problemas.append("Há uma saudação extra no lugar de um parágrafo: \"" + extras[0][:60] + "\".")
     if _APRESENTACAO_RE.search(corpo or ""):
         problemas.append("O texto se apresenta ou apresenta a Centralcomm; corte essa parte.")
+    primeiro = (paragrafos(corpo) or [""])[0]
+    if primeiro and _ABERTURA_GENERICA_RE.search(primeiro):
+        problemas.append("A abertura é genérica (\"" + primeiro.split()[0].strip(",.") + "…\"); comece pela conta.")
+    elif primeiro and ancoras and not _cita_ancora(primeiro, ancoras):
+        problemas.append("O 1º parágrafo não cita a conta, um cliente dela nem uma campanha recente.")
     sobras = [v for v in _VARIAVEL_RE.findall(f"{assunto}\n{corpo}") if v != VARIAVEL]
     if sobras:
         problemas.append("Variável desconhecida: " + ", ".join(sorted(set(sobras))) + f". Só vale {VARIAVEL}.")
@@ -174,13 +215,22 @@ def montar_prompt(conta: Dict[str, Any], oferta: Dict[str, Any], cta: str, *, ex
         f"exatamente {PARAGRAFOS} parágrafos. Sem despedida nem assinatura (a assinatura é colocada no envio).\n"
         "- Não se apresente nem apresente a Centralcomm (nada de \"sou o\", \"meu nome é\", \"a Centralcomm é\"). "
         "Nada de \"espero que esteja bem\".\n"
-        "- Comece pelo resultado ou pela oportunidade para o destinatário. Benefício antes de recurso.\n"
+        "- O 1º parágrafo é sobre ESTA conta: cite o nome dela, um cliente dela ou uma campanha recente do histórico "
+        "e diga a oportunidade concreta para ela. Nada que serviria para qualquer empresa. Não comece com verbo no "
+        "imperativo (Aumente, Imagine, Maximize, Potencialize, Descubra) nem com \"Você sabia\".\n"
+        "- Benefício antes de recurso.\n"
         "- Use dados: cite pelo menos um número da ficha da oferta ou do histórico. "
         "NUNCA use número que não esteja na ficha ou no histórico.\n"
         "- O último parágrafo é uma pergunta curta e fácil de responder (um único pedido).\n"
         "- Tom direto, sem jargão, sem emojis, sem listas com marcadores.\n"
         "- Escreva os nomes de empresas exatamente como vierem abaixo.\n"
         f"- {regra_tipo}\n"
+        "Estrutura do corpo (linha em branco entre os blocos):\n"
+        f"{SAUDACAO}\n\n"
+        "[1º parágrafo: a conta pelo nome (ou um cliente dela, ou uma campanha recente) e a oportunidade para ela]\n\n"
+        "[2º parágrafo: a oferta com os dados da ficha]\n\n"
+        "[3º parágrafo: por que serve a esta conta" + (" e a seus clientes, citados pelo nome" if agencia else "") + "]\n\n"
+        "[4º parágrafo: a pergunta da chamada para ação]\n"
         "Responda só com JSON: {\"assunto\": \"até 60 caracteres, sem a variável\", \"corpo\": \"...\"}"
     )
     oferta_txt = (
@@ -263,13 +313,19 @@ def gerar(
     user = prompt["user"] + _pedido_acao(acao, assunto, corpo)
 
     resultado = _parse(chamar(prompt["system"], user))
-    problemas = validar(resultado["assunto"], resultado["corpo"], fontes_numericas=fontes)
+    ancoras = ancoras_da_conta(conta)
+    problemas = validar(resultado["assunto"], resultado["corpo"], fontes_numericas=fontes, ancoras=ancoras)
     if problemas:
+        dica = ""
+        if any("não cita a conta" in p or "abertura é genérica" in p for p in problemas):
+            dica = ("\nO 1º parágrafo deve começar citando um destes nomes: "
+                    + ", ".join(ancoras[:6]) + ".")
         retry = (user + "\n\nSua versão anterior:\n" + json.dumps(resultado, ensure_ascii=False)
-                 + "\nCorrija estes problemas e devolva o JSON completo:\n- " + "\n- ".join(problemas))
+                 + "\nCorrija estes problemas e devolva o JSON completo, com a saudação e exatamente "
+                 + f"{PARAGRAFOS} parágrafos:\n- " + "\n- ".join(problemas) + dica)
         try:
             segunda = _parse(chamar(prompt["system"], retry))
-            problemas_2 = validar(segunda["assunto"], segunda["corpo"], fontes_numericas=fontes)
+            problemas_2 = validar(segunda["assunto"], segunda["corpo"], fontes_numericas=fontes, ancoras=ancoras)
             if len(problemas_2) <= len(problemas):
                 resultado, problemas = segunda, problemas_2
         except ErroIA:

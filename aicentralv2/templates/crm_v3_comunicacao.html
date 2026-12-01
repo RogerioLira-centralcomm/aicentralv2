@@ -5,11 +5,11 @@
 {% block page_subtitle %}Comunicação em massa por carteira{% endblock %}
 
 {% block styles %}
-<link rel="stylesheet" href="{{ url_for('static', filename='css/crm_v3_comunicacao.css') }}?v=5">
+<link rel="stylesheet" href="{{ url_for('static', filename='css/crm_v3_comunicacao.css') }}?v=6">
 {% endblock %}
 
 {% block content %}
-<div class="crm-com-page" id="crm-com" data-painel="pessoas"
+<div class="crm-com-page" id="crm-com"
      data-executivo-inicial="{{ executivo_inicial or '' }}">
   <header class="crm-com-header">
     <div>
@@ -45,7 +45,7 @@
         <label class="crm-com-field crm-com-field-inline">
           <span>Ficha</span>
           <select id="crm-com-oferta-sel" class="crm-com-input">
-            <option value="">Nova oferta…</option>
+            <option value="">Sem ficha (roteiro livre)</option>
           </select>
         </label>
         <button type="button" id="crm-com-salvar-oferta" class="crm-com-btn crm-com-btn-sm">Salvar ficha</button>
@@ -104,6 +104,7 @@
           <label class="crm-com-check"><input type="checkbox" id="crm-com-todas"> Todas desta aba</label>
           <label class="crm-com-check crm-com-muted"><input type="checkbox" id="crm-com-sem-email"> Mostrar sem e-mail</label>
         </div>
+        <p class="crm-com-dica">Cada conta recebe em até 2 pessoas, escolhidas pelo cargo. Abra a conta (▸) para trocar quem recebe.</p>
         <div class="crm-com-legenda" aria-hidden="true">
           <span><i class="crm-com-ponto is-ok"></i>pronta</span>
           <span><i class="crm-com-ponto is-revisar"></i>revisar</span>
@@ -114,25 +115,10 @@
       <ul id="crm-com-contas" class="crm-com-list" aria-label="Contas"></ul>
     </section>
 
-    <section class="crm-com-col crm-com-col-pessoas" aria-labelledby="crm-com-h-pessoas">
-      <div class="crm-com-col-head">
-        <div class="crm-com-painel-tabs" role="tablist" aria-label="Painel da conta">
-          <button type="button" role="tab" data-painel-tab="pessoas" aria-selected="true">Pessoas</button>
-          <button type="button" role="tab" data-painel-tab="mensagem" aria-selected="false">Mensagem <span data-painel-ponto class="crm-com-ponto"></span></button>
-        </div>
-        <h2 id="crm-com-h-pessoas" class="crm-com-h-larga">2. Pessoas</h2>
-        <div id="crm-com-conta-info" class="crm-com-conta-info">Clique numa conta para ver as pessoas.</div>
-      </div>
-      <div id="crm-com-pessoas" class="crm-com-pessoas"></div>
-    </section>
-
     <section class="crm-com-col crm-com-col-msg" aria-labelledby="crm-com-h-msg">
       <div class="crm-com-col-head">
-        <div class="crm-com-painel-tabs" role="tablist" aria-label="Painel da conta">
-          <button type="button" role="tab" data-painel-tab="pessoas" aria-selected="false">Pessoas</button>
-          <button type="button" role="tab" data-painel-tab="mensagem" aria-selected="true">Mensagem <span data-painel-ponto class="crm-com-ponto"></span></button>
-        </div>
-        <h2 id="crm-com-h-msg" class="crm-com-h-larga">3. Mensagem <span id="crm-com-msg-conta" class="crm-com-h-conta"></span></h2>
+        <h2 id="crm-com-h-msg">2. Mensagem <span id="crm-com-msg-conta" class="crm-com-h-conta"></span></h2>
+        <div id="crm-com-conta-info" class="crm-com-conta-info"></div>
       </div>
       <div id="crm-com-mensagem" class="crm-com-mensagem">
         <p class="crm-com-vazio">Preencha o roteiro e clique em Gerar mensagens.</p>
@@ -140,10 +126,10 @@
     </section>
 
     <section class="crm-com-col crm-com-col-envio" aria-labelledby="crm-com-h-envio">
-      <div class="crm-com-col-head"><h2 id="crm-com-h-envio">4. Envio em massa</h2></div>
+      <div class="crm-com-col-head"><h2 id="crm-com-h-envio">3. Envio em massa</h2></div>
       <div id="crm-com-resumo" class="crm-com-resumo"></div>
     </section>
   </div>
 </div>
-<script src="{{ url_for('static', filename='js/crm_v3_comunicacao.js') }}?v=5"></script>
+<script src="{{ url_for('static', filename='js/crm_v3_comunicacao.js') }}?v=6"></script>
 {% endblock %}

@@ -344,14 +344,24 @@ def salvar_oferta(oferta: Dict[str, Any], usuario_id: Optional[int]) -> Dict[str
 _COLUNAS_CONTA = "id_cliente, segmento, assunto, corpo, status_ia, avisos, editado_manual, selecionados"
 
 
-def carregar_rascunho(executivo_id: int) -> Optional[Dict[str, Any]]:
+QUALQUER = object()
+
+
+def carregar_rascunho(executivo_id: int, id_oferta: Any = QUALQUER) -> Optional[Dict[str, Any]]:
+    """Rascunho do executivo. Cada ficha tem o seu (mensagens, seleção, CTA): `id_oferta` escolhe a ficha,
+    None é o roteiro sem ficha e QUALQUER devolve o mais recente (abertura da página)."""
     def run(cur):
-        campanhas = _consultar(cur, """
+        filtro, params = "", [executivo_id]
+        if id_oferta is None:
+            filtro = "AND id_oferta IS NULL"
+        elif id_oferta is not QUALQUER:
+            filtro, params = "AND id_oferta = %s", [executivo_id, int(id_oferta)]
+        campanhas = _consultar(cur, f"""
             SELECT id, id_executivo, id_oferta, oferta, cta, status, atualizado_em
               FROM crm_v3_campanhas
-             WHERE id_executivo = %s AND status = 'rascunho'
+             WHERE id_executivo = %s AND status = 'rascunho' {filtro}
              ORDER BY atualizado_em DESC LIMIT 1
-        """, (executivo_id,))
+        """, params)
         if not campanhas:
             return None
         campanha = campanhas[0]
@@ -369,7 +379,8 @@ def salvar_rascunho(executivo_id: int, campanha_id: Optional[int], oferta: Dict[
     def run(cur):
         if campanha_id:
             cur.execute("""
-                UPDATE crm_v3_campanhas SET oferta = %s, id_oferta = %s, cta = %s, atualizado_em = NOW()
+                UPDATE crm_v3_campanhas
+                   SET oferta = %s, id_oferta = COALESCE(id_oferta, %s), cta = %s, atualizado_em = NOW()
                  WHERE id = %s AND id_executivo = %s AND status = 'rascunho' RETURNING id
             """, (Json(oferta), id_oferta, cta, campanha_id, executivo_id))
             row = cur.fetchone()
@@ -559,8 +570,18 @@ def api_rascunho():
     executivo, erro = _resolver_executivo(request.args.get("executivo"))
     if erro:
         return erro
+    oferta = request.args.get("oferta")  # ausente: o mais recente; "" ou "sem": sem ficha; número: a ficha
     try:
-        return jsonify({"success": True, "data": carregar_rascunho(executivo["id"])})
+        if oferta is None:
+            alvo = QUALQUER
+        elif oferta in ("", "sem"):
+            alvo = None
+        else:
+            alvo = int(oferta)
+    except ValueError:
+        return _erro("Ficha inválida.")
+    try:
+        return jsonify({"success": True, "data": carregar_rascunho(executivo["id"], alvo)})
     except MigracaoPendente:
         return jsonify({"success": True, "data": None, "migracao_pendente": True})
 
@@ -648,7 +669,8 @@ def api_validar():
         return _erro("Esta conta não é da carteira do executivo.", 404)
     assunto, corpo = str(data.get("assunto") or ""), str(data.get("corpo") or "")
     cta = str(data.get("cta") or "").strip()[:300]
-    avisos = ia.validar(assunto, corpo, fontes_numericas=ia.fontes_numericas(conta, oferta, cta))
+    avisos = ia.validar(assunto, corpo, fontes_numericas=ia.fontes_numericas(conta, oferta, cta),
+                        ancoras=ia.ancoras_da_conta(conta))
     return jsonify({"success": True, "data": {
         "status_ia": "revisar" if avisos else "ok", "avisos": avisos,
         "palavras": ia.contar_palavras(corpo), "paragrafos": len(ia.paragrafos(corpo)),

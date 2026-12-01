@@ -47,6 +47,29 @@ class ValidarTest(TestCase):
         cta_curta = BOM.replace("Faz sentido marcarmos uma conversa esta semana?", "Conversamos amanhã?")
         self.assertEqual(ia.validar("A", cta_curta, fontes_numericas=self.fontes), [])
 
+    def test_abertura_generica_do_apolo_e_barrada(self):
+        generico = ("{primeiro_nome},\n\nAumente o alcance das campanhas dos seus clientes com o PDOOH MAX. Com um CPM "
+                    "médio 30% menor, você otimiza o orçamento.\n\nCom 1.200 telas em 40 cidades, a campanha fica ativa.\n\n"
+                    "Imagine a Marca Alfa com segmentação precisa.\n\nPodemos marcar 15 minutos esta semana?")
+        problemas = ia.validar("A", generico, fontes_numericas=self.fontes + " 30 15",
+                               ancoras=ia.ancoras_da_conta(AGENCIA))
+        self.assertTrue(any("abertura é genérica" in p for p in problemas), problemas)
+
+    def test_primeiro_paragrafo_precisa_citar_a_conta(self):
+        sem_conta = BOM.replace("a Marca Alfa e a Marca Gama podem aparecer", "suas campanhas podem aparecer")
+        problemas = ia.validar("A", sem_conta, fontes_numericas=self.fontes, ancoras=ia.ancoras_da_conta(AGENCIA))
+        self.assertTrue(any("não cita a conta" in p for p in problemas), problemas)
+        # citar a própria conta, um cliente dela ou uma campanha recente vale
+        for trecho in ("a Agência Beta pode aparecer", "a Marca Gama pode aparecer", "depois do Sicoob Novembro, vale aparecer"):
+            ok = BOM.replace("a Marca Alfa e a Marca Gama podem aparecer", trecho)
+            self.assertEqual(ia.validar("A", ok, fontes_numericas=self.fontes, ancoras=ia.ancoras_da_conta(AGENCIA)), [], trecho)
+
+    def test_palavra_generica_do_nome_nao_conta_como_citacao(self):
+        conta = dict(AGENCIA, nome="AGÊNCIA NACIONAL", vinculados=[], historico=[])
+        corpo = BOM.replace("a Marca Alfa e a Marca Gama podem aparecer", "sua agência pode aparecer")
+        problemas = ia.validar("A", corpo, fontes_numericas=self.fontes, ancoras=ia.ancoras_da_conta(conta))
+        self.assertTrue(any("não cita a conta" in p for p in problemas), problemas)
+
     def test_so_aceita_primeiro_nome_como_variavel(self):
         problemas = ia.validar("Oi {empresa}", BOM, fontes_numericas=self.fontes)
         self.assertTrue(any("{empresa}" in p for p in problemas), problemas)
@@ -68,7 +91,8 @@ class PromptTest(TestCase):
 
     def test_regras_do_apolo_no_prompt(self):
         system = ia.montar_prompt(AGENCIA, OFERTA, "", executivo_nome="X")["system"]
-        for trecho in ("150 palavras", "exatamente 4 parágrafos", "Não se apresente", "NUNCA use número"):
+        for trecho in ("150 palavras", "exatamente 4 parágrafos", "Não se apresente", "NUNCA use número",
+                       "O 1º parágrafo é sobre ESTA conta", "Aumente, Imagine"):
             self.assertIn(trecho, system)
 
 
@@ -254,3 +278,20 @@ class RotasFase2Test(TestCase):
             "corpo": BOM.replace("40 cidades", "55 cidades")}).get_json()
         self.assertEqual(r["data"]["status_ia"], "revisar")
         self.assertTrue(any("55" in a for a in r["data"]["avisos"]))
+
+
+class RascunhoPorFichaTest(TestCase):
+    @patch.object(com, "_executivos", return_value=EXECS)
+    def test_parametro_oferta_escolhe_o_rascunho(self, _):
+        client = _app().test_client()
+        with client.session_transaction() as s:
+            s.update(ADMIN)
+        with patch.object(com, "carregar_rascunho", return_value=None) as carregar:
+            client.get("/crm-v3/api/comunicacao/rascunho?executivo=52")
+            client.get("/crm-v3/api/comunicacao/rascunho?executivo=52&oferta=7")
+            client.get("/crm-v3/api/comunicacao/rascunho?executivo=52&oferta=sem")
+            ruim = client.get("/crm-v3/api/comunicacao/rascunho?executivo=52&oferta=x")
+        alvos = [c.args[1] for c in carregar.call_args_list]
+        self.assertIs(alvos[0], com.QUALQUER)
+        self.assertEqual(alvos[1:], [7, None])
+        self.assertEqual(ruim.status_code, 400)

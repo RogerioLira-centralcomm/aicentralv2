@@ -25,6 +25,17 @@ def _provided_token() -> str:
     ).strip()
 
 
+def _aplicar_campanha_crm_v3(event):
+    """Abertura, clique, bounce e descadastro das mensagens da comunicação em massa (CRM v3)."""
+    from . import db
+    from . import crm_v3_envio
+
+    conn = db.get_db()
+    with conn.cursor() as cur:
+        crm_v3_envio.aplicar_evento_brevo(cur, event)
+    conn.commit()
+
+
 @bp.route("/webhook", methods=["POST"])
 def receive_brevo_webhook():
     """Aceita eventos sem expor payload ou credenciais nos logs da aplicação."""
@@ -49,6 +60,10 @@ def receive_brevo_webhook():
     for event in events:
         if not isinstance(event, dict):
             continue
+        try:
+            _aplicar_campanha_crm_v3(event)
+        except Exception:  # noqa: BLE001 — a campanha não pode derrubar o lote
+            logger.warning("Webhook Brevo: evento não aplicado à campanha do CRM v3.", exc_info=True)
         try:
             apply_brevo_event(event)
         except Exception:  # um evento ruim não derruba o lote; a Brevo reenviaria tudo

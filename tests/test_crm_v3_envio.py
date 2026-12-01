@@ -1,0 +1,98 @@
+from unittest import TestCase
+from unittest.mock import MagicMock, patch
+
+from flask import Flask
+
+from aicentralv2 import crm_v3_envio as envio
+
+
+def _app():
+    app = Flask("t")
+    app.config["SECRET_KEY"] = "segredo-de-teste"
+    return app
+
+
+class TokenDescadastroTest(TestCase):
+    def test_ida_e_volta_e_adulteracao(self):
+        with _app().app_context():
+            tok = envio.token_descadastro("Ana@Beta.com")
+            self.assertEqual(envio.email_do_token(tok), "ana@beta.com")
+            self.assertIsNone(envio.email_do_token(tok[:-1] + ("0" if tok[-1] != "0" else "1")))
+            self.assertIsNone(envio.email_do_token("lixo"))
+
+
+class TextoTest(TestCase):
+    def test_personaliza_so_o_primeiro_nome(self):
+        self.assertEqual(envio.personalizar("{primeiro_nome}, oi", "Ana Paula Moreira"), "Ana, oi")
+        self.assertEqual(envio.personalizar("{primeiro_nome}, oi", ""), ", oi")
+
+    def test_email_interno_e_invalido_nao_entram(self):
+        self.assertTrue(envio._email_valido("ana@beta.com"))
+        self.assertFalse(envio._email_valido("ana@centralcomm.media"))
+        self.assertFalse(envio._email_valido("ana-sem-arroba"))
+
+
+class MontarHtmlTest(TestCase):
+    def test_tem_assinatura_e_descadastro_da_pessoa(self):
+        with _app().app_context():
+            prefs = {"modelo_assinatura": "essencial", "telefone": "(31) 99930-1638"}
+            html, texto = envio.montar_html("Ana,\n\nOi.", prefs, "João Figueiredo", "joao@centralcomm.media", "ana@beta.com")
+            self.assertIn("joao@centralcomm.media", html)
+            self.assertIn("/crm-v3/descadastro/", html)
+            self.assertIn("Não quer mais receber", texto)
+
+
+class FilaTest(TestCase):
+    """enfileirar: pula inválidos, opt-out, bounce e repetidos; só conta 'ok' e marcadas."""
+
+    def _cur(self):
+        cur = MagicMock()
+        cur.fetchone.side_effect = [{"id": 1}]
+        contas = [
+            {"id_cliente": 10, "assunto": "A", "corpo": "{primeiro_nome}, oi", "selecionados": [1, 2, 3, 4], "status_ia": "ok"},
+            {"id_cliente": 11, "assunto": "B", "corpo": "{primeiro_nome}, oi", "selecionados": [5], "status_ia": "revisar"},
+        ]
+        contatos = [
+            {"id_contato_cliente": 1, "id_cliente": 10, "nome_completo": "Ana Paula", "email": "ana@beta.com"},
+            {"id_contato_cliente": 2, "id_cliente": 10, "nome_completo": "Bia", "email": "bia@centralcomm.media"},
+            {"id_contato_cliente": 3, "id_cliente": 10, "nome_completo": "Caio", "email": "caio@gama.com"},
+            {"id_contato_cliente": 4, "id_cliente": 10, "nome_completo": "Dani", "email": "ana@beta.com"},
+            {"id_contato_cliente": 5, "id_cliente": 11, "nome_completo": "Edu", "email": "edu@x.com"},
+        ]
+        optout = [{"email": "caio@gama.com"}]
+        invalidos = []
+        cur.fetchall.side_effect = [contas, contatos, optout, invalidos]
+        return cur
+
+    def test_fila_so_com_quem_pode_receber(self):
+        cur = self._cur()
+        with _app().app_context(), patch.object(envio, "montar_html", return_value=("<p>x</p>", "x")):
+            c = envio.enfileirar(cur, 1, {"nome": "João", "email": "joao@centralcomm.media"}, {})
+        self.assertEqual(c, {"fila": 1, "pulado": 3})
+        inserts = [call.args[1] for call in cur.execute.call_args_list if "INSERT INTO crm_v3_campanha_envios" in call.args[0]]
+        self.assertEqual(len(inserts), 4)
+        self.assertEqual(sorted(i[9] for i in inserts), ["fila", "pulado", "pulado", "pulado"])
+        self.assertEqual(next(i for i in inserts if i[9] == "fila")[3], "ana@beta.com")
+
+    def test_evento_brevo_marca_campo_certo(self):
+        cur = MagicMock()
+        cur.fetchone.return_value = {"email": "ana@beta.com"}
+        self.assertTrue(envio.aplicar_evento_brevo(cur, {"event": "opened", "message-id": "<m1>"}))
+        self.assertIn("aberto_em", cur.execute.call_args.args[0])
+        self.assertFalse(envio.aplicar_evento_brevo(cur, {"event": "delivered", "message-id": "<m1>"}))
+        self.assertFalse(envio.aplicar_evento_brevo(cur, {"event": "opened", "message-id": ""}))
+
+
+class LoopTest(TestCase):
+    def test_para_no_limite_diario_e_nao_envia(self):
+        cur = MagicMock()
+        conn = MagicMock()
+        conn.cursor.return_value.__enter__.return_value = cur
+        fake_envio = {"id": 9, "remetente": "joao@centralcomm.media", "email": "ana@beta.com", "nome": "Ana",
+                      "assunto": "A", "html_final": "<p>x</p>", "texto_final": "x"}
+        with patch.object(envio, "_proximo", return_value=fake_envio), \
+                patch.object(envio, "_enviados_hoje", return_value=envio.LIMITE_DIA), \
+                patch("aicentralv2.db.get_db", return_value=conn), \
+                patch("aicentralv2.services.brevo_service.BrevoService") as brevo:
+            envio._loop(_app(), 1)
+        brevo.assert_not_called()

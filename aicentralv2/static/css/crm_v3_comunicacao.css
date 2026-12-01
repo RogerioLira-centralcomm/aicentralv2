@@ -275,3 +275,18 @@
 .crm-com-assin h3 { margin: 0; font-size: 0.75rem; font-weight: 600; color: #334155; text-transform: uppercase; letter-spacing: 0.03em; }
 .crm-com-assin-preview { border: 1px solid #e2e8f0; border-radius: 6px; padding: 10px; background: #fcfcfd; overflow-x: auto; }
 .crm-com-assin-preview a { color: #2563eb; }
+
+/* Envio (fase 4) */
+.crm-com-envio { padding: 10px 12px; border-top: 1px solid #e2e8f0; display: flex; flex-direction: column; gap: 8px; }
+.crm-com-envio-totais { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 6px; font-size: 0.75rem; color: #475569; }
+.crm-com-envio-totais b { display: block; font-size: 1.05rem; color: #0f172a; font-variant-numeric: tabular-nums; }
+.crm-com-envio-lista { list-style: none; margin: 0; padding: 0; max-height: 260px; overflow-y: auto; font-size: 0.75rem; }
+.crm-com-envio-lista li { display: flex; justify-content: space-between; gap: 8px; padding: 4px 0; border-bottom: 1px solid #f1f5f9; }
+.crm-com-envio-lista .e-nome { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.crm-com-envio-lista .e-st { color: #64748b; white-space: nowrap; }
+.crm-com-envio-lista .e-st.is-erro { color: #b91c1c; }
+.crm-com-envio-lista .e-st.is-ok { color: #166534; }
+.crm-com-modal { position: fixed; inset: 0; background: rgba(15, 23, 42, 0.45); display: flex; align-items: center; justify-content: center; z-index: 60; }
+.crm-com-modal[hidden] { display: none; }
+.crm-com-modal-caixa { background: #fff; border-radius: 10px; padding: 18px; width: min(460px, 92vw); display: flex; flex-direction: column; gap: 12px; }
+.crm-com-modal-caixa h2 { margin: 0; font-size: 1rem; }

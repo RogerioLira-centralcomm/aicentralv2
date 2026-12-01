@@ -50,7 +50,18 @@
     assinModelo: document.getElementById('crm-com-assin-modelo'),
     assinPreview: document.getElementById('crm-com-assin-preview'),
     assinSalvar: document.getElementById('crm-com-assin-salvar'),
-    assinStatus: document.getElementById('crm-com-assin-status')
+    assinStatus: document.getElementById('crm-com-assin-status'),
+    teste: document.getElementById('crm-com-teste'),
+    enviar: document.getElementById('crm-com-enviar'),
+    envioMsg: document.getElementById('crm-com-envio-msg'),
+    envioTotais: document.getElementById('crm-com-envio-totais'),
+    envioLista: document.getElementById('crm-com-envio-lista'),
+    modal: document.getElementById('crm-com-modal'),
+    modalResumo: document.getElementById('crm-com-modal-resumo'),
+    modalRemetente: document.getElementById('crm-com-modal-remetente'),
+    modalOk: document.getElementById('crm-com-modal-ok'),
+    modalCancelar: document.getElementById('crm-com-modal-cancelar'),
+    modalConfirmar: document.getElementById('crm-com-modal-confirmar')
   };
 
   var MAX_PALAVRAS = 150;
@@ -285,6 +296,7 @@
   }
 
   function render() {
+    atualizarBotoesEnvio();
     renderTabs();
     renderContas();
     renderContaInfo();
@@ -346,6 +358,127 @@
       status(textoErro(err, 'Falha ao carregar a carteira.'), true);
     });
   }
+
+  // ------------------------------------------------------------ envio (fase 4)
+
+  var ENVIO_POLL_MS = 4000;
+  var envioTimer = null;
+
+  // Mensagens e seleção vão ao servidor antes de enviar, para a fila pegar o que está na tela.
+  function gravarTudo() {
+    return Promise.all(Object.keys(state.mensagens).map(function (id) { return salvarConta(Number(id)); }));
+  }
+
+  function prontasParaEnvio() {
+    return state.contas.filter(function (c) {
+      var m = state.mensagens[c.id];
+      return m && m.status_ia === 'ok' && m.corpo && selecionadasDa(c) > 0;
+    });
+  }
+
+  function pessoasDe(contas) {
+    return contas.reduce(function (n, c) { return n + selecionadasDa(c); }, 0);
+  }
+
+  function atualizarBotoesEnvio() {
+    var temRascunho = !!state.rascunhoId && !state.migracaoPendente;
+    var prontas = state.executivo ? prontasParaEnvio() : [];
+    el.enviar.disabled = !temRascunho || !prontas.length;
+    el.teste.disabled = !temRascunho || !prontas.length;
+    if (!state.executivo) return;
+    if (!temRascunho) el.envioMsg.textContent = 'Gere as mensagens antes de enviar.';
+    else if (!prontas.length) el.envioMsg.textContent = 'Nenhuma mensagem pronta para enviar.';
+    else el.envioMsg.textContent = '';
+  }
+
+  function renderEnvio(dados) {
+    var c = dados.contagem;
+    el.envioTotais.innerHTML =
+      '<div><b>' + c.enviado + '</b>enviados</div>' +
+      '<div><b>' + (c.abertos || 0) + '</b>abertos</div>' +
+      '<div><b>' + (c.clicados || 0) + '</b>clicaram</div>' +
+      '<div><b>' + (c.respondeu || 0) + '</b>responderam</div>' +
+      '<div><b>' + (c.bounce || 0) + '</b>voltaram</div>' +
+      '<div><b>' + (c.fila + c.enviando) + '</b>na fila</div>';
+    el.envioLista.innerHTML = dados.envios.map(function (e) {
+      var rotulo = { fila: 'na fila', enviando: 'enviando', enviado: 'enviado', erro: 'erro', pulado: 'não enviado' }[e.status] || e.status;
+      var extra = [];
+      if (e.aberto_em) extra.push('abriu');
+      if (e.clicado_em) extra.push('clicou');
+      if (e.respondeu_em) extra.push('respondeu');
+      if (e.bounce_em) extra.push('voltou');
+      if (e.optout_em) extra.push('descadastrou');
+      var st = rotulo + (extra.length ? ' · ' + extra.join(', ') : '') + (e.erro ? ' — ' + e.erro : '');
+      var classe = e.status === 'erro' ? 'is-erro' : (e.status === 'enviado' ? 'is-ok' : '');
+      return '<li><span class="e-nome" title="' + esc(e.email) + '">' + esc(e.nome || e.email) + '</span>' +
+        '<span class="e-st ' + classe + '">' + esc(st) + '</span></li>';
+    }).join('');
+  }
+
+  function consultarEnvio() {
+    if (!state.rascunhoId) return Promise.resolve();
+    return api('/campanhas/' + state.rascunhoId + '/progresso').then(function (body) {
+      renderEnvio(body.data);
+      var c = body.data.contagem;
+      var ativo = c.fila + c.enviando > 0;
+      if (ativo) {
+        el.envioMsg.textContent = 'Enviando… pode fechar a página: o envio continua no servidor.';
+        clearTimeout(envioTimer);
+        envioTimer = setTimeout(consultarEnvio, ENVIO_POLL_MS);
+      } else {
+        el.envioMsg.textContent = c.enviado ? 'Envio concluído.' : '';
+      }
+    }).catch(function () { /* sem campanha enviada ainda */ });
+  }
+
+  function abrirModal() {
+    var contas = prontasParaEnvio();
+    el.modalResumo.innerHTML = '<p>Vai sair para <b>' + pessoasDe(contas) + '</b> pessoas em <b>' + contas.length +
+      '</b> contas, uma mensagem por pessoa, com o nome de cada uma.</p>' +
+      '<p>Quem não puder receber (sem e-mail, interno, descadastrado ou com bounce antes) fica de fora.</p>';
+    el.modalRemetente.textContent = state.executivo.email || state.executivo.nome;
+    el.modalOk.checked = false;
+    el.modalConfirmar.disabled = true;
+    el.modal.hidden = false;
+  }
+
+  function fecharModal() { el.modal.hidden = true; }
+
+  el.enviar.addEventListener('click', function () {
+    gravarTudo().then(abrirModal).catch(function (err) { status(textoErro(err), true); });
+  });
+
+  el.modalOk.addEventListener('change', function () { el.modalConfirmar.disabled = !el.modalOk.checked; });
+  el.modalCancelar.addEventListener('click', fecharModal);
+  el.modal.addEventListener('click', function (ev) { if (ev.target === el.modal) fecharModal(); });
+  document.addEventListener('keydown', function (ev) { if (ev.key === 'Escape' && !el.modal.hidden) fecharModal(); });
+
+  el.modalConfirmar.addEventListener('click', function () {
+    if (!el.modalOk.checked) return;
+    el.modalConfirmar.disabled = true;
+    api('/campanhas/' + state.rascunhoId + '/enviar', { method: 'POST' }).then(function (body) {
+      fecharModal();
+      el.envioMsg.textContent = 'Fila criada: ' + body.data.fila + ' e-mails. Enviando…';
+      consultarEnvio();
+    }).catch(function (err) {
+      el.envioMsg.textContent = textoErro(err, 'Não foi possível enviar.');
+    }).then(function () {
+      el.modalConfirmar.disabled = !el.modalOk.checked;
+    });
+  });
+
+  el.teste.addEventListener('click', function () {
+    el.teste.disabled = true;
+    gravarTudo().then(function () {
+      return api('/campanhas/' + state.rascunhoId + '/teste', { method: 'POST' });
+    }).then(function (body) {
+      el.envioMsg.textContent = 'Teste enviado para ' + body.data.enviado_para + '.';
+    }).catch(function (err) {
+      el.envioMsg.textContent = textoErro(err, 'Não foi possível enviar o teste.');
+    }).then(function () {
+      atualizarBotoesEnvio();
+    });
+  });
 
   // ------------------------------------------------------------ assinatura do executivo selecionado
 

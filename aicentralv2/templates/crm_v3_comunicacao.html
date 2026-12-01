@@ -5,7 +5,7 @@
 {% block page_subtitle %}Comunicação em massa por carteira{% endblock %}
 
 {% block styles %}
-<link rel="stylesheet" href="{{ url_for('static', filename='css/crm_v3_comunicacao.css') }}?v=7">
+<link rel="stylesheet" href="{{ url_for('static', filename='css/crm_v3_comunicacao.css') }}?v=8">
 {% endblock %}
 
 {% block content %}
@@ -30,6 +30,18 @@
   </header>
 
   <div id="crm-com-status" class="crm-com-status" role="status" aria-live="polite" hidden></div>
+
+  <div class="crm-com-modal" id="crm-com-modal" hidden role="dialog" aria-modal="true" aria-labelledby="crm-com-modal-titulo">
+    <div class="crm-com-modal-caixa">
+      <h2 id="crm-com-modal-titulo">Enviar agora?</h2>
+      <div id="crm-com-modal-resumo"></div>
+      <label class="crm-com-check"><input type="checkbox" id="crm-com-modal-ok"> Confirmo: os e-mails saem de <b id="crm-com-modal-remetente"></b> com a assinatura dele.</label>
+      <div class="crm-com-msg-acoes">
+        <button type="button" id="crm-com-modal-cancelar" class="crm-com-btn">Cancelar</button>
+        <button type="button" id="crm-com-modal-confirmar" class="crm-com-btn crm-com-btn-primario" disabled>Enviar</button>
+      </div>
+    </div>
+  </div>
 
   <section class="crm-com-roteiro" id="crm-com-roteiro" aria-labelledby="crm-com-h-roteiro">
     <div class="crm-com-roteiro-barra">
@@ -128,6 +140,15 @@
     <section class="crm-com-col crm-com-col-envio" aria-labelledby="crm-com-h-envio">
       <div class="crm-com-col-head"><h2 id="crm-com-h-envio">3. Envio em massa</h2></div>
       <div id="crm-com-resumo" class="crm-com-resumo"></div>
+      <div class="crm-com-envio" id="crm-com-envio">
+        <div class="crm-com-msg-acoes">
+          <button type="button" id="crm-com-teste" class="crm-com-btn crm-com-btn-sm">Enviar teste para mim</button>
+          <button type="button" id="crm-com-enviar" class="crm-com-btn crm-com-btn-primario crm-com-btn-sm" disabled>Enviar tudo</button>
+        </div>
+        <p id="crm-com-envio-msg" class="crm-com-sub" aria-live="polite"></p>
+        <div id="crm-com-envio-totais" class="crm-com-envio-totais"></div>
+        <ul id="crm-com-envio-lista" class="crm-com-envio-lista"></ul>
+      </div>
       <div class="crm-com-assin" id="crm-com-assin" hidden>
         <h3>Assinatura de <span id="crm-com-assin-nome"></span></h3>
         <label class="crm-com-field"><span>Modelo</span>
@@ -142,5 +163,5 @@
     </section>
   </div>
 </div>
-<script src="{{ url_for('static', filename='js/crm_v3_comunicacao.js') }}?v=7"></script>
+<script src="{{ url_for('static', filename='js/crm_v3_comunicacao.js') }}?v=8"></script>
 {% endblock %}

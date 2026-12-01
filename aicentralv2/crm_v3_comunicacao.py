@@ -747,3 +747,150 @@ def api_assinatura():
         _rollback()
         return _erro("Não foi possível salvar a assinatura agora.", 500)
     return jsonify({"success": True, "data": _resposta_assinatura(executivo, {**atual, **campos})})
+
+
+# ---------------------------------------------------------------- envio (fase 4)
+
+def _executivo_completo(executivo_id: int) -> Optional[Dict[str, Any]]:
+    return next((e for e in _executivos() if e["id"] == int(executivo_id)), None)
+
+
+@bp.route("/api/comunicacao/campanhas/<int:campanha_id>/enviar", methods=["POST"])
+@centralcomm_required_api
+def api_enviar(campanha_id):
+    from . import crm_v3_envio as envio
+    from . import db
+
+    try:
+        executivo_id = executivo_do_rascunho(campanha_id)
+    except MigracaoPendente:
+        return _migracao_pendente()
+    if executivo_id is None:
+        return _erro("Campanha não encontrada ou já enviada.", 404)
+    executivo, erro = _resolver_executivo(executivo_id)
+    if erro:
+        return erro
+    try:
+        conn = db.get_db()
+        with conn.cursor() as cur:
+            contagem = envio.enfileirar(cur, campanha_id, executivo, _pref_assinatura(executivo["id"]))
+        if contagem["fila"] == 0:
+            conn.rollback()  # nada a enviar: a campanha continua rascunho
+            return _erro("Nenhuma pessoa para enviar: confira se as mensagens estão prontas e se há pessoas marcadas.")
+        conn.commit()
+    except LookupError as exc:
+        return _erro(str(exc), 404)
+    except Exception:  # noqa: BLE001
+        logger.exception("crm_v3_comunicacao: falha ao enfileirar campanha %s", campanha_id)
+        _rollback()
+        return _erro("Não foi possível montar a fila agora.", 500)
+    envio.iniciar(campanha_id)
+    return jsonify({"success": True, "data": contagem})
+
+
+@bp.route("/api/comunicacao/campanhas/<int:campanha_id>/teste", methods=["POST"])
+@centralcomm_required_api
+def api_teste(campanha_id):
+    """Envia uma mensagem pronta só para quem está logado. Não cria fila e não conta no limite."""
+    from . import crm_v3_envio as envio
+    from . import db
+
+    try:
+        executivo_id = executivo_do_rascunho(campanha_id)
+    except MigracaoPendente:
+        return _migracao_pendente()
+    if executivo_id is None:
+        return _erro("Campanha não encontrada.", 404)
+    executivo, erro = _resolver_executivo(executivo_id)
+    if erro:
+        return erro
+    destino = (session.get("user_email") or "").strip().lower()
+    if not destino:
+        return _erro("Não encontrei o e-mail de quem está logado.")
+    with db.get_db().cursor() as cur:
+        cur.execute("SELECT assunto, corpo FROM crm_v3_campanha_contas WHERE id_campanha = %s AND status_ia = 'ok' "
+                    "AND COALESCE(TRIM(corpo), '') <> '' ORDER BY id_cliente LIMIT 1", (campanha_id,))
+        conta = cur.fetchone()
+    if not conta:
+        return _erro("Não há mensagem pronta nesta campanha para testar.")
+    try:
+        resultado = envio.enviar_teste(destino, conta["corpo"], conta["assunto"], _pref_assinatura(executivo["id"]),
+                                       executivo["nome"], executivo["email"], session.get("user_name") or destino)
+    except Exception:  # noqa: BLE001
+        logger.exception("crm_v3_comunicacao: falha no teste da campanha %s", campanha_id)
+        return _erro("Não foi possível enviar o teste agora.", 502)
+    if not resultado.get("success"):
+        return _erro("A Brevo não aceitou o teste: " + str(resultado.get("error") or "erro desconhecido"), 502)
+    return jsonify({"success": True, "data": {"enviado_para": destino}})
+
+
+@bp.route("/api/comunicacao/campanhas/<int:campanha_id>/progresso")
+@centralcomm_required_api
+def api_progresso(campanha_id):
+    from . import crm_v3_envio as envio
+    from . import db
+
+    try:
+        executivo_id = executivo_do_rascunho(campanha_id)
+    except MigracaoPendente:
+        return _migracao_pendente()
+    if executivo_id is None:
+        with db.get_db().cursor() as cur:
+            cur.execute("SELECT id_executivo FROM crm_v3_campanhas WHERE id = %s", (campanha_id,))
+            row = cur.fetchone()
+        if not row:
+            return _erro("Campanha não encontrada.", 404)
+        executivo_id = row["id_executivo"]
+    executivo, erro = _resolver_executivo(executivo_id)
+    if erro:
+        return erro
+    with db.get_db().cursor() as cur:
+        return jsonify({"success": True, "data": envio.progresso(cur, campanha_id)})
+
+
+@bp.route("/api/comunicacao/envios/<int:envio_id>/respondeu", methods=["POST"])
+@centralcomm_required_api
+def api_respondeu(envio_id):
+    from . import db
+
+    with db.get_db().cursor() as cur:
+        cur.execute("SELECT e.id_campanha, c.id_executivo FROM crm_v3_campanha_envios e "
+                    "JOIN crm_v3_campanhas c ON c.id = e.id_campanha WHERE e.id = %s", (envio_id,))
+        row = cur.fetchone()
+    if not row:
+        return _erro("Envio não encontrado.", 404)
+    executivo, erro = _resolver_executivo(row["id_executivo"])
+    if erro:
+        return erro
+    try:
+        with db.get_db().cursor() as cur:
+            cur.execute("UPDATE crm_v3_campanha_envios SET respondeu_em = COALESCE(respondeu_em, NOW()) WHERE id = %s", (envio_id,))
+        db.get_db().commit()
+    except Exception:  # noqa: BLE001
+        logger.exception("crm_v3_comunicacao: falha ao marcar resposta %s", envio_id)
+        _rollback()
+        return _erro("Não foi possível marcar agora.", 500)
+    return jsonify({"success": True})
+
+
+@bp.route("/descadastro/<token>")
+def descadastro(token):
+    """Link do rodapé: público (quem recebe não tem login). Grava na lista de não envio."""
+    from . import crm_v3_envio as envio
+    from . import db
+    from flask import Response
+
+    email = envio.email_do_token(token)
+    if not email:
+        return Response("<p>Link inválido.</p>", status=400, mimetype="text/html; charset=utf-8")
+    try:
+        with db.get_db().cursor() as cur:
+            envio.registrar_descadastro(cur, email, origem="link_descadastro")
+        db.get_db().commit()
+    except Exception:  # noqa: BLE001
+        logger.exception("crm_v3_comunicacao: falha no descadastro")
+        _rollback()
+        return Response("<p>Não foi possível registrar agora. Tente de novo em instantes.</p>", status=500,
+                        mimetype="text/html; charset=utf-8")
+    return Response("<p style='font-family:Arial,sans-serif'>Pronto: você não receberá mais estes e-mails.</p>",
+                    mimetype="text/html; charset=utf-8")

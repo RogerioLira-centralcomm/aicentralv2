@@ -701,7 +701,7 @@
         (blocos[0].match(/[\p{L}\p{N}_{}]+/gu) || []).length <= 3) {
       blocos = blocos.slice(1);
     }
-    var palavras = (blocos.join('\n').match(/[\p{L}\p{N}_{}@./%-]+/gu) || []).length;
+    var palavras = (blocos.join('\n').split('**').join('').match(/[\p{L}\p{N}_{}@./%-]+/gu) || []).length;
     return { palavras: palavras, paragrafos: blocos.length };
   }
 
@@ -750,9 +750,11 @@
       .sort(function (a, b) { return b.length - a.length; })
       .map(function (n) { return esc(n).replace(/[.*+?^${}()|[\]\\]/g, '\\$&'); });
     if (!alvos.length) return html;
-    var padrao = new RegExp('(?<![\\wÀ-ÿ&])(' + alvos.join('|') + ')(?![\\wÀ-ÿ])', 'gi');
-    return html.replace(/>([^<]+)</g, function (_, txt) { return '>' + txt.replace(padrao, '<strong>$1</strong>') + '<'; })
-      .replace(/^([^<]+)/, function (_, txt) { return txt.replace(padrao, '<strong>$1</strong>'); });
+    // Sem lookbehind (Safari antes do 16.4 não aceita): o caractere anterior vai no grupo 1.
+    var padrao = new RegExp('(^|[^\\wÀ-ÿ&])(' + alvos.join('|') + ')(?![\\wÀ-ÿ])', 'gi');
+    var marcar = function (txt) { return txt.replace(padrao, '$1<strong>$2</strong>'); };
+    return html.replace(/>([^<]+)</g, function (_, txt) { return '>' + marcar(txt) + '<'; })
+      .replace(/^([^<]+)/, function (_, txt) { return marcar(txt); });
   }
 
   // Ordem de revisão: contas selecionadas que passam nos filtros (das duas abas), agências primeiro.

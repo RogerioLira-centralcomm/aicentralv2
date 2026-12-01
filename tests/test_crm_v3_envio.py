@@ -229,3 +229,17 @@ class LimitePalavrasTest(TestCase):
         self.assertIn("o máximo é 110", chamadas[-1])
         self.assertEqual(r["status_ia"], "ok", r["avisos"])
 
+
+
+class ParceiraDoAnoTest(TestCase):
+    def test_parceira_agradece_e_nao_vende(self):
+        from aicentralv2 import crm_v3_comunicacao_ia as ia
+        conta = {"nome": "TIM", "tipo": "cliente", "vinculados": [], "historico": [{"titulo": "TIM Black Friday"}]}
+        oferta = {"nome": "Bônus", "provas": "R$ 15 mil"}
+        venda = ia.montar_prompt(conta, oferta, "", executivo_nome="J", pessoa={"nome": "Ana"}, angulo=ia.ANGULOS[0])
+        parceira = ia.montar_prompt(dict(conta, parceira_no_ano=True), oferta, "", executivo_nome="J",
+                                    pessoa={"nome": "Ana"}, angulo=ia.ANGULOS[0])
+        self.assertIn("Imagino que", venda["system"])
+        self.assertIn("agradeça pelo ano", parceira["system"])
+        self.assertIn("nada de dor, tensão", parceira["system"])
+        self.assertNotIn(ia.ANGULOS[0], parceira["user"])

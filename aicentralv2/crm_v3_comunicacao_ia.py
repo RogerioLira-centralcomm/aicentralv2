@@ -277,16 +277,26 @@ def montar_prompt(conta: Dict[str, Any], oferta: Dict[str, Any], cta: str, *, ex
     else:
         regra_tipo = "Destinatário é um CLIENTE FINAL (anunciante): fale do negócio dele e do resultado para a marca."
 
-    system = (
-        "Você escreve e-mails comerciais curtos da Centralcomm (mídia programática e DOOH) em português do Brasil.\n"
-        "Regras obrigatórias:\n"
-        f"- No máximo {MAX_PALAVRAS} palavras nos parágrafos (mire em 70 a 100), exatamente {PARAGRAFOS} parágrafos "
-        "separados por linha em branco, cada um com 1 ou 2 frases curtas.\n"
-        "- Não repita o nome da empresa como saudação nem abra com \"Prezados\".\n"
-        f"- Comece com a linha \"{SAUDACAO}\" sozinha (a variável fica literal, é trocada no envio) e depois "
-        f"exatamente {PARAGRAFOS} parágrafos. Sem despedida nem assinatura (a assinatura é colocada no envio).\n"
-        "- Não se apresente nem apresente a Centralcomm (nada de \"sou o\", \"meu nome é\", \"a Centralcomm é\"). "
-        "Nada de \"espero que esteja bem\".\n"
+    parceira = bool(conta.get("parceira_no_ano"))
+    if parceira:
+        metodo = (
+            "- Esta conta fez campanhas com a Centralcomm este ano: é parceira. Tom de parceria e gratidão, não de venda: "
+            "nada de dor, tensão, \"Imagino que\" ou argumento para convencer. A oferta é um presente de fim de ano "
+            "para quem esteve com a gente, e o destaque é a oportunidade.\n"
+            "- Os 4 parágrafos, nesta ordem:\n"
+            "  1) O agradecimento: agradeça pelo ano juntos citando pelo nome uma campanha do histórico (ou a conta). "
+            "Sincero e específico, sem exagero nem clichê.\n"
+            "  2) A oportunidade: como celebração da parceria, a oferta com no máximo dois fatos da ficha.\n"
+            "  3) O que ela abre para a conta" + (", citando pelo nome até 3 clientes da agência" if agencia and clientes else "")
+            + ": o ganho concreto e a liberdade de uso, sem enumerar canais, formatos ou plataformas.\n"
+            "  4) Um convite leve, sem pressão: oferecer uma proposta ou uma conversa curta "
+            "(ex.: \"Posso te mandar uma proposta?\"). Nada de dia e horário marcados.\n"
+        )
+        regra_ano = ("- Pode falar do fim do ano e do começo do próximo (\"este ano\", \"o próximo ano\"), sem escrever "
+                     "o número do ano (2026, 2027...), a não ser que esteja nos dados e provas.\n")
+        estrutura = "[agradecimento pelo ano]\n\n[a oportunidade, com os destaques]\n\n[o que ela abre]\n\n[o convite]"
+    else:
+        metodo = (
         "- Escreva para uma pessoa, não para uma empresa: frases curtas, verbos concretos e uma imagem do resultado "
         "que ela consiga ver (o cliente dela no ar, a meta batida, a reunião em que ela leva a solução). "
         "Emoção vem do ganho concreto e de uma tensão real, nunca de adjetivos ou exclamações.\n"
@@ -300,13 +310,29 @@ def montar_prompt(conta: Dict[str, Any], oferta: Dict[str, Any], cta: str, *, ex
         "Nada de menu de serviços: não enumere canais, formatos ou plataformas.\n"
         "  4) O pedido: um dia e um horário (ex.: terça ou quinta, de manhã, 30 minutos) ou uma pergunta que só "
         "essa pessoa pode responder. Nada de \"vamos planejar juntos?\".\n"
+        )
+        regra_ano = "- Não cite o ano (2026, 2027...) nem fale de virada de ano, a não ser que esteja nos dados e provas.\n"
+        estrutura = "[cena da conta]\n\n[Imagino que… a tensão]\n\n[a virada, com os destaques]\n\n[o pedido]"
+
+    system = (
+        "Você escreve e-mails comerciais curtos da Centralcomm (mídia programática e DOOH) em português do Brasil.\n"
+        "Regras obrigatórias:\n"
+        f"- No máximo {MAX_PALAVRAS} palavras nos parágrafos (mire em 70 a 100), exatamente {PARAGRAFOS} parágrafos "
+        "separados por linha em branco, cada um com 1 ou 2 frases curtas.\n"
+        "- Não repita o nome da empresa como saudação nem abra com \"Prezados\".\n"
+        f"- Comece com a linha \"{SAUDACAO}\" sozinha (a variável fica literal, é trocada no envio) e depois "
+        f"exatamente {PARAGRAFOS} parágrafos. Sem despedida nem assinatura (a assinatura é colocada no envio).\n"
+        "- Não se apresente nem apresente a Centralcomm (nada de \"sou o\", \"meu nome é\", \"a Centralcomm é\"). "
+        "Nada de \"espero que esteja bem\".\n"
+        + metodo
+        +
         "- Vocabulário proibido (soa genérico): otimizar, maximizar, garantir, potencializar, impulsionar, alavancar, "
         "de forma eficaz, diferencial, sinergia, ecossistema, jornada, robusto, inovador. Não use essas palavras.\n"
         "- Use dados: cite pelo menos um número da ficha da oferta ou do histórico. "
         "NUNCA use número que não esteja na ficha ou no histórico.\n"
         "- Tom direto, sem jargão, sem emojis, sem listas com marcadores. Releia: toda frase precisa ter verbo e "
         "fazer sentido sozinha.\n"
-        "- Não cite o ano (2026, 2027...) nem fale de virada de ano, a não ser que esteja nos dados e provas.\n"
+        + regra_ano +
         "- Se a conta não tiver histórico com a Centralcomm, não comente isso (nada de \"sem campanhas anteriores\").\n"
         "- Escreva os nomes de empresas exatamente como vierem abaixo.\n"
         f"- Negrito: marque com **dois asteriscos** de {MIN_DESTAQUES} a {MAX_DESTAQUES} trechos curtos (até 6 palavras "
@@ -314,7 +340,7 @@ def montar_prompt(conta: Dict[str, Any], oferta: Dict[str, Any], cta: str, *, ex
         "(eles ganham negrito no envio) nem frases inteiras. Fora isso, sem markdown.\n"
         f"- {regra_tipo}\n"
         "Estrutura do corpo (linha em branco entre os blocos):\n"
-        f"{SAUDACAO}\n\n[cena da conta]\n\n[Imagino que… a tensão]\n\n[a virada, com os destaques]\n\n[o pedido]\n"
+        f"{SAUDACAO}\n\n" + estrutura + "\n"
         "Responda só com JSON: {\"assunto\": \"até 60 caracteres, sem a variável\", \"corpo\": \"...\"}"
     )
     oferta_txt = (
@@ -342,7 +368,7 @@ def montar_prompt(conta: Dict[str, Any], oferta: Dict[str, Any], cta: str, *, ex
             "planejamento e mídia pedem execução e dados; financeiro e administrativo pedem custo e eficiência. "
             "Se o cargo não ajudar, fale da conta. Uma mensagem só para esta pessoa, nada genérico."
         )
-        if angulo:
+        if angulo and not parceira:  # parceira: o agradecimento é o fio, sem ângulo de venda
             user += (f"\nÂngulo desta mensagem: {angulo}. Puxe o texto para esse ângulo, sem listar tudo da oferta.")
         user += ("\nNão copie frases da ficha: use os mesmos fatos com outras palavras e outra ordem. "
                  "Não escreva igual a um modelo de campanha.")

@@ -266,6 +266,7 @@ def contexto_conta(id_cliente: int, executivo_id: int) -> Optional[Dict[str, Any
     conta = montar_carteira(contas, [], vinculos)["contas"][0]
     conta.pop("pessoas", None)
     historico: List[Dict[str, Any]] = []
+    parceira = False
     try:
         with conn.cursor() as cur:
             linhas = _consultar(cur, """
@@ -277,10 +278,14 @@ def contexto_conta(id_cliente: int, executivo_id: int) -> Optional[Dict[str, Any
         linhas.sort(key=lambda r: (r.get("periodo_fim") or r.get("periodo_inicio") or _date.min), reverse=True)
         historico = [{"titulo": r["titulo_pi"].strip(), "plataforma": r.get("plataforma_campanha") or "",
                       "periodo": _periodo(r)} for r in linhas[:3]]
+        # Parceira do ano: algum PI rodando no ano corrente. A mensagem agradece o ano em vez de vender.
+        ano = _date.today().year
+        parceira = any(any(d and d.year == ano for d in (r.get("periodo_inicio"), r.get("periodo_fim"))) for r in linhas)
     except Exception:  # noqa: BLE001 — sem histórico a mensagem ainda sai
         logger.warning("crm_v3_comunicacao: histórico de PIs indisponível", exc_info=True)
         conn.rollback()
     conta["historico"] = historico
+    conta["parceira_no_ano"] = parceira
     return conta
 
 

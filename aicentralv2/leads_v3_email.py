@@ -137,7 +137,7 @@ def assinatura(prefs, *, nome_usuario=None, email=None):
 _LINK_RE = re.compile(r"\[([^\]\n]{1,120})\]\((https?://[^\s)<>\"']+)\)|" + _URL_RE.pattern)
 
 
-def _paragrafos_html(texto):
+def _paragrafos_html(texto, negrito=False):
     """Texto puro → parágrafos HTML. '[texto](https://…)' e URLs soltas viram <a>: é por eles que a Brevo mede o clique."""
     def linha(trecho):
         partes, inicio = [], 0
@@ -150,17 +150,17 @@ def _paragrafos_html(texto):
         partes.append(html.escape(trecho[inicio:]))
         return "".join(partes)
 
-    def negrito(html_):
-        return re.sub(r"\*\*([^*\n]{1,120})\*\*", r"<strong>\1</strong>", html_)
+    def marcar(html_):
+        return re.sub(r"\*\*([^*\n]{1,120})\*\*", r"<strong>\1</strong>", html_) if negrito else html_
 
     blocos = [b.strip("\n") for b in re.split(r"\n\s*\n", texto.strip()) if b.strip()]
-    return "".join(f'<p style="margin:0 0 12px">{negrito("<br>".join(linha(l) for l in b.split(chr(10))))}</p>' for b in blocos)
+    return "".join(f'<p style="margin:0 0 12px">{marcar("<br>".join(linha(l) for l in b.split(chr(10))))}</p>' for b in blocos)
 
 
-def _texto_puro(texto):
+def _texto_puro(texto, negrito=False):
     """Versão texto do e-mail: '[texto](url)' vira 'texto (url)' e '**negrito**' vira só o texto."""
     texto = re.sub(r"\[([^\]\n]{1,120})\]\((https?://[^\s)<>\"']+)\)", r"\1 (\2)", texto)
-    return re.sub(r"\*\*([^*\n]{1,120})\*\*", r"\1", texto)
+    return re.sub(r"\*\*([^*\n]{1,120})\*\*", r"\1", texto) if negrito else texto
 
 
 def montar_email(texto, prefs, *, nome_usuario=None):

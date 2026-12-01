@@ -96,8 +96,8 @@ def montar_html(corpo: str, prefs: Dict[str, Any], nome_executivo: str, email_ex
     rodape_html = (f'<p style="margin:18px 0 0;color:#888;font-size:12px">Não quer mais receber estes e-mails? '
                    f'<a href="{descadastro}" style="color:#888">Descadastrar</a></p>')
     html_ = (f'<div style="font-family:Arial,Helvetica,sans-serif;font-size:14px;line-height:1.5;color:#222">'
-             f'{email_mail._paragrafos_html(corpo)}{assin_html}{rodape_html}</div>')
-    texto = "\n\n".join(p for p in (email_mail._texto_puro(corpo), assin_txt, rodape_txt) if p)
+             f'{email_mail._paragrafos_html(corpo, negrito=True)}{assin_html}{rodape_html}</div>')
+    texto = "\n\n".join(p for p in (email_mail._texto_puro(corpo, negrito=True), assin_txt, rodape_txt) if p)
     return html_, texto
 
 

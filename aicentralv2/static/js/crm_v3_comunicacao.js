@@ -99,7 +99,9 @@
     fichaAtual: '',
     modoMsg: 'editar',
     roteiroAberto: true,
-    abertas: new Set()
+    abertas: new Set(),
+    pessoaAtiva: null,
+    msgsAbertas: new Set()
   };
 
   var ROTULO_ESTADO = { pronta: 'Prontas', revisar: 'Revisar', erro: 'Erro', sem: 'Sem mensagem', gerando: 'Escrevendo' };
@@ -192,7 +194,8 @@
 
   function linhaPessoa(conta, p) {
     var motivo = p.motivo_rotulo + (p.repetido_em ? ' (já em ' + p.repetido_em + ')' : '');
-    return '<li class="crm-com-pessoa' + (p.elegivel ? '' : ' is-excluida') + '">' +
+    return '<li class="crm-com-pessoa' + (p.elegivel ? '' : ' is-excluida') + (p.id === state.pessoaAtiva ? ' is-ativa' : '') +
+      '" data-ver-pessoa="' + p.id + '" data-conta-da-pessoa="' + conta.id + '" title="Ver a mensagem de ' + esc(p.nome) + '">' +
       '<input type="checkbox" data-pessoa="' + p.id + '" data-conta-da-pessoa="' + conta.id + '" aria-label="Enviar para ' + esc(p.nome) + '"' +
       (p.elegivel ? '' : ' disabled') + (p.elegivel && state.selecionadas.has(p.id) ? ' checked' : '') + '>' +
       '<div class="crm-com-pessoa-txt"><span class="crm-com-pessoa-nome" title="' + esc(p.nome) + '">' + esc(p.nome) +
@@ -318,6 +321,8 @@
     state.contaAtiva = null;
     state.selecionadas = new Set();
     state.abertas = new Set();
+    state.pessoaAtiva = null;
+    state.msgsAbertas = new Set();
     // Saves pendentes são do executivo anterior: não podem cair no rascunho do próximo.
     limparTimers();
     state.mensagens = {};
@@ -376,7 +381,15 @@
     var conta = state.porId[state.contaAtiva];
     var envios = (ultimoProgresso && conta)
       ? ultimoProgresso.envios.filter(function (e) { return e.id_cliente === conta.id; }) : [];
-    if (!envios.length) { el.pessoasMsg.innerHTML = ''; return; }
+    var pessoa = conta && state.pessoaAtiva != null
+      ? conta.pessoas.filter(function (p) { return p.id === state.pessoaAtiva; })[0] : null;
+    if (!envios.length) {
+      el.pessoasMsg.innerHTML = pessoa
+        ? '<h3>Mensagem de ' + esc(pessoa.nome) + '</h3><p class="crm-com-vazio">A mensagem escrita só para ' +
+          esc(pessoa.nome.split(/\s+/)[0]) + ' aparece aqui depois de "Preparar envio". Antes disso, a coluna mostra o texto da conta.</p>'
+        : '';
+      return;
+    }
     var rotulo = { preparando: 'escrevendo…', pronta: 'pronta', enviado: 'enviada', erro: 'erro', pulado: 'fora do envio',
                    enviando: 'enviando' };
     el.pessoasMsg.innerHTML = '<h3>Mensagem de cada pessoa (' + envios.length + ')</h3>' + envios.map(function (e) {
@@ -385,9 +398,14 @@
         : (e.erro ? '<div class="p-erro">' + esc(e.erro) + '</div>' +
             (e.status === 'erro' ? '<button type="button" class="crm-com-btn crm-com-btn-sm" data-refazer="' + e.id +
               '">Escrever de novo</button>' : '') : 'Ainda sendo escrita.');
-      return '<details class="crm-com-pessoa-msg"' + (envios.length <= 3 ? ' open' : '') + '><summary>' + esc(e.nome || e.email) +
+      var ativa = e.id_contato === state.pessoaAtiva;
+      var aberta = ativa || state.msgsAbertas.has(e.id) || (state.pessoaAtiva == null && envios.length <= 3);
+      return '<details class="crm-com-pessoa-msg' + (ativa ? ' is-ativa' : '') + '" data-envio="' + e.id + '"' +
+        (aberta ? ' open' : '') + '><summary>' + esc(e.nome || e.email) +
         '<span>' + esc(rotulo[e.status] || e.status) + '</span></summary><div class="p-corpo">' + corpo + '</div></details>';
     }).join('');
+    var ativa = el.pessoasMsg.querySelector('.crm-com-pessoa-msg.is-ativa');
+    if (ativa && state.rolarParaPessoa) { ativa.scrollIntoView({ block: 'nearest' }); state.rolarParaPessoa = false; }
   }
 
   function gravarTudo() {
@@ -519,6 +537,13 @@
       el.modalConfirmar.disabled = !el.modalOk.checked;
     });
   });
+
+  el.pessoasMsg.addEventListener('toggle', function (ev) {
+    var d = ev.target;
+    if (!d.dataset || !d.dataset.envio) return;
+    var id = Number(d.dataset.envio);
+    if (d.open) state.msgsAbertas.add(id); else state.msgsAbertas.delete(id);
+  }, true);
 
   el.pessoasMsg.addEventListener('click', function (ev) {
     var b = ev.target.closest('[data-refazer]');
@@ -684,7 +709,8 @@
   }
 
   function primeiroNome(conta) {
-    var p = elegiveis(conta).filter(function (x) { return state.selecionadas.has(x.id); })[0] || elegiveis(conta)[0];
+    var aberta = elegiveis(conta).filter(function (x) { return x.id === state.pessoaAtiva; })[0];
+    var p = aberta || elegiveis(conta).filter(function (x) { return state.selecionadas.has(x.id); })[0] || elegiveis(conta)[0];
     return p ? p.nome.split(/\s+/)[0] : 'Nome';
   }
 
@@ -1232,6 +1258,15 @@
       if (pessoa.checked) state.selecionadas.add(pid); else state.selecionadas.delete(pid);
       state.contaAtiva = cid;
       agendarSalvar(cid);
+      render();
+      return;
+    }
+    var verPessoa = ev.target.closest('[data-ver-pessoa]');
+    if (verPessoa) {
+      var vid = Number(verPessoa.dataset.verPessoa);
+      state.pessoaAtiva = state.pessoaAtiva === vid ? null : vid;
+      state.contaAtiva = Number(verPessoa.dataset.contaDaPessoa);
+      state.rolarParaPessoa = state.pessoaAtiva != null;
       render();
       return;
     }

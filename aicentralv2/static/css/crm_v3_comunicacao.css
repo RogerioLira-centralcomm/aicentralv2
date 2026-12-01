@@ -303,3 +303,8 @@
 .crm-com-pessoa-msg .p-erro { color: #b91c1c; white-space: normal; }
 .crm-com-envio-lista li { flex-wrap: wrap; }
 .crm-com-envio-lista .e-st { white-space: normal; }
+
+.crm-com-pessoa[data-ver-pessoa] { cursor: pointer; border-radius: 4px; }
+.crm-com-pessoa[data-ver-pessoa]:hover { background: #eef2ff; }
+.crm-com-pessoa.is-ativa { background: #e0e7ff; }
+.crm-com-pessoa-msg.is-ativa { border-color: #6366f1; box-shadow: 0 0 0 1px #6366f1; }

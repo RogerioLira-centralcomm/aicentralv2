@@ -407,6 +407,13 @@ class CrmV3Repository:
             _stamp_atividade_badge(mapped)
             items.append(mapped)
 
+        # Negócio próprio (PI ou cotação, como cliente ou como agência): a aba Prospecção usa para
+        # tirar da lista os clientes finais de agência sem negócio, que aparecem dentro da agência.
+        # Sem a informação (consulta falhou), fica None e a tela não esconde ninguém.
+        negocio = self._negocio_proprio_lote(ids_lote)
+        for mapped in items:
+            mapped["tem_negocio"] = None if negocio is None else (mapped["id"] in negocio)
+
         agencia_ids = [m["id"] for m in items if m.get("is_agencia")]
         filhos_lote = {}
         if agencia_ids:
@@ -1132,6 +1139,35 @@ class CrmV3Repository:
             "ultimo_contato": ultimo_contato,
             "proxima_atividade": proxima_atividade,
         }
+
+    def _negocio_proprio_lote(self, cliente_ids: Iterable[Any]) -> Optional[set]:
+        """Ids (str) dos clientes com algum PI ou cotação, como cliente ou como agência. None se falhar."""
+        ids = []
+        for cid in cliente_ids or []:
+            try:
+                ids.append(int(cid))
+            except (TypeError, ValueError):
+                pass
+        if not ids:
+            return set()
+        try:
+            conn = _db().get_db()
+            with conn.cursor() as cur:
+                cur.execute(
+                    """
+                    SELECT id_cliente AS id FROM cadu_pi WHERE id_cliente = ANY(%s)
+                    UNION SELECT id_agencia FROM cadu_pi WHERE id_agencia = ANY(%s)
+                    UNION SELECT client_id FROM cadu_cotacoes WHERE client_id = ANY(%s) AND deleted_at IS NULL
+                    UNION SELECT agencia_id FROM cadu_cotacoes WHERE agencia_id = ANY(%s) AND deleted_at IS NULL
+                    """,
+                    (ids, ids, ids, ids),
+                )
+                return {str(r["id"] if isinstance(r, dict) else r[0]) for r in cur.fetchall()}
+        except Exception as e:  # noqa: BLE001
+            import logging
+            logging.getLogger("aicentral.crm_v3").warning("negócio próprio em lote falhou: %s: %s", type(e).__name__, e)
+            _rollback_if_failed("_negocio_proprio_lote")
+            return None
 
     def _metrics_lote(self, cliente_ids: Iterable[Any]) -> Dict[str, Dict[str, Any]]:
         """Métricas da lista em poucas queries (não 1 round-trip por card)."""

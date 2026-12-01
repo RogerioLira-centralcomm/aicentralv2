@@ -964,6 +964,19 @@
             '</div>';
     }
 
+    // Cliente final de agência sem negócio próprio (sem PI e sem cotação): na aba Prospecção ele não
+    // aparece solto na lista, e sim dentro da agência ("Clientes vinculados"). tem_negocio vem do servidor;
+    // se faltar (undefined/null), não escondemos ninguém.
+    function marcaDeAgenciaSemNegocio(c) {
+        return !c.is_agencia && c.tem_negocio === false
+            && Array.isArray(c.agencias_vinculadas) && c.agencias_vinculadas.length > 0;
+    }
+
+    function escondidoNaProspeccao(c) {
+        return state.filtroPill === 'classif-prospeccao' && !state.mostrarMarcasAgencia
+            && !state.buscaCliente && marcaDeAgenciaSemNegocio(c);
+    }
+
     function clientePassaFiltros(c) {
         var termo = state.buscaCliente.toLowerCase();
         var classif = String(c.classificacao_cliente || c.classificacao || '').toLowerCase();
@@ -980,6 +993,7 @@
                     || classif === 'prospecção'
                     || classif.indexOf('prospec') === 0;
                 if (!isProsp) return false;
+                if (escondidoNaProspeccao(c)) return false;
             }
             if (sitFiltro === 'atrasado' && situacaoCliente(c) !== 'atrasado') return false;
             if (sitFiltro === 'sem-atividade' && situacaoCliente(c) !== 'sem-atividade') return false;
@@ -1276,9 +1290,22 @@
             html = pagina.map(renderClienteCard).join('');
         }
 
-        container.innerHTML = html;
+        container.innerHTML = html + avisoMarcasAgencia();
         bindLogoImgs(container);
         syncSelecaoComFiltros();
+    }
+
+    // Rodapé da aba Prospecção: quantos clientes de agência estão dentro das agências, com opção de vê-los aqui.
+    function avisoMarcasAgencia() {
+        var n = state.marcasAgenciaOcultas || 0;
+        if (state.filtroPill !== 'classif-prospeccao' || state.filtroSecundario === 'arquivo' || !n || state.buscaCliente) return '';
+        return '<div class="crm-v3-aviso-marcas">' +
+            (state.mostrarMarcasAgencia
+                ? 'Mostrando também ' + n + ' cliente' + (n > 1 ? 's' : '') + ' de agências sem negócio próprio. '
+                : n + ' cliente' + (n > 1 ? 's' : '') + ' de agências, sem negócio próprio, ' + (n > 1 ? 'aparecem' : 'aparece') +
+                  ' dentro de cada agência (Clientes vinculados). ') +
+            '<button type="button" class="crm-v3-aviso-marcas-btn" data-toggle-marcas>' +
+            (state.mostrarMarcasAgencia ? 'Esconder' : 'Mostrar aqui') + '</button></div>';
     }
 
     function updateTabCounts() {
@@ -1333,6 +1360,7 @@
             if (state.filtroPerfil && c.perfil !== state.filtroPerfil) return false;
             return true;
         });
+        state.marcasAgenciaOcultas = 0;
         var counts = {
             'classif-ativo': 0,
             'classif-prospeccao': 0,
@@ -1352,7 +1380,8 @@
                 || classif === 'prospecção'
                 || classif.indexOf('prospec') === 0;
             if (isAtivo) counts['classif-ativo']++;
-            if (isProsp) counts['classif-prospeccao']++;
+            if (isProsp && marcaDeAgenciaSemNegocio(c)) state.marcasAgenciaOcultas++;
+            else if (isProsp) counts['classif-prospeccao']++;
             // Contagens secundárias no recorte da classificação ativa
             // (Ativos ou Prospecção), para o número bater com a lista.
             var noRecorte = (state.filtroPill === 'classif-prospeccao') ? isProsp : isAtivo;
@@ -1362,12 +1391,14 @@
                 if (sit === 'sem-atividade') counts['sem-atividade']++;
             }
         });
+        if (state.mostrarMarcasAgencia) counts['classif-prospeccao'] += state.marcasAgenciaOcultas;
         $$('.crm-v3-pill').forEach(function (pill) {
             var f = pill.getAttribute('data-filter');
             var span = pill.querySelector('.crm-v3-pill-count');
             if (span && counts[f] !== undefined) span.textContent = counts[f];
         });
     }
+
 
     /* ------------------------------------------------------------------
      * Métricas do cliente (derivadas do estado + fallback do backend).
@@ -5231,6 +5262,15 @@
                 });
             });
         });
+
+        var listaClientes = $('#crm-v3-lista-clientes');
+        if (listaClientes) {
+            listaClientes.addEventListener('click', function (e) {
+                if (!e.target.closest('[data-toggle-marcas]')) return;
+                state.mostrarMarcasAgencia = !state.mostrarMarcasAgencia;
+                renderClientes();
+            });
+        }
 
         var buscaCliente = $('#crm-v3-busca');
         if (buscaCliente) {

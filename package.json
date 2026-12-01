@@ -7,9 +7,9 @@
     "build:vanilla": "tailwindcss -c ./tailwind.config.js -i ./aicentralv2/static/css/tailwind/input.css -o ./aicentralv2/static/css/tailwind/output.css --minify",
     "build:artifact": "tailwindcss -c ./tailwind.artifact.config.js -i ./aicentralv2/static/css/tailwind/artifact.input.css -o ./aicentralv2/static/css/tailwind/artifact.css --minify",
     "build:studio": "tailwindcss -c ./tailwind.studio.config.js -i ./aicentralv2/static/css/tailwind/video-studio.input.css -o ./aicentralv2/static/css/video-studio.css --minify",
-    "build:reports": "npm ci --prefix frontend/reports-v1/untitled-kit --no-audit --no-fund --prefer-offline --progress=false 2>/dev/null && npm run build --prefix frontend/reports-v1/untitled-kit 2>/dev/null && vite build --config vite.reports.config.mjs",
-    "build:planner": "npm ci --prefix frontend/planner/untitled-kit --no-audit --no-fund --prefer-offline --progress=false 2>/dev/null && npm run build --prefix frontend/planner/untitled-kit 2>/dev/null && vite build --config vite.planner.config.mjs",
-    "build:conversations": "npm ci --prefix frontend/cadu-design-system/untitled-kit --no-audit --no-fund --prefer-offline --progress=false 2>/dev/null && npm run build --prefix frontend/cadu-design-system/untitled-kit 2>/dev/null && vite build --config vite.conversations.config.mjs",
+    "build:reports": "[ -d frontend/reports-v1/untitled-kit/node_modules ] || npm ci --prefix frontend/reports-v1/untitled-kit --no-audit --no-fund --prefer-offline --progress=false 2>/dev/null && npm run build --prefix frontend/reports-v1/untitled-kit 2>/dev/null && vite build --config vite.reports.config.mjs",
+    "build:planner": "[ -d frontend/planner/untitled-kit/node_modules ] || npm ci --prefix frontend/planner/untitled-kit --no-audit --no-fund --prefer-offline --progress=false 2>/dev/null && npm run build --prefix frontend/planner/untitled-kit 2>/dev/null && vite build --config vite.planner.config.mjs",
+    "build:conversations": "[ -d frontend/cadu-design-system/untitled-kit/node_modules ] || npm ci --prefix frontend/cadu-design-system/untitled-kit --no-audit --no-fund --prefer-offline --progress=false 2>/dev/null && npm run build --prefix frontend/cadu-design-system/untitled-kit 2>/dev/null && vite build --config vite.conversations.config.mjs",
     "build:auth": "vite build --config vite.auth.config.mjs",
     "build:editor": "vite build --config vite.studio-editor.config.mjs",
     "build:audio": "vite build --config vite.studio-audio.config.mjs",
@@ -25,7 +25,7 @@
     "build:studio-ui": "vite build --config vite.studio-ui.config.mjs",
     "build:lab": "vite build --config vite.studio-lab.config.mjs",
     "build:leads-v3": "vite build --config vite.leads-v3.config.mjs",
-    "build:video-editor": "npm ci --prefix frontend/cadu-studio-video --no-audit --no-fund --prefer-offline --progress=false && npm run build --prefix frontend/cadu-studio-video"
+    "build:video-editor": "[ -d frontend/cadu-studio-video/node_modules ] || npm ci --prefix frontend/cadu-studio-video --no-audit --no-fund --prefer-offline --progress=false && npm run build --prefix frontend/cadu-studio-video"
   },
   "dependencies": {
     "@untitledui/icons": "^0.0.23",

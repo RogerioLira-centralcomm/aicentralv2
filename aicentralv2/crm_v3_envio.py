@@ -30,8 +30,6 @@ TAG = "crm-v3-campanha"
 _EMAIL_RE = re.compile(r"^[^@\s]+@[^@\s]+\.[^@\s]+$")
 _DOMINIOS_INTERNOS = ("centralcomm.media", "centralcomm.com.br")
 
-SAIDA_TEXTO = ('Se preferir não receber mais contatos por e-mail, responda "sair" e eu retiro seu nome da lista.')
-
 _threads: Dict[int, threading.Thread] = {}
 _lock = threading.Lock()
 
@@ -100,17 +98,32 @@ def destacar_nomes(html_corpo: str, nomes: Optional[List[str]]) -> str:
                   html_corpo)
 
 
+def texto_whatsapp(nome_executivo: str, nome_destino: str, assunto: str) -> str:
+    """Mensagem que o WhatsApp da assinatura abre pronta: quem escreve e o assunto do e-mail.
+    Ex.: "Oi João, aqui é Ana. Recebi seu e-mail e queria falar sobre bônus de mídia para campanhas de dezembro."""
+    exe = (nome_executivo or "").split()[0] if (nome_executivo or "").strip() else ""
+    quem = primeiro_nome(nome_destino) if (nome_destino or "").strip() and "@" not in nome_destino else ""
+    assunto = re.sub(r"^\[TESTE\]\s*", "", (assunto or "").strip()).rstrip(".!?")
+    # "Bônus de mídia..." vira "bônus de mídia..."; siglas e marcas ("PDOOH", "pDOOH") ficam como estão.
+    if len(assunto) > 1 and assunto[0].isupper() and assunto[1].islower():
+        assunto = assunto[0].lower() + assunto[1:]
+    quem = quem[:1].upper() + quem[1:]
+    fala = "ecebi seu e-mail" + (f" e queria falar sobre {assunto}." if assunto else " e queria conversar.")
+    oi = f"Oi {exe}," if exe else "Oi,"
+    return f"{oi} aqui é {quem}. R{fala}" if quem else f"{oi} r{fala}"
+
+
 def montar_html(corpo: str, prefs: Dict[str, Any], nome_executivo: str, email_executivo: str, email_destino: str,
-                destaques: Optional[List[str]] = None):
+                destaques: Optional[List[str]] = None, nome_destino: str = "", assunto: str = ""):
     """(html, texto) do e-mail: corpo + assinatura do executivo + linha de saída. O corpo já vem personalizado."""
     from . import leads_v3_email as email_mail
 
-    assin_txt, assin_html = email_mail.assinatura(prefs, nome_usuario=nome_executivo, email=email_executivo)
-    rodape_txt = SAIDA_TEXTO
-    rodape_html = f'<p style="margin:18px 0 0;color:#888;font-size:12px">{html_lib.escape(SAIDA_TEXTO)}</p>'
+    wa = texto_whatsapp(email_mail.nome_remetente(prefs, nome_executivo), nome_destino, assunto)
+    assin_txt, assin_html = email_mail.assinatura(prefs, nome_usuario=nome_executivo, email=email_executivo,
+                                                  whatsapp_texto=wa)
     html_ = (f'<div style="font-family:Arial,Helvetica,sans-serif;font-size:14px;line-height:1.5;color:#222">'
-             f'{destacar_nomes(email_mail._paragrafos_html(corpo, negrito=True), destaques)}{assin_html}{rodape_html}</div>')
-    texto = "\n\n".join(p for p in (email_mail._texto_puro(corpo, negrito=True), assin_txt, rodape_txt) if p)
+             f'{destacar_nomes(email_mail._paragrafos_html(corpo, negrito=True), destaques)}{assin_html}</div>')
+    texto = "\n\n".join(p for p in (email_mail._texto_puro(corpo, negrito=True), assin_txt) if p)
     return html_, texto
 
 
@@ -242,11 +255,13 @@ def _loop_preparo(app, campanha_id: int) -> None:
                         destaques = ([ia.nome_legivel(conta.get("nome") or "")]
                                      + [ia.nome_legivel(v) for v in conta.get("vinculados") or []]
                                      + [oferta.get("nome") or ""])
+                        assunto = personalizar(res["assunto"], pessoa["nome"])
                         html_, texto = montar_html(corpo, prefs, executivo["nome"], executivo["email"],
-                                                   _email_do_envio(cur, linha["id"]), destaques=destaques)
+                                                   _email_do_envio(cur, linha["id"]), destaques=destaques,
+                                                   nome_destino=pessoa["nome"], assunto=assunto)
                         cur.execute("UPDATE crm_v3_campanha_envios SET assunto = %s, html_final = %s, texto_final = %s, "
                                     "status = 'pronta', erro = NULL WHERE id = %s",
-                                    (personalizar(res["assunto"], pessoa["nome"]), html_, texto, linha["id"]))
+                                    (assunto, html_, texto, linha["id"]))
                     else:
                         cur.execute("UPDATE crm_v3_campanha_envios SET status = 'erro', erro = %s WHERE id = %s",
                                     ("Texto não passou na revisão: " + "; ".join(res.get("avisos") or []), linha["id"]))
@@ -334,12 +349,33 @@ def _destravar_presos(cur, campanha_id: int) -> None:
                 "WHERE id_campanha = %s AND status = 'enviando'", (campanha_id,))
 
 
+def _nome_do_remetente(campanha_id: int) -> str:
+    """Nome completo do executivo da campanha (o da assinatura), para o "De" não mostrar só o e-mail."""
+    from . import crm_v3_comunicacao as com
+    from . import db
+    from . import leads_v3_email as email_mail
+
+    try:
+        with db.get_db().cursor() as cur:
+            cur.execute("SELECT id_executivo FROM crm_v3_campanhas WHERE id = %s", (campanha_id,))
+            row = cur.fetchone()
+        db.get_db().rollback()
+        if not row:
+            return ""
+        executivo = com._executivo_completo(row["id_executivo"]) or {}
+        return email_mail.nome_remetente(com._pref_assinatura(row["id_executivo"]), executivo.get("nome"))
+    except Exception:  # noqa: BLE001 — sem o nome, sai só com o e-mail, como antes
+        logger.warning("crm_v3_envio: sem nome do remetente da campanha %s", campanha_id, exc_info=True)
+        return ""
+
+
 def _loop(app, campanha_id: int) -> None:
     from . import db
     from .services.brevo_service import BrevoService
 
     with app.app_context():
         try:
+            nome_de = _nome_do_remetente(campanha_id)
             while True:
                 conn = db.get_db()
                 with conn.cursor() as cur:
@@ -359,8 +395,8 @@ def _loop(app, campanha_id: int) -> None:
                 resultado = BrevoService().enviar_email(
                     to_email=envio["email"], to_name=envio["nome"] or envio["email"], subject=envio["assunto"],
                     html_content=envio["html_final"], text_content=envio["texto_final"],
-                    reply_to={"name": envio["remetente"], "email": envio["remetente"]},
-                    sender={"name": envio["remetente"], "email": envio["remetente"]},
+                    reply_to={"name": nome_de or envio["remetente"], "email": envio["remetente"]},
+                    sender={"name": nome_de or envio["remetente"], "email": envio["remetente"]},
                     tags=[TAG],
                 )
                 with conn.cursor() as cur:
@@ -421,12 +457,16 @@ def enviar_teste(email_destino: str, corpo: str, assunto: str, prefs: Dict[str, 
     from .services.brevo_service import BrevoService
 
     corpo = personalizar(corpo, nome_destino)
-    html_, texto = montar_html(corpo, prefs, nome_executivo, email_executivo, email_destino, destaques=destaques)
+    assunto = personalizar(assunto, nome_destino)
+    html_, texto = montar_html(corpo, prefs, nome_executivo, email_executivo, email_destino, destaques=destaques,
+                               nome_destino=nome_destino, assunto=assunto)
+    from . import leads_v3_email as email_mail
+    nome_de = email_mail.nome_remetente(prefs, nome_executivo) or email_executivo
     return BrevoService().enviar_email(
         to_email=email_destino, to_name=nome_destino, subject=f"[TESTE] {assunto}",
         html_content=html_, text_content=texto,
-        reply_to={"name": email_executivo, "email": email_executivo},
-        sender={"name": email_executivo, "email": email_executivo}, tags=[TAG + "-teste"],
+        reply_to={"name": nome_de, "email": email_executivo},
+        sender={"name": nome_de, "email": email_executivo}, tags=[TAG + "-teste"],
     )
 
 

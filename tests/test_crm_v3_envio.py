@@ -33,14 +33,22 @@ class TextoTest(TestCase):
 
 
 class MontarHtmlTest(TestCase):
-    def test_tem_assinatura_e_descadastro_da_pessoa(self):
+    def test_assinatura_sem_linha_de_saida_e_whatsapp_com_mensagem(self):
         with _app().app_context():
-            prefs = {"modelo_assinatura": "essencial", "telefone": "(31) 99930-1638"}
-            html, texto = envio.montar_html("Ana,\n\nOi.", prefs, "João Figueiredo", "joao@centralcomm.media", "ana@beta.com")
-            self.assertIn("joao@centralcomm.media", html)
+            prefs = {"modelo_assinatura": "essencial", "telefone": "(31) 99930-1638", "nome_assinatura": "João Figueiredo"}
+            html, texto = envio.montar_html("Ana,\n\nOi.", prefs, "João", "joao@centralcomm.media", "ana@beta.com",
+                                            nome_destino="Ana Souza", assunto="Bônus de mídia para dezembro")
+            self.assertIn("João Figueiredo", html)
             self.assertNotIn("/crm-v3/descadastro/", html)
-            self.assertIn("responda", html)
-            self.assertIn("responda", texto)
+            self.assertNotIn("sair", html)
+            self.assertNotIn("sair", texto)
+            self.assertIn("https://wa.me/5531999301638?text=Oi%20Jo%C3%A3o%2C%20aqui%20%C3%A9%20Ana.", html)
+
+    def test_texto_whatsapp(self):
+        self.assertEqual(envio.texto_whatsapp("João Figueiredo", "ana souza", "[TESTE] Bônus de mídia para dezembro"),
+                         "Oi João, aqui é Ana. Recebi seu e-mail e queria falar sobre bônus de mídia para dezembro.")
+        self.assertEqual(envio.texto_whatsapp("João Figueiredo", "ana@x.com", "pDOOH Max na sua praça"),
+                         "Oi João, recebi seu e-mail e queria falar sobre pDOOH Max na sua praça.")
 
 
 class FilaTest(TestCase):

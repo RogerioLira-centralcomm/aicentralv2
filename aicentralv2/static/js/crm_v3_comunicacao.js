@@ -465,7 +465,7 @@
       var st = rotulo + (extra.length ? ' · ' + extra.join(', ') : '') + (e.erro ? ' — ' + e.erro : '');
       var classe = e.status === 'erro' ? 'is-erro' : (e.status === 'enviado' ? 'is-ok' : '');
       var sair = (e.status === 'pronta' || e.status === 'enviado') && !e.optout_em
-        ? ' <button type="button" class="crm-com-btn crm-com-btn-sm" data-sair="' + e.id + '">Respondeu "sair"</button>' : '';
+        ? ' <button type="button" class="crm-com-btn crm-com-btn-sm" data-sair="' + e.id + '">Pediu para sair</button>' : '';
       return '<li><span class="e-nome" title="' + esc(e.email) + '">' + esc(e.nome || e.email) + '</span>' +
         '<span class="e-st ' + classe + '">' + esc(st) + sair + '</span></li>';
     }).join('');
@@ -497,7 +497,7 @@
 
   function abrirModal(pronta) {
     el.modalResumo.innerHTML = '<p>Vão sair <b>' + pronta + '</b> e-mails, um para cada pessoa, cada um com o texto escrito para ela.</p>' +
-      '<p>Quem respondeu "sair" ou não pode receber (sem e-mail, interno, descadastrado ou com bounce antes) fica de fora.</p>';
+      '<p>Quem pediu para sair ou não pode receber (sem e-mail, interno, descadastrado ou com bounce antes) fica de fora.</p>';
     el.modalRemetente.textContent = state.executivo.email || state.executivo.nome;
     el.modalOk.checked = false;
     el.modalConfirmar.disabled = true;
@@ -572,7 +572,7 @@
     if (!b) return;
     b.disabled = true;
     api('/envios/' + b.dataset.sair + '/sair', { method: 'POST' }).then(function () {
-      el.envioMsg.textContent = 'Registrado: a pessoa não recebe mais e-mails da lista.';
+      el.envioMsg.textContent = 'Registrado: esta pessoa não recebe mais e-mails das campanhas.';
       consultarEnvio();
     }).catch(function (err) {
       el.envioMsg.textContent = textoErro(err, 'Não foi possível registrar.');

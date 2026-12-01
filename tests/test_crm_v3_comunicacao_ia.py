@@ -330,7 +330,7 @@ class AssinaturaExecutivoTest(TestCase):
         j = resp.get(f"/crm-v3/api/comunicacao/assinatura?executivo=52").get_json()
         self.assertTrue(j["success"])
         self.assertEqual(j["data"]["modelo"], "essencial")
-        self.assertIn("um@centralcomm.media", j["data"]["html"])
+        self.assertIn("Falar no WhatsApp", j["data"]["html"])
         self.assertIn("wa.me/5521966005088", j["data"]["html"])
         self.assertIn("essencial", [m["id"] for m in j["data"]["modelos"]])
 

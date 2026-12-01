@@ -70,6 +70,11 @@ class ValidarTest(TestCase):
         problemas = ia.validar("A", corpo, fontes_numericas=self.fontes, ancoras=ia.ancoras_da_conta(conta))
         self.assertTrue(any("não cita a conta" in p for p in problemas), problemas)
 
+    def test_conta_so_com_nome_generico_passa_citando_o_nome(self):
+        conta = dict(AGENCIA, nome="AGÊNCIA NACIONAL", vinculados=[], historico=[])
+        corpo = BOM.replace("a Marca Alfa e a Marca Gama podem aparecer", "a Agência Nacional pode aparecer")
+        self.assertEqual(ia.validar("A", corpo, fontes_numericas=self.fontes, ancoras=ia.ancoras_da_conta(conta)), [])
+
     def test_so_aceita_primeiro_nome_como_variavel(self):
         problemas = ia.validar("Oi {empresa}", BOM, fontes_numericas=self.fontes)
         self.assertTrue(any("{empresa}" in p for p in problemas), problemas)

@@ -954,7 +954,11 @@
 
   el.todas.addEventListener('change', function () {
     var marcar = el.todas.checked;
-    visiveis().forEach(function (c) { marcarConta(c, marcar); agendarSalvar(c.id); });
+    visiveis().forEach(function (c) {
+      if (marcar && selecionadasDa(c)) return; // já incluída: mantém quem foi escolhido à mão
+      marcarConta(c, marcar);
+      agendarSalvar(c.id);
+    });
     render();
   });
 

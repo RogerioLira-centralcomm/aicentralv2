@@ -1,8 +1,9 @@
 {% extends "emails/externos/pi_operacao/base.html" %}
 {% block title %}Sua campanha já está no ar — PI {{ codigo_pi }}{% endblock %}
-{% block preheader %}Coloquei a campanha no ar e vou acompanhar a veiculação.{% endblock %}
+{% block preheader %}Criativos aprovados e campanha com as primeiras entregas.{% endblock %}
 {% block message %}
-<p style="margin:0 0 18px;">Passei aqui para avisar que a campanha do <strong>{{ cliente }}</strong> já está no ar.</p>
-<p style="margin:0 0 18px;">Vou acompanhar a veiculação ao longo do período e faço os ajustes finos se o ritmo pedir. Se algo mudar do lado de vocês — peça, criativo ou data — me escreve nesta conversa.</p>
-{% if titulo_pi %}<p style="margin:0;">Referência: <strong>{{ titulo_pi }}</strong> · PI {{ codigo_pi }}.</p>{% else %}<p style="margin:0;">Referência: PI <strong>{{ codigo_pi }}</strong>.</p>{% endif %}
+<p style="margin:0 0 18px;">Boa tarde.</p>
+<p style="margin:0 0 18px;">Venho informar que os criativos foram aprovados e a campanha teve as primeiras entregas{% if data_primeira_entrega %} dia <strong>{{ data_primeira_entrega }}</strong>{% endif %}. Seguimos agora até o final do período com as entregas.</p>
+<p style="margin:0 0 18px;">Qualquer dúvida, estamos à disposição.</p>
+<p style="margin:0;">PI <strong>{{ codigo_pi }}</strong>{% if titulo_pi %} · {{ titulo_pi }}{% endif %}.</p>
 {% endblock %}

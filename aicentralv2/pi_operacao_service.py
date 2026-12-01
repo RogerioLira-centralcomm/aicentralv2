@@ -8,7 +8,12 @@ from flask import render_template
 
 from .campanha_pi_metrics import parse_brl_float, parse_volume_float
 from .pi_operacao_repository import PiOperacaoRepository, PropriedadeInvalidaError
-from .email_area_cc import CC_OPERACAO, extrair_cc_emails_solicitados, resolver_cc_envio
+from .email_area_cc import (
+    CC_OPERACAO,
+    EMAIL_FINANCEIRO,
+    extrair_cc_emails_solicitados,
+    resolver_cc_envio,
+)
 from .services.brevo_service import email_asset_url, get_brevo_service
 
 
@@ -37,12 +42,14 @@ TIPOS_POR_SUBSTATUS = {
         "informar_pendencias",
         "confirmar_aprovacao",
         "previsao_inicio",
+        "setup_concluido",
         "atualizacao_manual",
     ),
     3: (
         "campanha_iniciada",
         "campanha_otimizada",
         "risco_entrega",
+        "relatorio_acompanhamento",
         "campanha_finalizada",
         "relatorios_faturamento",
         "atualizacao_manual",
@@ -66,6 +73,8 @@ ASSUNTOS = {
     "informar_pendencias": "O {codigo} ainda tem pendências para aprovação",
     "confirmar_aprovacao": "{codigo} aprovado — seguimos para o ar",
     "previsao_inicio": "Previsão de início da campanha — {codigo}",
+    "setup_concluido": "Setup concluído — {codigo}",
+    "relatorio_acompanhamento": "Relatório de acompanhamento — {codigo}",
     "campanha_iniciada": "Sua campanha já está no ar — {codigo}",
     "campanha_otimizada": "Ajustamos a campanha — o que mudou no {codigo}",
     "risco_entrega": "Precisamos alinhar o ritmo da campanha — {codigo}",
@@ -94,6 +103,8 @@ EMAIL_CARTA = frozenset(
         "pendencias_dados",
         "confirmar_recebimento_pi",
         "confirmar_aprovacao",
+        "setup_concluido",
+        "relatorio_acompanhamento",
         "campanha_finalizada",
     }
 )
@@ -247,6 +258,13 @@ def _data(value):
         except ValueError:
             return None
     return None
+
+
+def _formatar_data_br(value):
+    parsed = _data(value)
+    if not parsed:
+        return ""
+    return parsed.strftime("%d/%m/%Y")
 
 
 class PiOperacaoService:
@@ -1134,6 +1152,23 @@ class PiOperacaoService:
                     "destaque": item["id_campanha"] == campanha_destaque_id,
                 }
             )
+        campanha_destaque = None
+        data_primeira_entrega = ""
+        if campanha_destaque_id is not None:
+            for item in campanhas:
+                if item["id_campanha"] == campanha_destaque_id:
+                    campanha_destaque = {
+                        "nome": item.get("nome_campanha")
+                        or f"Campanha {item['id_campanha']}",
+                        "periodo_inicio": item.get("periodo_inicio"),
+                    }
+                    data_primeira_entrega = _formatar_data_br(item.get("periodo_inicio"))
+                    break
+        if not data_primeira_entrega:
+            data_primeira_entrega = _formatar_data_br(pi.get("periodo_inicio"))
+        cc_emails = list(CC_OPERACAO)
+        if tipo == "documentos_assinados" and EMAIL_FINANCEIRO not in cc_emails:
+            cc_emails.append(EMAIL_FINANCEIRO)
         contexto = {
             "pi": pi,
             "cliente": pi.get("cliente_nome") or "",
@@ -1144,6 +1179,9 @@ class PiOperacaoService:
             "periodo_fim": pi.get("periodo_fim"),
             "executivo_vendas": pi.get("responsavel_comercial_nome") or "",
             "campanhas": campanhas_email,
+            "campanha_destaque": campanha_destaque,
+            "campanha_destaque_nome": (campanha_destaque or {}).get("nome") or "",
+            "data_primeira_entrega": data_primeira_entrega,
             "destinatarios": destinatarios,
             "destinatario_nome": (
                 destinatarios[0].get("nome_completo") if len(destinatarios) == 1 else ""
@@ -1165,7 +1203,7 @@ class PiOperacaoService:
             "destinatarios": destinatarios,
             "remetentes": remetentes,
             "remetente": remetente,
-            "cc_emails": list(CC_OPERACAO),
+            "cc_emails": cc_emails,
         }
 
     def enviar_email(self, id_pi, payload, autor_id, autor=None):

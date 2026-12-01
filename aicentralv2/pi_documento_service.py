@@ -188,12 +188,20 @@ def mensagem_cliente(tipo, snapshot, notas=None):
             f"Atenciosamente,\nCentralComm"
         )
     if tipo == "documentos_assinados":
+        linhas = ["- Comprovação de veiculação"]
+        if _tem_incentivo(snapshot):
+            linhas.append("- Carta de bonificação")
+        linhas.append("- Resultado financeiro do PI")
+        lista_docs = "\n".join(linhas)
         return (
             f"{saudacao},\n\n"
-            f"Encaminhamos os documentos do PI {codigo} ({cliente}) "
-            f"para assinatura eletrônica. Os PDFs seguem em anexo; "
-            f"você também pode baixá-los neste e-mail.\n\n"
-            f"Atenciosamente,\nCentralComm"
+            f"Boa tarde.\n\n"
+            f"Segue em anexo os seguintes relatórios assinados da campanha "
+            f"(PI {codigo} — {cliente}):\n\n"
+            f"{lista_docs}\n\n"
+            f"Aproveito também para inserir a Carla Fernandes, responsável pelo "
+            f"nosso financeiro, que dará sequência ao processo de faturamento.\n\n"
+            f"Qualquer dúvida ou alteração, estamos à disposição."
         )
     return (
         f"{saudacao},\n\n"

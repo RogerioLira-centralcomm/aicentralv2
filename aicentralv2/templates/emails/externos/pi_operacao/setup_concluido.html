@@ -1,0 +1,9 @@
+{% extends "emails/externos/pi_operacao/base.html" %}
+{% block title %}Setup concluído — PI {{ codigo_pi }}{% endblock %}
+{% block preheader %}O setup da campanha foi concluído; aguardamos aprovação do criativo e as primeiras impressões.{% endblock %}
+{% block message %}
+<p style="margin:0 0 18px;">Boa tarde.</p>
+<p style="margin:0 0 18px;">{% if remetente and remetente.nome %}Sou {{ remetente.nome }}, um dos responsáveis pela operação. {% endif %}Venho informar que o setup da campanha foi concluído. Assim que o criativo for aprovado e tivermos as primeiras impressões, volto a informar.</p>
+<p style="margin:0 0 18px;">Qualquer dúvida, estamos à disposição.</p>
+<p style="margin:0;">PI <strong>{{ codigo_pi }}</strong>{% if titulo_pi %} · {{ titulo_pi }}{% endif %}.</p>
+{% endblock %}

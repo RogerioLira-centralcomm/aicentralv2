@@ -11,6 +11,7 @@ from aicentralv2.pi_operacao_repository import (
     PiOperacaoRepository,
     PropriedadeInvalidaError,
 )
+from aicentralv2.email_area_cc import EMAIL_FINANCEIRO
 from aicentralv2.pi_operacao_service import PiOperacaoService
 
 
@@ -249,6 +250,16 @@ class PiOperacaoServiceTest(unittest.TestCase):
                 "atualizacao_manual",
             },
         )
+
+    def test_catalogo_aprovacao_inclui_setup_concluido(self):
+        service = PiOperacaoService(repository=FakeRepository(substatus=1))
+        tipos = {item["tipo"] for item in service.catalogo(10)["tipos"]}
+        self.assertIn("setup_concluido", tipos)
+
+    def test_catalogo_veiculacao_inclui_relatorio_acompanhamento(self):
+        service = PiOperacaoService(repository=FakeRepository(substatus=3))
+        tipos = {item["tipo"] for item in service.catalogo(10)["tipos"]}
+        self.assertIn("relatorio_acompanhamento", tipos)
 
     def test_catalogo_financeiro_usa_tipos_fiscais(self):
         service = PiOperacaoService(repository=FakeRepository(substatus=4))
@@ -497,6 +508,41 @@ class PiOperacaoServiceTest(unittest.TestCase):
             "https://drive.google.com/drive/folders/abc",
         )
         self.assertEqual(contexto["modo_email"], "carta")
+        self.assertEqual(contexto["campanha_destaque"]["nome"], "Display")
+        self.assertTrue(contexto["data_primeira_entrega"])
+
+    def test_preview_setup_concluido_no_estagio_aprovacao(self):
+        repo = FakeRepository(substatus=1)
+        contexto = {}
+        service = PiOperacaoService(
+            repository=repo,
+            renderer=lambda template, **kwargs: contexto.update(kwargs) or "<p>ok</p>",
+        )
+        preview = service.preview_email(10, {"tipo": "setup_concluido"})
+        self.assertEqual(preview["tipo"], "setup_concluido")
+        self.assertEqual(contexto["modo_email"], "carta")
+
+    def test_preview_relatorio_acompanhamento_expoe_campanha_destaque(self):
+        repo = FakeRepository(substatus=3)
+        repo.campanhas[0]["periodo_inicio"] = date(2026, 3, 15)
+        contexto = {}
+        service = PiOperacaoService(
+            repository=repo,
+            renderer=lambda template, **kwargs: contexto.update(kwargs) or "<p>ok</p>",
+        )
+        service.preview_email(
+            10, {"tipo": "relatorio_acompanhamento", "id_campanha": 30}
+        )
+        self.assertEqual(contexto["data_primeira_entrega"], "15/03/2026")
+        self.assertEqual(contexto["campanha_destaque_nome"], "Display")
+
+    def test_preview_documentos_assinados_inclui_cc_financeiro(self):
+        repo = FakeRepository(substatus=4)
+        service = PiOperacaoService(
+            repository=repo, renderer=lambda *args, **kwargs: "<p>ok</p>"
+        )
+        preview = service.preview_email(10, {"tipo": "documentos_assinados"})
+        self.assertIn(EMAIL_FINANCEIRO, preview["cc_emails"])
 
     def test_saude_sem_metricas_retorna_sem_dados(self):
         repo = FakeRepository(substatus=3)

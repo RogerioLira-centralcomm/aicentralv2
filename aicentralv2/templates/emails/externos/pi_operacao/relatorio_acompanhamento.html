@@ -1,0 +1,9 @@
+{% extends "emails/externos/pi_operacao/base.html" %}
+{% block title %}Relatório de acompanhamento — PI {{ codigo_pi }}{% endblock %}
+{% block preheader %}Envio o relatório de acompanhamento com metas e informações da campanha.{% endblock %}
+{% block message %}
+<p style="margin:0 0 18px;">Boa tarde.</p>
+<p style="margin:0 0 18px;">Envio aqui o Relatório de Acompanhamento da campanha{% if codigo_pi %} [<strong>{{ codigo_pi }}</strong>{% if campanha_destaque_nome or titulo_pi %} — {% if campanha_destaque_nome %}{{ campanha_destaque_nome }}{% elif titulo_pi %}{{ titulo_pi }}{% endif %}{% endif %}]{% endif %}.</p>
+<p style="margin:0 0 18px;">Todas as informações necessárias e metas da campanha estão dentro do dashboard.</p>
+<p style="margin:0;">Qualquer dúvida, estamos à disposição.</p>
+{% endblock %}

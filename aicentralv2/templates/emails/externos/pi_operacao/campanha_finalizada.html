@@ -1,8 +1,9 @@
 {% extends "emails/externos/pi_operacao/base.html" %}
 {% block title %}Encerramos a campanha — PI {{ codigo_pi }}{% endblock %}
-{% block preheader %}A veiculação desta campanha foi encerrada.{% endblock %}
+{% block preheader %}Campanha finalizada com sucesso dentro do período.{% endblock %}
 {% block message %}
-<p style="margin:0 0 18px;">Encerramos a campanha do <strong>{{ cliente }}</strong>. A veiculação deste PI chegou ao fim do período combinado.</p>
-<p style="margin:0 0 18px;">Se precisar dos números ou de uma leitura do que rodou, me escreve. Os dashboards e a pasta, quando existirem, estão abaixo.</p>
+<p style="margin:0 0 18px;">Boa tarde.</p>
+<p style="margin:0 0 18px;">Venho informar que a campanha foi finalizada com sucesso, atingindo a meta estabelecida dentro do período. Logo mais enviaremos a documentação necessária para faturamento.</p>
+<p style="margin:0 0 18px;">Qualquer dúvida, estamos à disposição.</p>
 <p style="margin:0;">PI <strong>{{ codigo_pi }}</strong>{% if titulo_pi %} · {{ titulo_pi }}{% endif %}.</p>
 {% endblock %}

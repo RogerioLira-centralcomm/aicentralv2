@@ -1,8 +1,16 @@
 {% extends "emails/externos/pi_operacao/base.html" %}
 {% block title %}Documentos assinados — PI {{ codigo_pi }}{% endblock %}
-{% block preheader %}Seguem os documentos assinados deste PI.{% endblock %}
-{% block heading %}Documentos assinados{% endblock %}
+{% block preheader %}Relatórios assinados da campanha para faturamento.{% endblock %}
+{% block heading %}Documentos para faturamento{% endblock %}
 {% block message %}
-<p style="margin:0 0 18px;">Seguem os documentos do PI <strong>{{ codigo_pi }}</strong> já assinados. Os PDFs estão em anexo.</p>
-<p style="margin:0;">Guarde as vias. Se precisar de uma cópia extra, me avisa nesta conversa.</p>
+<p style="margin:0 0 18px;">Boa tarde.</p>
+<p style="margin:0 0 18px;">Segue em anexo os seguintes relatórios assinados da campanha:</p>
+<ul style="margin:0 0 18px;padding-left:20px;color:#2a4143;font-size:16px;line-height:1.8;">
+  <li>Comprovação de veiculação</li>
+  {% if agencia %}<li>Carta de bonificação (quando aplicável)</li>{% endif %}
+  <li>Resultado financeiro do PI</li>
+</ul>
+<p style="margin:0 0 18px;">Aproveito também para inserir a <strong>Carla Fernandes</strong>, responsável pelo nosso financeiro, que dará sequência ao processo de faturamento.</p>
+<p style="margin:0;">Qualquer dúvida ou alteração, estamos à disposição.</p>
+<p style="margin:18px 0 0;">PI <strong>{{ codigo_pi }}</strong>{% if titulo_pi %} · {{ titulo_pi }}{% endif %}.</p>
 {% endblock %}

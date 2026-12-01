@@ -220,6 +220,17 @@ def _periodo(row: Dict[str, Any]) -> str:
     return f"{MESES[data.month - 1]}/{data.year}" if data else ""
 
 
+def conta_e_do_executivo(id_cliente: int, executivo_id: int) -> bool:
+    from . import db
+
+    with db.get_db().cursor() as cur:
+        cur.execute("""
+            SELECT 1 FROM tbl_cliente
+             WHERE id_cliente = %s AND vendas_central_comm = %s AND COALESCE(status, TRUE) = TRUE
+        """, (id_cliente, executivo_id))
+        return cur.fetchone() is not None
+
+
 def contexto_conta(id_cliente: int, executivo_id: int) -> Optional[Dict[str, Any]]:
     """A conta como a IA a vê: tipo, classificação, clientes/agências vinculados e campanhas recentes.
     None se a conta não for da carteira do executivo."""
@@ -597,9 +608,48 @@ def api_salvar_conta(campanha_id, id_cliente):
     except ValueError as exc:
         return _erro(str(exc))
     try:
-        if not contexto_conta(id_cliente, executivo["id"]):
+        if not conta_e_do_executivo(id_cliente, executivo["id"]):
             return _erro("Esta conta não é da carteira do executivo.", 404)
         salvar_conta_rascunho(campanha_id, id_cliente, dados)
     except MigracaoPendente:
         return _migracao_pendente()
+    except Exception:  # noqa: BLE001
+        logger.exception("crm_v3_comunicacao: falha ao salvar conta %s do rascunho %s", id_cliente, campanha_id)
+        _rollback()
+        return _erro("Não foi possível salvar agora.", 500)
     return jsonify({"success": True})
+
+
+@bp.route("/api/comunicacao/validar", methods=["POST"])
+@centralcomm_required_api
+def api_validar():
+    """Valida um texto editado à mão com as mesmas regras da IA (ficha + histórico da conta). Não grava."""
+    from . import crm_v3_comunicacao_ia as ia
+
+    data = request.get_json(silent=True) or {}
+    executivo, erro = _resolver_executivo(data.get("executivo"))
+    if erro:
+        return erro
+    try:
+        id_cliente = int(data.get("id_cliente") or "")
+    except (TypeError, ValueError):
+        return _erro("Conta inválida.")
+    try:
+        oferta = normalizar_oferta(data.get("oferta") or {})
+    except ValueError as exc:
+        return _erro(str(exc))
+    try:
+        conta = contexto_conta(id_cliente, executivo["id"])
+    except Exception:  # noqa: BLE001
+        logger.exception("crm_v3_comunicacao: falha ao validar conta %s", id_cliente)
+        _rollback()
+        return _erro("Não foi possível validar agora.", 500)
+    if not conta:
+        return _erro("Esta conta não é da carteira do executivo.", 404)
+    assunto, corpo = str(data.get("assunto") or ""), str(data.get("corpo") or "")
+    cta = str(data.get("cta") or "").strip()[:300]
+    avisos = ia.validar(assunto, corpo, fontes_numericas=ia.fontes_numericas(conta, oferta, cta))
+    return jsonify({"success": True, "data": {
+        "status_ia": "revisar" if avisos else "ok", "avisos": avisos,
+        "palavras": ia.contar_palavras(corpo), "paragrafos": len(ia.paragrafos(corpo)),
+    }})

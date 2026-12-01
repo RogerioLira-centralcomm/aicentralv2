@@ -222,7 +222,7 @@ class RotasFase2Test(TestCase):
         self.assertEqual(resp.status_code, 403)
         salvar.assert_not_called()
 
-    @patch.object(com, "contexto_conta", return_value=AGENCIA)
+    @patch.object(com, "conta_e_do_executivo", return_value=True)
     @patch.object(com, "executivo_do_rascunho", return_value=52)
     @patch.object(com, "_executivos", return_value=EXECS)
     def test_salva_conta_do_rascunho(self, *_):
@@ -233,3 +233,24 @@ class RotasFase2Test(TestCase):
         args = salvar.call_args[0]
         self.assertEqual(args[:2], (7, 1))
         self.assertEqual(args[2]["selecionados"], [10])
+
+    @patch.object(com, "conta_e_do_executivo", side_effect=RuntimeError("banco caiu"))
+    @patch.object(com, "executivo_do_rascunho", return_value=52)
+    @patch.object(com, "_executivos", return_value=EXECS)
+    def test_erro_ao_salvar_volta_json(self, *_):
+        resp = self._admin().put("/crm-v3/api/comunicacao/rascunho/7/contas/1", json={"segmento": "agencia"})
+        self.assertEqual(resp.status_code, 500)
+        self.assertFalse(resp.get_json()["success"])
+
+    @patch.object(com, "contexto_conta", return_value=AGENCIA)
+    @patch.object(com, "_executivos", return_value=EXECS)
+    def test_validar_texto_editado_pega_numero_inventado(self, *_):
+        c = self._admin()
+        r = c.post("/crm-v3/api/comunicacao/validar", json={
+            "executivo": 52, "id_cliente": 1, "oferta": OFERTA, "assunto": "Telas", "corpo": BOM}).get_json()
+        self.assertEqual(r["data"]["status_ia"], "ok")
+        r = c.post("/crm-v3/api/comunicacao/validar", json={
+            "executivo": 52, "id_cliente": 1, "oferta": OFERTA, "assunto": "Telas",
+            "corpo": BOM.replace("40 cidades", "55 cidades")}).get_json()
+        self.assertEqual(r["data"]["status_ia"], "revisar")
+        self.assertTrue(any("55" in a for a in r["data"]["avisos"]))

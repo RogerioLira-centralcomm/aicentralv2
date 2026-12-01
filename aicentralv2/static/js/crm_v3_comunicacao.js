@@ -455,6 +455,40 @@
     state.timers[id] = setTimeout(function () { salvarConta(id); }, 800);
   }
 
+  function mostrarStatus(id) {
+    atualizarPonto(id);
+    if (state.contaAtiva !== id) return;
+    var m = state.mensagens[id];
+    var lista = el.mensagem.querySelector('[data-avisos]');
+    if (lista) lista.innerHTML = (m.avisos || []).map(function (a) { return '<li>' + esc(a) + '</li>'; }).join('');
+    var tag = el.mensagem.querySelector('[data-status]');
+    if (tag) { tag.dataset.status = m.status_ia; tag.textContent = m.status_ia === 'ok' ? 'Pronta' : 'Revisar'; }
+  }
+
+  // Texto editado à mão passa pelas mesmas regras do servidor (números da ficha, apresentação, saudação extra).
+  // Sem ficha preenchida, ficam só as checagens locais. Depois salva no rascunho.
+  function agendarValidar(id) {
+    clearTimeout(state.timers['v' + id]);
+    state.timers['v' + id] = setTimeout(function () {
+      var m = state.mensagens[id];
+      if (!m) return;
+      var enviado = { assunto: m.assunto, corpo: m.corpo };
+      var pedido = state.pedido;
+      var validacao = ofertaPronta() ? api('/validar', {
+        method: 'POST',
+        body: { executivo: state.executivo.id, id_cliente: id, oferta: ofertaAtual(), cta: el.cta.value.trim(),
+                assunto: enviado.assunto, corpo: enviado.corpo }
+      }).then(function (body) {
+        var atual = state.mensagens[id];
+        if (pedido !== state.pedido || !atual || atual.assunto !== enviado.assunto || atual.corpo !== enviado.corpo) return;
+        atual.status_ia = body.data.status_ia;
+        atual.avisos = body.data.avisos;
+        mostrarStatus(id);
+      }).catch(function () { /* fica a checagem local */ }) : Promise.resolve();
+      validacao.then(function () { if (pedido === state.pedido) salvarConta(id); });
+    }, 800);
+  }
+
   function garantirRascunho() {
     if (state.migracaoPendente) return Promise.resolve(null);
     return api('/rascunho', {
@@ -532,6 +566,9 @@
       function proxima() {
         if (pedido !== state.pedido || !fila.length) return Promise.resolve();
         var id = fila.shift();
+        var m = state.mensagens[id];
+        // Mexida durante o lote (escrita à mão ou pela conta): não sobrescreve.
+        if (m && (m.gerando || (m.corpo && m.status_ia !== 'erro'))) { feitas += 1; return proxima(); }
         return gerarConta(id, 'escrever').then(function () {
           feitas += 1;
           if (pedido === state.pedido) el.progresso.textContent = 'Escrevendo ' + feitas + ' de ' + total + '…';
@@ -617,7 +654,7 @@
     renderContadores(m);
     renderPrevia(state.porId[id], m);
     atualizarPonto(id);
-    agendarSalvar(id);
+    agendarValidar(id);
   });
 
   el.mensagem.addEventListener('click', function (ev) {
@@ -652,7 +689,8 @@
 
   el.ofertaSel.addEventListener('change', function () {
     var o = state.ofertas.filter(function (x) { return String(x.id) === el.ofertaSel.value; })[0];
-    aplicarOferta(o || {});
+    if (!o) return; // "Nova oferta…" só desvincula a ficha; o que está digitado fica.
+    aplicarOferta(o);
     render();
   });
 

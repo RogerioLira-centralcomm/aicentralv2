@@ -6700,3 +6700,42 @@ img.crm-v3-avatar-mini {
 .crm-v3-area-cliente{margin-top:4px;padding:13px 14px!important;border:1px solid #e2ebe7!important;border-radius:10px;background:#fff}
 .crm-v3-area-cliente .cx-drawer-toggle-label small{display:block;margin-top:2px;color:var(--crm-text-muted);font-size:12px;font-weight:400;line-height:1.4}
 .crm-v3-area-cliente__warn{margin:8px 0 0;padding:8px 10px;border-radius:8px;background:#fffaeb;color:#b54708;font-size:12px;line-height:1.4}
+
+
+/* ===== Filtros simplificados (dez/2026) =====
+   Lista: só Ativos | Prospecção; Geladeira no rodapé; tipo/perfil dentro de "Filtros". */
+.crm-v3-pills .crm-v3-pill-classif { grid-column: span 3; }
+.crm-v3-filtros-mais { position: relative; }
+.crm-v3-filtros-summary { list-style: none; display: inline-flex; align-items: center; gap: 6px; line-height: 26px; }
+.crm-v3-filtros-summary::-webkit-details-marker { display: none; }
+.crm-v3-filtros-mais.is-ativo .crm-v3-filtros-summary { border-color: var(--crm-primary); color: var(--crm-primary); }
+.crm-v3-filtros-badge {
+    min-width: 16px;
+    height: 16px;
+    padding: 0 4px;
+    border-radius: 999px;
+    background: var(--crm-primary);
+    color: #fff;
+    font-size: 11px;
+    line-height: 16px;
+    text-align: center;
+}
+.crm-v3-filtros-pop {
+    position: absolute;
+    top: calc(100% + 6px);
+    left: 0;
+    z-index: 40;
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+    min-width: 200px;
+    padding: 10px;
+    border: 1px solid var(--crm-border);
+    border-radius: 10px;
+    background: var(--crm-surface);
+    box-shadow: 0 8px 24px rgba(15, 23, 42, 0.12);
+}
+.crm-v3-filtros-campo { display: flex; flex-direction: column; gap: 4px; font-size: 12px; color: var(--crm-text-muted); }
+.crm-v3-col-footer-geladeira { flex-shrink: 0; padding: 6px 10px 8px; border-top: 1px solid var(--crm-border-light); }
+.crm-v3-pill.crm-v3-pill-geladeira { width: 100%; justify-content: flex-start; padding: 0 10px; }
+.crm-v3-pill-geladeira .crm-v3-pill-count { margin-left: auto; }

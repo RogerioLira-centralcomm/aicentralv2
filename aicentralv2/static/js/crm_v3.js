@@ -992,7 +992,11 @@
     }
 
     function getClientesFiltrados() {
-        return (state.clientes || []).filter(clientePassaFiltros);
+        // Atrasados primeiro (o alerta segue no card); o resto mantém a ordem de origem.
+        return (state.clientes || []).filter(clientePassaFiltros)
+            .map(function (c, i) { return { c: c, i: i, atrasado: situacaoCliente(c) === 'atrasado' ? 0 : 1 }; })
+            .sort(function (a, b) { return a.atrasado - b.atrasado || a.i - b.i; })
+            .map(function (x) { return x.c; });
     }
 
     function clearDetailPanel() {
@@ -5119,18 +5123,17 @@
     function restoreFiltros() {
         var sess = loadSession();
         if (sess.filtroPill) state.filtroPill = sess.filtroPill;
-        if (sess.filtroSecundario != null) state.filtroSecundario = sess.filtroSecundario;
+        // Filtros que reduzem a lista sem aparecer (atrasado, sem atividade, geladeira, tipo, perfil)
+        // não voltam de uma visita para outra: escondiam clientes sem o executivo perceber.
+        state.filtroSecundario = '';
         // Sessões antigas gravavam atrasado/sem-atividade/arquivo em filtroPill.
         if (state.filtroPill === 'todos') state.filtroPill = 'classif-ativo';
         if (state.filtroPill === 'atrasado' || state.filtroPill === 'sem-atividade' || state.filtroPill === 'arquivo') {
-            state.filtroSecundario = state.filtroPill;
             state.filtroPill = 'classif-ativo';
         }
         if (state.filtroPill !== 'classif-ativo' && state.filtroPill !== 'classif-prospeccao') {
             state.filtroPill = 'classif-ativo';
         }
-        if (sess.filtroTipo != null) state.filtroTipo = sess.filtroTipo;
-        if (sess.filtroPerfil != null) state.filtroPerfil = sess.filtroPerfil;
 
         // Executivo: se o usuário nunca escolheu um valor específico (chave
         // `filtroExecutivo` ausente do storage — não é o mesmo que "vazio"),
@@ -5173,6 +5176,7 @@
         if (executivo && state.filtroExecutivo) executivo.value = state.filtroExecutivo;
         if (tipo && state.filtroTipo) tipo.value = state.filtroTipo;
         if (perfil && state.filtroPerfil) perfil.value = state.filtroPerfil;
+        atualizarBadgeFiltros();
         $$('.crm-v3-pill').forEach(function (p) {
             var f = p.getAttribute('data-filter');
             var isClassif = f === 'classif-ativo' || f === 'classif-prospeccao';
@@ -5184,7 +5188,27 @@
         });
     }
 
+    // "Filtros" (tipo + perfil) mostra quantos estão ligados, para nunca esconder clientes em silêncio.
+    function atualizarBadgeFiltros() {
+        var badge = $('#crm-v3-filtros-badge');
+        if (!badge) return;
+        var n = (state.filtroTipo ? 1 : 0) + (state.filtroPerfil ? 1 : 0);
+        badge.textContent = String(n);
+        badge.hidden = !n;
+        var wrap = $('#crm-v3-filtros-mais');
+        if (wrap) wrap.classList.toggle('is-ativo', n > 0);
+    }
+
     function initFilters() {
+        var filtrosMais = $('#crm-v3-filtros-mais');
+        if (filtrosMais) {
+            document.addEventListener('click', function (e) {
+                if (filtrosMais.open && !filtrosMais.contains(e.target)) filtrosMais.open = false;
+            });
+            filtrosMais.addEventListener('keydown', function (e) {
+                if (e.key === 'Escape' && filtrosMais.open) { filtrosMais.open = false; filtrosMais.querySelector('summary').focus(); }
+            });
+        }
         $$('.crm-v3-pill').forEach(function (pill) {
             pill.addEventListener('click', function () {
                 var f = pill.getAttribute('data-filter') || 'classif-ativo';
@@ -5227,13 +5251,13 @@
         });
         if (tipo) tipo.addEventListener('change', function () {
             state.filtroTipo = tipo.value;
+            atualizarBadgeFiltros();
             renderClientes();
-            saveSession({ filtroTipo: state.filtroTipo });
         });
         if (perfil) perfil.addEventListener('change', function () {
             state.filtroPerfil = perfil.value;
+            atualizarBadgeFiltros();
             renderClientes();
-            saveSession({ filtroPerfil: state.filtroPerfil });
         });
     }
 

@@ -5,7 +5,7 @@
 {% block page_subtitle %}Protótipo comercial com layout ERP{% endblock %}
 
 {% block styles %}
-<link rel="stylesheet" href="{{ url_for('static', filename='css/crm_v3.css') }}?v=94">
+<link rel="stylesheet" href="{{ url_for('static', filename='css/crm_v3.css') }}?v=95">
 <link rel="stylesheet" href="{{ url_for('static', filename='css/cotacao_plano.css') }}?v=2">
 {% endblock %}
 
@@ -84,22 +84,32 @@
              não mostramos nomes mock — a UI fica com apenas "todos", e
              o banner de indisponibilidade explica o motivo. #}
         </select>
-        <label class="sr-only" for="filtro-tipo">Filtrar por tipo</label>
-        <select class="crm-v3-select" id="filtro-tipo" aria-label="Tipo">
-          <option value="">Tipo: todos</option>
-          <option value="público">Público</option>
-          <option value="privado">Privado</option>
-        </select>
-        <label class="sr-only" for="filtro-perfil">Filtrar por perfil</label>
-        <select class="crm-v3-select" id="filtro-perfil" aria-label="Perfil">
-          <option value="">Perfil: todos</option>
-          <option value="direto">Cliente final</option>
-          <option value="agencia">Agência</option>
-        </select>
+        {# Tipo e perfil ficam recolhidos em "Filtros"; o número mostra quantos estão ligados. #}
+        <details class="crm-v3-filtros-mais" id="crm-v3-filtros-mais">
+          <summary class="crm-v3-select crm-v3-filtros-summary">Filtros <span class="crm-v3-filtros-badge" id="crm-v3-filtros-badge" hidden>0</span></summary>
+          <div class="crm-v3-filtros-pop">
+            <label class="crm-v3-filtros-campo" for="filtro-tipo">Tipo
+              <select class="crm-v3-select" id="filtro-tipo" aria-label="Tipo">
+                <option value="">Todos</option>
+                <option value="público">Público</option>
+                <option value="privado">Privado</option>
+              </select>
+            </label>
+            <label class="crm-v3-filtros-campo" for="filtro-perfil">Perfil
+              <select class="crm-v3-select" id="filtro-perfil" aria-label="Perfil">
+                <option value="">Todos</option>
+                <option value="direto">Cliente final</option>
+                <option value="agencia">Agência</option>
+              </select>
+            </label>
+          </div>
+        </details>
         <div class="crm-v3-header-actions">
+          {% if session.get('is_centralcomm') %}
           <a class="crm-v3-btn crm-v3-btn-outline" id="crm-v3-btn-comunicacao" href="/crm-v3/comunicacao" title="Comunicação em massa por carteira">
             <i class="fa-solid fa-paper-plane" aria-hidden="true"></i> Comunicação
           </a>
+          {% endif %}
           <button type="button" class="crm-v3-btn crm-v3-btn-outline" id="crm-v3-btn-canais">
             <i class="fa-solid fa-tower-broadcast" aria-hidden="true"></i> Canais
           </button>
@@ -128,18 +138,6 @@
                 <span class="crm-v3-pill-label">Prospecção</span>
                 <span class="crm-v3-pill-count">0</span>
               </button>
-              <button type="button" class="crm-v3-pill" data-filter="atrasado" aria-pressed="false" title="Atividades atrasadas" aria-label="Atrasados">
-                <i class="fa-solid fa-triangle-exclamation" aria-hidden="true"></i>
-                <span class="crm-v3-pill-count">0</span>
-              </button>
-              <button type="button" class="crm-v3-pill" data-filter="sem-atividade" aria-pressed="false" title="Sem atividade cadastrada" aria-label="Sem atividade">
-                <i class="fa-solid fa-circle-question" aria-hidden="true"></i>
-                <span class="crm-v3-pill-count">0</span>
-              </button>
-              <button type="button" class="crm-v3-pill" data-filter="arquivo" aria-pressed="false" title="Clientes em Geladeira (arquivo)" aria-label="Arquivo">
-                <i class="fa-solid fa-box-archive" aria-hidden="true"></i>
-                <span class="crm-v3-pill-count">0</span>
-              </button>
             </div>
           </div>
 
@@ -149,6 +147,15 @@
               <div class="skeleton h-10 w-full mb-2"></div>
               <div class="skeleton h-10 w-full mb-2"></div>
             </div>
+          </div>
+
+          {# Geladeira fora das abas: um botão no rodapé da lista (mesma lógica de pill "arquivo"). #}
+          <div class="crm-v3-col-footer-geladeira">
+            <button type="button" class="crm-v3-pill crm-v3-pill-geladeira" data-filter="arquivo" aria-pressed="false" title="Clientes em Geladeira (arquivo)" aria-label="Geladeira">
+              <i class="fa-solid fa-box-archive" aria-hidden="true"></i>
+              <span class="crm-v3-pill-label">Geladeira</span>
+              <span class="crm-v3-pill-count">0</span>
+            </button>
           </div>
 
         </aside>
@@ -770,7 +777,7 @@
 {% endblock %}
 
 {% block scripts %}
-<script src="{{ url_for('static', filename='js/crm_v3.js') }}?v=74"></script>
+<script src="{{ url_for('static', filename='js/crm_v3.js') }}?v=75"></script>
 <script src="{{ url_for('static', filename='js/cotacao_plano.js') }}?v=2"></script>
 <script src="{{ url_for('static', filename='js/crm_v3_drawers.js') }}?v=44"></script>
 <script src="{{ url_for('static', filename='js/crm_v3_shortcuts.js') }}?v=2"></script>

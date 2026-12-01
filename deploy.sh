@@ -319,6 +319,8 @@ devolver_compilados_do_servidor() {
 # deploy escrevem (outDir dos vite.*.config.mjs e saídas -o do Tailwind). Se o servidor compilou uma versão diferente da
 # que o commit novo traz, o pull aborta com "local changes would be overwritten"; por isso qualquer arquivo versionado e
 # alterado nestes caminhos é guardado em logs/deploy-backups e restaurado antes do pull. O build abaixo o recria.
+COMPILADOS_DO_SERVIDOR=()
+HEAD_ANTES_PULL="$(git rev-parse HEAD)"
 BUILD_OUTPUT_PATHS=(
     "aicentralv2/static/cadu_auth"
     "aicentralv2/static/cadu_connect/react"
@@ -335,8 +337,6 @@ BUILD_OUTPUT_PATHS=(
     "aicentralv2/static/css/tailwind"
     "aicentralv2/static/css/video-studio.css"
 )
-COMPILADOS_DO_SERVIDOR=()
-HEAD_ANTES_PULL="$(git rev-parse HEAD)"
 while IFS= read -r generated_file; do
     restore_generated_file "$generated_file"
 done < <({ git ls-files -ci --exclude-standard -- aicentralv2/static; git ls-files -m -- "${BUILD_OUTPUT_PATHS[@]}"; } | sort -u)

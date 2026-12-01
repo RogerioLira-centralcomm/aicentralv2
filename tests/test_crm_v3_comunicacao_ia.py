@@ -29,7 +29,7 @@ class ValidarTest(TestCase):
 
     def test_conta_palavras_e_paragrafos(self):
         longo = "\n\n".join(["palavra " * 40] * 4)
-        problemas = ia.validar("A", longo, fontes_numericas=self.fontes)
+        problemas = ia.validar("A", longo, fontes_numericas=self.fontes, max_palavras=ia.MAX_PALAVRAS)
         self.assertTrue(any("160 palavras" in p for p in problemas), problemas)
         problemas = ia.validar("A", "um\n\ndois", fontes_numericas=self.fontes)
         self.assertTrue(any("2 parágrafos" in p for p in problemas), problemas)

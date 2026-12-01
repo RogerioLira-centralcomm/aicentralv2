@@ -197,3 +197,34 @@ class VocabularioDaFichaTest(TestCase):
         marcado = corpo.replace("R$ 15 mil", "**R$ 15 mil**").replace("dezembro", "**dezembro**")
         self.assertEqual(ia.validar("A", marcado, fontes_numericas=fontes, exigir_destaques=True), [])
         self.assertEqual(ia.contar_palavras(marcado), ia.contar_palavras(corpo))
+
+
+class LimitePalavrasTest(TestCase):
+    """A IA mira 110 palavras; o executivo pode editar até 250 sem a mensagem travar."""
+
+    def _corpo(self, extra):
+        return ("{primeiro_nome},\n\nA Casablanca entra em dezembro.\n\nImagino que seja difícil.\n\n"
+                "Investimento a partir de **R$ 15 mil** e **bônus**. " + " ".join(["mais"] * extra) +
+                "\n\nTerça ou quinta de manhã?")
+
+    def test_edicao_vai_ate_250(self):
+        from aicentralv2 import crm_v3_comunicacao_ia as ia
+        self.assertEqual(ia.validar("A", self._corpo(120), fontes_numericas="R$ 15 mil"), [])
+        self.assertTrue(any("o máximo é 250" in p for p in ia.validar("A", self._corpo(240), fontes_numericas="R$ 15 mil")))
+
+    def test_ia_tenta_110_mas_nao_trava_um_pouco_acima(self):
+        from aicentralv2 import crm_v3_comunicacao_ia as ia
+        import json as _json
+        conta = {"nome": "Casablanca", "tipo": "cliente", "vinculados": [], "historico": []}
+        oferta = {"nome": "Bônus", "resumo": "", "provas": "Investimento a partir de R$ 15 mil", "link": ""}
+        chamadas = []
+
+        def chamar(s, u):
+            chamadas.append(u)
+            return _json.dumps({"assunto": "A", "corpo": self._corpo(100)})
+
+        r = ia.gerar(conta, oferta, "", executivo_nome="X", chamar=chamar)
+        self.assertGreater(r["palavras"], ia.MAX_PALAVRAS)
+        self.assertEqual(len(chamadas), 1 + ia.TENTATIVAS_EXTRAS)  # pediu de novo para caber em 110
+        self.assertIn("o máximo é 110", chamadas[-1])
+        self.assertEqual(r["status_ia"], "ok", r["avisos"])

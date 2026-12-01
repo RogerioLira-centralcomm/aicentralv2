@@ -16,7 +16,8 @@ from typing import Any, Callable, Dict, List, Optional
 
 logger = logging.getLogger(__name__)
 
-MAX_PALAVRAS = 110
+MAX_PALAVRAS = 110  # o que a IA escreve (prompt e novas tentativas)
+MAX_PALAVRAS_EDICAO = 250  # o que pode sair: o executivo edita à vontade até aqui
 TENTATIVAS_EXTRAS = 2  # novas tentativas quando a mensagem não passa na revisão
 # Modelo só da comunicação em massa (as outras IAs do CRM seguem no CRM_V3_ACTIVITY_MODEL). No teste lado a lado
 # de 01/12/2026, o GPT-4o repetia vocabulário proibido e errava a estrutura; o GPT-5.4 passou na 1ª tentativa.
@@ -172,7 +173,7 @@ def texto_ficha(oferta: Dict[str, Any], cta: str = "") -> str:
 
 
 def validar(assunto: str, corpo: str, *, fontes_numericas: str, ancoras: Optional[List[str]] = None,
-            ficha: str = "", exigir_destaques: bool = False) -> List[str]:
+            ficha: str = "", exigir_destaques: bool = False, max_palavras: int = MAX_PALAVRAS_EDICAO) -> List[str]:
     """Problemas que impedem a mensagem de sair como está. Lista vazia = ok.
     `exigir_destaques`: só para o texto da IA; o executivo pode tirar o negrito à mão.
     `ancoras`: nomes que tornam a abertura específica (ver ancoras_da_conta); None pula essa checagem."""
@@ -180,8 +181,8 @@ def validar(assunto: str, corpo: str, *, fontes_numericas: str, ancoras: Optiona
     if not (assunto or "").strip():
         problemas.append("Falta o assunto.")
     n = contar_palavras(corpo)
-    if n > MAX_PALAVRAS:
-        problemas.append(f"Tem {n} palavras; o máximo é {MAX_PALAVRAS}.")
+    if n > max_palavras:
+        problemas.append(f"Tem {n} palavras; o máximo é {max_palavras}.")
     p = len(paragrafos(corpo))
     if p != PARAGRAFOS:
         problemas.append(f"Tem {p} parágrafos; precisam ser {PARAGRAFOS}.")
@@ -431,11 +432,13 @@ def gerar(
         fontes += "\n" + assunto + "\n" + corpo
     user = prompt["user"] + _pedido_acao(acao, assunto, corpo)
 
+    # A IA mira 110 (escrever e melhorar); corrigir só acerta a grafia do texto do executivo, que vai até 250.
+    limite = MAX_PALAVRAS_EDICAO if acao == "corrigir" else MAX_PALAVRAS
     resultado = _parse(chamar(prompt["system"], user))
     ancoras = ancoras_da_conta(conta)
     ficha = texto_ficha(oferta, cta)
     problemas = validar(resultado["assunto"], resultado["corpo"], fontes_numericas=fontes, ancoras=ancoras, ficha=ficha,
-                         exigir_destaques=acao != "corrigir")
+                         exigir_destaques=acao != "corrigir", max_palavras=limite)
     for _tentativa in range(TENTATIVAS_EXTRAS):
         if not problemas:
             break
@@ -450,11 +453,14 @@ def gerar(
         try:
             nova = _parse(chamar(prompt["system"], retry))
             problemas_n = validar(nova["assunto"], nova["corpo"], fontes_numericas=fontes, ancoras=ancoras, ficha=ficha,
-                         exigir_destaques=acao != "corrigir")
+                         exigir_destaques=acao != "corrigir", max_palavras=limite)
             if len(problemas_n) <= len(problemas):
                 resultado, problemas = nova, problemas_n
         except ErroIA:
             logger.info("crm_v3_comunicacao_ia: nova tentativa fora do formato; mantendo a anterior")
+    # Passar um pouco das 110 depois das novas tentativas não trava a mensagem: o limite para sair é o da edição.
+    n = contar_palavras(resultado["corpo"])
+    problemas = [p for p in problemas if not (p.startswith("Tem ") and " palavras; o máximo" in p and n <= MAX_PALAVRAS_EDICAO)]
     return {
         "assunto": resultado["assunto"],
         "corpo": resultado["corpo"],

@@ -74,7 +74,7 @@
     el.mensagem.insertAdjacentElement('afterend', el.pessoasMsg);
   }
 
-  var MAX_PALAVRAS = 110;
+  var MAX_PALAVRAS = 250;  // edição livre até aqui; a IA mira 110 (crm_v3_comunicacao_ia.MAX_PALAVRAS)
   var PARAGRAFOS = 4;
   var PARALELO = 3;
   var POR_CONTA = 2; // quem recebe por padrão em cada conta

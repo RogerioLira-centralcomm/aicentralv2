@@ -109,21 +109,6 @@ def nome_legivel(nome: str) -> str:
     return " ".join(palavras)
 
 
-_AVISO_PALAVRAS_RE = re.compile(r"^Tem (\d+) palavras; o máximo é \d+\.$")
-
-
-def status_efetivo(status_ia: str, avisos: Optional[List[str]], corpo: str) -> tuple:
-    """(status, avisos) de uma mensagem salva. Mensagens que ficaram 'revisar' só pelo limite antigo de 110 palavras
-    saem como 'ok' quando cabem nas 250 da edição; as demais não mudam."""
-    if status_ia != "revisar":
-        return status_ia, list(avisos or [])
-    restantes = [a for a in (avisos or []) if not (_AVISO_PALAVRAS_RE.match(str(a))
-                                                    and contar_palavras(corpo or "") <= MAX_PALAVRAS_EDICAO)]
-    if restantes or len(restantes) == len(avisos or []):  # sem aviso de palavras, nada a liberar
-        return "revisar", restantes
-    return "ok", restantes
-
-
 def _numeros(texto: str) -> set:
     return {n.replace(".", "").replace(",", "") for n in _NUMERO_RE.findall(texto or "")}
 

@@ -229,15 +229,3 @@ class LimitePalavrasTest(TestCase):
         self.assertIn("o máximo é 110", chamadas[-1])
         self.assertEqual(r["status_ia"], "ok", r["avisos"])
 
-
-class StatusEfetivoTest(TestCase):
-    def test_revisar_so_pelo_limite_antigo_vira_ok(self):
-        from aicentralv2 import crm_v3_comunicacao_ia as ia
-        corpo = "{primeiro_nome},\n\n" + "\n\n".join(["palavra " * 30] * 4)  # 120 palavras
-        self.assertEqual(ia.status_efetivo("revisar", ["Tem 120 palavras; o máximo é 110."], corpo), ("ok", []))
-        self.assertEqual(ia.status_efetivo("revisar", ["Tem 120 palavras; o máximo é 110.", "Falta o assunto."], corpo),
-                         ("revisar", ["Falta o assunto."]))
-        longo = "{primeiro_nome},\n\n" + "\n\n".join(["palavra " * 70] * 4)
-        self.assertEqual(ia.status_efetivo("revisar", ["Tem 280 palavras; o máximo é 110."], longo)[0], "revisar")
-        self.assertEqual(ia.status_efetivo("erro", ["x"], corpo), ("erro", ["x"]))
-        self.assertEqual(ia.status_efetivo("revisar", [], corpo), ("revisar", []))

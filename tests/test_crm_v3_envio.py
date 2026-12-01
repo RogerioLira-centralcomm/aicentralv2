@@ -135,6 +135,10 @@ class NegritoAutomaticoTest(TestCase):
         self.assertIn("A <strong>Casablanca</strong> com <strong>pDOOH Max</strong>.", out)
         self.assertIn('href="https://casablanca.com"', out)
 
+    def test_nao_pega_nome_dentro_de_outra_palavra(self):
+        out = envio.destacar_nomes("<p>Analista da Ana.</p>", ["Ana"])
+        self.assertEqual(out, "<p>Analista da <strong>Ana</strong>.</p>")
+
     def test_sem_nomes_nao_muda(self):
         self.assertEqual(envio.destacar_nomes("<p>x</p>", []), "<p>x</p>")
 

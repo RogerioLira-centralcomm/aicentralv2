@@ -94,7 +94,7 @@ def destacar_nomes(html_corpo: str, nomes: Optional[List[str]]) -> str:
     alvos = sorted({html_lib.escape(n.strip()) for n in (nomes or []) if n and len(n.strip()) >= 3}, key=len, reverse=True)
     if not alvos:
         return html_corpo
-    padrao = re.compile("|".join(re.escape(a) for a in alvos))
+    padrao = re.compile(r"(?<![\w&])(?:" + "|".join(re.escape(a) for a in alvos) + r")(?!\w)")
     # Só fora de tags HTML (o texto entre > e <).
     return re.sub(r">([^<]+)<", lambda m: ">" + padrao.sub(lambda x: f"<strong>{x.group(0)}</strong>", m.group(1)) + "<",
                   html_corpo)

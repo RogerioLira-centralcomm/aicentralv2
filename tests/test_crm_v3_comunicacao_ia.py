@@ -1,0 +1,235 @@
+import json
+from unittest import TestCase
+from unittest.mock import patch
+
+from aicentralv2 import crm_v3_comunicacao as com
+from aicentralv2 import crm_v3_comunicacao_ia as ia
+from tests.test_crm_v3_comunicacao import ADMIN, EXECS, _app
+
+OFERTA = {"nome": "PDOOH MAX", "resumo": "Mídia programática em telas", "provas": "1.200 telas em 40 cidades", "link": ""}
+AGENCIA = {"id": 1, "nome": "Agência Beta", "tipo": "agencia", "classificacao": "Ativo",
+           "vinculados": ["Marca Alfa", "Marca Gama"], "historico": [{"titulo": "Sicoob Novembro", "periodo": "nov/2026"}]}
+CLIENTE = {"id": 2, "nome": "Marca Alfa", "tipo": "cliente", "classificacao": "Prospecção", "vinculados": [], "historico": []}
+
+BOM = ("{primeiro_nome}, a Marca Alfa e a Marca Gama podem aparecer em 1.200 telas.\n\n"
+       "O PDOOH MAX cobre 40 cidades com compra programática.\n\n"
+       "Funciona para campanhas de varejo e serviço.\n\n"
+       "Faz sentido marcarmos uma conversa esta semana?")
+
+
+def _resposta(assunto, corpo):
+    return json.dumps({"assunto": assunto, "corpo": corpo}, ensure_ascii=False)
+
+
+class ValidarTest(TestCase):
+    fontes = ia.fontes_numericas(AGENCIA, OFERTA)
+
+    def test_texto_bom_passa(self):
+        self.assertEqual(ia.validar("Telas para seus clientes", BOM, fontes_numericas=self.fontes), [])
+
+    def test_conta_palavras_e_paragrafos(self):
+        longo = "\n\n".join(["palavra " * 40] * 4)
+        problemas = ia.validar("A", longo, fontes_numericas=self.fontes)
+        self.assertTrue(any("160 palavras" in p for p in problemas), problemas)
+        problemas = ia.validar("A", "um\n\ndois", fontes_numericas=self.fontes)
+        self.assertTrue(any("2 parágrafos" in p for p in problemas), problemas)
+
+    def test_barra_apresentacao_e_numero_inventado(self):
+        corpo = BOM.replace("O PDOOH MAX", "Meu nome é Demetrius e o PDOOH MAX").replace("40 cidades", "55 cidades")
+        problemas = ia.validar("A", corpo, fontes_numericas=self.fontes)
+        self.assertTrue(any("apresenta" in p for p in problemas), problemas)
+        self.assertTrue(any("55" in p for p in problemas), problemas)
+
+    def test_barra_saudacao_extra(self):
+        corpo = "{primeiro_nome},\n\nAssociação dos Lojistas do Portal Auto Shopping,\n\n" + BOM.split("\n\n", 1)[1]
+        problemas = ia.validar("A", corpo, fontes_numericas=self.fontes)
+        self.assertTrue(any("saudação extra" in p for p in problemas), problemas)
+        cta_curta = BOM.replace("Faz sentido marcarmos uma conversa esta semana?", "Conversamos amanhã?")
+        self.assertEqual(ia.validar("A", cta_curta, fontes_numericas=self.fontes), [])
+
+    def test_so_aceita_primeiro_nome_como_variavel(self):
+        problemas = ia.validar("Oi {empresa}", BOM, fontes_numericas=self.fontes)
+        self.assertTrue(any("{empresa}" in p for p in problemas), problemas)
+
+    def test_numero_igual_com_formato_diferente_vale(self):
+        corpo = BOM.replace("1.200", "1200")
+        self.assertEqual(ia.validar("A", corpo, fontes_numericas=self.fontes), [])
+
+
+class PromptTest(TestCase):
+    def test_agencia_lista_clientes_e_cliente_final_nao(self):
+        p = ia.montar_prompt(AGENCIA, OFERTA, "15 minutos", executivo_nome="Demetrius")
+        self.assertIn("Clientes da agência: Marca Alfa, Marca Gama", p["user"])
+        self.assertIn("AGÊNCIA", p["system"])
+        self.assertIn("Sicoob Novembro", p["user"])
+        p = ia.montar_prompt(CLIENTE, OFERTA, "", executivo_nome="Demetrius")
+        self.assertNotIn("Clientes da agência", p["user"])
+        self.assertIn("CLIENTE FINAL", p["system"])
+
+    def test_regras_do_apolo_no_prompt(self):
+        system = ia.montar_prompt(AGENCIA, OFERTA, "", executivo_nome="X")["system"]
+        for trecho in ("150 palavras", "exatamente 4 parágrafos", "Não se apresente", "NUNCA use número"):
+            self.assertIn(trecho, system)
+
+
+class GerarTest(TestCase):
+    def test_primeira_resposta_boa_nao_repete(self):
+        chamadas = []
+
+        def chamar(system, user):
+            chamadas.append(user)
+            return "```json\n" + _resposta("Telas para seus clientes", BOM) + "\n```"
+
+        r = ia.gerar(AGENCIA, OFERTA, "", executivo_nome="X", chamar=chamar)
+        self.assertEqual(len(chamadas), 1)
+        self.assertEqual(r["status_ia"], "ok")
+        self.assertEqual(r["paragrafos"], 4)
+
+    def test_resposta_ruim_tenta_de_novo_com_os_problemas(self):
+        respostas = [_resposta("A", "curto demais"), _resposta("Telas", BOM)]
+        chamadas = []
+
+        def chamar(system, user):
+            chamadas.append(user)
+            return respostas.pop(0)
+
+        r = ia.gerar(AGENCIA, OFERTA, "", executivo_nome="X", chamar=chamar)
+        self.assertEqual(len(chamadas), 2)
+        self.assertIn("1 parágrafos; precisam ser 4", chamadas[1])
+        self.assertEqual(r["status_ia"], "ok")
+
+    def test_duas_ruins_volta_para_revisar(self):
+        r = ia.gerar(AGENCIA, OFERTA, "", executivo_nome="X", chamar=lambda s, u: _resposta("A", "curto"))
+        self.assertEqual(r["status_ia"], "revisar")
+        self.assertTrue(r["avisos"])
+
+    def test_corrigir_exige_texto_e_aceita_numeros_do_executivo(self):
+        with self.assertRaises(ValueError):
+            ia.gerar(AGENCIA, OFERTA, "", executivo_nome="X", chamar=lambda s, u: "", acao="corrigir")
+        corpo = BOM.replace("40 cidades", "45 cidades")
+        r = ia.gerar(AGENCIA, OFERTA, "", executivo_nome="X", acao="corrigir", assunto="A", corpo=corpo,
+                     chamar=lambda s, u: _resposta("A", corpo))
+        self.assertEqual(r["status_ia"], "ok")
+
+    def test_saudacao_em_linha_propria_nao_conta_como_paragrafo(self):
+        separado = "{primeiro_nome},\n\n" + BOM.replace("{primeiro_nome}, ", "", 1)
+        r = ia.gerar(AGENCIA, OFERTA, "", executivo_nome="X", chamar=lambda s, u: _resposta("Telas", separado))
+        self.assertEqual(r["paragrafos"], 4)
+        self.assertTrue(r["corpo"].startswith("{primeiro_nome},\n\na Marca Alfa"), r["corpo"])
+        colada = ia.gerar(AGENCIA, OFERTA, "", executivo_nome="X", chamar=lambda s, u: _resposta("Telas", BOM))
+        self.assertTrue(colada["corpo"].startswith("{primeiro_nome},\n\nA Marca Alfa"), colada["corpo"])
+
+    def test_saudacao_nao_conta_e_e_garantida(self):
+        self.assertEqual(ia.contar_palavras("{primeiro_nome},\n\num dois"), 2)
+        self.assertEqual(len(ia.paragrafos("{primeiro_nome},\n\na\n\nb")), 2)
+        self.assertEqual(ia.com_saudacao("Texto solto."), "{primeiro_nome},\n\nTexto solto.")
+
+    def test_nome_legivel(self):
+        self.assertEqual(ia.nome_legivel("ASSEMBLEIA LEGISLATIVA"), "Assembleia Legislativa")
+        self.assertEqual(ia.nome_legivel("TIM CELULAR S.A."), "TIM Celular")
+        self.assertEqual(ia.nome_legivel("KOMUH AGÊNCIA DIGITAL LTDA"), "Komuh Agência Digital")
+        self.assertEqual(ia.nome_legivel("CEMIG"), "CEMIG")
+        self.assertEqual(ia.nome_legivel("Griletto"), "Griletto")
+
+    def test_prompt_usa_nome_legivel(self):
+        conta = dict(AGENCIA, vinculados=["PREFEITURA DE LAGOA SANTA"])
+        self.assertIn("Prefeitura de Lagoa Santa", ia.montar_prompt(conta, OFERTA, "", executivo_nome="X")["user"])
+
+    def test_formato_invalido_vira_erro_ia(self):
+        with self.assertRaises(ia.ErroIA):
+            ia.gerar(AGENCIA, OFERTA, "", executivo_nome="X", chamar=lambda s, u: "não sei")
+
+
+class NormalizarTest(TestCase):
+    def test_oferta(self):
+        with self.assertRaises(ValueError):
+            com.normalizar_oferta({"nome": "X"})
+        with self.assertRaises(ValueError):
+            com.normalizar_oferta({"nome": "X", "resumo": "y", "link": "javascript:alert(1)"})
+        self.assertEqual(com.normalizar_oferta({"nome": " X ", "provas": "1"})["link"], None)
+
+    def test_conta(self):
+        with self.assertRaises(ValueError):
+            com.normalizar_conta({"segmento": "outro"})
+        d = com.normalizar_conta({"segmento": "cliente", "selecionados": ["3", 1, 3]})
+        self.assertEqual(d["selecionados"], [1, 3])
+        self.assertEqual(d["status_ia"], "pendente")
+
+
+class RotasFase2Test(TestCase):
+    def _admin(self):
+        client = _app().test_client()
+        with client.session_transaction() as s:
+            s.update(ADMIN)
+        return client
+
+    @patch.object(com, "contexto_conta", return_value=AGENCIA)
+    @patch.object(com, "_executivos", return_value=EXECS)
+    def test_ia_gera_para_conta_da_carteira(self, _execs, contexto):
+        with patch.object(ia, "chamar_openrouter", return_value=_resposta("Telas", BOM)):
+            resp = self._admin().post("/crm-v3/api/comunicacao/ia", json={
+                "executivo": 52, "id_cliente": 1, "oferta": OFERTA, "cta": "conversar"})
+        self.assertEqual(resp.status_code, 200, resp.get_json())
+        body = resp.get_json()["data"]
+        self.assertEqual(body["status_ia"], "ok")
+        self.assertEqual(body["segmento"], "agencia")
+        contexto.assert_called_once_with(1, 52)
+
+    @patch.object(com, "contexto_conta", return_value=None)
+    @patch.object(com, "_executivos", return_value=EXECS)
+    def test_ia_recusa_conta_de_outra_carteira(self, *_):
+        resp = self._admin().post("/crm-v3/api/comunicacao/ia", json={
+            "executivo": 52, "id_cliente": 999, "oferta": OFERTA})
+        self.assertEqual(resp.status_code, 404)
+
+    @patch.object(com, "_executivos", return_value=EXECS)
+    def test_ia_valida_oferta_e_conta(self, _):
+        c = self._admin()
+        self.assertEqual(c.post("/crm-v3/api/comunicacao/ia", json={"executivo": 52, "id_cliente": "x", "oferta": OFERTA}).status_code, 400)
+        resp = c.post("/crm-v3/api/comunicacao/ia", json={"executivo": 52, "id_cliente": 1, "oferta": {"nome": ""}})
+        self.assertEqual(resp.get_json()["error"], "Dê um nome à oferta.")
+
+    @patch.object(com, "contexto_conta", return_value=AGENCIA)
+    @patch.object(com, "_executivos", return_value=EXECS)
+    def test_ia_fora_do_ar_vira_502(self, *_):
+        with patch.object(ia, "chamar_openrouter", side_effect=ia.ErroIA("A IA não respondeu agora.")):
+            resp = self._admin().post("/crm-v3/api/comunicacao/ia", json={
+                "executivo": 52, "id_cliente": 1, "oferta": OFERTA})
+        self.assertEqual(resp.status_code, 502)
+
+    @patch.object(com, "_executivos", return_value=EXECS)
+    def test_sem_migracao_leitura_segue_e_escrita_avisa(self, _):
+        c = self._admin()
+        with patch.object(com, "carregar_rascunho", side_effect=com.MigracaoPendente()), \
+                patch.object(com, "listar_ofertas", side_effect=com.MigracaoPendente()), \
+                patch.object(com, "salvar_rascunho", side_effect=com.MigracaoPendente()):
+            r = c.get("/crm-v3/api/comunicacao/rascunho?executivo=52").get_json()
+            self.assertTrue(r["success"] and r["migracao_pendente"])
+            r = c.get("/crm-v3/api/comunicacao/ofertas").get_json()
+            self.assertTrue(r["success"] and r["migracao_pendente"])
+            resp = c.post("/crm-v3/api/comunicacao/rascunho", json={"executivo": 52, "oferta": OFERTA})
+            self.assertEqual(resp.status_code, 503)
+            self.assertTrue(resp.get_json()["migracao_pendente"])
+
+    @patch.object(com, "executivo_do_rascunho", return_value=5)
+    @patch.object(com, "_executivos", return_value=EXECS)
+    def test_executivo_nao_salva_rascunho_de_outro(self, *_):
+        client = _app().test_client()
+        with client.session_transaction() as s:
+            s.update(user_id=52, is_centralcomm=True, user_type="usuario")
+        with patch.object(com, "salvar_conta_rascunho") as salvar:
+            resp = client.put("/crm-v3/api/comunicacao/rascunho/7/contas/1", json={"segmento": "agencia"})
+        self.assertEqual(resp.status_code, 403)
+        salvar.assert_not_called()
+
+    @patch.object(com, "contexto_conta", return_value=AGENCIA)
+    @patch.object(com, "executivo_do_rascunho", return_value=52)
+    @patch.object(com, "_executivos", return_value=EXECS)
+    def test_salva_conta_do_rascunho(self, *_):
+        with patch.object(com, "salvar_conta_rascunho") as salvar:
+            resp = self._admin().put("/crm-v3/api/comunicacao/rascunho/7/contas/1", json={
+                "segmento": "agencia", "assunto": "A", "corpo": "B", "status_ia": "ok", "selecionados": [10]})
+        self.assertEqual(resp.status_code, 200, resp.get_json())
+        args = salvar.call_args[0]
+        self.assertEqual(args[:2], (7, 1))
+        self.assertEqual(args[2]["selecionados"], [10])

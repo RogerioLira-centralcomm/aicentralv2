@@ -1,0 +1,323 @@
+"""CRM v3 — agente que escreve a mensagem de cada conta (comunicação em massa, fase 2).
+
+Regras do Apolo: até 150 palavras, 4 parágrafos, sem se apresentar, foco em resultado com dados; e-mail de
+agência lista os clientes da agência. Números só da ficha da oferta ou do histórico da conta.
+
+O texto é validado depois da IA (não por corte de tokens): se falhar, uma nova tentativa com o motivo; se falhar
+de novo, a mensagem volta marcada "revisar" para o executivo ajustar.
+"""
+from __future__ import annotations
+
+import json
+import logging
+import re
+from typing import Any, Callable, Dict, List, Optional
+
+logger = logging.getLogger(__name__)
+
+MAX_PALAVRAS = 150
+PARAGRAFOS = 4
+MAX_CLIENTES_NO_PROMPT = 8
+VARIAVEL = "{primeiro_nome}"
+ACOES = ("escrever", "melhorar", "corrigir")
+
+_APRESENTACAO_RE = re.compile(
+    r"\b(meu nome [ée]|me chamo|eu sou o|eu sou a|sou o [A-ZÁ-Ú]|sou a [A-ZÁ-Ú]|sou executiv|"
+    r"trabalho na centralcomm|aqui (é|e) (o|a) |a centralcomm [ée] uma|somos a centralcomm|"
+    r"espero que (esteja|estejam|você esteja))",
+    re.IGNORECASE,
+)
+_NUMERO_RE = re.compile(r"\d+(?:[.,]\d+)*")
+_VARIAVEL_RE = re.compile(r"\{[^{}\s]{1,40}\}")
+
+
+class ErroIA(RuntimeError):
+    """Falha ao falar com o modelo (sem chave, HTTP, resposta fora do formato)."""
+
+
+# ------------------------------------------------------------ validação
+
+SAUDACAO = VARIAVEL + ","
+
+
+def _blocos(corpo: str) -> List[str]:
+    return [p.strip() for p in re.split(r"\n\s*\n", corpo or "") if p.strip()]
+
+
+def _e_saudacao(bloco: str) -> bool:
+    return len(re.findall(r"[\wÀ-ÿ{}]+", bloco)) <= 3 and VARIAVEL in bloco
+
+
+def paragrafos(corpo: str) -> List[str]:
+    """Parágrafos do texto, sem a linha de saudação ('{primeiro_nome},'), que não conta."""
+    blocos = _blocos(corpo)
+    return blocos[1:] if blocos and _e_saudacao(blocos[0]) else blocos
+
+
+def contar_palavras(corpo: str) -> int:
+    """Palavras dos parágrafos (a saudação não entra na conta das 150)."""
+    return len(re.findall(r"[\wÀ-ÿ{}@./%-]+", "\n".join(paragrafos(corpo))))
+
+
+def com_saudacao(corpo: str) -> str:
+    """Garante a linha '{primeiro_nome},' antes dos parágrafos, como o e-mail sai."""
+    blocos = _blocos(corpo)
+    if not blocos:
+        return ""
+    if _e_saudacao(blocos[0]):
+        return "\n\n".join([SAUDACAO] + blocos[1:])
+    primeiro = blocos[0]
+    if primeiro.startswith(SAUDACAO):  # '{primeiro_nome}, Texto…' → saudação + 'Texto…'
+        resto = primeiro[len(SAUDACAO):].strip()
+        primeiro = resto[:1].upper() + resto[1:]
+    return "\n\n".join([SAUDACAO, primeiro] + blocos[1:])
+
+
+_SUFIXOS_EMPRESA_RE = re.compile(r"[\s,.-]+(LTDA\.?|S\.?\s?/?A\.?|EIRELI|ME|EPP)\s*$", re.IGNORECASE)
+_MINUSCULAS = {"de", "da", "do", "das", "dos", "e", "em", "para", "com"}
+
+
+def nome_legivel(nome: str) -> str:
+    """'COMPANHIA DE GÁS DE MINAS LTDA' → 'Companhia de Gás de Minas'. Ficam em maiúsculas palavras de até 3 letras
+    (MG, TIM) e nomes de uma palavra só com até 5 (CEMIG). Nomes já em caixa mista não mudam."""
+    nome = (nome or "").strip()
+    while True:
+        novo = _SUFIXOS_EMPRESA_RE.sub("", nome).strip()
+        if novo == nome:
+            break
+        nome = novo
+    letras = [c for c in nome if c.isalpha()]
+    if not letras or not all(c.isupper() for c in letras):
+        return nome
+    partes = nome.split()
+    palavras = []
+    for i, palavra in enumerate(partes):
+        so_letras = re.sub(r"[^A-Za-zÀ-ÿ]", "", palavra)
+        if i and palavra.lower() in _MINUSCULAS:
+            palavras.append(palavra.lower())
+        elif len(so_letras) <= 3 or (len(partes) == 1 and len(so_letras) <= 5):
+            palavras.append(palavra)  # sigla: MG, TIM, CEMIG
+        else:
+            palavras.append(palavra[:1] + palavra[1:].lower())
+    return " ".join(palavras)
+
+
+def _numeros(texto: str) -> set:
+    return {n.replace(".", "").replace(",", "") for n in _NUMERO_RE.findall(texto or "")}
+
+
+def validar(assunto: str, corpo: str, *, fontes_numericas: str) -> List[str]:
+    """Problemas que impedem a mensagem de sair como está. Lista vazia = ok."""
+    problemas = []
+    if not (assunto or "").strip():
+        problemas.append("Falta o assunto.")
+    n = contar_palavras(corpo)
+    if n > MAX_PALAVRAS:
+        problemas.append(f"Tem {n} palavras; o máximo é {MAX_PALAVRAS}.")
+    p = len(paragrafos(corpo))
+    if p != PARAGRAFOS:
+        problemas.append(f"Tem {p} parágrafos; precisam ser {PARAGRAFOS}.")
+    extras = [b for b in paragrafos(corpo)
+              if contar_palavras(b) < 2 or (b.rstrip().endswith((",", ":")) and not re.search(r"[.?!]", b))]
+    if extras:
+        problemas.append("Há uma saudação extra no lugar de um parágrafo: \"" + extras[0][:60] + "\".")
+    if _APRESENTACAO_RE.search(corpo or ""):
+        problemas.append("O texto se apresenta ou apresenta a Centralcomm; corte essa parte.")
+    sobras = [v for v in _VARIAVEL_RE.findall(f"{assunto}\n{corpo}") if v != VARIAVEL]
+    if sobras:
+        problemas.append("Variável desconhecida: " + ", ".join(sorted(set(sobras))) + f". Só vale {VARIAVEL}.")
+    inventados = sorted(_numeros(f"{assunto}\n{corpo}") - _numeros(fontes_numericas))
+    if inventados:
+        problemas.append("Números que não estão na ficha nem no histórico: " + ", ".join(inventados) + ".")
+    return problemas
+
+
+# ------------------------------------------------------------ prompt
+
+def _bloco_historico(historico: List[Dict[str, Any]]) -> str:
+    if not historico:
+        return "Sem campanhas anteriores registradas com a Centralcomm."
+    linhas = []
+    for h in historico:
+        partes = [h.get("titulo") or "Campanha"]
+        if h.get("plataforma"):
+            partes.append(str(h["plataforma"]))
+        if h.get("periodo"):
+            partes.append(str(h["periodo"]))
+        if h.get("pct_objetivo") is not None:
+            partes.append(f"entregou {h['pct_objetivo']}% do objetivo contratado")
+        linhas.append("- " + " · ".join(partes))
+    return "\n".join(linhas)
+
+
+def montar_prompt(conta: Dict[str, Any], oferta: Dict[str, Any], cta: str, *, executivo_nome: str) -> Dict[str, str]:
+    agencia = conta.get("tipo") == "agencia"
+    clientes = [nome_legivel(n) for n in (conta.get("vinculados") or [])[:MAX_CLIENTES_NO_PROMPT]]
+    if agencia:
+        regra_tipo = (
+            "Destinatário é uma AGÊNCIA de publicidade. Um dos parágrafos lista, por nome, até 5 clientes da agência "
+            "(da lista abaixo) e diz em uma frase como a oferta serve a eles."
+            if clientes else
+            "Destinatário é uma AGÊNCIA de publicidade sem clientes cadastrados aqui: fale dos clientes da agência "
+            "de forma geral, sem inventar nomes."
+        )
+    else:
+        regra_tipo = "Destinatário é um CLIENTE FINAL (anunciante): fale do negócio dele e do resultado para a marca."
+
+    system = (
+        "Você escreve e-mails comerciais curtos da Centralcomm (mídia programática e DOOH) em português do Brasil.\n"
+        "Regras obrigatórias:\n"
+        f"- No máximo {MAX_PALAVRAS} palavras nos parágrafos (mire em 90 a 120), exatamente {PARAGRAFOS} parágrafos "
+        "separados por linha em branco, cada um com 1 ou 2 frases curtas.\n"
+        "- Não repita o nome da empresa como saudação nem abra com \"Prezados\".\n"
+        f"- Comece com a linha \"{SAUDACAO}\" sozinha (a variável fica literal, é trocada no envio) e depois "
+        f"exatamente {PARAGRAFOS} parágrafos. Sem despedida nem assinatura (a assinatura é colocada no envio).\n"
+        "- Não se apresente nem apresente a Centralcomm (nada de \"sou o\", \"meu nome é\", \"a Centralcomm é\"). "
+        "Nada de \"espero que esteja bem\".\n"
+        "- Comece pelo resultado ou pela oportunidade para o destinatário. Benefício antes de recurso.\n"
+        "- Use dados: cite pelo menos um número da ficha da oferta ou do histórico. "
+        "NUNCA use número que não esteja na ficha ou no histórico.\n"
+        "- O último parágrafo é uma pergunta curta e fácil de responder (um único pedido).\n"
+        "- Tom direto, sem jargão, sem emojis, sem listas com marcadores.\n"
+        "- Escreva os nomes de empresas exatamente como vierem abaixo.\n"
+        f"- {regra_tipo}\n"
+        "Responda só com JSON: {\"assunto\": \"até 60 caracteres, sem a variável\", \"corpo\": \"...\"}"
+    )
+    oferta_txt = (
+        f"Nome: {oferta.get('nome') or ''}\n"
+        f"O que é: {oferta.get('resumo') or ''}\n"
+        f"Dados e provas (os únicos números permitidos, além do histórico):\n{oferta.get('provas') or '(nenhum)'}\n"
+        f"Link: {oferta.get('link') or '(sem link)'}"
+    )
+    user = (
+        f"Conta: {nome_legivel(conta.get('nome') or '')}\n"
+        f"Tipo: {'Agência' if agencia else 'Cliente final'} · Classificação: {conta.get('classificacao') or '—'}\n"
+        + (f"Clientes da agência: {', '.join(clientes)}\n" if agencia and clientes else "")
+        + (f"Agências que atendem a marca: {', '.join(clientes)}\n" if not agencia and clientes else "")
+        + f"Histórico com a Centralcomm:\n{_bloco_historico(conta.get('historico') or [])}\n\n"
+        f"Oferta:\n{oferta_txt}\n\n"
+        f"Chamada para ação desejada: {cta or 'responder o e-mail para conversar'}\n"
+        f"Quem envia (não se apresenta, só para o tom): {executivo_nome}"
+    )
+    return {"system": system, "user": user}
+
+
+def fontes_numericas(conta: Dict[str, Any], oferta: Dict[str, Any], cta: str = "") -> str:
+    """Tudo de onde a IA pode tirar números (ficha, histórico, CTA, nomes que contêm números)."""
+    return "\n".join([cta or "",
+        oferta.get("nome") or "", oferta.get("resumo") or "", oferta.get("provas") or "", oferta.get("link") or "",
+        conta.get("nome") or "", " ".join(conta.get("vinculados") or []), _bloco_historico(conta.get("historico") or []),
+        " ".join(nome_legivel(n) for n in conta.get("vinculados") or []),
+    ])
+
+
+# ------------------------------------------------------------ chamada
+
+def _parse(texto: str) -> Dict[str, str]:
+    bruto = (texto or "").strip()
+    bruto = re.sub(r"^```(?:json)?\s*|\s*```$", "", bruto)
+    inicio, fim = bruto.find("{"), bruto.rfind("}")
+    if inicio == -1 or fim == -1:
+        raise ErroIA("A IA respondeu fora do formato.")
+    try:
+        data = json.loads(bruto[inicio:fim + 1])
+    except ValueError as exc:
+        raise ErroIA("A IA respondeu fora do formato.") from exc
+    corpo = str(data.get("corpo") or "").replace("\r\n", "\n").strip()
+    corpo = com_saudacao(re.sub(r"\n{3,}", "\n\n", corpo))
+    return {"assunto": str(data.get("assunto") or "").strip().strip('"'), "corpo": corpo}
+
+
+def _pedido_acao(acao: str, assunto: str, corpo: str) -> str:
+    if acao == "corrigir":
+        return ("\n\nTarefa: corrija apenas ortografia, gramática e pontuação do e-mail abaixo. Não mude o sentido, "
+                f"a ordem nem os números. Mantenha {VARIAVEL}.\n"
+                f"Assunto: {assunto}\nCorpo:\n{corpo}")
+    if acao == "melhorar":
+        return ("\n\nTarefa: reescreva o e-mail abaixo para ficar mais claro e persuasivo, seguindo todas as regras. "
+                f"Mantenha os fatos e {VARIAVEL}.\nAssunto: {assunto}\nCorpo:\n{corpo}")
+    return "\n\nTarefa: escreva o e-mail desta conta."
+
+
+def gerar(
+    conta: Dict[str, Any],
+    oferta: Dict[str, Any],
+    cta: str,
+    *,
+    executivo_nome: str,
+    chamar: Callable[[str, str], str],
+    acao: str = "escrever",
+    assunto: str = "",
+    corpo: str = "",
+) -> Dict[str, Any]:
+    """Escreve (ou melhora/corrige) a mensagem de uma conta. `chamar(system, user) -> texto` é o modelo."""
+    if acao not in ACOES:
+        raise ValueError("Ação inválida.")
+    if acao != "escrever" and not (corpo or "").strip():
+        raise ValueError("Não há texto para ajustar.")
+    prompt = montar_prompt(conta, oferta, cta, executivo_nome=executivo_nome)
+    fontes = fontes_numericas(conta, oferta, cta)
+    if acao != "escrever":
+        # O texto do executivo pode ter números que ele mesmo pôs; eles valem como fonte.
+        fontes += "\n" + assunto + "\n" + corpo
+    user = prompt["user"] + _pedido_acao(acao, assunto, corpo)
+
+    resultado = _parse(chamar(prompt["system"], user))
+    problemas = validar(resultado["assunto"], resultado["corpo"], fontes_numericas=fontes)
+    if problemas:
+        retry = (user + "\n\nSua versão anterior:\n" + json.dumps(resultado, ensure_ascii=False)
+                 + "\nCorrija estes problemas e devolva o JSON completo:\n- " + "\n- ".join(problemas))
+        try:
+            segunda = _parse(chamar(prompt["system"], retry))
+            problemas_2 = validar(segunda["assunto"], segunda["corpo"], fontes_numericas=fontes)
+            if len(problemas_2) <= len(problemas):
+                resultado, problemas = segunda, problemas_2
+        except ErroIA:
+            logger.info("crm_v3_comunicacao_ia: 2ª tentativa fora do formato; mantendo a 1ª")
+    return {
+        "assunto": resultado["assunto"],
+        "corpo": resultado["corpo"],
+        "status_ia": "revisar" if problemas else "ok",
+        "avisos": problemas,
+        "palavras": contar_palavras(resultado["corpo"]),
+        "paragrafos": len(paragrafos(resultado["corpo"])),
+    }
+
+
+def _chave_openrouter() -> str:
+    """Chave da tela de integrações (banco) e, se não houver, a do ambiente (OPENROUTER_API_KEY)."""
+    import os
+
+    try:
+        from .services.integration_credentials import get_configuration
+        chave = (get_configuration("openrouter", include_secrets=True) or {}).get("api_key") or ""
+    except Exception:  # noqa: BLE001
+        logger.warning("crm_v3_comunicacao_ia: credencial OpenRouter ilegível", exc_info=True)
+        chave = ""
+    return (chave or os.environ.get("OPENROUTER_API_KEY") or "").strip()
+
+
+def chamar_openrouter(system: str, user: str) -> str:
+    """Modelo padrão do CRM v3 (CRM_V3_ACTIVITY_MODEL). O teto de tokens fica muito acima de 150 palavras:
+    a regra de tamanho é do texto, validada acima, não um corte na resposta."""
+    import requests
+
+    from .crm_v3_routes import CRM_V3_ACTIVITY_MODEL
+
+    chave = _chave_openrouter()
+    if not chave:
+        raise ErroIA("A chave do OpenRouter não está configurada (integrações ou OPENROUTER_API_KEY).")
+    try:
+        resp = requests.post(
+            "https://openrouter.ai/api/v1/chat/completions",
+            headers={"Authorization": f"Bearer {chave}", "HTTP-Referer": "https://centralcomm.media",
+                     "X-Title": "CentralComm AI - CRM comunicação"},
+            json={"model": CRM_V3_ACTIVITY_MODEL, "temperature": 0.4, "max_tokens": 4000,
+                  "messages": [{"role": "system", "content": system}, {"role": "user", "content": user}]},
+            timeout=90,
+        )
+        resp.raise_for_status()
+        return resp.json()["choices"][0]["message"]["content"] or ""
+    except Exception as exc:  # noqa: BLE001 — HTTP/timeout viram mensagem para a tela
+        logger.warning("crm_v3_comunicacao_ia: OpenRouter falhou: %s", type(exc).__name__)
+        raise ErroIA("A IA não respondeu agora. Tente de novo.") from exc

@@ -7,6 +7,7 @@ from __future__ import annotations
 
 import logging
 import re
+from datetime import date as _date
 from typing import Any, Dict, Iterable, List, Optional, Set
 
 from flask import Blueprint, jsonify, render_template, request, session
@@ -211,6 +212,217 @@ def executivos_visiveis(executivos: Optional[List[Dict[str, Any]]] = None) -> Li
     return [e for e in executivos if e["id"] == user_id]
 
 
+MESES = ("jan", "fev", "mar", "abr", "mai", "jun", "jul", "ago", "set", "out", "nov", "dez")
+
+
+def _periodo(row: Dict[str, Any]) -> str:
+    data = row.get("periodo_fim") or row.get("periodo_inicio")
+    return f"{MESES[data.month - 1]}/{data.year}" if data else ""
+
+
+def contexto_conta(id_cliente: int, executivo_id: int) -> Optional[Dict[str, Any]]:
+    """A conta como a IA a vê: tipo, classificação, clientes/agências vinculados e campanhas recentes.
+    None se a conta não for da carteira do executivo."""
+    from . import db
+
+    conn = db.get_db()
+    with conn.cursor() as cur:
+        contas = _consultar(cur, """
+            SELECT c.id_cliente, c.nome_fantasia, c.razao_social,
+                   COALESCE(c.classificacao_cliente, 'Prospecção') AS classificacao_cliente,
+                   ag.key AS agencia_key, ag.display AS agencia_display
+              FROM tbl_cliente c
+              LEFT JOIN tbl_agencia ag ON ag.id_agencia = c.pk_id_tbl_agencia
+             WHERE c.id_cliente = %s AND c.vendas_central_comm = %s AND COALESCE(c.status, TRUE) = TRUE
+        """, (id_cliente, executivo_id))
+        if not contas:
+            return None
+        vinculos = _consultar(cur, """
+            SELECT ca.id_agencia_cliente, ca.id_cliente,
+                   COALESCE(NULLIF(TRIM(ag.nome_fantasia), ''), ag.razao_social) AS agencia_nome,
+                   COALESCE(NULLIF(TRIM(cf.nome_fantasia), ''), cf.razao_social) AS cliente_nome
+              FROM tbl_cliente_agencia ca
+              JOIN tbl_cliente ag ON ag.id_cliente = ca.id_agencia_cliente
+              JOIN tbl_cliente cf ON cf.id_cliente = ca.id_cliente
+             WHERE (ca.id_agencia_cliente = %s OR ca.id_cliente = %s)
+               AND COALESCE(ag.status, TRUE) = TRUE AND COALESCE(cf.status, TRUE) = TRUE
+        """, (id_cliente, id_cliente))
+    conta = montar_carteira(contas, [], vinculos)["contas"][0]
+    conta.pop("pessoas", None)
+    historico: List[Dict[str, Any]] = []
+    try:
+        with conn.cursor() as cur:
+            linhas = _consultar(cur, """
+                SELECT DISTINCT ON (titulo_pi) titulo_pi, plataforma_campanha, periodo_inicio, periodo_fim
+                  FROM cadu_pi
+                 WHERE (id_cliente = %s OR id_agencia = %s) AND COALESCE(TRIM(titulo_pi), '') <> ''
+                 ORDER BY titulo_pi, periodo_fim DESC NULLS LAST
+            """, (id_cliente, id_cliente))
+        linhas.sort(key=lambda r: (r.get("periodo_fim") or r.get("periodo_inicio") or _date.min), reverse=True)
+        historico = [{"titulo": r["titulo_pi"].strip(), "plataforma": r.get("plataforma_campanha") or "",
+                      "periodo": _periodo(r)} for r in linhas[:3]]
+    except Exception:  # noqa: BLE001 — sem histórico a mensagem ainda sai
+        logger.warning("crm_v3_comunicacao: histórico de PIs indisponível", exc_info=True)
+        conn.rollback()
+    conta["historico"] = historico
+    return conta
+
+
+# ---------------------------------------------------------------- ofertas e rascunho (tabelas da fase 2)
+
+class MigracaoPendente(RuntimeError):
+    """As tabelas crm_v3_* ainda não existem neste banco (create_crm_v3_comunicacao.sql)."""
+
+
+def _e_tabela_ausente(exc: Exception) -> bool:
+    import psycopg
+    return isinstance(exc, psycopg.errors.UndefinedTable)
+
+
+def _transacao(fn):
+    """Roda fn(cur) e confirma; tabela ausente vira MigracaoPendente."""
+    from . import db
+
+    conn = db.get_db()
+    try:
+        with conn.cursor() as cur:
+            resultado = fn(cur)
+        conn.commit()
+        return resultado
+    except Exception as exc:
+        conn.rollback()
+        if _e_tabela_ausente(exc):
+            raise MigracaoPendente() from exc
+        raise
+
+
+def normalizar_oferta(data: Dict[str, Any]) -> Dict[str, Any]:
+    nome = str(data.get("nome") or "").strip()[:120]
+    resumo = str(data.get("resumo") or "").strip()[:2000]
+    provas = str(data.get("provas") or "").strip()[:4000]
+    link = str(data.get("link") or "").strip()[:500]
+    if not nome:
+        raise ValueError("Dê um nome à oferta.")
+    if not (resumo or provas):
+        raise ValueError("Descreva a oferta ou liste os dados dela.")
+    if link and not re.match(r"^https?://", link, re.I):
+        raise ValueError("O link precisa começar com http:// ou https://.")
+    return {"nome": nome, "resumo": resumo, "provas": provas, "link": link or None}
+
+
+def listar_ofertas() -> List[Dict[str, Any]]:
+    return _transacao(lambda cur: _consultar(cur, """
+        SELECT id, nome, resumo, provas, link FROM crm_v3_ofertas WHERE ativo ORDER BY LOWER(nome)
+    """))
+
+
+def salvar_oferta(oferta: Dict[str, Any], usuario_id: Optional[int]) -> Dict[str, Any]:
+    def run(cur):
+        cur.execute("""
+            INSERT INTO crm_v3_ofertas (nome, resumo, provas, link, criado_por)
+            VALUES (%(nome)s, %(resumo)s, %(provas)s, %(link)s, %(usuario)s)
+            ON CONFLICT (LOWER(nome)) DO UPDATE
+               SET nome = EXCLUDED.nome, resumo = EXCLUDED.resumo, provas = EXCLUDED.provas,
+                   link = EXCLUDED.link, ativo = TRUE, atualizado_em = NOW()
+            RETURNING id, nome, resumo, provas, link
+        """, {**oferta, "usuario": usuario_id})
+        return dict(cur.fetchone())
+    return _transacao(run)
+
+
+_COLUNAS_CONTA = "id_cliente, segmento, assunto, corpo, status_ia, avisos, editado_manual, selecionados"
+
+
+def carregar_rascunho(executivo_id: int) -> Optional[Dict[str, Any]]:
+    def run(cur):
+        campanhas = _consultar(cur, """
+            SELECT id, id_executivo, id_oferta, oferta, cta, status, atualizado_em
+              FROM crm_v3_campanhas
+             WHERE id_executivo = %s AND status = 'rascunho'
+             ORDER BY atualizado_em DESC LIMIT 1
+        """, (executivo_id,))
+        if not campanhas:
+            return None
+        campanha = campanhas[0]
+        campanha["atualizado_em"] = campanha["atualizado_em"].isoformat(timespec="seconds")
+        campanha["contas"] = _consultar(
+            cur, f"SELECT {_COLUNAS_CONTA} FROM crm_v3_campanha_contas WHERE id_campanha = %s", (campanha["id"],))
+        return campanha
+    return _transacao(run)
+
+
+def salvar_rascunho(executivo_id: int, campanha_id: Optional[int], oferta: Dict[str, Any], id_oferta: Optional[int],
+                    cta: str, usuario_id: Optional[int]) -> int:
+    from psycopg.types.json import Json
+
+    def run(cur):
+        if campanha_id:
+            cur.execute("""
+                UPDATE crm_v3_campanhas SET oferta = %s, id_oferta = %s, cta = %s, atualizado_em = NOW()
+                 WHERE id = %s AND id_executivo = %s AND status = 'rascunho' RETURNING id
+            """, (Json(oferta), id_oferta, cta, campanha_id, executivo_id))
+            row = cur.fetchone()
+            if not row:
+                raise LookupError("Rascunho não encontrado.")
+            return int(row["id"])
+        cur.execute("""
+            INSERT INTO crm_v3_campanhas (id_executivo, criado_por, id_oferta, oferta, cta)
+            VALUES (%s, %s, %s, %s, %s) RETURNING id
+        """, (executivo_id, usuario_id, id_oferta, Json(oferta), cta))
+        return int(cur.fetchone()["id"])
+    return _transacao(run)
+
+
+def executivo_do_rascunho(campanha_id: int) -> Optional[int]:
+    def run(cur):
+        cur.execute("SELECT id_executivo FROM crm_v3_campanhas WHERE id = %s AND status = 'rascunho'", (campanha_id,))
+        row = cur.fetchone()
+        return int(row["id_executivo"]) if row else None
+    return _transacao(run)
+
+
+def salvar_conta_rascunho(campanha_id: int, id_cliente: int, dados: Dict[str, Any]) -> None:
+    from psycopg.types.json import Json
+
+    def run(cur):
+        cur.execute(f"""
+            INSERT INTO crm_v3_campanha_contas (id_campanha, {_COLUNAS_CONTA})
+            VALUES (%(campanha)s, %(id_cliente)s, %(segmento)s, %(assunto)s, %(corpo)s, %(status_ia)s,
+                    %(avisos)s, %(editado_manual)s, %(selecionados)s)
+            ON CONFLICT (id_campanha, id_cliente) DO UPDATE
+               SET segmento = EXCLUDED.segmento, assunto = EXCLUDED.assunto, corpo = EXCLUDED.corpo,
+                   status_ia = EXCLUDED.status_ia, avisos = EXCLUDED.avisos,
+                   editado_manual = EXCLUDED.editado_manual, selecionados = EXCLUDED.selecionados,
+                   atualizado_em = NOW()
+        """, {**dados, "campanha": campanha_id, "id_cliente": id_cliente,
+              "avisos": Json(dados["avisos"]), "selecionados": Json(dados["selecionados"])})
+        cur.execute("UPDATE crm_v3_campanhas SET atualizado_em = NOW() WHERE id = %s", (campanha_id,))
+    _transacao(run)
+
+
+def normalizar_conta(data: Dict[str, Any]) -> Dict[str, Any]:
+    segmento = data.get("segmento")
+    if segmento not in ("agencia", "cliente"):
+        raise ValueError("Segmento inválido.")
+    status_ia = data.get("status_ia") or "pendente"
+    if status_ia not in ("pendente", "ok", "revisar", "erro"):
+        raise ValueError("Status inválido.")
+    avisos = [str(a)[:300] for a in (data.get("avisos") or [])][:20]
+    try:
+        selecionados = sorted({int(x) for x in (data.get("selecionados") or [])})
+    except (TypeError, ValueError) as exc:
+        raise ValueError("Seleção inválida.") from exc
+    return {
+        "segmento": segmento,
+        "assunto": str(data.get("assunto") or "")[:300],
+        "corpo": str(data.get("corpo") or "")[:6000],
+        "status_ia": status_ia,
+        "avisos": avisos,
+        "editado_manual": bool(data.get("editado_manual")),
+        "selecionados": selecionados,
+    }
+
+
 # ---------------------------------------------------------------- rotas
 
 @bp.route("/comunicacao")
@@ -222,27 +434,172 @@ def pagina():
     return render_template("crm_v3_comunicacao.html", executivos=executivos, executivo_inicial=inicial)
 
 
+def _erro(mensagem: str, status: int = 400, **extra):
+    return jsonify({"success": False, "error": mensagem, **extra}), status
+
+
+def _migracao_pendente():
+    return _erro("As tabelas da comunicação ainda não foram criadas neste banco (migração pendente).", 503,
+                 migracao_pendente=True)
+
+
+def _resolver_executivo(valor):
+    """(executivo, None) se quem está logado pode agir por ele; (None, resposta de erro) se não."""
+    try:
+        executivo_id = int(valor or "")
+    except (TypeError, ValueError):
+        return None, _erro("Escolha um executivo.")
+    todos = _executivos()
+    executivo = next((e for e in executivos_visiveis(todos) if e["id"] == executivo_id), None)
+    if executivo:
+        return executivo, None
+    if not is_internal_admin() and any(e["id"] == executivo_id for e in todos):
+        return None, _erro("Você só pode abrir a sua própria carteira.", 403)
+    return None, _erro("Executivo não encontrado.", 404)
+
+
+def _rollback():
+    try:
+        from . import db
+        db.get_db().rollback()
+    except Exception:  # noqa: BLE001
+        pass
+
+
 @bp.route("/api/comunicacao/carteira")
 @centralcomm_required_api
 def api_carteira():
+    executivo, erro = _resolver_executivo(request.args.get("executivo"))
+    if erro:
+        return erro
     try:
-        executivo_id = int(request.args.get("executivo") or "")
-    except ValueError:
-        return jsonify({"success": False, "error": "Escolha um executivo."}), 400
-    todos = _executivos()
-    executivo = next((e for e in executivos_visiveis(todos) if e["id"] == executivo_id), None)
-    if not executivo:
-        if not is_internal_admin() and any(e["id"] == executivo_id for e in todos):
-            return jsonify({"success": False, "error": "Você só pode abrir a sua própria carteira."}), 403
-        return jsonify({"success": False, "error": "Executivo não encontrado."}), 404
-    try:
-        carteira = carregar_carteira(executivo_id)
+        carteira = carregar_carteira(executivo["id"])
     except Exception:  # noqa: BLE001
-        logger.exception("crm_v3_comunicacao: falha ao carregar carteira %s", executivo_id)
-        try:
-            from . import db
-            db.get_db().rollback()
-        except Exception:  # noqa: BLE001
-            pass
-        return jsonify({"success": False, "error": "Não foi possível carregar a carteira agora."}), 500
+        logger.exception("crm_v3_comunicacao: falha ao carregar carteira %s", executivo["id"])
+        _rollback()
+        return _erro("Não foi possível carregar a carteira agora.", 500)
     return jsonify({"success": True, "data": {"executivo": executivo, **carteira}})
+
+
+@bp.route("/api/comunicacao/ofertas")
+@centralcomm_required_api
+def api_ofertas():
+    try:
+        return jsonify({"success": True, "data": listar_ofertas()})
+    except MigracaoPendente:
+        return jsonify({"success": True, "data": [], "migracao_pendente": True})
+
+
+@bp.route("/api/comunicacao/ofertas", methods=["POST"])
+@centralcomm_required_api
+def api_salvar_oferta():
+    try:
+        oferta = normalizar_oferta(request.get_json(silent=True) or {})
+        return jsonify({"success": True, "data": salvar_oferta(oferta, session.get("user_id"))})
+    except ValueError as exc:
+        return _erro(str(exc))
+    except MigracaoPendente:
+        return _migracao_pendente()
+
+
+@bp.route("/api/comunicacao/ia", methods=["POST"])
+@centralcomm_required_api
+def api_ia():
+    """Escreve, melhora ou corrige a mensagem de UMA conta. Não grava: a tela salva no rascunho depois."""
+    from . import crm_v3_comunicacao_ia as ia
+
+    data = request.get_json(silent=True) or {}
+    executivo, erro = _resolver_executivo(data.get("executivo"))
+    if erro:
+        return erro
+    try:
+        id_cliente = int(data.get("id_cliente") or "")
+    except (TypeError, ValueError):
+        return _erro("Conta inválida.")
+    try:
+        oferta = normalizar_oferta(data.get("oferta") or {})
+    except ValueError as exc:
+        return _erro(str(exc))
+    try:
+        conta = contexto_conta(id_cliente, executivo["id"])
+    except Exception:  # noqa: BLE001
+        logger.exception("crm_v3_comunicacao: falha ao montar contexto da conta %s", id_cliente)
+        _rollback()
+        return _erro("Não foi possível ler a conta agora.", 500)
+    if not conta:
+        return _erro("Esta conta não é da carteira do executivo.", 404)
+    try:
+        resultado = ia.gerar(
+            conta, oferta, str(data.get("cta") or "").strip()[:300],
+            executivo_nome=executivo["nome"], chamar=ia.chamar_openrouter,
+            acao=str(data.get("acao") or "escrever"),
+            assunto=str(data.get("assunto") or ""), corpo=str(data.get("corpo") or ""),
+        )
+    except ValueError as exc:
+        return _erro(str(exc))
+    except ia.ErroIA as exc:
+        return _erro(str(exc), 502)
+    return jsonify({"success": True, "data": {**resultado, "id_cliente": id_cliente, "segmento": conta["tipo"]}})
+
+
+@bp.route("/api/comunicacao/rascunho")
+@centralcomm_required_api
+def api_rascunho():
+    executivo, erro = _resolver_executivo(request.args.get("executivo"))
+    if erro:
+        return erro
+    try:
+        return jsonify({"success": True, "data": carregar_rascunho(executivo["id"])})
+    except MigracaoPendente:
+        return jsonify({"success": True, "data": None, "migracao_pendente": True})
+
+
+@bp.route("/api/comunicacao/rascunho", methods=["POST"])
+@centralcomm_required_api
+def api_salvar_rascunho():
+    data = request.get_json(silent=True) or {}
+    executivo, erro = _resolver_executivo(data.get("executivo"))
+    if erro:
+        return erro
+    try:
+        oferta = normalizar_oferta(data.get("oferta") or {})
+    except ValueError as exc:
+        return _erro(str(exc))
+    try:
+        campanha_id = int(data["id"]) if data.get("id") else None
+        id_oferta = int(data["id_oferta"]) if data.get("id_oferta") else None
+    except (TypeError, ValueError):
+        return _erro("Dados inválidos.")
+    try:
+        novo_id = salvar_rascunho(executivo["id"], campanha_id, oferta, id_oferta,
+                                  str(data.get("cta") or "").strip()[:300], session.get("user_id"))
+    except LookupError as exc:
+        return _erro(str(exc), 404)
+    except MigracaoPendente:
+        return _migracao_pendente()
+    return jsonify({"success": True, "data": {"id": novo_id}})
+
+
+@bp.route("/api/comunicacao/rascunho/<int:campanha_id>/contas/<int:id_cliente>", methods=["PUT"])
+@centralcomm_required_api
+def api_salvar_conta(campanha_id, id_cliente):
+    try:
+        executivo_id = executivo_do_rascunho(campanha_id)
+    except MigracaoPendente:
+        return _migracao_pendente()
+    if executivo_id is None:
+        return _erro("Rascunho não encontrado.", 404)
+    executivo, erro = _resolver_executivo(executivo_id)
+    if erro:
+        return erro
+    try:
+        dados = normalizar_conta(request.get_json(silent=True) or {})
+    except ValueError as exc:
+        return _erro(str(exc))
+    try:
+        if not contexto_conta(id_cliente, executivo["id"]):
+            return _erro("Esta conta não é da carteira do executivo.", 404)
+        salvar_conta_rascunho(campanha_id, id_cliente, dados)
+    except MigracaoPendente:
+        return _migracao_pendente()
+    return jsonify({"success": True})

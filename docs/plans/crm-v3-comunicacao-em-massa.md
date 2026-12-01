@@ -1,6 +1,6 @@
 # CRM v3 — Comunicação em massa por carteira (plano)
 
-Data: 2026-12-01 · Estado: plano, nada implementado.
+Data: 2026-12-01 · Estado: fases 1 e 2 implementadas (2026-12-01); migração `create_crm_v3_comunicacao.sql` ainda não rodou em produção.
 
 Objetivo: escolher um executivo, abrir as contas da carteira dele (agências e clientes finais), gerar com IA uma
 mensagem por conta sobre uma oferta (ex.: PDOOH MAX) e enviar tudo pela Brevo, saindo do e-mail do executivo,
@@ -203,6 +203,19 @@ Regras do prompt:
 Validação no servidor: conta palavras e parágrafos e procura frases de apresentação; se falhar, tenta de novo uma vez
 e, se falhar de novo, marca a conta como "revisar". Modelo via OpenRouter (já configurado). A trava de 150 palavras é
 regra do texto validada depois, não corte de tokens na chamada.
+
+### Notas da implementação (fase 2)
+
+- Formato final: linha `{primeiro_nome},` + 4 parágrafos. A saudação não conta como parágrafo nem nas 150 palavras
+  (o modelo sempre a separa; brigar com isso fazia a validação falhar).
+- Nomes de empresas vão ao modelo já legíveis (`nome_legivel`: "ASSEMBLEIA LEGISLATIVA LTDA" → "Assembleia Legislativa";
+  siglas curtas ficam).
+- Histórico: `cadu_pi` não tem objetivo entregue preenchido (0 de 126 PIs), então a IA recebe só título e período
+  das campanhas recentes. Os números vêm da ficha da oferta.
+- Chave do OpenRouter: primeiro a da tela de integrações (banco), depois `OPENROUTER_API_KEY`.
+- Validação barra: >150 palavras, ≠4 parágrafos, apresentação, saudação extra, variável diferente de `{primeiro_nome}`,
+  número fora da ficha/histórico/CTA. Uma nova tentativa com os problemas; se persistir, "Revisar".
+- Sem a migração, gerar e editar funcionam; fichas e rascunho não são salvos (a tela avisa).
 
 ## 6. Respostas
 

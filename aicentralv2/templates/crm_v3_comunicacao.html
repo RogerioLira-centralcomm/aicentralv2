@@ -5,11 +5,11 @@
 {% block page_subtitle %}Comunicação em massa por carteira{% endblock %}
 
 {% block styles %}
-<link rel="stylesheet" href="{{ url_for('static', filename='css/crm_v3_comunicacao.css') }}?v=2">
+<link rel="stylesheet" href="{{ url_for('static', filename='css/crm_v3_comunicacao.css') }}?v=5">
 {% endblock %}
 
 {% block content %}
-<div class="crm-com-page" id="crm-com"
+<div class="crm-com-page" id="crm-com" data-painel="pessoas"
      data-executivo-inicial="{{ executivo_inicial or '' }}">
   <header class="crm-com-header">
     <div>
@@ -31,92 +31,119 @@
 
   <div id="crm-com-status" class="crm-com-status" role="status" aria-live="polite" hidden></div>
 
-  <section class="crm-com-roteiro" aria-labelledby="crm-com-h-roteiro">
-    <div class="crm-com-roteiro-head">
+  <section class="crm-com-roteiro" id="crm-com-roteiro" aria-labelledby="crm-com-h-roteiro">
+    <div class="crm-com-roteiro-barra">
       <h2 id="crm-com-h-roteiro">Roteiro</h2>
-      <label class="crm-com-field crm-com-field-inline">
-        <span>Ficha</span>
-        <select id="crm-com-oferta-sel" class="crm-com-input">
-          <option value="">Nova oferta…</option>
-        </select>
-      </label>
-      <p id="crm-com-migracao" class="crm-com-aviso" hidden>Rascunho e fichas ainda não são salvos: a migração da comunicação não rodou neste banco. Gerar mensagens funciona.</p>
-    </div>
-    <div class="crm-com-roteiro-grid">
-      <label class="crm-com-field">
-        <span>Oferta</span>
-        <input id="crm-com-oferta-nome" class="crm-com-input" maxlength="120" placeholder="Ex.: PDOOH MAX">
-      </label>
-      <label class="crm-com-field">
-        <span>Link (opcional)</span>
-        <input id="crm-com-oferta-link" class="crm-com-input" maxlength="500" placeholder="https://…">
-      </label>
-      <label class="crm-com-field crm-com-span2">
-        <span>O que é</span>
-        <textarea id="crm-com-oferta-resumo" class="crm-com-input" rows="2" maxlength="2000" placeholder="Em duas frases: o que a solução faz e para quem."></textarea>
-      </label>
-      <label class="crm-com-field crm-com-span2">
-        <span>Dados e provas — um por linha. A IA só cita números que estão aqui ou no histórico da conta.</span>
-        <textarea id="crm-com-oferta-provas" class="crm-com-input" rows="3" maxlength="4000" placeholder="Ex.: 1.200 telas em 40 cidades&#10;CPM médio 30% menor que OOH tradicional"></textarea>
-      </label>
-      <label class="crm-com-field crm-com-span2">
-        <span>Chamada para ação</span>
-        <input id="crm-com-cta" class="crm-com-input" maxlength="300" placeholder="Ex.: marcar 15 minutos esta semana">
-      </label>
-    </div>
-    <div class="crm-com-roteiro-acoes">
-      <button type="button" id="crm-com-salvar-oferta" class="crm-com-btn">Salvar ficha</button>
-      <button type="button" id="crm-com-gerar" class="crm-com-btn crm-com-btn-primario" disabled>Gerar mensagens</button>
+      <span id="crm-com-roteiro-resumo" class="crm-com-roteiro-resumo"></span>
+      <button type="button" id="crm-com-roteiro-toggle" class="crm-com-btn crm-com-btn-sm" aria-expanded="true" aria-controls="crm-com-roteiro-corpo">Recolher</button>
+      <span class="crm-com-espaco"></span>
       <span id="crm-com-progresso" class="crm-com-sub" aria-live="polite"></span>
+      <button type="button" id="crm-com-gerar" class="crm-com-btn crm-com-btn-primario" disabled>Gerar mensagens</button>
+    </div>
+    <div id="crm-com-roteiro-corpo" class="crm-com-roteiro-corpo">
+      <div class="crm-com-roteiro-head">
+        <label class="crm-com-field crm-com-field-inline">
+          <span>Ficha</span>
+          <select id="crm-com-oferta-sel" class="crm-com-input">
+            <option value="">Nova oferta…</option>
+          </select>
+        </label>
+        <button type="button" id="crm-com-salvar-oferta" class="crm-com-btn crm-com-btn-sm">Salvar ficha</button>
+        <p id="crm-com-migracao" class="crm-com-aviso" hidden>Rascunho e fichas ainda não são salvos: a migração da comunicação não rodou neste banco. Gerar mensagens funciona.</p>
+      </div>
+      <div class="crm-com-roteiro-grid">
+        <label class="crm-com-field">
+          <span>Oferta</span>
+          <input id="crm-com-oferta-nome" class="crm-com-input" maxlength="120" placeholder="Ex.: PDOOH MAX">
+        </label>
+        <label class="crm-com-field">
+          <span>Link (opcional)</span>
+          <input id="crm-com-oferta-link" class="crm-com-input" maxlength="500" placeholder="https://…">
+        </label>
+        <label class="crm-com-field crm-com-span2">
+          <span>Chamada para ação</span>
+          <input id="crm-com-cta" class="crm-com-input" maxlength="300" placeholder="Ex.: marcar 15 minutos esta semana">
+        </label>
+        <label class="crm-com-field crm-com-span2">
+          <span>O que é</span>
+          <textarea id="crm-com-oferta-resumo" class="crm-com-input" rows="2" maxlength="2000" placeholder="Em duas frases: o que a solução faz e para quem."></textarea>
+        </label>
+        <label class="crm-com-field crm-com-span2">
+          <span>Dados e provas — um por linha. A IA só cita números daqui ou do histórico da conta.</span>
+          <textarea id="crm-com-oferta-provas" class="crm-com-input" rows="2" maxlength="4000" placeholder="Ex.: 1.200 telas em 40 cidades&#10;CPM médio 30% menor que OOH tradicional"></textarea>
+        </label>
+      </div>
     </div>
   </section>
 
   <div class="crm-com-grid">
-    <section class="crm-com-col" aria-labelledby="crm-com-h-contas">
+    <section class="crm-com-col crm-com-col-contas" aria-labelledby="crm-com-h-contas">
       <div class="crm-com-col-head">
         <h2 id="crm-com-h-contas">1. Contas</h2>
         <div class="crm-com-tabs" role="tablist">
           <button type="button" role="tab" class="crm-com-tab is-active" data-tipo="agencia" aria-selected="true">Agências <span data-count="agencia">0</span></button>
           <button type="button" role="tab" class="crm-com-tab" data-tipo="cliente" aria-selected="false">Clientes finais <span data-count="cliente">0</span></button>
         </div>
+        <input type="search" id="crm-com-busca" class="crm-com-input" placeholder="Buscar conta ou cliente vinculado" aria-label="Buscar conta">
         <div class="crm-com-filtros">
-          <input type="search" id="crm-com-busca" class="crm-com-input" placeholder="Buscar conta" aria-label="Buscar conta">
           <select id="crm-com-classificacao" class="crm-com-input" aria-label="Classificação">
-            <option value="">Todas as classificações</option>
+            <option value="">Classificação</option>
             <option>Ativo</option>
             <option>Prospecção</option>
             <option>Geladeira</option>
           </select>
+          <select id="crm-com-estado" class="crm-com-input" aria-label="Estado da mensagem">
+            <option value="">Mensagem</option>
+            <option value="sem">Sem mensagem</option>
+            <option value="revisar">Revisar</option>
+            <option value="erro">Erro</option>
+            <option value="pronta">Prontas</option>
+          </select>
         </div>
         <div class="crm-com-linha">
-          <label class="crm-com-check"><input type="checkbox" id="crm-com-todas"> Selecionar todas</label>
-          <label class="crm-com-check crm-com-muted"><input type="checkbox" id="crm-com-sem-email"> Mostrar contas sem e-mail</label>
+          <label class="crm-com-check"><input type="checkbox" id="crm-com-todas"> Todas desta aba</label>
+          <label class="crm-com-check crm-com-muted"><input type="checkbox" id="crm-com-sem-email"> Mostrar sem e-mail</label>
+        </div>
+        <div class="crm-com-legenda" aria-hidden="true">
+          <span><i class="crm-com-ponto is-ok"></i>pronta</span>
+          <span><i class="crm-com-ponto is-revisar"></i>revisar</span>
+          <span><i class="crm-com-ponto is-erro"></i>erro</span>
+          <span><i class="crm-com-ponto is-vazio"></i>sem mensagem</span>
         </div>
       </div>
       <ul id="crm-com-contas" class="crm-com-list" aria-label="Contas"></ul>
     </section>
 
-    <section class="crm-com-col crm-com-col-wide" aria-labelledby="crm-com-h-pessoas">
+    <section class="crm-com-col crm-com-col-pessoas" aria-labelledby="crm-com-h-pessoas">
       <div class="crm-com-col-head">
-        <h2 id="crm-com-h-pessoas">2. Pessoas</h2>
+        <div class="crm-com-painel-tabs" role="tablist" aria-label="Painel da conta">
+          <button type="button" role="tab" data-painel-tab="pessoas" aria-selected="true">Pessoas</button>
+          <button type="button" role="tab" data-painel-tab="mensagem" aria-selected="false">Mensagem <span data-painel-ponto class="crm-com-ponto"></span></button>
+        </div>
+        <h2 id="crm-com-h-pessoas" class="crm-com-h-larga">2. Pessoas</h2>
         <div id="crm-com-conta-info" class="crm-com-conta-info">Clique numa conta para ver as pessoas.</div>
       </div>
       <div id="crm-com-pessoas" class="crm-com-pessoas"></div>
     </section>
 
-    <section class="crm-com-col" aria-labelledby="crm-com-h-msg">
-      <div class="crm-com-col-head"><h2 id="crm-com-h-msg">3. Mensagem da conta</h2></div>
+    <section class="crm-com-col crm-com-col-msg" aria-labelledby="crm-com-h-msg">
+      <div class="crm-com-col-head">
+        <div class="crm-com-painel-tabs" role="tablist" aria-label="Painel da conta">
+          <button type="button" role="tab" data-painel-tab="pessoas" aria-selected="false">Pessoas</button>
+          <button type="button" role="tab" data-painel-tab="mensagem" aria-selected="true">Mensagem <span data-painel-ponto class="crm-com-ponto"></span></button>
+        </div>
+        <h2 id="crm-com-h-msg" class="crm-com-h-larga">3. Mensagem <span id="crm-com-msg-conta" class="crm-com-h-conta"></span></h2>
+      </div>
       <div id="crm-com-mensagem" class="crm-com-mensagem">
         <p class="crm-com-vazio">Preencha o roteiro e clique em Gerar mensagens.</p>
       </div>
     </section>
 
-    <section class="crm-com-col" aria-labelledby="crm-com-h-envio">
+    <section class="crm-com-col crm-com-col-envio" aria-labelledby="crm-com-h-envio">
       <div class="crm-com-col-head"><h2 id="crm-com-h-envio">4. Envio em massa</h2></div>
       <div id="crm-com-resumo" class="crm-com-resumo"></div>
-      <p class="crm-com-vazio">Em breve: envio, abertura, clique e resposta por pessoa.</p>
     </section>
   </div>
 </div>
-<script src="{{ url_for('static', filename='js/crm_v3_comunicacao.js') }}?v=2"></script>
+<script src="{{ url_for('static', filename='js/crm_v3_comunicacao.js') }}?v=5"></script>
 {% endblock %}

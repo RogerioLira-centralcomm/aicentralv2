@@ -1,5 +1,5 @@
 /**
- * CRM v3 — comunicação em massa (fase 1: contas e pessoas de um executivo).
+ * CRM v3 — comunicação em massa: contas e pessoas de um executivo, roteiro e mensagem por conta.
  *
  * Fonte: GET /crm-v3/api/comunicacao/carteira?executivo=<id>.
  * A seleção é por pessoa (Set de ids); conta e "todas" só marcam/desmarcam as pessoas elegíveis.
@@ -39,7 +39,14 @@
     gerar: document.getElementById('crm-com-gerar'),
     progresso: document.getElementById('crm-com-progresso'),
     migracao: document.getElementById('crm-com-migracao'),
-    mensagem: document.getElementById('crm-com-mensagem')
+    mensagem: document.getElementById('crm-com-mensagem'),
+    estado: document.getElementById('crm-com-estado'),
+    roteiro: document.getElementById('crm-com-roteiro'),
+    roteiroToggle: document.getElementById('crm-com-roteiro-toggle'),
+    roteiroResumo: document.getElementById('crm-com-roteiro-resumo'),
+    msgConta: document.getElementById('crm-com-msg-conta'),
+    painelTabs: root.querySelectorAll('[data-painel-tab]'),
+    painelPontos: root.querySelectorAll('[data-painel-ponto]')
   };
 
   var MAX_PALAVRAS = 150;
@@ -62,8 +69,13 @@
     migracaoPendente: false,
     ofertas: [],
     gerandoTudo: false,
-    timers: {}
+    timers: {},
+    estado: '',
+    modoMsg: 'editar',
+    roteiroAberto: true
   };
+
+  var ROTULO_ESTADO = { pronta: 'Prontas', revisar: 'Revisar', erro: 'Erro', sem: 'Sem mensagem', gerando: 'Escrevendo' };
 
   function esc(valor) {
     return String(valor == null ? '' : valor).replace(/[&<>"']/g, function (c) {
@@ -73,6 +85,12 @@
 
   function norm(texto) {
     return String(texto || '').toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g, '');
+  }
+
+  // fetch rejeita com TypeError ("Failed to fetch") quando o servidor não responde.
+  function textoErro(err, padrao) {
+    if (err instanceof TypeError) return 'Sem conexão com o servidor. Verifique a rede e recarregue a página.';
+    return (err && err.message) || padrao || 'Algo deu errado.';
   }
 
   function status(texto, erro) {
@@ -89,15 +107,28 @@
     return elegiveis(conta).filter(function (p) { return state.selecionadas.has(p.id); }).length;
   }
 
-  function visiveis() {
+  // Estado da mensagem de uma conta selecionada: pronta | revisar | erro | sem | gerando ('' = fora do envio).
+  function estadoConta(c) {
+    if (!selecionadasDa(c)) return '';
+    var m = state.mensagens[c.id];
+    if (m && m.gerando) return 'gerando';
+    if (m && m.status_ia === 'erro') return 'erro';
+    if (!m || !m.corpo) return 'sem';
+    return m.status_ia === 'revisar' ? 'revisar' : 'pronta';
+  }
+
+  function passaFiltros(c, ignorarTipo) {
     var q = norm(state.busca);
-    return state.contas.filter(function (c) {
-      if (c.tipo !== state.tipo) return false;
-      if (!state.semEmail && !c.elegiveis) return false;
-      if (state.classificacao && c.classificacao !== state.classificacao) return false;
-      if (q && norm(c.nome).indexOf(q) === -1 && !c.vinculados.some(function (v) { return norm(v).indexOf(q) !== -1; })) return false;
-      return true;
-    });
+    if (!ignorarTipo && c.tipo !== state.tipo) return false;
+    if (!state.semEmail && !c.elegiveis) return false;
+    if (state.classificacao && c.classificacao !== state.classificacao) return false;
+    if (state.estado && estadoConta(c) !== state.estado) return false;
+    if (q && norm(c.nome).indexOf(q) === -1 && !c.vinculados.some(function (v) { return norm(v).indexOf(q) !== -1; })) return false;
+    return true;
+  }
+
+  function visiveis() {
+    return state.contas.filter(function (c) { return passaFiltros(c, false); });
   }
 
   function marcarConta(conta, marcar) {
@@ -137,12 +168,12 @@
           ? (c.vinculados.length ? c.vinculados.length + ' cliente' + (c.vinculados.length > 1 ? 's' : '') : 'sem clientes vinculados')
           : (c.vinculados.length ? 'via ' + c.vinculados.slice(0, 2).join(', ') : 'direto');
         return '<li class="crm-com-conta' + (c.id === state.contaAtiva ? ' is-ativa' : '') + (total ? '' : ' is-sem-email') +
-          '" data-id="' + c.id + '">' +
+          '" data-id="' + c.id + '" tabindex="0"' + (c.id === state.contaAtiva ? ' aria-current="true"' : '') + '>' +
           '<input type="checkbox" data-conta="' + c.id + '" aria-label="Selecionar ' + esc(c.nome) + '"' +
           (total ? '' : ' disabled') + (total && sel === total ? ' checked' : '') + '>' +
-          '<div><div class="crm-com-conta-nome" title="' + esc(c.nome) + '">' + esc(c.nome) +
-          '<span class="crm-com-ponto ' + pontoClasse(c.id) + '" data-ponto="' + c.id + '"></span></div>' +
-          '<div class="crm-com-conta-meta"><span class="crm-com-tag" data-classif="' + esc(c.classificacao) + '">' +
+          '<div style="min-width:0"><div class="crm-com-conta-nome" title="' + esc(c.nome) + '"><span>' + esc(c.nome) + '</span>' +
+          '<span class="crm-com-ponto ' + pontoClasse(c.id) + '" data-ponto="' + c.id + '" title="' + esc(ROTULO_ESTADO[estadoConta(c)] || '') + '"></span></div>' +
+          '<div class="crm-com-conta-meta" title="' + esc(meta) + '"><span class="crm-com-tag" data-classif="' + esc(c.classificacao) + '">' +
           esc(c.classificacao) + '</span> ' + esc(meta) + '</div></div>' +
           '<span class="crm-com-conta-num" title="Pessoas selecionadas / que podem receber">' +
           (total ? sel + '/' + total : 'sem e-mail') + '</span></li>';
@@ -165,13 +196,14 @@
     var conta = state.porId[state.contaAtiva];
     if (!conta) {
       el.contaInfo.textContent = state.executivo ? 'Clique numa conta para ver as pessoas.' : '';
+      el.msgConta.textContent = '';
       el.pessoas.innerHTML = '';
       return;
     }
     var rotuloVinc = conta.tipo === 'agencia' ? 'Clientes da agência' : 'Agências';
     el.contaInfo.innerHTML = '<strong>' + esc(conta.nome) + '</strong> · ' +
       (conta.tipo === 'agencia' ? 'Agência' : 'Cliente final') + ' · ' + esc(conta.classificacao) +
-      '<div class="crm-com-vinculados">' + esc(rotuloVinc) + ': ' +
+      '<div class="crm-com-vinculados" title="' + esc(conta.vinculados.join(', ')) + '">' + esc(rotuloVinc) + ': ' +
       (conta.vinculados.length ? esc(conta.vinculados.join(', ')) : 'nenhum vinculado') + '</div>';
     if (!conta.pessoas.length) {
       el.pessoas.innerHTML = '<p class="crm-com-vazio">Nenhuma pessoa cadastrada nesta conta.</p>';
@@ -179,19 +211,19 @@
     }
     var total = conta.elegiveis;
     var sel = selecionadasDa(conta);
-    el.pessoas.innerHTML = '<table class="crm-com-tabela"><thead><tr>' +
+    el.pessoas.innerHTML = '<table class="crm-com-tabela"><colgroup><col class="c-check"><col><col class="c-email"></colgroup><thead><tr>' +
       '<th><input type="checkbox" data-todas-pessoas aria-label="Selecionar todas as pessoas da conta"' +
       (total ? '' : ' disabled') + (total && sel === total ? ' checked' : '') + '></th>' +
-      '<th>Nome</th><th>E-mail</th><th>Cargo</th></tr></thead><tbody>' +
+      '<th>Pessoa</th><th>E-mail</th></tr></thead><tbody>' +
       conta.pessoas.map(function (p) {
         var motivo = p.motivo_rotulo + (p.repetido_em ? ' (já em ' + p.repetido_em + ')' : '');
         return '<tr class="' + (p.elegivel ? '' : 'is-excluida') + '">' +
           '<td><input type="checkbox" data-pessoa="' + p.id + '" aria-label="Selecionar ' + esc(p.nome) + '"' +
           (p.elegivel ? '' : ' disabled') + (p.elegivel && state.selecionadas.has(p.id) ? ' checked' : '') + '></td>' +
-          '<td>' + esc(p.nome) + '</td>' +
-          '<td class="crm-com-email">' + (p.email ? esc(p.email) : '—') +
-          (p.elegivel ? '' : '<span class="crm-com-motivo">' + esc(motivo) + '</span>') + '</td>' +
-          '<td>' + (p.cargo ? esc(p.cargo) : '—') + '</td></tr>';
+          '<td title="' + esc(p.nome + (p.cargo ? ' — ' + p.cargo : '')) + '"><span class="crm-com-pessoa-nome">' + esc(p.nome) + '</span>' +
+          '<span class="crm-com-pessoa-cargo">' + (p.cargo ? esc(p.cargo) : 'sem cargo') + '</span></td>' +
+          '<td class="crm-com-email" title="' + esc(p.email) + '"><span class="crm-com-email-txt">' + (p.email ? esc(p.email) : '—') + '</span>' +
+          (p.elegivel ? '' : '<span class="crm-com-motivo" title="' + esc(motivo) + '">' + esc(motivo) + '</span>') + '</td></tr>';
       }).join('') + '</tbody></table>';
     var topo = el.pessoas.querySelector('[data-todas-pessoas]');
     if (topo && sel > 0 && sel < total) topo.indeterminate = true;
@@ -200,15 +232,46 @@
   function renderResumo() {
     if (!state.executivo) { el.resumo.innerHTML = ''; return; }
     var r = { agencia: { contas: 0, pessoas: 0 }, cliente: { contas: 0, pessoas: 0 } };
+    var n = { pronta: 0, revisar: 0, erro: 0, sem: 0, gerando: 0 };
     state.contas.forEach(function (c) {
       var s = selecionadasDa(c);
       if (s) { r[c.tipo].contas += 1; r[c.tipo].pessoas += s; }
+      var e = estadoConta(c);
+      if (e) n[e] += 1;
     });
-    el.resumo.innerHTML = '<strong>Selecionados para envio</strong><dl>' +
-      '<dt>Agências</dt><dd>' + r.agencia.pessoas + ' pessoas · ' + r.agencia.contas + ' contas</dd>' +
-      '<dt>Clientes finais</dt><dd>' + r.cliente.pessoas + ' pessoas · ' + r.cliente.contas + ' contas</dd>' +
+    var classe = { pronta: 'is-ok', revisar: 'is-revisar', erro: 'is-erro', sem: 'is-vazio', gerando: 'is-gerando' };
+    var itens = ['pronta', 'revisar', 'erro', 'sem'].concat(n.gerando ? ['gerando'] : []).map(function (k) {
+      var filtravel = k !== 'gerando';
+      return '<li><button type="button"' + (filtravel ? ' data-filtro-estado="' + k + '"' : ' disabled') +
+        ' aria-pressed="' + (state.estado === k ? 'true' : 'false') + '"><i class="crm-com-ponto ' + classe[k] + '"></i>' +
+        esc(ROTULO_ESTADO[k]) + '<b>' + n[k] + '</b></button></li>';
+    }).join('');
+    el.resumo.innerHTML =
+      '<div><h3>Mensagens por conta</h3><ul class="crm-com-prontidao">' + itens + '</ul></div>' +
+      '<div><h3>Selecionados para envio</h3><dl>' +
+      '<dt>Agências</dt><dd>' + r.agencia.pessoas + ' pessoas<small>' + r.agencia.contas + ' contas</small></dd>' +
+      '<dt>Clientes finais</dt><dd>' + r.cliente.pessoas + ' pessoas<small>' + r.cliente.contas + ' contas</small></dd>' +
       '<dt class="crm-com-total">Total</dt><dd class="crm-com-total">' + (r.agencia.pessoas + r.cliente.pessoas) +
-      ' pessoas</dd></dl>';
+      ' pessoas</dd></dl></div>' +
+      '<p class="crm-com-nota">O envio e os resultados (abertura, clique, resposta) entram aqui na próxima fase.</p>';
+  }
+
+  function renderPainel() {
+    root.dataset.painel = state.painel || 'pessoas';
+    el.painelTabs.forEach(function (b) { b.setAttribute('aria-selected', b.dataset.painelTab === root.dataset.painel ? 'true' : 'false'); });
+    var classe = state.contaAtiva != null ? pontoClasse(state.contaAtiva) : '';
+    el.painelPontos.forEach(function (p) { p.className = 'crm-com-ponto ' + classe; });
+  }
+
+  function atualizarRoteiro() {
+    var o = ofertaAtual();
+    var cta = el.cta.value.trim();
+    el.roteiroResumo.textContent = ofertaPronta()
+      ? o.nome + (cta ? ' · CTA: ' + cta : '')
+      : 'Incompleto: falta o nome da oferta e o que ela é (ou os dados).';
+    el.roteiro.classList.toggle('is-recolhido', !state.roteiroAberto);
+    el.roteiroToggle.textContent = state.roteiroAberto ? 'Recolher' : 'Editar roteiro';
+    el.roteiroToggle.setAttribute('aria-expanded', state.roteiroAberto ? 'true' : 'false');
   }
 
   function render() {
@@ -217,7 +280,9 @@
     renderPessoas();
     renderMensagem();
     renderResumo();
+    renderPainel();
     atualizarBotaoGerar();
+    atualizarRoteiro();
   }
 
   // ------------------------------------------------------------ dados
@@ -268,7 +333,7 @@
       return carregarRascunho(pedido);
     }).catch(function (err) {
       if (pedido !== state.pedido) return;
-      status(err.message || 'Falha ao carregar a carteira.', true);
+      status(textoErro(err, 'Falha ao carregar a carteira.'), true);
     });
   }
 
@@ -281,6 +346,8 @@
       headers: { 'Content-Type': 'application/json', Accept: 'application/json' },
       credentials: 'same-origin',
       body: opts.body ? JSON.stringify(opts.body) : undefined
+    }).catch(function (err) {
+      throw new Error(textoErro(err));
     }).then(function (res) {
       return res.json().catch(function () { return {}; }).then(function (body) {
         if (body.migracao_pendente) marcarMigracaoPendente();
@@ -301,10 +368,9 @@
   }
 
   function pontoClasse(id) {
-    var m = state.mensagens[id];
-    if (!m) return '';
-    if (m.gerando) return 'is-gerando';
-    return m.status_ia === 'ok' ? 'is-ok' : (m.status_ia === 'revisar' ? 'is-revisar' : (m.status_ia === 'erro' ? 'is-erro' : ''));
+    var c = state.porId[id];
+    var e = c ? estadoConta(c) : '';
+    return { pronta: 'is-ok', revisar: 'is-revisar', erro: 'is-erro', sem: 'is-vazio', gerando: 'is-gerando' }[e] || '';
   }
 
   function ofertaAtual() {
@@ -374,49 +440,101 @@
   function renderPrevia(conta, m) {
     var box = el.mensagem.querySelector('[data-previa]');
     if (!box) return;
-    box.textContent = String(m.corpo || '').split('{primeiro_nome}').join(primeiroNome(conta));
+    var nome = primeiroNome(conta);
+    box.innerHTML = '<div class="crm-com-previa-assunto">' + esc(m.assunto || '(sem assunto)') + '</div>' +
+      esc(String(m.corpo || '').split('{primeiro_nome}').join(nome));
+  }
+
+  // Ordem de revisão: contas selecionadas que passam nos filtros (das duas abas), agências primeiro.
+  function ordemRevisao() {
+    return state.contas.filter(function (c) { return selecionadasDa(c) && passaFiltros(c, true); })
+      .sort(function (a, b) { return (a.tipo === b.tipo ? 0 : (a.tipo === 'agencia' ? -1 : 1)); });
+  }
+
+  function proximaPendente() {
+    var ordem = ordemRevisao();
+    var i = ordem.findIndex(function (c) { return c.id === state.contaAtiva; });
+    for (var k = 1; k <= ordem.length; k += 1) {
+      var c = ordem[(i + k + ordem.length) % ordem.length];
+      if (['sem', 'revisar', 'erro'].indexOf(estadoConta(c)) !== -1 && c.id !== state.contaAtiva) return c;
+    }
+    return null;
+  }
+
+  function abrirConta(id) {
+    var c = state.porId[id];
+    if (!c) return;
+    state.tipo = c.tipo;
+    state.contaAtiva = id;
+    render();
+    var item = el.contas.querySelector('[data-id="' + id + '"]');
+    if (item) item.scrollIntoView({ block: 'nearest' });
   }
 
   function renderMensagem() {
     var conta = state.porId[state.contaAtiva];
     if (!state.executivo || !conta) {
+      el.msgConta.textContent = '';
       el.mensagem.innerHTML = '<p class="crm-com-vazio">' +
         (state.executivo ? 'Clique numa conta.' : 'Escolha um executivo.') + '</p>';
       return;
     }
+    el.msgConta.textContent = '— ' + conta.nome;
+    // No modo abas o título da coluna some: o nome da conta vai no topo da mensagem.
+    var nomeCompacto = '<strong class="crm-com-so-compacto" title="' + esc(conta.nome) + '">' + esc(conta.nome) + '</strong>';
     var m = state.mensagens[conta.id];
-    var acoes = function (temTexto) {
-      var dis = (m && m.gerando) || !ofertaPronta() ? ' disabled' : '';
-      return '<div class="crm-com-msg-acoes">' +
-        '<button type="button" class="crm-com-btn crm-com-btn-sm" data-acao="escrever"' + dis + '>' + (temTexto ? 'Escrever de novo' : 'Escrever') + '</button>' +
-        (temTexto ? '<button type="button" class="crm-com-btn crm-com-btn-sm" data-acao="melhorar"' + dis + '>Melhorar</button>' +
-          '<button type="button" class="crm-com-btn crm-com-btn-sm" data-acao="corrigir"' + dis + '>Corrigir</button>' : '') +
-        '</div>';
-    };
-    if (!m || (!m.corpo && !m.gerando)) {
-      var erro = m && m.erro ? '<p class="crm-com-aviso">' + esc(m.erro) + '</p>' : '';
-      el.mensagem.innerHTML = '<p class="crm-com-vazio">' + (selecionadasDa(conta)
-        ? 'Sem mensagem ainda para ' + esc(conta.nome) + '.' : 'Nenhuma pessoa selecionada nesta conta.') + '</p>' +
-        erro + (selecionadasDa(conta) ? acoes(false) : '');
+    var bloqueado = (m && m.gerando) || !ofertaPronta();
+    var dis = bloqueado ? ' disabled' : '';
+    var titulo = !ofertaPronta() ? ' title="Preencha o roteiro primeiro"' : '';
+    var proxima = proximaPendente();
+    var ordem = ordemRevisao();
+    var pos = ordem.findIndex(function (c) { return c.id === conta.id; });
+    var nav = '<div class="crm-com-msg-nav">' + (pos >= 0 ? (pos + 1) + ' de ' + ordem.length : '') +
+      '<button type="button" class="crm-com-btn crm-com-btn-sm" data-ir="' + (proxima ? proxima.id : '') + '"' +
+      (proxima ? '' : ' disabled') + '>Próxima pendente →</button></div>';
+
+    if (!selecionadasDa(conta)) {
+      el.mensagem.innerHTML = nomeCompacto + '<div class="crm-com-msg-topo">' + nav + '</div>' +
+        '<p class="crm-com-vazio">Nenhuma pessoa selecionada nesta conta: ela não entra no envio.</p>';
       return;
     }
-    if (m.gerando && !m.corpo) {
-      el.mensagem.innerHTML = '<p class="crm-com-vazio">Escrevendo a mensagem de ' + esc(conta.nome) + '…</p>';
+    if (m && m.gerando && !m.corpo) {
+      el.mensagem.innerHTML = nomeCompacto + '<div class="crm-com-msg-topo"><span class="crm-com-tag">Escrevendo…</span>' + nav + '</div>' +
+        '<p class="crm-com-vazio">A IA está escrevendo a mensagem de ' + esc(conta.nome) + '.</p>';
+      return;
+    }
+    if (!m || !m.corpo) {
+      var motivo = m && (m.erro || (m.status_ia === 'erro' && ((m.avisos || [])[0] || 'o motivo não ficou registrado.')));
+      el.mensagem.innerHTML = nomeCompacto + '<div class="crm-com-msg-topo">' +
+        (motivo ? '<span class="crm-com-tag" data-status="erro">Erro</span>' : '') + nav + '</div>' +
+        (motivo ? '<p class="crm-com-erro">A IA não conseguiu escrever: ' + esc(motivo) + '</p>'
+                : '<p class="crm-com-vazio">Sem mensagem ainda para ' + esc(conta.nome) + '.</p>') +
+        '<div class="crm-com-msg-acoes"><button type="button" class="crm-com-btn crm-com-btn-primario crm-com-btn-sm" data-acao="escrever"' +
+        dis + titulo + '>' + (motivo ? 'Tentar de novo' : 'Escrever esta conta') + '</button></div>';
       return;
     }
     var rotulo = { ok: 'Pronta', revisar: 'Revisar', erro: 'Erro', pendente: 'Pendente' }[m.status_ia] || '';
-    el.mensagem.innerHTML =
-      '<div><span class="crm-com-tag" data-status="' + esc(m.status_ia) + '">' + esc(rotulo) + '</span>' +
-      (m.editado_manual ? ' <span class="crm-com-sub">editada à mão</span>' : '') +
-      (m.gerando ? ' <span class="crm-com-sub">IA trabalhando…</span>' : '') + '</div>' +
-      '<label class="crm-com-field"><span>Assunto</span>' +
-      '<input class="crm-com-input" data-campo="assunto" maxlength="300" value="' + esc(m.assunto) + '"' + (m.gerando ? ' disabled' : '') + '></label>' +
-      '<label class="crm-com-field"><span>Corpo — linha {primeiro_nome}, e 4 parágrafos (a saudação não conta)</span>' +
-      '<textarea class="crm-com-input" data-campo="corpo" rows="12"' + (m.gerando ? ' disabled' : '') + '>' + esc(m.corpo) + '</textarea></label>' +
-      '<div class="crm-com-contadores" data-contadores></div>' +
-      (m.avisos && m.avisos.length ? '<ul class="crm-com-avisos" data-avisos>' + m.avisos.map(function (a) { return '<li>' + esc(a) + '</li>'; }).join('') + '</ul>' : '<ul class="crm-com-avisos" data-avisos></ul>') +
-      acoes(true) +
-      '<div class="crm-com-previa"><div class="crm-com-previa-rotulo">Prévia para ' + esc(primeiroNome(conta)) + '</div><div data-previa></div></div>';
+    var editar = state.modoMsg !== 'previa';
+    el.mensagem.innerHTML = nomeCompacto +
+      '<div class="crm-com-msg-topo"><span class="crm-com-tag" data-status="' + esc(m.status_ia) + '">' + esc(rotulo) + '</span>' +
+      (m.editado_manual ? '<span class="crm-com-sub">editada à mão</span>' : '') +
+      (m.gerando ? '<span class="crm-com-sub">IA trabalhando…</span>' : '') + nav + '</div>' +
+      '<ul class="crm-com-avisos" data-avisos>' + (m.avisos || []).map(function (a) { return '<li>' + esc(a) + '</li>'; }).join('') + '</ul>' +
+      '<div class="crm-com-msg-topo"><div class="crm-com-segmento" role="group" aria-label="Modo">' +
+      '<button type="button" data-modo="editar" aria-pressed="' + editar + '">Editar</button>' +
+      '<button type="button" data-modo="previa" aria-pressed="' + !editar + '">Prévia para ' + esc(primeiroNome(conta)) + '</button></div>' +
+      '<div class="crm-com-contadores" data-contadores style="margin-left:auto"></div></div>' +
+      (editar
+        ? '<label class="crm-com-field"><span>Assunto</span>' +
+          '<input class="crm-com-input" data-campo="assunto" maxlength="300" value="' + esc(m.assunto) + '"' + (m.gerando ? ' disabled' : '') + '></label>' +
+          '<label class="crm-com-field" style="flex:1"><span>Corpo</span>' +
+          '<textarea class="crm-com-input" data-campo="corpo" rows="14"' + (m.gerando ? ' disabled' : '') + '>' + esc(m.corpo) + '</textarea></label>' +
+          '<div class="crm-com-dica">Linha {primeiro_nome}, e depois 4 parágrafos, até 150 palavras. A saudação não conta.</div>'
+        : '<div class="crm-com-previa" data-previa></div>') +
+      '<div class="crm-com-msg-acoes">' +
+      '<button type="button" class="crm-com-btn crm-com-btn-sm" data-acao="escrever"' + dis + titulo + '>Escrever de novo</button>' +
+      '<button type="button" class="crm-com-btn crm-com-btn-sm" data-acao="melhorar"' + dis + titulo + '>Melhorar</button>' +
+      '<button type="button" class="crm-com-btn crm-com-btn-sm" data-acao="corrigir"' + dis + titulo + '>Corrigir</button></div>';
     renderContadores(m);
     renderPrevia(conta, m);
   }
@@ -424,6 +542,9 @@
   function atualizarPonto(id) {
     var ponto = el.contas.querySelector('[data-ponto="' + id + '"]');
     if (ponto) ponto.className = 'crm-com-ponto ' + pontoClasse(id);
+    renderResumo();
+    renderPainel();
+    atualizarBotaoGerar();
   }
 
   function salvarConta(id) {
@@ -537,12 +658,14 @@
       };
     }).catch(function (err) {
       if (pedido !== state.pedido) return;
+      var motivo = textoErro(err, 'A IA falhou.');
       state.mensagens[id] = Object.assign({}, anterior, {
         gerando: false,
         status_ia: anterior.corpo ? anterior.status_ia : 'erro',
-        erro: err.message || 'A IA falhou.'
+        avisos: anterior.corpo ? (anterior.avisos || []) : [motivo],
+        erro: motivo
       });
-      if (anterior.corpo) status(conta.nome + ': ' + (err.message || 'A IA falhou.'), true);
+      if (anterior.corpo) status(conta.nome + ': ' + motivo, true);
     }).then(function () {
       if (pedido !== state.pedido) return;
       atualizarPonto(id);
@@ -559,6 +682,8 @@
     var total = fila.length;
     var feitas = 0;
     state.gerandoTudo = true;
+    state.roteiroAberto = false;
+    atualizarRoteiro();
     atualizarBotaoGerar();
     status('');
     el.progresso.textContent = 'Escrevendo 0 de ' + total + '…';
@@ -583,9 +708,9 @@
       var revisar = state.contas.filter(function (c) { var m = state.mensagens[c.id]; return m && m.status_ia === 'revisar'; }).length;
       var erros = state.contas.filter(function (c) { var m = state.mensagens[c.id]; return m && m.status_ia === 'erro'; }).length;
       el.progresso.textContent = feitas + ' mensagens escritas' + (revisar ? ' · ' + revisar + ' para revisar' : '') +
-        (erros ? ' · ' + erros + ' com erro (clique em Gerar de novo)' : '') + '.';
+        (erros ? ' · ' + erros + ' com erro' : '') + '.';
     }).catch(function (err) {
-      if (pedido === state.pedido) status(err.message || 'Falha ao gerar.', true);
+      if (pedido === state.pedido) status(textoErro(err, 'Falha ao gerar.'), true);
     }).then(function () {
       state.gerandoTudo = false;
       atualizarBotaoGerar();
@@ -634,6 +759,7 @@
         };
       });
       el.progresso.textContent = (r.contas || []).length ? 'Rascunho de ' + r.atualizado_em.replace('T', ' ') + ' carregado.' : '';
+      if (ofertaPronta()) state.roteiroAberto = false;
       render();
     }).catch(function () { /* sem rascunho salvo */ });
   }
@@ -652,12 +778,15 @@
     var tag = el.mensagem.querySelector('[data-status]');
     if (tag) { tag.dataset.status = m.status_ia; tag.textContent = m.status_ia === 'ok' ? 'Pronta' : 'Revisar'; }
     renderContadores(m);
-    renderPrevia(state.porId[id], m);
     atualizarPonto(id);
     agendarValidar(id);
   });
 
   el.mensagem.addEventListener('click', function (ev) {
+    var modo = ev.target.closest('[data-modo]');
+    if (modo) { state.modoMsg = modo.dataset.modo; renderMensagem(); return; }
+    var ir = ev.target.closest('[data-ir]');
+    if (ir) { if (ir.dataset.ir) abrirConta(Number(ir.dataset.ir)); return; }
     var botao = ev.target.closest('[data-acao]');
     if (!botao || botao.disabled || state.contaAtiva == null) return;
     var id = state.contaAtiva;
@@ -673,6 +802,7 @@
   [el.ofertaNome, el.ofertaResumo, el.ofertaProvas, el.ofertaLink, el.cta].forEach(function (campo) {
     campo.addEventListener('input', function () {
       atualizarBotaoGerar();
+      atualizarRoteiro();
       // Roteiro já tem rascunho: guarda a versão nova sem esperar a próxima geração.
       clearTimeout(state.timers.roteiro);
       if (state.rascunhoId && ofertaPronta()) {
@@ -735,6 +865,38 @@
   }
 
   el.busca.addEventListener('input', function () { state.busca = el.busca.value; aposFiltro(); });
+  el.estado.addEventListener('change', function () { state.estado = el.estado.value; aposFiltro(); });
+
+  el.resumo.addEventListener('click', function (ev) {
+    var b = ev.target.closest('[data-filtro-estado]');
+    if (!b) return;
+    state.estado = state.estado === b.dataset.filtroEstado ? '' : b.dataset.filtroEstado;
+    el.estado.value = state.estado;
+    // Se a aba atual não tem conta nesse estado, vai para a outra.
+    if (!visiveis().length) state.tipo = state.tipo === 'agencia' ? 'cliente' : 'agencia';
+    aposFiltro();
+  });
+
+  el.roteiroToggle.addEventListener('click', function () {
+    state.roteiroAberto = !state.roteiroAberto;
+    atualizarRoteiro();
+    if (state.roteiroAberto) el.ofertaNome.focus();
+  });
+
+  el.painelTabs.forEach(function (b) {
+    b.addEventListener('click', function () { state.painel = b.dataset.painelTab; renderPainel(); });
+  });
+
+  el.contas.addEventListener('keydown', function (ev) {
+    if ((ev.key !== 'Enter' && ev.key !== ' ') || ev.target.matches('input')) return;
+    var item = ev.target.closest('.crm-com-conta');
+    if (!item) return;
+    ev.preventDefault();
+    state.contaAtiva = Number(item.dataset.id);
+    render();
+    var novo = el.contas.querySelector('[data-id="' + item.dataset.id + '"]');
+    if (novo) novo.focus();
+  });
   el.classificacao.addEventListener('change', function () { state.classificacao = el.classificacao.value; aposFiltro(); });
   el.semEmail.addEventListener('change', function () { state.semEmail = el.semEmail.checked; aposFiltro(); });
 

@@ -190,11 +190,10 @@ def _marcar(cur, envio_id: int, status: str, **extra) -> None:
 
 
 def _destravar_presos(cur, campanha_id: int) -> None:
-    """Linha presa em 'enviando' (servidor caiu no meio do envio) volta para a fila; o envio pode ter saído.
-    Por isso só volta se não tiver message-id."""
-    cur.execute("UPDATE crm_v3_campanha_envios SET status = 'fila' WHERE id_campanha = %s AND status = 'enviando' "
-                "AND brevo_message_id IS NULL", (campanha_id,))
-    cur.execute("UPDATE crm_v3_campanha_envios SET status = 'erro', erro = 'Interrompido antes de confirmar o envio' "
+    """Linha presa em 'enviando' (servidor caiu no meio do envio) NÃO volta para a fila: a Brevo pode ter aceitado
+    o e-mail antes da queda. Fica em erro, e quem reenviar decide."""
+    cur.execute("UPDATE crm_v3_campanha_envios SET status = 'erro', "
+                "erro = 'Interrompido antes de confirmar o envio: confira antes de reenviar' "
                 "WHERE id_campanha = %s AND status = 'enviando'", (campanha_id,))
 
 

@@ -151,13 +151,13 @@ stop_service_for_deploy() {
 # package.json, package-lock.json, postcss.config.js ou os scripts de build mudaram: compila tudo.
 # Sem revisão anterior, com FORCE_FRONTEND_BUILD=1 ou com uma saída faltando: compila o que falta (ou tudo).
 # Roda antes da parada quando o requirements.txt muda (ver passo 2); no passo 4 só repete se faltou.
-FRONTEND_DS="frontend/cadu-design-system frontend/conversations-v2 aicentralv2/static/css/cadu-brand-lockup.css"
+FRONTEND_DS="frontend/cadu-design-system frontend/conversations-v2 aicentralv2/static/css/cadu-brand-lockup.css tailwind.conversations.config.js"
 FRONTEND_STUDIO_UI="frontend/cadu-studio-ui $FRONTEND_DS"
 
 # alvo|saída que precisa existir|caminhos que disparam o build (separados por espaço)
 FRONTEND_ALVOS="
 reports|aicentralv2/static/cadu_connect/react|frontend/reports-v1 $FRONTEND_DS vite.reports.config.mjs
-conversations|aicentralv2/static/cadu_workspace/conversations/react|$FRONTEND_DS vite.conversations.config.mjs tailwind.conversations.config.js
+conversations|aicentralv2/static/cadu_workspace/conversations/react|$FRONTEND_DS vite.conversations.config.mjs
 planner|aicentralv2/static/cadu_planner/react|frontend/planner $FRONTEND_DS vite.planner.config.mjs
 auth|aicentralv2/static/cadu_auth|$FRONTEND_DS vite.auth.config.mjs
 editor|aicentralv2/static/cadu_studio/editor/react|frontend/cadu-studio-editor $FRONTEND_STUDIO_UI vite.studio-editor.config.mjs

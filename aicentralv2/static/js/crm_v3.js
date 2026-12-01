@@ -1310,7 +1310,9 @@
         $$('.crm-v3-pill[data-filter]').forEach(function (pill) {
             var f = pill.getAttribute('data-filter');
             if (f !== 'classif-ativo' && f !== 'classif-prospeccao' && f !== 'arquivo') return;
-            if (f === state.filtroPill || f === state.filtroSecundario) return;
+            // Na Geladeira, as duas abas estão fora do filtro (filtroPill guarda só a aba anterior).
+            var naGeladeira = state.filtroSecundario === 'arquivo';
+            if (f === state.filtroSecundario || (!naGeladeira && f === state.filtroPill)) return;
             var span = pill.querySelector('.crm-v3-pill-count');
             var n = span ? parseInt(span.textContent, 10) : 0;
             if (n > 0) partes.push(n + ' em ' + pill.getAttribute('aria-label'));
@@ -1318,7 +1320,7 @@
         if (!partes.length) return '';
         return '<div class="crm-v3-contatos-empty p-3 text-xs text-slate-500">'
             + 'Há clientes fora deste filtro: ' + partes.join(', ')
-            + '. Troque a pill acima para vê-los.</div>';
+            + '. Troque a aba ou abra a Geladeira, no rodapé da lista, para vê-los.</div>';
     }
 
     function updatePillCounts() {

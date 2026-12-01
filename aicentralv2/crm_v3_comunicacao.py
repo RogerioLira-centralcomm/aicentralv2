@@ -355,6 +355,8 @@ QUALQUER = object()
 def carregar_rascunho(executivo_id: int, id_oferta: Any = QUALQUER) -> Optional[Dict[str, Any]]:
     """Rascunho do executivo. Cada ficha tem o seu (mensagens, seleção, CTA): `id_oferta` escolhe a ficha,
     None é o roteiro sem ficha e QUALQUER devolve o mais recente (abertura da página)."""
+    from . import crm_v3_comunicacao_ia as ia
+
     def run(cur):
         filtro, params = "", [executivo_id]
         if id_oferta is None:
@@ -373,6 +375,8 @@ def carregar_rascunho(executivo_id: int, id_oferta: Any = QUALQUER) -> Optional[
         campanha["atualizado_em"] = campanha["atualizado_em"].isoformat(timespec="seconds")
         campanha["contas"] = _consultar(
             cur, f"SELECT {_COLUNAS_CONTA} FROM crm_v3_campanha_contas WHERE id_campanha = %s", (campanha["id"],))
+        for conta in campanha["contas"]:
+            conta["status_ia"], conta["avisos"] = ia.status_efetivo(conta["status_ia"], conta.get("avisos"), conta["corpo"])
         return campanha
     return _transacao(run)
 

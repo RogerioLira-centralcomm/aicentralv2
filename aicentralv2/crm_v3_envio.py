@@ -138,10 +138,13 @@ def _email_valido(email: str) -> bool:
 
 def enfileirar(cur, campanha_id: int, executivo: Dict[str, Any], prefs: Dict[str, Any]) -> Dict[str, int]:
     """Cria uma linha por pessoa das contas OK e marcadas. Não envia nada. Devolve contagens."""
+    from . import crm_v3_comunicacao_ia as ia
+
     cur.execute("SELECT id FROM crm_v3_campanhas WHERE id = %s AND status = 'rascunho' FOR UPDATE", (campanha_id,))
     if not cur.fetchone():
         raise LookupError("Esta campanha já foi enviada ou não existe.")
-    cur.execute("SELECT id_cliente, assunto, corpo, selecionados, status_ia FROM crm_v3_campanha_contas WHERE id_campanha = %s",
+    cur.execute("SELECT id_cliente, assunto, corpo, selecionados, status_ia, avisos FROM crm_v3_campanha_contas "
+                "WHERE id_campanha = %s",
                 (campanha_id,))
     contas = cur.fetchall()
     ids = sorted({int(x) for c in contas for x in (c["selecionados"] or [])})
@@ -159,7 +162,8 @@ def enfileirar(cur, campanha_id: int, executivo: Dict[str, Any], prefs: Dict[str
     contagem = {"preparando": 0, "pulado": 0}
     vistos = set()
     for conta in contas:
-        if conta["status_ia"] != "ok" or not (conta["corpo"] or "").strip():
+        status = ia.status_efetivo(conta["status_ia"], conta.get("avisos"), conta["corpo"] or "")[0]
+        if status != "ok" or not (conta["corpo"] or "").strip():
             continue
         for cid in (conta["selecionados"] or []):
             contato = contatos.get(int(cid))

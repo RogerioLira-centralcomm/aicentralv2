@@ -109,6 +109,21 @@ def nome_legivel(nome: str) -> str:
     return " ".join(palavras)
 
 
+_AVISO_PALAVRAS_RE = re.compile(r"^Tem (\d+) palavras; o máximo é \d+\.$")
+
+
+def status_efetivo(status_ia: str, avisos: Optional[List[str]], corpo: str) -> tuple:
+    """(status, avisos) de uma mensagem salva. Mensagens que ficaram 'revisar' só pelo limite antigo de 110 palavras
+    saem como 'ok' quando cabem nas 250 da edição; as demais não mudam."""
+    if status_ia != "revisar":
+        return status_ia, list(avisos or [])
+    restantes = [a for a in (avisos or []) if not (_AVISO_PALAVRAS_RE.match(str(a))
+                                                    and contar_palavras(corpo or "") <= MAX_PALAVRAS_EDICAO)]
+    if restantes or len(restantes) == len(avisos or []):  # sem aviso de palavras, nada a liberar
+        return "revisar", restantes
+    return "ok", restantes
+
+
 def _numeros(texto: str) -> set:
     return {n.replace(".", "").replace(",", "") for n in _NUMERO_RE.findall(texto or "")}
 
@@ -458,9 +473,10 @@ def gerar(
                 resultado, problemas = nova, problemas_n
         except ErroIA:
             logger.info("crm_v3_comunicacao_ia: nova tentativa fora do formato; mantendo a anterior")
-    # Passar um pouco das 110 depois das novas tentativas não trava a mensagem: o limite para sair é o da edição.
-    n = contar_palavras(resultado["corpo"])
-    problemas = [p for p in problemas if not (p.startswith("Tem ") and " palavras; o máximo" in p and n <= MAX_PALAVRAS_EDICAO)]
+    if problemas and limite < MAX_PALAVRAS_EDICAO:
+        # Passar um pouco das 110 depois das novas tentativas não trava a mensagem: o limite para sair é o da edição.
+        problemas = validar(resultado["assunto"], resultado["corpo"], fontes_numericas=fontes, ancoras=ancoras, ficha=ficha,
+                            exigir_destaques=acao != "corrigir", max_palavras=MAX_PALAVRAS_EDICAO)
     return {
         "assunto": resultado["assunto"],
         "corpo": resultado["corpo"],

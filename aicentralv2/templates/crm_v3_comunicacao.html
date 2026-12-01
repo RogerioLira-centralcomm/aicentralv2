@@ -5,7 +5,7 @@
 {% block page_subtitle %}Comunicação em massa por carteira{% endblock %}
 
 {% block styles %}
-<link rel="stylesheet" href="{{ url_for('static', filename='css/crm_v3_comunicacao.css') }}?v=9">
+<link rel="stylesheet" href="{{ url_for('static', filename='css/crm_v3_comunicacao.css') }}?v=10">
 {% endblock %}
 
 {% block content %}
@@ -135,6 +135,7 @@
       <div id="crm-com-mensagem" class="crm-com-mensagem">
         <p class="crm-com-vazio">Preencha o roteiro e clique em Gerar mensagens.</p>
       </div>
+      <div id="crm-com-pessoas-msg" class="crm-com-pessoas-msg"></div>
     </section>
 
     <section class="crm-com-col crm-com-col-envio" aria-labelledby="crm-com-h-envio">
@@ -163,5 +164,5 @@
     </section>
   </div>
 </div>
-<script src="{{ url_for('static', filename='js/crm_v3_comunicacao.js') }}?v=9"></script>
+<script src="{{ url_for('static', filename='js/crm_v3_comunicacao.js') }}?v=10"></script>
 {% endblock %}

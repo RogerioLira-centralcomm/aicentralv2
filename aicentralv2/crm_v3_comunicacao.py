@@ -960,3 +960,35 @@ def descadastro(token):
                         mimetype="text/html; charset=utf-8")
     return Response("<p style='font-family:Arial,sans-serif'>Pronto: você não receberá mais estes e-mails.</p>",
                     mimetype="text/html; charset=utf-8")
+
+
+@bp.route("/api/comunicacao/envios/<int:envio_id>/refazer", methods=["POST"])
+@centralcomm_required_api
+def api_refazer(envio_id):
+    """Pessoa com erro no preparo: volta para 'preparando' e a IA escreve de novo. Só antes do envio."""
+    from . import crm_v3_envio as envio
+    from . import db
+
+    with db.get_db().cursor() as cur:
+        cur.execute("SELECT e.id_campanha, e.status, c.id_executivo, c.status AS campanha FROM crm_v3_campanha_envios e "
+                    "JOIN crm_v3_campanhas c ON c.id = e.id_campanha WHERE e.id = %s", (envio_id,))
+        row = cur.fetchone()
+    if not row:
+        return _erro("Envio não encontrado.", 404)
+    executivo, erro = _resolver_executivo(row["id_executivo"])
+    if erro:
+        return erro
+    if row["status"] != "erro" or row["campanha"] not in ("pronta", "preparando"):
+        return _erro("Só dá para escrever de novo uma mensagem com erro, antes do envio.", 409)
+    try:
+        with db.get_db().cursor() as cur:
+            cur.execute("UPDATE crm_v3_campanha_envios SET status = 'preparando', erro = NULL WHERE id = %s", (envio_id,))
+            cur.execute("UPDATE crm_v3_campanhas SET status = 'preparando', atualizado_em = NOW() WHERE id = %s",
+                        (row["id_campanha"],))
+        db.get_db().commit()
+    except Exception:  # noqa: BLE001
+        logger.exception("crm_v3_comunicacao: falha ao refazer envio %s", envio_id)
+        _rollback()
+        return _erro("Não foi possível agora.", 500)
+    envio.iniciar_preparo(row["id_campanha"])
+    return jsonify({"success": True})

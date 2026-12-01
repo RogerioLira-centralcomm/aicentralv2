@@ -126,3 +126,30 @@ class PreparoTest(TestCase):
         from aicentralv2 import crm_v3_comunicacao_ia as ia
         texto = "{primeiro_nome},\n\nUma abertura diferente para esta conta hoje.\n\nSegundo parágrafo."
         self.assertEqual(ia.abertura(texto, 4), "Uma abertura diferente para")
+
+
+class NegritoAutomaticoTest(TestCase):
+    def test_destaca_nomes_fora_das_tags(self):
+        h = '<p>A Casablanca com pDOOH Max.</p><a href="https://casablanca.com">Casablanca</a>'
+        out = envio.destacar_nomes(h, ["Casablanca", "pDOOH Max"])
+        self.assertIn("A <strong>Casablanca</strong> com <strong>pDOOH Max</strong>.", out)
+        self.assertIn('href="https://casablanca.com"', out)
+
+    def test_sem_nomes_nao_muda(self):
+        self.assertEqual(envio.destacar_nomes("<p>x</p>", []), "<p>x</p>")
+
+
+class VocabularioDaFichaTest(TestCase):
+    def test_palavra_da_ficha_passa_e_cliche_nao(self):
+        from aicentralv2 import crm_v3_comunicacao_ia as ia
+        fontes = "Otimização de pontos e de orçamento"
+        corpo = ("{primeiro_nome},\n\nA Casablanca pode ganhar com a otimização de pontos.\n\nImagino que seja difícil.\n\n"
+                 "Um fato só da ficha aqui hoje.\n\nTerça ou quinta de manhã?")
+        self.assertEqual(ia.validar("A", corpo, fontes_numericas=fontes), [])
+        ruim = corpo.replace("otimização de pontos", "chave de ouro")
+        self.assertTrue(any("chave de ouro" in p for p in ia.validar("A", ruim, fontes_numericas=fontes)))
+
+    def test_ia_nao_devolve_asteriscos(self):
+        from aicentralv2 import crm_v3_comunicacao_ia as ia
+        r = ia._parse('{"assunto": "**Oi**", "corpo": "{primeiro_nome},\\n\\nA **Casablanca** cresce."}')
+        self.assertNotIn("**", r["assunto"] + r["corpo"])

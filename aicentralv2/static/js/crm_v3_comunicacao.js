@@ -61,7 +61,8 @@
     modalRemetente: document.getElementById('crm-com-modal-remetente'),
     modalOk: document.getElementById('crm-com-modal-ok'),
     modalCancelar: document.getElementById('crm-com-modal-cancelar'),
-    modalConfirmar: document.getElementById('crm-com-modal-confirmar')
+    modalConfirmar: document.getElementById('crm-com-modal-confirmar'),
+    pessoasMsg: document.getElementById('crm-com-pessoas-msg')
   };
 
   var MAX_PALAVRAS = 150;
@@ -301,6 +302,7 @@
     renderContas();
     renderContaInfo();
     renderMensagem();
+    renderMensagensPessoas();
     renderResumo();
     atualizarBotaoGerar();
     atualizarRoteiro();
@@ -322,6 +324,7 @@
     state.rascunhoId = null;
     state.gerandoTudo = false;
     campanhaStatus = null;
+    ultimoProgresso = null;
     el.progresso.textContent = '';
     render();
     if (!executivoId) {
@@ -366,6 +369,26 @@
   var ENVIO_POLL_MS = 4000;
   var envioTimer = null;
   var campanhaStatus = null;
+  var ultimoProgresso = null;
+
+  // Mensagem preparada de cada pessoa da conta aberta (texto escrito pela IA para ela).
+  function renderMensagensPessoas() {
+    var conta = state.porId[state.contaAtiva];
+    var envios = (ultimoProgresso && conta)
+      ? ultimoProgresso.envios.filter(function (e) { return e.id_cliente === conta.id; }) : [];
+    if (!envios.length) { el.pessoasMsg.innerHTML = ''; return; }
+    var rotulo = { preparando: 'escrevendo…', pronta: 'pronta', enviado: 'enviada', erro: 'erro', pulado: 'fora do envio',
+                   enviando: 'enviando' };
+    el.pessoasMsg.innerHTML = '<h3>Mensagem de cada pessoa (' + envios.length + ')</h3>' + envios.map(function (e) {
+      var corpo = e.texto_final
+        ? '<div class="p-assunto">' + esc(e.assunto) + '</div>' + esc(e.texto_final)
+        : (e.erro ? '<div class="p-erro">' + esc(e.erro) + '</div>' +
+            (e.status === 'erro' ? '<button type="button" class="crm-com-btn crm-com-btn-sm" data-refazer="' + e.id +
+              '">Escrever de novo</button>' : '') : 'Ainda sendo escrita.');
+      return '<details class="crm-com-pessoa-msg"' + (envios.length <= 3 ? ' open' : '') + '><summary>' + esc(e.nome || e.email) +
+        '<span>' + esc(rotulo[e.status] || e.status) + '</span></summary><div class="p-corpo">' + corpo + '</div></details>';
+    }).join('');
+  }
 
   function gravarTudo() {
     return Promise.all(Object.keys(state.mensagens).map(function (id) { return salvarConta(Number(id)); }));
@@ -424,7 +447,9 @@
   function consultarEnvio() {
     if (!state.rascunhoId) return Promise.resolve();
     return api('/campanhas/' + state.rascunhoId + '/progresso').then(function (body) {
+      ultimoProgresso = body.data;
       renderEnvio(body.data);
+      renderMensagensPessoas();
       var c = body.data.contagem;
       campanhaStatus = body.data.campanha;
       atualizarBotoesEnvio();
@@ -492,6 +517,19 @@
       el.envioMsg.textContent = textoErro(err, 'Não foi possível confirmar o envio.');
     }).then(function () {
       el.modalConfirmar.disabled = !el.modalOk.checked;
+    });
+  });
+
+  el.pessoasMsg.addEventListener('click', function (ev) {
+    var b = ev.target.closest('[data-refazer]');
+    if (!b) return;
+    b.disabled = true;
+    api('/envios/' + b.dataset.refazer + '/refazer', { method: 'POST' }).then(function () {
+      campanhaStatus = 'preparando';
+      consultarEnvio();
+    }).catch(function (err) {
+      el.envioMsg.textContent = textoErro(err, 'Não foi possível escrever de novo.');
+      b.disabled = false;
     });
   });
 
@@ -980,7 +1018,8 @@
           if (salvos.has(p.id)) state.selecionadas.add(p.id); else state.selecionadas.delete(p.id);
         });
         state.mensagens[rc.id_cliente] = {
-          assunto: rc.assunto, corpo: rc.corpo, status_ia: rc.status_ia, avisos: rc.avisos || [],
+          assunto: String(rc.assunto || '').replace(/\*\*/g, ''), corpo: String(rc.corpo || '').replace(/\*\*/g, ''),
+          status_ia: rc.status_ia, avisos: rc.avisos || [],
           editado_manual: rc.editado_manual, gerando: false
         };
       });
@@ -1017,6 +1056,7 @@
     state.rascunhoId = null;
     state.gerandoTudo = false;
     campanhaStatus = null;
+    ultimoProgresso = null;
     state.selecionadas = new Set();
     state.contas.forEach(function (c) { marcarConta(c, true); });
     el.progresso.textContent = '';

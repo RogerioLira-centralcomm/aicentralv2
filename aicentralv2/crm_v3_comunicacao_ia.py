@@ -108,7 +108,8 @@ def _numeros(texto: str) -> set:
 
 _VOCAB_PROIBIDO_RE = re.compile(
     r"\b(otimiz\w*|maximiz\w*|garant\w*|potencializ\w*|impulsion\w*|alavanc\w*|de forma eficaz|diferencial|"
-    r"sinergia|ecossistema|jornada|robust\w*|inovador\w*)\b"
+    r"sinergia|ecossistema|jornada|robust\w*|inovador\w*|chave de ouro|forca total|nao perca|imperdivel|"
+    r"com certeza|sem duvida)\b"
 )
 _ABERTURA_GENERICA_RE = re.compile(
     r"^\W*(aumente|amplie|imagine|maximize|potencialize|descubra|alavanque|impulsione|transforme|otimize|"
@@ -170,7 +171,10 @@ def validar(assunto: str, corpo: str, *, fontes_numericas: str, ancoras: Optiona
         problemas.append("Há uma saudação extra no lugar de um parágrafo: \"" + extras[0][:60] + "\".")
     if _APRESENTACAO_RE.search(corpo or ""):
         problemas.append("O texto se apresenta ou apresenta a Centralcomm; corte essa parte.")
-    achados = sorted({m.group(0).lower() for m in _VOCAB_PROIBIDO_RE.finditer(_normal(f"{assunto}\n{corpo}"))})
+    # Palavra que está na ficha ou no CTA é argumento do próprio produto (ex.: "otimização de pontos"), não vício de IA.
+    da_ficha = {m.group(0)[:5] for m in _VOCAB_PROIBIDO_RE.finditer(_normal(fontes_numericas or ""))}
+    achados = sorted({m.group(0).lower() for m in _VOCAB_PROIBIDO_RE.finditer(_normal(f"{assunto}\n{corpo}"))
+                      if m.group(0)[:5] not in da_ficha})
     if achados:
         problemas.append("Vocabulário genérico: " + ", ".join(achados) + ". Troque por fatos da conta.")
     primeiro = (paragrafos(corpo) or [""])[0]
@@ -264,8 +268,7 @@ def montar_prompt(conta: Dict[str, Any], oferta: Dict[str, Any], cta: str, *, ex
 
         "- Tom direto, sem jargão, sem emojis, sem listas com marcadores.\n"
         "- Escreva os nomes de empresas exatamente como vierem abaixo.\n"
-        "- Em negrito, usando **asteriscos**: o nome do produto (pDOOH Max), o nome da conta quando aparecer "
-        "e cada cliente citado pelo nome. Nada além disso leva negrito.\n"
+        "- Texto puro: sem asteriscos, sem markdown e sem formatação (os nomes ganham negrito no envio).\n"
         f"- {regra_tipo}\n"
         "Estrutura do corpo (linha em branco entre os blocos):\n"
         f"{SAUDACAO}\n\n"
@@ -332,8 +335,8 @@ def _parse(texto: str) -> Dict[str, str]:
     except ValueError as exc:
         raise ErroIA("A IA respondeu fora do formato.") from exc
     corpo = str(data.get("corpo") or "").replace("\r\n", "\n").strip()
-    corpo = com_saudacao(re.sub(r"\n{3,}", "\n\n", corpo))
-    return {"assunto": str(data.get("assunto") or "").strip().strip('"'), "corpo": corpo}
+    corpo = com_saudacao(re.sub(r"\n{3,}", "\n\n", corpo.replace("**", "")))
+    return {"assunto": str(data.get("assunto") or "").replace("**", "").strip().strip('"'), "corpo": corpo}
 
 
 def _pedido_acao(acao: str, assunto: str, corpo: str) -> str:

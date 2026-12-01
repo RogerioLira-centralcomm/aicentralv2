@@ -89,15 +89,27 @@ def personalizar(texto: str, nome: str) -> str:
     return (texto or "").replace("{primeiro_nome}", primeiro_nome(nome) or "")
 
 
-def montar_html(corpo: str, prefs: Dict[str, Any], nome_executivo: str, email_executivo: str, email_destino: str):
-    """(html, texto) do e-mail: corpo + assinatura do executivo + descadastro. O corpo já vem personalizado."""
+def destacar_nomes(html_corpo: str, nomes: Optional[List[str]]) -> str:
+    """Negrito nos nomes (conta, clientes dela, oferta) já escapados no HTML; o mais longo ganha quando se sobrepõem."""
+    alvos = sorted({html_lib.escape(n.strip()) for n in (nomes or []) if n and len(n.strip()) >= 3}, key=len, reverse=True)
+    if not alvos:
+        return html_corpo
+    padrao = re.compile("|".join(re.escape(a) for a in alvos))
+    # Só fora de tags HTML (o texto entre > e <).
+    return re.sub(r">([^<]+)<", lambda m: ">" + padrao.sub(lambda x: f"<strong>{x.group(0)}</strong>", m.group(1)) + "<",
+                  html_corpo)
+
+
+def montar_html(corpo: str, prefs: Dict[str, Any], nome_executivo: str, email_executivo: str, email_destino: str,
+                destaques: Optional[List[str]] = None):
+    """(html, texto) do e-mail: corpo + assinatura do executivo + linha de saída. O corpo já vem personalizado."""
     from . import leads_v3_email as email_mail
 
     assin_txt, assin_html = email_mail.assinatura(prefs, nome_usuario=nome_executivo, email=email_executivo)
     rodape_txt = SAIDA_TEXTO
     rodape_html = f'<p style="margin:18px 0 0;color:#888;font-size:12px">{html_lib.escape(SAIDA_TEXTO)}</p>'
     html_ = (f'<div style="font-family:Arial,Helvetica,sans-serif;font-size:14px;line-height:1.5;color:#222">'
-             f'{email_mail._paragrafos_html(corpo, negrito=True)}{assin_html}{rodape_html}</div>')
+             f'{destacar_nomes(email_mail._paragrafos_html(corpo, negrito=True), destaques)}{assin_html}{rodape_html}</div>')
     texto = "\n\n".join(p for p in (email_mail._texto_puro(corpo, negrito=True), assin_txt, rodape_txt) if p)
     return html_, texto
 
@@ -217,8 +229,11 @@ def _loop_preparo(app, campanha_id: int) -> None:
                     if res["status_ia"] == "ok":
                         escritas.append(ia.abertura(res["corpo"]))
                         corpo = personalizar(res["corpo"], pessoa["nome"])
+                        destaques = ([ia.nome_legivel(conta.get("nome") or "")]
+                                     + [ia.nome_legivel(v) for v in conta.get("vinculados") or []]
+                                     + [oferta.get("nome") or ""])
                         html_, texto = montar_html(corpo, prefs, executivo["nome"], executivo["email"],
-                                                   _email_do_envio(cur, linha["id"]))
+                                                   _email_do_envio(cur, linha["id"]), destaques=destaques)
                         cur.execute("UPDATE crm_v3_campanha_envios SET assunto = %s, html_final = %s, texto_final = %s, "
                                     "status = 'pronta', erro = NULL WHERE id = %s",
                                     (personalizar(res["assunto"], pessoa["nome"]), html_, texto, linha["id"]))
@@ -398,8 +413,8 @@ def progresso(cur, campanha_id: int) -> Dict[str, Any]:
     cur.execute("SELECT status FROM crm_v3_campanhas WHERE id = %s", (campanha_id,))
     camp = cur.fetchone() or {}
     cur.execute("""
-        SELECT id, id_contato, id_cliente, nome, email, status, erro, enviado_em, aberto_em, clicado_em, respondeu_em,
-               bounce_em, optout_em
+        SELECT id, id_contato, id_cliente, nome, email, status, erro, assunto, texto_final, enviado_em, aberto_em,
+               clicado_em, respondeu_em, bounce_em, optout_em
           FROM crm_v3_campanha_envios WHERE id_campanha = %s ORDER BY id
     """, (campanha_id,))
     linhas = [dict(r) for r in cur.fetchall()]

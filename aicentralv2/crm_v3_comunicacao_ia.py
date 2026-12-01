@@ -153,7 +153,13 @@ def _cita_ancora(paragrafo: str, ancoras: List[str]) -> bool:
     return False
 
 
-def validar(assunto: str, corpo: str, *, fontes_numericas: str, ancoras: Optional[List[str]] = None) -> List[str]:
+def texto_ficha(oferta: Dict[str, Any], cta: str = "") -> str:
+    """Só o que é argumento do produto: nome, resumo e provas da ficha, e o CTA. Sem nomes de contas nem texto do executivo."""
+    return "\n".join([oferta.get("nome") or "", oferta.get("resumo") or "", oferta.get("provas") or "", cta or ""])
+
+
+def validar(assunto: str, corpo: str, *, fontes_numericas: str, ancoras: Optional[List[str]] = None,
+            ficha: str = "") -> List[str]:
     """Problemas que impedem a mensagem de sair como está. Lista vazia = ok.
     `ancoras`: nomes que tornam a abertura específica (ver ancoras_da_conta); None pula essa checagem."""
     problemas = []
@@ -172,7 +178,7 @@ def validar(assunto: str, corpo: str, *, fontes_numericas: str, ancoras: Optiona
     if _APRESENTACAO_RE.search(corpo or ""):
         problemas.append("O texto se apresenta ou apresenta a Centralcomm; corte essa parte.")
     # Palavra que está na ficha ou no CTA é argumento do próprio produto (ex.: "otimização de pontos"), não vício de IA.
-    da_ficha = {m.group(0)[:5] for m in _VOCAB_PROIBIDO_RE.finditer(_normal(fontes_numericas or ""))}
+    da_ficha = {m.group(0)[:5] for m in _VOCAB_PROIBIDO_RE.finditer(_normal(ficha or ""))}
     achados = sorted({m.group(0).lower() for m in _VOCAB_PROIBIDO_RE.finditer(_normal(f"{assunto}\n{corpo}"))
                       if m.group(0)[:5] not in da_ficha})
     if achados:
@@ -378,7 +384,8 @@ def gerar(
 
     resultado = _parse(chamar(prompt["system"], user))
     ancoras = ancoras_da_conta(conta)
-    problemas = validar(resultado["assunto"], resultado["corpo"], fontes_numericas=fontes, ancoras=ancoras)
+    ficha = texto_ficha(oferta, cta)
+    problemas = validar(resultado["assunto"], resultado["corpo"], fontes_numericas=fontes, ancoras=ancoras, ficha=ficha)
     if problemas:
         dica = ""
         if any("não cita a conta" in p or "abertura é genérica" in p for p in problemas):
@@ -389,7 +396,7 @@ def gerar(
                  + f"{PARAGRAFOS} parágrafos:\n- " + "\n- ".join(problemas) + dica)
         try:
             segunda = _parse(chamar(prompt["system"], retry))
-            problemas_2 = validar(segunda["assunto"], segunda["corpo"], fontes_numericas=fontes, ancoras=ancoras)
+            problemas_2 = validar(segunda["assunto"], segunda["corpo"], fontes_numericas=fontes, ancoras=ancoras, ficha=ficha)
             if len(problemas_2) <= len(problemas):
                 resultado, problemas = segunda, problemas_2
         except ErroIA:

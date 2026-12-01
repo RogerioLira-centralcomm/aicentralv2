@@ -149,9 +149,28 @@ class VocabularioDaFichaTest(TestCase):
         fontes = "Otimização de pontos e de orçamento"
         corpo = ("{primeiro_nome},\n\nA Casablanca pode ganhar com a otimização de pontos.\n\nImagino que seja difícil.\n\n"
                  "Um fato só da ficha aqui hoje.\n\nTerça ou quinta de manhã?")
-        self.assertEqual(ia.validar("A", corpo, fontes_numericas=fontes), [])
+        self.assertEqual(ia.validar("A", corpo, fontes_numericas=fontes, ficha=fontes), [])
         ruim = corpo.replace("otimização de pontos", "chave de ouro")
-        self.assertTrue(any("chave de ouro" in p for p in ia.validar("A", ruim, fontes_numericas=fontes)))
+        self.assertTrue(any("chave de ouro" in p for p in ia.validar("A", ruim, fontes_numericas=fontes, ficha=fontes)))
+
+    def test_nome_de_cliente_nao_libera_palavra(self):
+        from aicentralv2 import crm_v3_comunicacao_ia as ia
+        corpo = ("{primeiro_nome},\n\nA Casablanca tem uma jornada boa.\n\nImagino que seja difícil.\n\n"
+                 "Um fato só da ficha aqui hoje.\n\nTerça ou quinta de manhã?")
+        problemas = ia.validar("A", corpo, fontes_numericas="Jornada Digital", ficha="Ficha sem a palavra")
+        self.assertTrue(any("jornada" in p for p in problemas), problemas)
+
+    def test_melhorar_nao_aceita_cliche_do_texto_original(self):
+        from aicentralv2 import crm_v3_comunicacao_ia as ia
+        import json as _json
+        conta = {"nome": "Casablanca", "tipo": "agencia", "vinculados": [], "historico": []}
+        oferta = {"nome": "Oferta", "resumo": "Mídia em telas", "provas": "", "link": ""}
+        original = ("{primeiro_nome},\n\nA Casablanca vai garantir o ano.\n\nImagino que seja difícil.\n\n"
+                    "Um fato só da ficha aqui hoje.\n\nTerça ou quinta de manhã?")
+        r = ia.gerar(conta, oferta, "", executivo_nome="X", acao="melhorar", assunto="A", corpo=original,
+                     chamar=lambda s, u: _json.dumps({"assunto": "A", "corpo": original}))
+        self.assertEqual(r["status_ia"], "revisar")
+        self.assertTrue(any("garantir" in a for a in r["avisos"]), r["avisos"])
 
     def test_ia_nao_devolve_asteriscos(self):
         from aicentralv2 import crm_v3_comunicacao_ia as ia

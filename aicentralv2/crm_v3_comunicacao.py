@@ -675,6 +675,7 @@ def api_validar():
     assunto, corpo = str(data.get("assunto") or ""), str(data.get("corpo") or "")
     cta = str(data.get("cta") or "").strip()[:300]
     avisos = ia.validar(assunto, corpo, fontes_numericas=ia.fontes_numericas(conta, oferta, cta),
+                        ficha=ia.texto_ficha(oferta, cta),
                         ancoras=ia.ancoras_da_conta(conta))
     return jsonify({"success": True, "data": {
         "status_ia": "revisar" if avisos else "ok", "avisos": avisos,
@@ -882,14 +883,21 @@ def api_teste(campanha_id):
     if not destino:
         return _erro("Não encontrei o e-mail de quem está logado.")
     with db.get_db().cursor() as cur:
-        cur.execute("SELECT assunto, corpo FROM crm_v3_campanha_contas WHERE id_campanha = %s AND status_ia = 'ok' "
+        cur.execute("SELECT id_cliente, assunto, corpo FROM crm_v3_campanha_contas WHERE id_campanha = %s AND status_ia = 'ok' "
                     "AND COALESCE(TRIM(corpo), '') <> '' ORDER BY id_cliente LIMIT 1", (campanha_id,))
         conta = cur.fetchone()
+        cur.execute("SELECT oferta FROM crm_v3_campanhas WHERE id = %s", (campanha_id,))
+        oferta = (cur.fetchone() or {}).get("oferta") or {}
     if not conta:
         return _erro("Não há mensagem pronta nesta campanha para testar.")
+    from . import crm_v3_comunicacao_ia as ia
+    contexto = contexto_conta(conta["id_cliente"], executivo["id"]) or {}
+    destaques = ([ia.nome_legivel(contexto.get("nome") or "")] + [ia.nome_legivel(v) for v in contexto.get("vinculados") or []]
+                 + [oferta.get("nome") or ""])
     try:
         resultado = envio.enviar_teste(destino, conta["corpo"], conta["assunto"], _pref_assinatura(executivo["id"]),
-                                       executivo["nome"], executivo["email"], session.get("user_name") or destino)
+                                       executivo["nome"], executivo["email"], session.get("user_name") or destino,
+                                       destaques=destaques)
     except Exception:  # noqa: BLE001
         logger.exception("crm_v3_comunicacao: falha no teste da campanha %s", campanha_id)
         return _erro("Não foi possível enviar o teste agora.", 502)

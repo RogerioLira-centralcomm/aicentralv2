@@ -207,13 +207,23 @@ def _loop_preparo(app, campanha_id: int) -> None:
             contas: Dict[int, Any] = {}
             escritas: List[str] = []
             ordem = 0
+            terminou = False
             while True:
                 with conn.cursor() as cur:
                     cur.execute("SELECT id, id_cliente, id_contato FROM crm_v3_campanha_envios "
                                 "WHERE id_campanha = %s AND status = 'preparando' ORDER BY id LIMIT 1", (campanha_id,))
                     linha = cur.fetchone()
                     if not linha:
-                        break
+                        # Só fecha como 'pronta' se ninguém voltou para a fila no meio ("Escrever de novo").
+                        cur.execute("UPDATE crm_v3_campanhas SET status = 'pronta', atualizado_em = NOW() WHERE id = %s "
+                                    "AND NOT EXISTS (SELECT 1 FROM crm_v3_campanha_envios WHERE id_campanha = %s "
+                                    "AND status = 'preparando')", (campanha_id, campanha_id))
+                        fechou = cur.rowcount > 0
+                        conn.commit()
+                        if fechou:
+                            terminou = True
+                            break
+                        continue
                     pessoa = _cargo_do_contato(cur, linha["id_contato"])
                 if linha["id_cliente"] not in contas:
                     contas[linha["id_cliente"]] = com.contexto_conta(linha["id_cliente"], camp["id_executivo"])
@@ -241,9 +251,6 @@ def _loop_preparo(app, campanha_id: int) -> None:
                         cur.execute("UPDATE crm_v3_campanha_envios SET status = 'erro', erro = %s WHERE id = %s",
                                     ("Texto não passou na revisão: " + "; ".join(res.get("avisos") or []), linha["id"]))
                 conn.commit()
-            with conn.cursor() as cur:
-                cur.execute("UPDATE crm_v3_campanhas SET status = 'pronta', atualizado_em = NOW() WHERE id = %s", (campanha_id,))
-            conn.commit()
         except Exception:  # noqa: BLE001
             logger.exception("crm_v3_envio: preparo da campanha %s parou", campanha_id)
             try:
@@ -253,6 +260,19 @@ def _loop_preparo(app, campanha_id: int) -> None:
         finally:
             with _lock:
                 _threads.pop(("preparo", campanha_id), None)
+            # "Escrever de novo" clicado no instante em que este processo fechava: a pessoa voltou para a fila
+            # depois do fechamento e ninguém a processaria. Retoma (só quando o preparo terminou bem).
+            if locals().get("terminou"):
+                try:
+                    with db.get_db().cursor() as cur:
+                        cur.execute("SELECT 1 FROM crm_v3_campanha_envios WHERE id_campanha = %s AND status = 'preparando' "
+                                    "LIMIT 1", (campanha_id,))
+                        pendente = cur.fetchone()
+                    db.get_db().rollback()
+                    if pendente:
+                        iniciar_preparo(campanha_id)
+                except Exception:  # noqa: BLE001
+                    logger.warning("crm_v3_envio: não consegui conferir pendências da campanha %s", campanha_id, exc_info=True)
 
 
 def _email_do_envio(cur, envio_id: int) -> str:
@@ -396,11 +416,12 @@ def retomar_pendentes() -> None:
 # ---------------------------------------------------------------- teste e progresso
 
 def enviar_teste(email_destino: str, corpo: str, assunto: str, prefs: Dict[str, Any],
-                 nome_executivo: str, email_executivo: str, nome_destino: str) -> Dict[str, Any]:
+                 nome_executivo: str, email_executivo: str, nome_destino: str,
+                 destaques: Optional[List[str]] = None) -> Dict[str, Any]:
     from .services.brevo_service import BrevoService
 
     corpo = personalizar(corpo, nome_destino)
-    html_, texto = montar_html(corpo, prefs, nome_executivo, email_executivo, email_destino)
+    html_, texto = montar_html(corpo, prefs, nome_executivo, email_executivo, email_destino, destaques=destaques)
     return BrevoService().enviar_email(
         to_email=email_destino, to_name=nome_destino, subject=f"[TESTE] {assunto}",
         html_content=html_, text_content=texto,

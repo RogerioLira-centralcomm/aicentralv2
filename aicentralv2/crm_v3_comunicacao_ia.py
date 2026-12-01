@@ -200,7 +200,9 @@ def validar(assunto: str, corpo: str, *, fontes_numericas: str, ancoras: Optiona
         problemas.append("Vocabulário genérico: " + ", ".join(achados) + ". Troque por fatos da conta.")
     if _HISTORICO_NEGATIVO_RE.search(_normal(corpo)):
         problemas.append("Não comente a falta de histórico com a Centralcomm; fale da oportunidade.")
-    anos = sorted(set(_ANO_RE.findall(f"{assunto}\n{corpo}")) - set(_ANO_RE.findall(ficha or "")))
+    # Ano que faz parte do nome de uma campanha do histórico ("Credencial SESC 2026") não é citar o ano.
+    anos = sorted(set(_ANO_RE.findall(f"{assunto}\n{corpo}"))
+                  - set(_ANO_RE.findall((ficha or "") + " " + " ".join(ancoras or []))))
     if anos:
         problemas.append("Não cite o ano (" + ", ".join(anos) + "); fale do mês ou do período.")
     primeiro = (paragrafos(corpo) or [""])[0]

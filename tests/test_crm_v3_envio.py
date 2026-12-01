@@ -243,3 +243,14 @@ class ParceiraDoAnoTest(TestCase):
         self.assertIn("agradeça pelo ano", parceira["system"])
         self.assertIn("nada de dor, tensão", parceira["system"])
         self.assertNotIn(ia.ANGULOS[0], parceira["user"])
+
+    def test_ano_no_nome_da_campanha_vale(self):
+        from aicentralv2 import crm_v3_comunicacao_ia as ia
+        corpo = ("{primeiro_nome},\n\nObrigado pela Credencial SESC 2026 com a AZ3.\n\nUm bônus de **50%**.\n\n"
+                 "Vale para o começo do ano.\n\nPosso te mandar uma proposta?")
+        conta = {"nome": "AZ3", "vinculados": [], "historico": [{"titulo": "SESC MG - Credencial SESC 2026"}]}
+        problemas = ia.validar("A", corpo, fontes_numericas="50% 2026", ancoras=ia.ancoras_da_conta(conta))
+        self.assertFalse(any("ano" in p for p in problemas), problemas)
+        self.assertTrue(any("2027" in p for p in ia.validar("A", corpo.replace("começo do ano", "começo de 2027"),
+                                                            fontes_numericas="50% 2026 2027",
+                                                            ancoras=ia.ancoras_da_conta(conta))))

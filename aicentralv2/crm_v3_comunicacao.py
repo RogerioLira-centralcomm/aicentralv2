@@ -675,3 +675,70 @@ def api_validar():
         "status_ia": "revisar" if avisos else "ok", "avisos": avisos,
         "palavras": ia.contar_palavras(corpo), "paragrafos": len(ia.paragrafos(corpo)),
     }})
+
+
+# ---------------------------------------------------------------- assinatura do executivo selecionado
+
+_COLUNAS_ASSINATURA = "modelo_assinatura, nome_assinatura, cargo, telefone, linkedin_url"
+
+
+def _pref_assinatura(executivo_id: int) -> Dict[str, Any]:
+    from . import db
+
+    with db.get_db().cursor() as cur:
+        cur.execute(f"SELECT {_COLUNAS_ASSINATURA} FROM cadu_lead_preferencias WHERE id_usuario = %s", (executivo_id,))
+        return dict(cur.fetchone() or {"modelo_assinatura": "essencial"})
+
+
+def _resposta_assinatura(executivo: Dict[str, Any], prefs: Dict[str, Any]) -> Dict[str, Any]:
+    from . import leads_v3_email as email_mail
+
+    texto, html_ = email_mail.assinatura(prefs, nome_usuario=executivo["nome"], email=executivo["email"])
+    return {
+        "executivo": executivo,
+        "campos": {k: prefs.get(k) or "" for k in ("nome_assinatura", "cargo", "telefone", "linkedin_url")},
+        "modelo": prefs.get("modelo_assinatura") or "essencial",
+        "modelos": [{"id": k, "rotulo": v["rotulo"]} for k, v in email_mail.MODELOS_ASSINATURA.items()],
+        "html": html_,
+        "texto": texto,
+    }
+
+
+@bp.route("/api/comunicacao/assinatura", methods=["GET", "PUT"])
+@centralcomm_required_api
+def api_assinatura():
+    from . import leads_v3_email as email_mail
+    from . import db
+
+    executivo, erro = _resolver_executivo(request.args.get("executivo"))
+    if erro:
+        return erro
+    if request.method == "GET":
+        try:
+            return jsonify({"success": True, "data": _resposta_assinatura(executivo, _pref_assinatura(executivo["id"]))})
+        except Exception:  # noqa: BLE001
+            logger.exception("crm_v3_comunicacao: falha ao ler assinatura %s", executivo["id"])
+            _rollback()
+            return _erro("Não foi possível ler a assinatura agora.", 500)
+
+    payload = request.get_json(silent=True) or {}
+    atual = _pref_assinatura(executivo["id"])
+    try:
+        campos = email_mail.normalizar_preferencias({**atual, **payload})
+    except email_mail.ProspeccaoError as exc:
+        return _erro(str(exc))
+    try:
+        with db.get_db().cursor() as cur:
+            cur.execute("""
+                INSERT INTO cadu_lead_preferencias (id_usuario, dispositivo, modelo_assinatura, nome_assinatura, cargo, telefone, linkedin_url)
+                VALUES (%(id)s, 'nenhum', %(modelo_assinatura)s, %(nome_assinatura)s, %(cargo)s, %(telefone)s, %(linkedin_url)s)
+                ON CONFLICT (id_usuario) DO UPDATE SET modelo_assinatura = EXCLUDED.modelo_assinatura,
+                    nome_assinatura = EXCLUDED.nome_assinatura, cargo = EXCLUDED.cargo,
+                    telefone = EXCLUDED.telefone, linkedin_url = EXCLUDED.linkedin_url, updated_at = now()
+            """, {"id": executivo["id"], **campos})
+        db.get_db().commit()
+    except Exception:  # noqa: BLE001
+        logger.exception("crm_v3_comunicacao: falha ao gravar assinatura %s", executivo["id"])
+        _rollback()
+        return _erro("Não foi possível salvar a assinatura agora.", 500)
+    return jsonify({"success": True, "data": _resposta_assinatura(executivo, {**atual, **campos})})

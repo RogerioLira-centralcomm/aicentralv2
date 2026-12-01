@@ -1665,10 +1665,10 @@ def _remetente_info(prefs):
         pode = True
     except prospeccao.ProspeccaoError:
         pode = False
-    texto, _ = email_mail.assinatura(prefs, nome_usuario=session.get("user_name"))
+    texto, html_assinatura = email_mail.assinatura(prefs, nome_usuario=session.get("user_name"), email=email)
     return {"remetente": {"nome": prefs.get("nome_assinatura") or session.get("user_name"), "email": email,
                           "pode_enviar": pode},
-            "assinatura_texto": texto, "limite_diario": email_mail.LIMITE_DIARIO,
+            "assinatura_texto": texto, "assinatura_html": html_assinatura, "limite_diario": email_mail.LIMITE_DIARIO,
             "modelos": [{"id": k, "rotulo": v["rotulo"]} for k, v in email_mail.MODELOS_ASSINATURA.items()]}
 
 

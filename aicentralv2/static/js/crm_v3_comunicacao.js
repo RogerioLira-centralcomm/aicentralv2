@@ -44,7 +44,13 @@
     roteiro: document.getElementById('crm-com-roteiro'),
     roteiroToggle: document.getElementById('crm-com-roteiro-toggle'),
     roteiroResumo: document.getElementById('crm-com-roteiro-resumo'),
-    msgConta: document.getElementById('crm-com-msg-conta')
+    msgConta: document.getElementById('crm-com-msg-conta'),
+    assin: document.getElementById('crm-com-assin'),
+    assinNome: document.getElementById('crm-com-assin-nome'),
+    assinModelo: document.getElementById('crm-com-assin-modelo'),
+    assinPreview: document.getElementById('crm-com-assin-preview'),
+    assinSalvar: document.getElementById('crm-com-assin-salvar'),
+    assinStatus: document.getElementById('crm-com-assin-status')
   };
 
   var MAX_PALAVRAS = 150;
@@ -333,12 +339,51 @@
         ' · as respostas vão para esse e-mail.';
       status('');
       render();
+      carregarAssinatura(data.executivo.id);
       return carregarRascunho(pedido);
     }).catch(function (err) {
       if (pedido !== state.pedido) return;
       status(textoErro(err, 'Falha ao carregar a carteira.'), true);
     });
   }
+
+  // ------------------------------------------------------------ assinatura do executivo selecionado
+
+  // Assinatura é do executivo escolhido (admin pode ajustar a de Demetrius e de João).
+  function carregarAssinatura(executivoId) {
+    el.assin.hidden = false;
+    el.assinPreview.textContent = 'Carregando assinatura…';
+    el.assinStatus.textContent = '';
+    return api('/assinatura?executivo=' + encodeURIComponent(executivoId)).then(function (body) {
+      var d = body.data;
+      el.assinNome.textContent = d.executivo.nome;
+      el.assinModelo.innerHTML = d.modelos.map(function (m) {
+        return '<option value="' + esc(m.id) + '">' + esc(m.rotulo) + '</option>';
+      }).join('');
+      el.assinModelo.value = d.modelo;
+      el.assinPreview.innerHTML = d.html;
+      el.assinModelo.dataset.executivo = String(executivoId);
+    }).catch(function (err) {
+      el.assinPreview.textContent = textoErro(err, 'Não foi possível carregar a assinatura.');
+    });
+  }
+
+  el.assinSalvar.addEventListener('click', function () {
+    var executivoId = el.assinModelo.dataset.executivo;
+    if (!executivoId) return;
+    el.assinSalvar.disabled = true;
+    el.assinStatus.textContent = 'Salvando…';
+    api('/assinatura?executivo=' + encodeURIComponent(executivoId), {
+      method: 'PUT', body: { modelo_assinatura: el.assinModelo.value }
+    }).then(function (body) {
+      el.assinPreview.innerHTML = body.data.html;
+      el.assinStatus.textContent = 'Salvo.';
+    }).catch(function (err) {
+      el.assinStatus.textContent = textoErro(err, 'Não foi possível salvar.');
+    }).then(function () {
+      el.assinSalvar.disabled = false;
+    });
+  });
 
   // ------------------------------------------------------------ fase 2: roteiro, IA e rascunho
 

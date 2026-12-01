@@ -300,3 +300,35 @@ class RascunhoPorFichaTest(TestCase):
         self.assertIs(alvos[0], com.QUALQUER)
         self.assertEqual(alvos[1:], [7, None])
         self.assertEqual(ruim.status_code, 400)
+
+
+class AssinaturaExecutivoTest(TestCase):
+    @patch.object(com, "_pref_assinatura", return_value={"modelo_assinatura": "essencial", "telefone": "(21) 96600-5088",
+                                                        "nome_assinatura": "Demetrius Decottignies"})
+    @patch.object(com, "_executivos", return_value=EXECS)
+    def test_admin_le_assinatura_com_dados_e_html(self, *_):
+        resp = _app().test_client()
+        with resp.session_transaction() as s:
+            s.update(ADMIN)
+        j = resp.get(f"/crm-v3/api/comunicacao/assinatura?executivo=52").get_json()
+        self.assertTrue(j["success"])
+        self.assertEqual(j["data"]["modelo"], "essencial")
+        self.assertIn("um@centralcomm.media", j["data"]["html"])
+        self.assertIn("wa.me/5521966005088", j["data"]["html"])
+        self.assertIn("essencial", [m["id"] for m in j["data"]["modelos"]])
+
+    @patch.object(com, "_executivos", return_value=EXECS)
+    def test_executivo_nao_altera_assinatura_de_outro(self, _):
+        c = _app().test_client()
+        with c.session_transaction() as s:
+            s.update(user_id=52, is_centralcomm=True, user_type="usuario")
+        self.assertEqual(c.put("/crm-v3/api/comunicacao/assinatura?executivo=5", json={"modelo_assinatura": "simples"}).status_code, 403)
+
+    @patch.object(com, "_pref_assinatura", return_value={"modelo_assinatura": "essencial"})
+    @patch.object(com, "_executivos", return_value=EXECS)
+    def test_modelo_invalido_e_recusado(self, *_):
+        c = _app().test_client()
+        with c.session_transaction() as s:
+            s.update(ADMIN)
+        resp = c.put("/crm-v3/api/comunicacao/assinatura?executivo=52", json={"modelo_assinatura": "inexistente"})
+        self.assertEqual(resp.status_code, 400)

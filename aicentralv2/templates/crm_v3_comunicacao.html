@@ -5,7 +5,7 @@
 {% block page_subtitle %}Comunicação em massa por carteira{% endblock %}
 
 {% block styles %}
-<link rel="stylesheet" href="{{ url_for('static', filename='css/crm_v3_comunicacao.css') }}?v=6">
+<link rel="stylesheet" href="{{ url_for('static', filename='css/crm_v3_comunicacao.css') }}?v=7">
 {% endblock %}
 
 {% block content %}
@@ -128,8 +128,19 @@
     <section class="crm-com-col crm-com-col-envio" aria-labelledby="crm-com-h-envio">
       <div class="crm-com-col-head"><h2 id="crm-com-h-envio">3. Envio em massa</h2></div>
       <div id="crm-com-resumo" class="crm-com-resumo"></div>
+      <div class="crm-com-assin" id="crm-com-assin" hidden>
+        <h3>Assinatura de <span id="crm-com-assin-nome"></span></h3>
+        <label class="crm-com-field"><span>Modelo</span>
+          <select id="crm-com-assin-modelo" class="crm-com-input"></select>
+        </label>
+        <div id="crm-com-assin-preview" class="crm-com-assin-preview"></div>
+        <div class="crm-com-msg-acoes">
+          <button type="button" id="crm-com-assin-salvar" class="crm-com-btn crm-com-btn-sm">Salvar modelo</button>
+          <span id="crm-com-assin-status" class="crm-com-sub"></span>
+        </div>
+      </div>
     </section>
   </div>
 </div>
-<script src="{{ url_for('static', filename='js/crm_v3_comunicacao.js') }}?v=6"></script>
+<script src="{{ url_for('static', filename='js/crm_v3_comunicacao.js') }}?v=7"></script>
 {% endblock %}

@@ -70,9 +70,41 @@ def _assinatura_simples(dados):
     return texto, html_
 
 
+def _assinatura_essencial(dados):
+    """Mesmos dados da assinatura completa (nome, cargo, empresa, telefone/WhatsApp, e-mail, site e endereços), sem fotos e banners."""
+    nome, cargo, email = dados.get("nome") or "", dados.get("cargo") or "", dados.get("email") or ""
+    telefone, linkedin = dados.get("telefone") or "", dados.get("linkedin_url") or ""
+    esc = html.escape
+    digitos = re.sub(r"\D", "", telefone)
+    linha2 = " · ".join(p for p in (cargo, EMPRESA) if p)
+    contato = []
+    if telefone:
+        contato.append(f'<a href="{esc(_tel_href(telefone))}" style="color:#555;text-decoration:none">{esc(telefone)}</a>')
+        if digitos:
+            numero = digitos if digitos.startswith("55") else "55" + digitos
+            contato.append(f'<a href="https://wa.me/{numero}" style="color:#555;text-decoration:none">WhatsApp</a>')
+    if email:
+        contato.append(f'<a href="mailto:{esc(email)}" style="color:#555;text-decoration:none">{esc(email)}</a>')
+    if linkedin:
+        contato.append(f'<a href="{esc(linkedin)}" style="color:#555">LinkedIn</a>')
+    site = f'<a href="{esc(SITE)}" style="color:#555">{esc(_sem_esquema(SITE))}</a>'
+    partes = []
+    if nome:
+        partes.append(f'<strong style="color:#222">{esc(nome)}</strong>')
+    if linha2:
+        partes.append(esc(linha2))
+    if contato:
+        partes.append(" · ".join(contato))
+    partes.append(site + ' · <span style="color:#777">MG Belo Horizonte · RJ Rio de Janeiro</span>')
+    texto = "\n".join(p for p in (nome, linha2, " · ".join(c for c in (telefone, email, _sem_esquema(SITE)) if c)) if p)
+    html_ = f'<div style="{_FONTE}font-size:13px;line-height:1.5;color:#555;margin-top:12px">' + "<br>".join(partes) + "</div>"
+    return texto, html_
+
+
 # Os próximos modelos entram aqui; a preferência do executivo só guarda a chave.
 MODELOS_ASSINATURA = {
     "simples": {"rotulo": "Simples", "montar": _assinatura_simples},
+    "essencial": {"rotulo": "Essencial (com e-mail e WhatsApp)", "montar": _assinatura_essencial},
 }
 
 
@@ -94,12 +126,12 @@ def normalizar_preferencias(payload):
     }
 
 
-def assinatura(prefs, *, nome_usuario=None):
+def assinatura(prefs, *, nome_usuario=None, email=None):
     """(texto, html) do bloco de assinatura do executivo, no modelo que ele escolheu."""
     prefs = prefs or {}
     modelo = MODELOS_ASSINATURA.get(prefs.get("modelo_assinatura") or "simples", MODELOS_ASSINATURA["simples"])
     return modelo["montar"]({"nome": prefs.get("nome_assinatura") or nome_usuario, "cargo": prefs.get("cargo"),
-                             "telefone": prefs.get("telefone"), "linkedin_url": prefs.get("linkedin_url")})
+                             "telefone": prefs.get("telefone"), "linkedin_url": prefs.get("linkedin_url"), "email": email})
 
 
 _LINK_RE = re.compile(r"\[([^\]\n]{1,120})\]\((https?://[^\s)<>\"']+)\)|" + _URL_RE.pattern)

@@ -1,0 +1,175 @@
+/* CRM v3 — comunicação em massa: 4 colunas (contas, pessoas, mensagem, envio). */
+
+.crm-com-page {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  padding: 16px;
+  color: #0f172a;
+}
+
+.crm-com-header {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.crm-com-title { margin: 0; font-size: 1.25rem; font-weight: 600; }
+.crm-com-sub { margin: 2px 0 0; font-size: 0.8125rem; color: #64748b; }
+.crm-com-tools { display: flex; gap: 10px; align-items: flex-end; }
+
+.crm-com-field { display: flex; flex-direction: column; gap: 4px; font-size: 0.75rem; color: #475569; }
+
+.crm-com-input {
+  padding: 6px 10px;
+  border: 1px solid #cbd5e1;
+  border-radius: 6px;
+  font-size: 0.875rem;
+  background: #fff;
+  color: inherit;
+  min-width: 0;
+}
+
+#crm-com-executivo { min-width: 240px; }
+
+.crm-com-status {
+  padding: 8px 12px;
+  border-radius: 6px;
+  font-size: 0.8125rem;
+  background: #eff6ff;
+  color: #1e40af;
+}
+.crm-com-status.is-erro { background: #fef2f2; color: #b91c1c; }
+
+.crm-com-grid {
+  display: grid;
+  grid-template-columns: minmax(260px, 1fr) minmax(360px, 1.6fr) minmax(240px, 1fr) minmax(220px, 0.9fr);
+  gap: 12px;
+  align-items: start;
+}
+
+@media (max-width: 1280px) {
+  .crm-com-grid { grid-template-columns: minmax(260px, 1fr) minmax(360px, 1.6fr); }
+}
+
+@media (max-width: 760px) {
+  .crm-com-grid { grid-template-columns: 1fr; }
+}
+
+.crm-com-col {
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+  max-height: calc(100vh - 190px);
+  border: 1px solid #e2e8f0;
+  border-radius: 8px;
+  background: #fff;
+  overflow: hidden;
+}
+
+.crm-com-col-head {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 10px 12px;
+  border-bottom: 1px solid #e2e8f0;
+}
+
+.crm-com-col-head h2 { margin: 0; font-size: 0.875rem; font-weight: 600; }
+
+.crm-com-col-futura { background: #f8fafc; }
+
+.crm-com-tabs { display: flex; gap: 4px; }
+
+.crm-com-tab {
+  flex: 1;
+  padding: 5px 8px;
+  border: 1px solid #cbd5e1;
+  border-radius: 6px;
+  background: #fff;
+  font-size: 0.8125rem;
+  color: #334155;
+  cursor: pointer;
+}
+.crm-com-tab span { color: #64748b; font-variant-numeric: tabular-nums; }
+.crm-com-tab.is-active { background: #0f172a; border-color: #0f172a; color: #fff; }
+.crm-com-tab.is-active span { color: #cbd5e1; }
+
+.crm-com-filtros { display: grid; grid-template-columns: 1fr auto; gap: 6px; }
+
+.crm-com-linha { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 6px; }
+
+.crm-com-check {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 0.8125rem;
+  color: #334155;
+  cursor: pointer;
+}
+.crm-com-muted { color: #64748b; }
+
+.crm-com-list { list-style: none; margin: 0; padding: 4px 0; overflow-y: auto; }
+
+.crm-com-conta {
+  display: grid;
+  grid-template-columns: auto 1fr auto;
+  align-items: center;
+  gap: 8px;
+  padding: 7px 12px;
+  border-left: 3px solid transparent;
+  cursor: pointer;
+}
+.crm-com-conta:hover { background: #f8fafc; }
+.crm-com-conta.is-ativa { background: #eff6ff; border-left-color: #2563eb; }
+.crm-com-conta.is-sem-email { opacity: 0.6; }
+
+.crm-com-conta-nome { font-size: 0.8125rem; font-weight: 500; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.crm-com-conta-meta { font-size: 0.75rem; color: #64748b; }
+.crm-com-conta-num { font-size: 0.75rem; color: #475569; font-variant-numeric: tabular-nums; white-space: nowrap; }
+
+.crm-com-tag {
+  display: inline-block;
+  padding: 0 6px;
+  border-radius: 999px;
+  font-size: 0.6875rem;
+  line-height: 1.5;
+  background: #f1f5f9;
+  color: #475569;
+}
+.crm-com-tag[data-classif="Ativo"] { background: #dcfce7; color: #166534; }
+.crm-com-tag[data-classif="Geladeira"] { background: #e0f2fe; color: #075985; }
+
+.crm-com-conta-info { font-size: 0.8125rem; color: #64748b; }
+.crm-com-conta-info strong { color: #0f172a; }
+.crm-com-vinculados { margin-top: 4px; font-size: 0.75rem; color: #475569; }
+
+.crm-com-pessoas { overflow: auto; }
+
+.crm-com-tabela { width: 100%; border-collapse: collapse; font-size: 0.8125rem; }
+.crm-com-tabela th {
+  position: sticky;
+  top: 0;
+  background: #f8fafc;
+  text-align: left;
+  font-weight: 500;
+  font-size: 0.75rem;
+  color: #64748b;
+  padding: 6px 10px;
+  border-bottom: 1px solid #e2e8f0;
+}
+.crm-com-tabela td { padding: 6px 10px; border-bottom: 1px solid #f1f5f9; vertical-align: top; }
+.crm-com-tabela td.crm-com-email { color: #334155; word-break: break-all; }
+.crm-com-tabela tr.is-excluida td { color: #94a3b8; }
+.crm-com-tabela tr.is-excluida .crm-com-email { text-decoration: line-through; }
+.crm-com-motivo { display: block; font-size: 0.6875rem; color: #b45309; text-decoration: none; }
+
+.crm-com-vazio { margin: 0; padding: 14px 12px; font-size: 0.8125rem; color: #64748b; }
+
+.crm-com-resumo { padding: 10px 12px; font-size: 0.8125rem; display: flex; flex-direction: column; gap: 6px; }
+.crm-com-resumo dl { display: grid; grid-template-columns: 1fr auto; gap: 4px 10px; margin: 0; }
+.crm-com-resumo dt { color: #64748b; }
+.crm-com-resumo dd { margin: 0; text-align: right; font-variant-numeric: tabular-nums; font-weight: 500; }
+.crm-com-resumo .crm-com-total { border-top: 1px solid #e2e8f0; padding-top: 6px; }

@@ -440,6 +440,9 @@ def create_app(config_class=Config):
         _brevo_sync_gatilho(crm_v3_bp)  # contatos do CRM v3 seguem para as listas da Brevo
         app.register_blueprint(crm_v3_bp)
 
+        from .crm_v3_comunicacao import bp as crm_v3_comunicacao_bp
+        app.register_blueprint(crm_v3_comunicacao_bp)
+
         from .leads_v3_routes import bp as leads_v3_bp
         _brevo_sync_gatilho(leads_v3_bp)  # contatos do Leads v3 seguem para as listas da Brevo
         app.register_blueprint(leads_v3_bp)

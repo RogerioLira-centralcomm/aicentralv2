@@ -1,0 +1,80 @@
+{% extends 'base_erp.html' %}
+
+{% block title %}Comunicação — CRM{% endblock %}
+{% block page_label %}CRM{% endblock %}
+{% block page_subtitle %}Comunicação em massa por carteira{% endblock %}
+
+{% block styles %}
+<link rel="stylesheet" href="{{ url_for('static', filename='css/crm_v3_comunicacao.css') }}?v=1">
+{% endblock %}
+
+{% block content %}
+<div class="crm-com-page" id="crm-com"
+     data-executivo-inicial="{{ executivo_inicial or '' }}">
+  <header class="crm-com-header">
+    <div>
+      <h1 class="crm-com-title">Comunicação</h1>
+      <p class="crm-com-sub" id="crm-com-remetente">Escolha um executivo para abrir a carteira.</p>
+    </div>
+    <div class="crm-com-tools">
+      <label class="crm-com-field">
+        <span>Executivo</span>
+        <select id="crm-com-executivo" class="crm-com-input">
+          <option value="">Escolha…</option>
+          {% for e in executivos %}
+          <option value="{{ e.id }}" data-email="{{ e.email }}">{{ e.nome }}</option>
+          {% endfor %}
+        </select>
+      </label>
+    </div>
+  </header>
+
+  <div id="crm-com-status" class="crm-com-status" role="status" aria-live="polite" hidden></div>
+
+  <div class="crm-com-grid">
+    <section class="crm-com-col" aria-labelledby="crm-com-h-contas">
+      <div class="crm-com-col-head">
+        <h2 id="crm-com-h-contas">1. Contas</h2>
+        <div class="crm-com-tabs" role="tablist">
+          <button type="button" role="tab" class="crm-com-tab is-active" data-tipo="agencia" aria-selected="true">Agências <span data-count="agencia">0</span></button>
+          <button type="button" role="tab" class="crm-com-tab" data-tipo="cliente" aria-selected="false">Clientes finais <span data-count="cliente">0</span></button>
+        </div>
+        <div class="crm-com-filtros">
+          <input type="search" id="crm-com-busca" class="crm-com-input" placeholder="Buscar conta" aria-label="Buscar conta">
+          <select id="crm-com-classificacao" class="crm-com-input" aria-label="Classificação">
+            <option value="">Todas as classificações</option>
+            <option>Ativo</option>
+            <option>Prospecção</option>
+            <option>Geladeira</option>
+          </select>
+        </div>
+        <div class="crm-com-linha">
+          <label class="crm-com-check"><input type="checkbox" id="crm-com-todas"> Selecionar todas</label>
+          <label class="crm-com-check crm-com-muted"><input type="checkbox" id="crm-com-sem-email"> Mostrar contas sem e-mail</label>
+        </div>
+      </div>
+      <ul id="crm-com-contas" class="crm-com-list" aria-label="Contas"></ul>
+    </section>
+
+    <section class="crm-com-col crm-com-col-wide" aria-labelledby="crm-com-h-pessoas">
+      <div class="crm-com-col-head">
+        <h2 id="crm-com-h-pessoas">2. Pessoas</h2>
+        <div id="crm-com-conta-info" class="crm-com-conta-info">Clique numa conta para ver as pessoas.</div>
+      </div>
+      <div id="crm-com-pessoas" class="crm-com-pessoas"></div>
+    </section>
+
+    <section class="crm-com-col crm-com-col-futura" aria-labelledby="crm-com-h-msg">
+      <div class="crm-com-col-head"><h2 id="crm-com-h-msg">3. Mensagem da conta</h2></div>
+      <p class="crm-com-vazio">Em breve: a mensagem de cada conta escrita pela IA (até 150 palavras, 4 parágrafos).</p>
+    </section>
+
+    <section class="crm-com-col" aria-labelledby="crm-com-h-envio">
+      <div class="crm-com-col-head"><h2 id="crm-com-h-envio">4. Envio em massa</h2></div>
+      <div id="crm-com-resumo" class="crm-com-resumo"></div>
+      <p class="crm-com-vazio">Em breve: envio, abertura, clique e resposta por pessoa.</p>
+    </section>
+  </div>
+</div>
+<script src="{{ url_for('static', filename='js/crm_v3_comunicacao.js') }}?v=1"></script>
+{% endblock %}

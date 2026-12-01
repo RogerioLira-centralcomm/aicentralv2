@@ -11,8 +11,8 @@ AGENCIA = {"id": 1, "nome": "Agência Beta", "tipo": "agencia", "classificacao":
            "vinculados": ["Marca Alfa", "Marca Gama"], "historico": [{"titulo": "Sicoob Novembro", "periodo": "nov/2026"}]}
 CLIENTE = {"id": 2, "nome": "Marca Alfa", "tipo": "cliente", "classificacao": "Prospecção", "vinculados": [], "historico": []}
 
-BOM = ("{primeiro_nome}, a Marca Alfa e a Marca Gama podem aparecer em 1.200 telas.\n\n"
-       "O PDOOH MAX cobre 40 cidades com compra programática.\n\n"
+BOM = ("{primeiro_nome}, a Marca Alfa e a Marca Gama podem aparecer em **1.200 telas**.\n\n"
+       "O PDOOH MAX cobre **40 cidades** com compra programática.\n\n"
        "Funciona para campanhas de varejo e serviço.\n\n"
        "Faz sentido marcarmos uma conversa esta semana?")
 
@@ -76,12 +76,12 @@ class ValidarTest(TestCase):
         self.assertEqual(ia.validar("A", corpo, fontes_numericas=self.fontes, ancoras=ia.ancoras_da_conta(conta)), [])
 
     def test_vocabulario_generico_e_barrado(self):
-        generico = BOM.replace("O PDOOH MAX cobre 40 cidades", "O PDOOH MAX ajuda a otimizar e maximizar 40 cidades")
+        generico = BOM.replace("O PDOOH MAX cobre", "O PDOOH MAX ajuda a otimizar e maximizar")
         problemas = ia.validar("A", generico, fontes_numericas=self.fontes)
         self.assertTrue(any("Vocabulário genérico" in p for p in problemas), problemas)
 
     def test_ano_e_historico_negativo_sao_barrados(self):
-        corpo = BOM.replace("O PDOOH MAX cobre 40 cidades", "Sem campanhas anteriores conosco, em 2027 o PDOOH MAX cobre 40 cidades")
+        corpo = BOM.replace("O PDOOH MAX cobre", "Sem campanhas anteriores conosco, em 2027 o PDOOH MAX cobre")
         problemas = ia.validar("A", corpo, fontes_numericas=self.fontes + " 2027", ficha="Ficha sem ano")
         self.assertTrue(any("ano" in p for p in problemas), problemas)
         self.assertTrue(any("histórico" in p for p in problemas), problemas)
@@ -114,7 +114,7 @@ class PromptTest(TestCase):
     def test_regras_do_apolo_no_prompt(self):
         system = ia.montar_prompt(AGENCIA, OFERTA, "", executivo_nome="X")["system"]
         for trecho in ("110 palavras", "exatamente 4 parágrafos", "Não se apresente", "NUNCA use número",
-                       "U (1º parágrafo)", "Imagino que", "Vocabulário proibido"):
+                       "A cena da conta", "Imagino que", "**dois asteriscos**", "Vocabulário proibido"):
             self.assertIn(trecho, system)
 
 

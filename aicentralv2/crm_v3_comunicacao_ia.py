@@ -23,6 +23,7 @@ TENTATIVAS_EXTRAS = 2  # novas tentativas quando a mensagem não passa na revis�
 MODELO = os.getenv("CRM_V3_COMUNICACAO_MODEL", "openai/gpt-5.4")
 PARAGRAFOS = 4
 MAX_CLIENTES_NO_PROMPT = 8
+MIN_DESTAQUES, MAX_DESTAQUES = 2, 3  # trechos em **negrito** que a IA marca (valor, bônus, prazo)
 VARIAVEL = "{primeiro_nome}"
 ACOES = ("escrever", "melhorar", "corrigir")
 
@@ -61,7 +62,7 @@ def paragrafos(corpo: str) -> List[str]:
 
 def contar_palavras(corpo: str) -> int:
     """Palavras dos parágrafos (a saudação não entra na conta das 150)."""
-    return len(re.findall(r"[\wÀ-ÿ{}@./%-]+", "\n".join(paragrafos(corpo))))
+    return len(re.findall(r"[\wÀ-ÿ{}@./%-]+", "\n".join(paragrafos(corpo)).replace("**", "")))
 
 
 def com_saudacao(corpo: str) -> str:
@@ -171,8 +172,9 @@ def texto_ficha(oferta: Dict[str, Any], cta: str = "") -> str:
 
 
 def validar(assunto: str, corpo: str, *, fontes_numericas: str, ancoras: Optional[List[str]] = None,
-            ficha: str = "") -> List[str]:
+            ficha: str = "", exigir_destaques: bool = False) -> List[str]:
     """Problemas que impedem a mensagem de sair como está. Lista vazia = ok.
+    `exigir_destaques`: só para o texto da IA; o executivo pode tirar o negrito à mão.
     `ancoras`: nomes que tornam a abertura específica (ver ancoras_da_conta); None pula essa checagem."""
     problemas = []
     if not (assunto or "").strip():
@@ -205,6 +207,15 @@ def validar(assunto: str, corpo: str, *, fontes_numericas: str, ancoras: Optiona
         problemas.append("A abertura é genérica (\"" + primeiro.split()[0].strip(",.") + "…\"); comece pela conta.")
     elif primeiro and ancoras and not _cita_ancora(primeiro, ancoras):
         problemas.append("O 1º parágrafo não cita a conta, um cliente dela nem uma campanha recente.")
+    marcados = destaques(corpo)
+    if exigir_destaques and len(marcados) < MIN_DESTAQUES:
+        problemas.append(f"Marque em negrito (**assim**) de {MIN_DESTAQUES} a {MAX_DESTAQUES} pontos fortes: "
+                         "o valor, o bônus, o prazo ou o ganho.")
+    elif len(marcados) > MAX_DESTAQUES:
+        problemas.append(f"Tem {len(marcados)} trechos em negrito; o máximo é {MAX_DESTAQUES}.")
+    longos = [d for d in marcados if len(d.split()) > 8]
+    if longos:
+        problemas.append("Negrito longo demais (marque só o ponto forte): \"" + longos[0][:50] + "\".")
     sobras = [v for v in _VARIAVEL_RE.findall(f"{assunto}\n{corpo}") if v != VARIAVEL]
     if sobras:
         problemas.append("Variável desconhecida: " + ", ".join(sorted(set(sobras))) + f". Só vale {VARIAVEL}.")
@@ -256,8 +267,8 @@ def montar_prompt(conta: Dict[str, Any], oferta: Dict[str, Any], cta: str, *, ex
     clientes = [nome_legivel(n) for n in (conta.get("vinculados") or [])[:MAX_CLIENTES_NO_PROMPT]]
     if agencia:
         regra_tipo = (
-            "Destinatário é uma AGÊNCIA de publicidade. Um dos parágrafos lista, por nome, até 5 clientes da agência "
-            "(da lista abaixo) e diz em uma frase como a oferta serve a eles."
+            "Destinatário é uma AGÊNCIA de publicidade. O 3º parágrafo cita, por nome, até 3 clientes da agência "
+            "(da lista abaixo) e diz em uma frase o que eles ganham."
             if clientes else
             "Destinatário é uma AGÊNCIA de publicidade sem clientes cadastrados aqui: fale dos clientes da agência "
             "de forma geral, sem inventar nomes."
@@ -275,32 +286,34 @@ def montar_prompt(conta: Dict[str, Any], oferta: Dict[str, Any], cta: str, *, ex
         f"exatamente {PARAGRAFOS} parágrafos. Sem despedida nem assinatura (a assinatura é colocada no envio).\n"
         "- Não se apresente nem apresente a Centralcomm (nada de \"sou o\", \"meu nome é\", \"a Centralcomm é\"). "
         "Nada de \"espero que esteja bem\".\n"
-        "- Método em três movimentos, nesta ordem:\n"
-        "  1) U (1º parágrafo): comece pelo mundo da conta, com um fato específico dela: um cliente seu, uma campanha "
-        "recente do histórico ou o período de um contrato. Nada que serviria para qualquer empresa.\n"
-        "  2) P (2º parágrafo): comece com \"Imagino que\" e nomeie uma dificuldade que a pessoa ainda pode não ter "
-        "resolvido, coerente com o cargo dela. Não liste recursos neste parágrafo.\n"
-        "  3) A (3º parágrafo): no máximo dois fatos da ficha e uma provocação específica, em forma de pergunta, "
-        "sem menu de serviços.\n"
-        "- O 4º parágrafo fecha com um pedido específico: um dia e um horário (ex.: terça ou quinta, de manhã, "
-        "30 minutos), ou uma pergunta que só essa pessoa pode responder.\n"
+        "- Escreva para uma pessoa, não para uma empresa: frases curtas, verbos concretos e uma imagem do resultado "
+        "que ela consiga ver (o cliente dela no ar, a meta batida, a reunião em que ela leva a solução). "
+        "Emoção vem do ganho concreto e de uma tensão real, nunca de adjetivos ou exclamações.\n"
+        "- Os 4 parágrafos, nesta ordem:\n"
+        "  1) A cena da conta: um fato específico dela (um cliente seu, uma campanha recente do histórico ou o "
+        "período de um contrato) e o que ela pode ganhar agora. Nada que serviria para qualquer empresa.\n"
+        "  2) A tensão: comece com \"Imagino que\" e nomeie uma dificuldade que essa pessoa sente no dia a dia, "
+        "coerente com o cargo. Sem oferta e sem recursos neste parágrafo.\n"
+        "  3) A virada: a oferta resolvendo essa tensão, com no máximo dois fatos da ficha"
+        + (" e os clientes da agência citados pelo nome" if agencia and clientes else "") + ". "
+        "Nada de menu de serviços: não enumere canais, formatos ou plataformas.\n"
+        "  4) O pedido: um dia e um horário (ex.: terça ou quinta, de manhã, 30 minutos) ou uma pergunta que só "
+        "essa pessoa pode responder. Nada de \"vamos planejar juntos?\".\n"
         "- Vocabulário proibido (soa genérico): otimizar, maximizar, garantir, potencializar, impulsionar, alavancar, "
         "de forma eficaz, diferencial, sinergia, ecossistema, jornada, robusto, inovador. Não use essas palavras.\n"
         "- Use dados: cite pelo menos um número da ficha da oferta ou do histórico. "
         "NUNCA use número que não esteja na ficha ou no histórico.\n"
-
-        "- Tom direto, sem jargão, sem emojis, sem listas com marcadores.\n"
+        "- Tom direto, sem jargão, sem emojis, sem listas com marcadores. Releia: toda frase precisa ter verbo e "
+        "fazer sentido sozinha.\n"
         "- Não cite o ano (2026, 2027...) nem fale de virada de ano, a não ser que esteja nos dados e provas.\n"
         "- Se a conta não tiver histórico com a Centralcomm, não comente isso (nada de \"sem campanhas anteriores\").\n"
         "- Escreva os nomes de empresas exatamente como vierem abaixo.\n"
-        "- Texto puro: sem asteriscos, sem markdown e sem formatação (os nomes ganham negrito no envio).\n"
+        f"- Negrito: marque com **dois asteriscos** de {MIN_DESTAQUES} a {MAX_DESTAQUES} trechos curtos (até 6 palavras "
+        "cada) com os pontos fortes: o valor, o bônus, o prazo ou o ganho principal. Não marque nomes de empresa "
+        "(eles ganham negrito no envio) nem frases inteiras. Fora isso, sem markdown.\n"
         f"- {regra_tipo}\n"
         "Estrutura do corpo (linha em branco entre os blocos):\n"
-        f"{SAUDACAO}\n\n"
-        "[1º parágrafo: a conta pelo nome (ou um cliente dela, ou uma campanha recente) e a oportunidade para ela]\n\n"
-        "[2º parágrafo: a oferta com os dados da ficha]\n\n"
-        "[3º parágrafo: por que serve a esta conta" + (" e a seus clientes, citados pelo nome" if agencia else "") + "]\n\n"
-        "[4º parágrafo: a pergunta da chamada para ação]\n"
+        f"{SAUDACAO}\n\n[cena da conta]\n\n[Imagino que… a tensão]\n\n[a virada, com os destaques]\n\n[o pedido]\n"
         "Responda só com JSON: {\"assunto\": \"até 60 caracteres, sem a variável\", \"corpo\": \"...\"}"
     )
     oferta_txt = (
@@ -361,14 +374,30 @@ def _parse(texto: str) -> Dict[str, str]:
     except ValueError as exc:
         raise ErroIA("A IA respondeu fora do formato.") from exc
     corpo = str(data.get("corpo") or "").replace("\r\n", "\n").strip()
-    corpo = com_saudacao(re.sub(r"\n{3,}", "\n\n", corpo.replace("**", "")))
+    corpo = com_saudacao(re.sub(r"\n{3,}", "\n\n", limpar_negrito(corpo)))
     return {"assunto": str(data.get("assunto") or "").replace("**", "").strip().strip('"'), "corpo": corpo}
+
+
+_NEGRITO_RE = re.compile(r"\*\*([^*\n]{1,120})\*\*")
+
+
+def destaques(corpo: str) -> List[str]:
+    """Trechos marcados com **negrito** no corpo."""
+    return [m.group(1).strip() for m in _NEGRITO_RE.finditer(corpo or "")]
+
+
+def limpar_negrito(corpo: str) -> str:
+    """Mantém só **trecho** bem formado: tira asteriscos soltos, negrito vazio e negrito na variável."""
+    corpo = _NEGRITO_RE.sub(lambda m: m.group(0) if m.group(1).strip() and VARIAVEL not in m.group(1)
+                            else m.group(1), corpo or "")
+    partes = _NEGRITO_RE.split(corpo)  # pares = fora do negrito, ímpares = dentro
+    return "".join(f"**{p}**" if i % 2 else p.replace("*", "") for i, p in enumerate(partes))
 
 
 def _pedido_acao(acao: str, assunto: str, corpo: str) -> str:
     if acao == "corrigir":
         return ("\n\nTarefa: corrija apenas ortografia, gramática e pontuação do e-mail abaixo. Não mude o sentido, "
-                f"a ordem nem os números. Mantenha {VARIAVEL}.\n"
+                f"a ordem nem os números. Mantenha {VARIAVEL} e os trechos em **negrito**.\n"
                 f"Assunto: {assunto}\nCorpo:\n{corpo}")
     if acao == "melhorar":
         return ("\n\nTarefa: reescreva o e-mail abaixo para ficar mais claro e persuasivo, seguindo todas as regras. "
@@ -405,7 +434,8 @@ def gerar(
     resultado = _parse(chamar(prompt["system"], user))
     ancoras = ancoras_da_conta(conta)
     ficha = texto_ficha(oferta, cta)
-    problemas = validar(resultado["assunto"], resultado["corpo"], fontes_numericas=fontes, ancoras=ancoras, ficha=ficha)
+    problemas = validar(resultado["assunto"], resultado["corpo"], fontes_numericas=fontes, ancoras=ancoras, ficha=ficha,
+                         exigir_destaques=acao != "corrigir")
     for _tentativa in range(TENTATIVAS_EXTRAS):
         if not problemas:
             break
@@ -419,7 +449,8 @@ def gerar(
                  + "\n- ".join(problemas) + dica)
         try:
             nova = _parse(chamar(prompt["system"], retry))
-            problemas_n = validar(nova["assunto"], nova["corpo"], fontes_numericas=fontes, ancoras=ancoras, ficha=ficha)
+            problemas_n = validar(nova["assunto"], nova["corpo"], fontes_numericas=fontes, ancoras=ancoras, ficha=ficha,
+                         exigir_destaques=acao != "corrigir")
             if len(problemas_n) <= len(problemas):
                 resultado, problemas = nova, problemas_n
         except ErroIA:

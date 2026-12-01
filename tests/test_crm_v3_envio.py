@@ -180,7 +180,20 @@ class VocabularioDaFichaTest(TestCase):
         self.assertEqual(r["status_ia"], "revisar")
         self.assertTrue(any("garantir" in a for a in r["avisos"]), r["avisos"])
 
-    def test_ia_nao_devolve_asteriscos(self):
+    def test_negrito_so_no_corpo_e_bem_formado(self):
         from aicentralv2 import crm_v3_comunicacao_ia as ia
-        r = ia._parse('{"assunto": "**Oi**", "corpo": "{primeiro_nome},\\n\\nA **Casablanca** cresce."}')
-        self.assertNotIn("**", r["assunto"] + r["corpo"])
+        r = ia._parse('{"assunto": "**Oi**", "corpo": "{primeiro_nome},\\n\\nBônus de **50%** e *solto e **{primeiro_nome}**."}')
+        self.assertEqual(r["assunto"], "Oi")
+        self.assertEqual(r["corpo"], "{primeiro_nome},\n\nBônus de **50%** e solto e {primeiro_nome}.")
+        self.assertEqual(ia.destaques(r["corpo"]), ["50%"])
+
+    def test_ia_precisa_marcar_pontos_fortes_mas_o_executivo_nao(self):
+        from aicentralv2 import crm_v3_comunicacao_ia as ia
+        corpo = ("{primeiro_nome},\n\nA Casablanca entra em dezembro.\n\nImagino que seja difícil.\n\n"
+                 "Investimento a partir de R$ 15 mil.\n\nTerça ou quinta de manhã?")
+        fontes = "R$ 15 mil"
+        self.assertTrue(any("negrito" in p for p in ia.validar("A", corpo, fontes_numericas=fontes, exigir_destaques=True)))
+        self.assertEqual(ia.validar("A", corpo, fontes_numericas=fontes), [])
+        marcado = corpo.replace("R$ 15 mil", "**R$ 15 mil**").replace("dezembro", "**dezembro**")
+        self.assertEqual(ia.validar("A", marcado, fontes_numericas=fontes, exigir_destaques=True), [])
+        self.assertEqual(ia.contar_palavras(marcado), ia.contar_palavras(corpo))

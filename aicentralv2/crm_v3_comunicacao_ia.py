@@ -106,6 +106,10 @@ def _numeros(texto: str) -> set:
     return {n.replace(".", "").replace(",", "") for n in _NUMERO_RE.findall(texto or "")}
 
 
+_VOCAB_PROIBIDO_RE = re.compile(
+    r"\b(otimiz\w*|maximiz\w*|garant\w*|potencializ\w*|impulsion\w*|alavanc\w*|de forma eficaz|diferencial|"
+    r"sinergia|ecossistema|jornada|robust\w*|inovador\w*)\b"
+)
 _ABERTURA_GENERICA_RE = re.compile(
     r"^\W*(aumente|amplie|imagine|maximize|potencialize|descubra|alavanque|impulsione|transforme|otimize|"
     r"conheça|garanta|já pensou|você sabia|que tal|em um mercado|no cenário|hoje em dia)\b",
@@ -166,6 +170,9 @@ def validar(assunto: str, corpo: str, *, fontes_numericas: str, ancoras: Optiona
         problemas.append("Há uma saudação extra no lugar de um parágrafo: \"" + extras[0][:60] + "\".")
     if _APRESENTACAO_RE.search(corpo or ""):
         problemas.append("O texto se apresenta ou apresenta a Centralcomm; corte essa parte.")
+    achados = sorted({m.group(0).lower() for m in _VOCAB_PROIBIDO_RE.finditer(_normal(f"{assunto}\n{corpo}"))})
+    if achados:
+        problemas.append("Vocabulário genérico: " + ", ".join(achados) + ". Troque por fatos da conta.")
     primeiro = (paragrafos(corpo) or [""])[0]
     if primeiro and _ABERTURA_GENERICA_RE.search(primeiro):
         problemas.append("A abertura é genérica (\"" + primeiro.split()[0].strip(",.") + "…\"); comece pela conta.")
@@ -241,13 +248,20 @@ def montar_prompt(conta: Dict[str, Any], oferta: Dict[str, Any], cta: str, *, ex
         f"exatamente {PARAGRAFOS} parágrafos. Sem despedida nem assinatura (a assinatura é colocada no envio).\n"
         "- Não se apresente nem apresente a Centralcomm (nada de \"sou o\", \"meu nome é\", \"a Centralcomm é\"). "
         "Nada de \"espero que esteja bem\".\n"
-        "- O 1º parágrafo é sobre ESTA conta: cite o nome dela, um cliente dela ou uma campanha recente do histórico "
-        "e diga a oportunidade concreta para ela. Nada que serviria para qualquer empresa. Não comece com verbo no "
-        "imperativo (Aumente, Imagine, Maximize, Potencialize, Descubra) nem com \"Você sabia\".\n"
-        "- Benefício antes de recurso.\n"
+        "- Método em três movimentos, nesta ordem:\n"
+        "  1) U (1º parágrafo): comece pelo mundo da conta, com um fato específico dela: um cliente seu, uma campanha "
+        "recente do histórico ou o período de um contrato. Nada que serviria para qualquer empresa.\n"
+        "  2) P (2º parágrafo): comece com \"Imagino que\" e nomeie uma dificuldade que a pessoa ainda pode não ter "
+        "resolvido, coerente com o cargo dela. Não liste recursos neste parágrafo.\n"
+        "  3) A (3º parágrafo): no máximo dois fatos da ficha e uma provocação específica, em forma de pergunta, "
+        "sem menu de serviços.\n"
+        "- O 4º parágrafo fecha com um pedido específico: um dia e um horário (ex.: terça ou quinta, de manhã, "
+        "30 minutos), ou uma pergunta que só essa pessoa pode responder.\n"
+        "- Vocabulário proibido (soa genérico): otimizar, maximizar, garantir, potencializar, impulsionar, alavancar, "
+        "de forma eficaz, diferencial, sinergia, ecossistema, jornada, robusto, inovador. Não use essas palavras.\n"
         "- Use dados: cite pelo menos um número da ficha da oferta ou do histórico. "
         "NUNCA use número que não esteja na ficha ou no histórico.\n"
-        "- O último parágrafo é uma pergunta curta e fácil de responder (um único pedido).\n"
+
         "- Tom direto, sem jargão, sem emojis, sem listas com marcadores.\n"
         "- Escreva os nomes de empresas exatamente como vierem abaixo.\n"
         "- Em negrito, usando **asteriscos**: o nome do produto (pDOOH Max), o nome da conta quando aparecer "

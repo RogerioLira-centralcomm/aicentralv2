@@ -75,6 +75,11 @@ class ValidarTest(TestCase):
         corpo = BOM.replace("a Marca Alfa e a Marca Gama podem aparecer", "a Agência Nacional pode aparecer")
         self.assertEqual(ia.validar("A", corpo, fontes_numericas=self.fontes, ancoras=ia.ancoras_da_conta(conta)), [])
 
+    def test_vocabulario_generico_e_barrado(self):
+        generico = BOM.replace("O PDOOH MAX cobre 40 cidades", "O PDOOH MAX ajuda a otimizar e maximizar 40 cidades")
+        problemas = ia.validar("A", generico, fontes_numericas=self.fontes)
+        self.assertTrue(any("Vocabulário genérico" in p for p in problemas), problemas)
+
     def test_so_aceita_primeiro_nome_como_variavel(self):
         problemas = ia.validar("Oi {empresa}", BOM, fontes_numericas=self.fontes)
         self.assertTrue(any("{empresa}" in p for p in problemas), problemas)
@@ -97,7 +102,7 @@ class PromptTest(TestCase):
     def test_regras_do_apolo_no_prompt(self):
         system = ia.montar_prompt(AGENCIA, OFERTA, "", executivo_nome="X")["system"]
         for trecho in ("150 palavras", "exatamente 4 parágrafos", "Não se apresente", "NUNCA use número",
-                       "O 1º parágrafo é sobre ESTA conta", "Aumente, Imagine"):
+                       "U (1º parágrafo)", "Imagino que", "Vocabulário proibido"):
             self.assertIn(trecho, system)
 
 

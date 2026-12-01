@@ -208,8 +208,11 @@ def _loop_preparo(app, campanha_id: int) -> None:
                 conta = contas[linha["id_cliente"]]
                 angulo = ia.ANGULOS[ordem % len(ia.ANGULOS)]
                 ordem += 1
-                res = ia.gerar(conta, oferta, cta, executivo_nome=executivo["nome"], chamar=ia.chamar_openrouter,
-                               pessoa=pessoa, angulo=angulo, evitar=escritas[-8:])
+                try:
+                    res = ia.gerar(conta, oferta, cta, executivo_nome=executivo["nome"], chamar=ia.chamar_openrouter,
+                                   pessoa=pessoa, angulo=angulo, evitar=escritas[-8:])
+                except Exception as exc:  # noqa: BLE001 — uma falha da IA não derruba o lote inteiro
+                    res = {"status_ia": "erro", "avisos": [f"a IA não respondeu ({type(exc).__name__})"]}
                 with conn.cursor() as cur:
                     if res["status_ia"] == "ok":
                         escritas.append(ia.abertura(res["corpo"]))

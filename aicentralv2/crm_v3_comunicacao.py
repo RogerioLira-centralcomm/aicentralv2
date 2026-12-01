@@ -772,15 +772,21 @@ def api_enviar(campanha_id):
     from . import crm_v3_envio as envio
     from . import db
 
-    try:
-        executivo_id = executivo_do_rascunho(campanha_id)
-    except MigracaoPendente:
-        return _migracao_pendente()
-    if executivo_id is None:
-        return _erro("Campanha não encontrada ou já enviada.", 404)
-    executivo, erro = _resolver_executivo(executivo_id)
+    dono = _dono_campanha(campanha_id)
+    if dono is None:
+        return _erro("Campanha não encontrada.", 404)
+    executivo, erro = _resolver_executivo(dono)
     if erro:
         return erro
+    with db.get_db().cursor() as cur:
+        cur.execute("SELECT status FROM crm_v3_campanhas WHERE id = %s", (campanha_id,))
+        status = (cur.fetchone() or {}).get("status")
+    if status == "preparando":
+        # Preparo interrompido (erro ou reinício): retoma sem recriar a fila.
+        envio.iniciar_preparo(campanha_id)
+        return jsonify({"success": True, "data": {"retomado": True}})
+    if status != "rascunho":
+        return _erro("Esta campanha já foi preparada ou enviada.", 409)
     try:
         conn = db.get_db()
         with conn.cursor() as cur:

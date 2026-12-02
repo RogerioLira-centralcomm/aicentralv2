@@ -369,7 +369,9 @@ QUALQUER = object()
 
 def carregar_rascunho(executivo_id: int, id_oferta: Any = QUALQUER) -> Optional[Dict[str, Any]]:
     """Rascunho do executivo. Cada ficha tem o seu (mensagens, seleção, CTA): `id_oferta` escolhe a ficha,
-    None é o roteiro sem ficha e QUALQUER devolve o mais recente (abertura da página)."""
+    None é o roteiro sem ficha e QUALQUER devolve o mais recente (abertura da página).
+    Campanha em preparo, pronta ou enviando também volta: sem isso, recarregar a página depois de preparar
+    escondia a campanha e o botão de confirmar o envio. Só a enviada sai daqui (a próxima começa do zero)."""
     def run(cur):
         filtro, params = "", [executivo_id]
         if id_oferta is None:
@@ -379,7 +381,7 @@ def carregar_rascunho(executivo_id: int, id_oferta: Any = QUALQUER) -> Optional[
         campanhas = _consultar(cur, f"""
             SELECT id, id_executivo, id_oferta, oferta, cta, status, atualizado_em
               FROM crm_v3_campanhas
-             WHERE id_executivo = %s AND status = 'rascunho' {filtro}
+             WHERE id_executivo = %s AND status IN ('rascunho', 'preparando', 'pronta', 'enviando') {filtro}
              ORDER BY atualizado_em DESC LIMIT 1
         """, params)
         if not campanhas:

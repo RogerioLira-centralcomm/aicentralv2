@@ -939,6 +939,44 @@ def api_progresso(campanha_id):
         return jsonify({"success": True, "data": envio.progresso(cur, campanha_id)})
 
 
+@bp.route("/api/comunicacao/campanhas")
+@centralcomm_required_api
+def api_campanhas():
+    """Campanhas do executivo que já saíram do rascunho, com os resultados de cada uma."""
+    from . import crm_v3_envio as envio
+    from . import db
+
+    executivo, erro = _resolver_executivo(request.args.get("executivo"))
+    if erro:
+        return erro
+    try:
+        with db.get_db().cursor() as cur:
+            return jsonify({"success": True, "data": envio.listar_campanhas(cur, executivo["id"])})
+    except Exception:  # noqa: BLE001
+        logger.exception("crm_v3_comunicacao: falha ao listar campanhas do executivo %s", executivo["id"])
+        _rollback()
+        return _erro("Não foi possível listar as campanhas agora.", 500)
+
+
+@bp.route("/api/comunicacao/contatos/<int:id_contato>/historico")
+@centralcomm_required_api
+def api_historico_contato(id_contato):
+    """Linha do tempo da pessoa nas campanhas do executivo."""
+    from . import crm_v3_envio as envio
+    from . import db
+
+    executivo, erro = _resolver_executivo(request.args.get("executivo"))
+    if erro:
+        return erro
+    try:
+        with db.get_db().cursor() as cur:
+            return jsonify({"success": True, "data": envio.historico_contato(cur, id_contato, executivo["id"])})
+    except Exception:  # noqa: BLE001
+        logger.exception("crm_v3_comunicacao: falha no histórico do contato %s", id_contato)
+        _rollback()
+        return _erro("Não foi possível abrir o histórico agora.", 500)
+
+
 @bp.route("/api/comunicacao/envios/<int:envio_id>/respondeu", methods=["POST"])
 @centralcomm_required_api
 def api_respondeu(envio_id):

@@ -470,18 +470,27 @@ def enviar_teste(email_destino: str, corpo: str, assunto: str, prefs: Dict[str, 
     )
 
 
+_DATAS_ENVIO = ("enviado_em", "aberto_em", "clicado_em", "respondeu_em", "bounce_em", "optout_em")
+
+
+def _datas_iso(linha: Dict[str, Any], campos=_DATAS_ENVIO) -> Dict[str, Any]:
+    for k in campos:
+        linha[k] = linha[k].isoformat(timespec="minutes") if linha.get(k) else None
+    return linha
+
+
 def progresso(cur, campanha_id: int) -> Dict[str, Any]:
     cur.execute("SELECT status FROM crm_v3_campanhas WHERE id = %s", (campanha_id,))
     camp = cur.fetchone() or {}
     cur.execute("""
-        SELECT id, id_contato, id_cliente, nome, email, status, erro, assunto, texto_final, enviado_em, aberto_em,
-               clicado_em, respondeu_em, bounce_em, optout_em
-          FROM crm_v3_campanha_envios WHERE id_campanha = %s ORDER BY id
+        SELECT e.id, e.id_contato, e.id_cliente, e.nome, e.email, e.status, e.erro, e.assunto, e.texto_final,
+               e.enviado_em, e.aberto_em, e.clicado_em, e.respondeu_em, e.bounce_em, e.optout_em,
+               COALESCE(NULLIF(TRIM(c.nome_fantasia), ''), c.razao_social) AS conta
+          FROM crm_v3_campanha_envios e
+          LEFT JOIN tbl_cliente c ON c.id_cliente = e.id_cliente
+         WHERE e.id_campanha = %s ORDER BY e.id
     """, (campanha_id,))
-    linhas = [dict(r) for r in cur.fetchall()]
-    for r in linhas:
-        for k in ("enviado_em", "aberto_em", "clicado_em", "respondeu_em", "bounce_em", "optout_em"):
-            r[k] = r[k].isoformat(timespec="minutes") if r[k] else None
+    linhas = [_datas_iso(dict(r)) for r in cur.fetchall()]
     cont = {"preparando": 0, "pronta": 0, "fila": 0, "enviando": 0, "enviado": 0, "erro": 0, "pulado": 0, "abertos": 0, "clicados": 0,
             "respondeu": 0, "bounce": 0, "optout": 0}
     for r in linhas:
@@ -492,6 +501,52 @@ def progresso(cur, campanha_id: int) -> Dict[str, Any]:
         cont["bounce"] += bool(r["bounce_em"])
         cont["optout"] += bool(r["optout_em"])
     return {"campanha": camp.get("status"), "contagem": cont, "envios": linhas}
+
+
+def listar_campanhas(cur, executivo_id: int) -> List[Dict[str, Any]]:
+    """Campanhas do executivo que já saíram do rascunho (preparo, pronta, enviando, enviada), mais recentes
+    primeiro, com os números de cada uma. Canceladas ficam de fora."""
+    cur.execute("""
+        SELECT c.id, c.status, c.oferta->>'nome' AS oferta, c.criado_em, c.enviado_em, c.atualizado_em,
+               COUNT(e.id) FILTER (WHERE e.status = 'enviado') AS enviados,
+               COUNT(e.id) FILTER (WHERE e.status IN ('pronta', 'fila', 'enviando', 'preparando')) AS pendentes,
+               COUNT(e.id) FILTER (WHERE e.status = 'erro') AS erros,
+               COUNT(e.aberto_em) AS abertos, COUNT(e.clicado_em) AS clicados,
+               COUNT(e.respondeu_em) AS responderam, COUNT(e.bounce_em) AS bounces, COUNT(e.optout_em) AS sairam
+          FROM crm_v3_campanhas c
+          LEFT JOIN crm_v3_campanha_envios e ON e.id_campanha = c.id
+         WHERE c.id_executivo = %s AND c.status IN ('preparando', 'pronta', 'enviando', 'enviada')
+         GROUP BY c.id
+         ORDER BY COALESCE(c.enviado_em, c.atualizado_em) DESC
+    """, (executivo_id,))
+    return [_datas_iso(dict(r), ("criado_em", "enviado_em", "atualizado_em")) for r in cur.fetchall()]
+
+
+def historico_contato(cur, id_contato: int, executivo_id: int) -> Dict[str, Any]:
+    """Linha do tempo de uma pessoa nas campanhas do executivo: cada e-mail, o texto enviado e o que aconteceu
+    depois (abriu, clicou, respondeu, voltou, saiu). Mais recente primeiro."""
+    cur.execute("""
+        SELECT e.id, e.id_campanha, e.status, e.erro, e.assunto, e.texto_final, e.nome, e.email,
+               e.enviado_em, e.aberto_em, e.clicado_em, e.respondeu_em, e.bounce_em, e.optout_em,
+               c.oferta->>'nome' AS oferta, c.status AS campanha_status,
+               COALESCE(NULLIF(TRIM(cl.nome_fantasia), ''), cl.razao_social) AS conta
+          FROM crm_v3_campanha_envios e
+          JOIN crm_v3_campanhas c ON c.id = e.id_campanha
+          LEFT JOIN tbl_cliente cl ON cl.id_cliente = e.id_cliente
+         WHERE e.id_contato = %s AND c.id_executivo = %s AND c.status IN ('preparando', 'pronta', 'enviando', 'enviada')
+         ORDER BY e.enviado_em DESC NULLS FIRST, e.id DESC
+    """, (id_contato, executivo_id))
+    envios = [_datas_iso(dict(r)) for r in cur.fetchall()]
+    pessoa = {"nome": envios[0]["nome"], "email": envios[0]["email"], "conta": envios[0]["conta"]} if envios else None
+    if not pessoa:
+        cur.execute("""
+            SELECT p.nome_completo AS nome, p.email,
+                   COALESCE(NULLIF(TRIM(cl.nome_fantasia), ''), cl.razao_social) AS conta
+              FROM tbl_contato_cliente p LEFT JOIN tbl_cliente cl ON cl.id_cliente = p.pk_id_tbl_cliente
+             WHERE p.id_contato_cliente = %s
+        """, (id_contato,))
+        pessoa = dict(cur.fetchone() or {}) or None
+    return {"pessoa": pessoa, "envios": envios}
 
 
 # ---------------------------------------------------------------- eventos da Brevo

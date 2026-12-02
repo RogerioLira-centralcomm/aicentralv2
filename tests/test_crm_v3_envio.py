@@ -241,8 +241,14 @@ class ParceiraDoAnoTest(TestCase):
                                     pessoa={"nome": "Ana"}, angulo=ia.ANGULOS[0])
         self.assertIn("Imagino que", venda["system"])
         self.assertIn("agradeça pelo ano", parceira["system"])
-        self.assertIn("nada de dor, tensão", parceira["system"])
+        self.assertIn("Nada de dor, tensão", parceira["system"])
+        self.assertIn("última oportunidade comercial deste ano", parceira["system"])
         self.assertNotIn(ia.ANGULOS[0], parceira["user"])
+        recente = ia.montar_prompt(dict(conta, parceira_no_ano=True, parceira_recente=True), oferta, "",
+                                   executivo_nome="J", pessoa={"nome": "Ana"})
+        self.assertIn("lembrete gentil", recente["system"])
+        self.assertIn("nunca \\"obrigado\\"", recente["system"])
+        self.assertNotIn("lembrete gentil", parceira["system"])
 
     def test_ano_no_nome_da_campanha_vale(self):
         from aicentralv2 import crm_v3_comunicacao_ia as ia

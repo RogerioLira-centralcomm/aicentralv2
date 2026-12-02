@@ -280,23 +280,44 @@ def montar_prompt(conta: Dict[str, Any], oferta: Dict[str, Any], cta: str, *, ex
         regra_tipo = "Destinatário é um CLIENTE FINAL (anunciante): fale do negócio dele e do resultado para a marca."
 
     parceira = bool(conta.get("parceira_no_ano"))
+    recente = parceira and bool(conta.get("parceira_recente"))
     if parceira:
+        clientes_p3 = ", citando pelo nome até 3 clientes da agência" if agencia and clientes else ""
+        if recente:
+            tom = ("- Esta conta comprou com a Centralcomm nos últimos meses: é cliente atual. A mensagem é antes de tudo "
+                   "um agradecimento; a oferta entra como um lembrete gentil, nunca como venda. Nada de dor, tensão, "
+                   "\"Imagino que\", urgência ou argumento para convencer.\n")
+            p1 = ("  1) O agradecimento (o parágrafo mais caloroso): agradeça pelo ano juntos e pela confiança, citando "
+                  "pelo nome uma campanha recente do histórico e o que ela representou. Sincero, humano e específico, "
+                  "sem exagero nem clichê.\n")
+            p3 = "  3) Uma frase curta sobre a liberdade de uso" + clientes_p3 + ", sem argumentar nem enumerar canais.\n"
+        else:
+            tom = ("- Esta conta fez campanhas com a Centralcomm este ano: é parceira. Equilíbrio: agradeça de verdade e "
+                   "apresente a oportunidade com clareza, sem tom de venda. Nada de dor, tensão, \"Imagino que\" ou "
+                   "argumento para convencer.\n")
+            p1 = ("  1) O agradecimento: agradeça pelo ano juntos citando pelo nome uma campanha do histórico (ou a conta). "
+                  "Sincero e específico, sem exagero nem clichê.\n")
+            p3 = ("  3) O que ela abre para a conta" + clientes_p3
+                  + ": o ganho concreto e a liberdade de uso, sem enumerar canais, formatos ou plataformas.\n")
         metodo = (
-            "- Esta conta fez campanhas com a Centralcomm este ano: é parceira. Tom de parceria e gratidão, não de venda: "
-            "nada de dor, tensão, \"Imagino que\" ou argumento para convencer. A oferta é um presente de fim de ano "
-            "para quem esteve com a gente, e o destaque é a oportunidade.\n"
+            tom
+            + "- Agradeça com \"Agradeço\" ou \"Queria agradecer\", nunca \"obrigado\"/\"obrigada\" nem \"juntos\"/"
+            "\"juntas\": quem envia não tem o gênero informado.\n"
+            "- Cite a campanha como uma pessoa falaria: o tema em letras normais (ex.: \"a campanha da Credencial SESC\"), "
+            "sem copiar o título do PI com barras, maiúsculas, plataforma, datas ou abreviações como \"dez/2026\".\n"
+            + "- É a última oportunidade comercial deste ano: diga isso com naturalidade, como um presente de fim de ano "
+            "para quem esteve com a gente, não como pressão.\n"
             "- Os 4 parágrafos, nesta ordem:\n"
-            "  1) O agradecimento: agradeça pelo ano juntos citando pelo nome uma campanha do histórico (ou a conta). "
-            "Sincero e específico, sem exagero nem clichê.\n"
-            "  2) A oportunidade: como celebração da parceria, a oferta com no máximo dois fatos da ficha.\n"
-            "  3) O que ela abre para a conta" + (", citando pelo nome até 3 clientes da agência" if agencia and clientes else "")
-            + ": o ganho concreto e a liberdade de uso, sem enumerar canais, formatos ou plataformas.\n"
-            "  4) Um convite leve, sem pressão: oferecer uma proposta ou uma conversa curta "
-            "(ex.: \"Posso te mandar uma proposta?\"). Nada de dia e horário marcados.\n"
+            + p1
+            + "  2) A oportunidade: a última do ano, como celebração da parceria, com no máximo dois fatos da ficha.\n"
+            + p3
+            + "  4) Um convite leve, sem pressão: oferecer uma proposta (ex.: \"Se fizer sentido, te mando uma proposta.\" "
+            "ou \"Posso te mandar uma proposta?\"). Nada de dia e horário marcados nem \"vamos planejar juntos\".\n"
         )
         regra_ano = ("- Pode falar do fim do ano e do começo do próximo (\"este ano\", \"o próximo ano\"), sem escrever "
                      "o número do ano (2026, 2027...), a não ser que esteja nos dados e provas.\n")
-        estrutura = "[agradecimento pelo ano]\n\n[a oportunidade, com os destaques]\n\n[o que ela abre]\n\n[o convite]"
+        estrutura = ("[agradecimento pelo ano]\n\n[a última oportunidade do ano, com os destaques]\n\n"
+                     + ("[a liberdade de uso, curto]" if recente else "[o que ela abre]") + "\n\n[o convite]")
     else:
         metodo = (
         "- Escreva para uma pessoa, não para uma empresa: frases curtas, verbos concretos e uma imagem do resultado "

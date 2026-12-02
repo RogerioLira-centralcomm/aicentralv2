@@ -7,7 +7,7 @@ from __future__ import annotations
 
 import logging
 import re
-from datetime import date as _date
+from datetime import date as _date, datetime as _datetime, timedelta as _timedelta
 from typing import Any, Dict, Iterable, List, Optional, Set
 
 from flask import Blueprint, jsonify, render_template, request, session
@@ -236,6 +236,11 @@ def conta_e_do_executivo(id_cliente: int, executivo_id: int) -> bool:
         return cur.fetchone() is not None
 
 
+def _so_data(valor):
+    """datetime → date (as colunas de período do PI podem vir como uma ou outra)."""
+    return valor.date() if isinstance(valor, _datetime) else valor
+
+
 def contexto_conta(id_cliente: int, executivo_id: int) -> Optional[Dict[str, Any]]:
     """A conta como a IA a vê: tipo, classificação, clientes/agências vinculados e campanhas recentes.
     None se a conta não for da carteira do executivo."""
@@ -266,7 +271,7 @@ def contexto_conta(id_cliente: int, executivo_id: int) -> Optional[Dict[str, Any
     conta = montar_carteira(contas, [], vinculos)["contas"][0]
     conta.pop("pessoas", None)
     historico: List[Dict[str, Any]] = []
-    parceira = False
+    parceira = recente = False
     try:
         with conn.cursor() as cur:
             linhas = _consultar(cur, """
@@ -281,11 +286,16 @@ def contexto_conta(id_cliente: int, executivo_id: int) -> Optional[Dict[str, Any
         # Parceira do ano: algum PI rodando no ano corrente. A mensagem agradece o ano em vez de vender.
         ano = _date.today().year
         parceira = any(any(d and d.year == ano for d in (r.get("periodo_inicio"), r.get("periodo_fim"))) for r in linhas)
+        # Comprou nos últimos 6 meses: a mensagem é quase só agradecimento, com a oferta como lembrete.
+        corte = _date.today() - _timedelta(days=183)
+        recente = parceira and any(any(d and _so_data(d) >= corte for d in (r.get("periodo_inicio"), r.get("periodo_fim")))
+                                   for r in linhas)
     except Exception:  # noqa: BLE001 — sem histórico a mensagem ainda sai
         logger.warning("crm_v3_comunicacao: histórico de PIs indisponível", exc_info=True)
         conn.rollback()
     conta["historico"] = historico
     conta["parceira_no_ano"] = parceira
+    conta["parceira_recente"] = recente
     return conta
 
 

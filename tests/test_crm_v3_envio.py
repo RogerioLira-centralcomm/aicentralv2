@@ -247,7 +247,7 @@ class ParceiraDoAnoTest(TestCase):
         recente = ia.montar_prompt(dict(conta, parceira_no_ano=True, parceira_recente=True), oferta, "",
                                    executivo_nome="J", pessoa={"nome": "Ana"})
         self.assertIn("lembrete gentil", recente["system"])
-        self.assertIn("nunca \\"obrigado\\"", recente["system"])
+        self.assertIn('nunca "obrigado"', recente["system"])
         self.assertNotIn("lembrete gentil", parceira["system"])
 
     def test_ano_no_nome_da_campanha_vale(self):

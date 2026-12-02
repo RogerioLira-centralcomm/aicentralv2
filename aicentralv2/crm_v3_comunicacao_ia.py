@@ -154,16 +154,18 @@ def ancoras_da_conta(conta: Dict[str, Any]) -> List[str]:
 def _cita_ancora(paragrafo: str, ancoras: List[str]) -> bool:
     texto = _normal(paragrafo)
     palavras = set(re.findall(r"[a-z0-9]+", texto))
-    alguma_util = False
+    corrido = " " + " ".join(re.findall(r"[a-z0-9]+", texto)) + " "
     for ancora in ancoras:
         tokens = [w for w in re.findall(r"[a-z0-9]+", _normal(ancora)) if w not in _GENERICAS and len(w) >= 3]
-        alguma_util = alguma_util or bool(tokens)
-        if any(w in palavras for w in tokens):
-            return True
-    if not alguma_util:
-        # Nome só com palavras comuns ("Agência Nacional"): vale citá-lo por inteiro.
-        return any(" ".join(re.findall(r"[a-z0-9]+", _normal(a))) in " ".join(re.findall(r"[a-z0-9]+", texto))
-                   for a in ancoras if a.strip())
+        if tokens:
+            if any(w in palavras for w in tokens):
+                return True
+        else:
+            # Nome só com palavras comuns ou curtas ("Agência Nacional", "LZ Marketing"): vale citá-lo por inteiro,
+            # mesmo quando outras âncoras da conta (campanhas do histórico) têm palavras próprias.
+            inteiro = " ".join(re.findall(r"[a-z0-9]+", _normal(ancora)))
+            if inteiro and f" {inteiro} " in corrido:
+                return True
     return False
 
 

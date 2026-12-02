@@ -260,3 +260,13 @@ class ParceiraDoAnoTest(TestCase):
         self.assertTrue(any("2027" in p for p in ia.validar("A", corpo.replace("começo do ano", "começo de 2027"),
                                                             fontes_numericas="50% 2026 2027",
                                                             ancoras=ia.ancoras_da_conta(conta))))
+
+
+class AncoraTest(TestCase):
+    def test_nome_so_com_palavras_comuns_vale_mesmo_com_historico(self):
+        from aicentralv2 import crm_v3_comunicacao_ia as ia
+        conta = {"nome": "LZ MARKETING", "vinculados": [], "historico": [{"titulo": "Campanha Verão Sicoob"}]}
+        ancoras = ia.ancoras_da_conta(conta)
+        self.assertTrue(ia._cita_ancora("LZ Marketing apareceu por aqui em agosto.", ancoras))
+        self.assertTrue(ia._cita_ancora("Depois do Sicoob, vale aparecer.", ancoras))
+        self.assertFalse(ia._cita_ancora("Sua agência de marketing pode aparecer.", ancoras))

@@ -14,6 +14,17 @@ from tests.shared_app import get_app
 HOST = "http://clientes.test"
 
 
+@pytest.fixture(autouse=True)
+def _sem_banco_na_visao_do_pi(monkeypatch):
+    """Dados da Visão 360° que o detalhe do PI agora usa: padrão vazio para não abrir o banco nos testes."""
+    from aicentralv2.area_cliente import dados
+    monkeypatch.setattr(dados, "projeto_do_cliente", lambda c, i: {"vazio": True, "id_pi": i})
+    monkeypatch.setattr(dados, "resumo_projeto", lambda c, i: None)
+    monkeypatch.setattr(dados, "atividades_recentes", lambda ids, por_id, limite=6: [])
+    monkeypatch.setattr(dados, "entregas_diarias", lambda id_pi, limite=60: [])
+    monkeypatch.setattr(dados, "campanhas_em_andamento", lambda c: 0)
+
+
 def _usuario(liberado=True, cliente_id=900):
     return {
         "user_id": 501, "nome": "Ana Souza", "primeiro_nome": "Ana", "iniciais": "AS",
@@ -164,13 +175,35 @@ def test_projeto_360_sem_custos(app, monkeypatch):
         "periodo": payload["periodo"], "pct": 50, "n_campanhas": 1, "plataformas": ["Meta Ads"], "campanhas": [],
     })
     monkeypatch.setattr(dados, "campanhas_dos_pis", lambda ids: [
-        {"nome": "Campanha Verão", "plataforma": "Meta Ads", "pct": 50, "no_ar": True}])
-    resp = _client(app, {"user_id": 501}).get("/projetos/12", base_url=HOST)
+        {"nome": "Campanha Verão", "plataforma": "Meta Ads", "pct": 50, "no_ar": True, "tempo_pct": 40,
+         "ritmo": "no_ritmo", "meta_label": "1.000", "atingido_label": "500", "status": "Ativa"}])
+    monkeypatch.setattr(dados, "atividades_recentes", lambda ids, por_id, limite=6: [
+        {"titulo": "Campanha no ar", "projeto": "PI Verão", "projeto_id": 12, "em": "2026-11-20"}])
+    monkeypatch.setattr(dados, "entregas_diarias", lambda id_pi, limite=60: [
+        {"data": "2026-11-25", "campanha": "Campanha Verão", "incremento": 11184.0, "acumulado": 11184.0}])
+    monkeypatch.setattr(dados, "pi_do_cliente", lambda c, i: {
+        "id": 12, "pi": "CC-123", "titulo": "PI Verão", "status": "Em andamento", "status_id": 3,
+        "periodo": payload["periodo"], "contraparte": {"rotulo": "Agência", "nome": "Direto"}, "cliente": "Cliente Teste",
+        "etapas": [], "liquido": None, "faturado": None, "pago": None, "notas": [], "historico": [],
+        "documentos": [], "agencia": "", "bruto": None, "comissao": None, "n_notas": 0, "n_pagas": 0,
+    })
+    resp = _client(app, {"user_id": 501}).get("/pis/12", base_url=HOST)
     assert resp.status_code == 200
     html = resp.get_data(as_text=True)
-    for trecho in ("PI Verão", "Visão 360°", "Campanha Verão", "1.000", "PI assinado", "Cronograma"):
+    for trecho in ("PI Verão", "Campanha Verão", "1.000", "PI assinado", "Cronograma",
+                   "Identificação", "CC-123", "Atividades recentes", "Campanha no ar", "20/11/2026",
+                   "Desempenho por campanha", "Entrega diária", "11.184"):
         assert trecho in html
     assert "R$" not in html
+
+
+def test_visao_360_antiga_redireciona_para_o_pi(app, monkeypatch):
+    _logado(monkeypatch, _usuario())
+    from aicentralv2.area_cliente import dados
+    monkeypatch.setattr(dados, "projeto_do_cliente", lambda c, i: {"vazio": True} if i == 12 else None)
+    resp = _client(app, {"user_id": 501}).get("/projetos/12", base_url=HOST)
+    assert resp.status_code == 302 and resp.headers["Location"].endswith("/pis/12")
+    assert _client(app, {"user_id": 501}).get("/projetos/77", base_url=HOST).status_code == 404
 
 
 def test_pagina_equipe_e_link_antigo(app, monkeypatch):
@@ -283,9 +316,10 @@ def test_texto_do_briefing_reune_os_campos():
         "objetivo": "Vender", "publico": "BH", "inicio": date(2026, 12, 1), "fim": None,
         "canais": ["ooh"], "verba": "50 mil", "descricao": "Detalhes",
     })
-    assert "Período desejado: 01/12/2026 a a definir" in texto
-    assert "Canais de interesse: OOH e DOOH" in texto
-    assert texto.endswith("Detalhes")
+    assert "## Período\nA partir de 01/12/2026, data final a definir" in texto
+    assert "a a definir" not in texto
+    assert "## Canais de interesse\nOOH e DOOH" in texto
+    assert "## Mais detalhes\nDetalhes" in texto
 
 
 def _lista_fake(secao, busca="", categoria="", pagina=1):

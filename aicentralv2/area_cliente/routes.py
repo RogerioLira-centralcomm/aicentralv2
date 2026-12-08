@@ -229,15 +229,10 @@ def view_conhecer(usuario, slug):
 
 
 def view_projeto(usuario, id_pi):
-    projeto = dados.projeto_do_cliente(usuario["cliente_id"], id_pi)
-    if projeto is None:
+    """A Visão 360° foi unida ao detalhe do PI. O endereço antigo continua valendo e leva para lá."""
+    if dados.projeto_do_cliente(usuario["cliente_id"], id_pi) is None:
         abort(404)
-    if not projeto.get("vazio"):
-        dados.marcar_encerradas(projeto["payload"].get("resultados"))
-    resumo = dados.resumo_projeto(usuario["cliente_id"], id_pi)
-    plats = plataformas.resumo(dados.campanhas_dos_pis([id_pi]))
-    return _render("projeto.html", usuario, "projetos", projeto=projeto, resumo=resumo, plats=plats,
-                   logos={p["nome"]: p for p in plats})
+    return redirect(area_url("pi", id_pi=id_pi))
 
 
 def _csrf_token() -> str:
@@ -705,8 +700,7 @@ def _painel_campanha(c, status, historico=None) -> dict:
     if c.get("dash_abrir"):
         acoes.append({"rotulo": "Dashboard do PI" if c.get("dash_compartilhado") else "Abrir dashboard",
                       "href": c["dash_abrir"], "primario": True, "externo": True, "icone": "chart"})
-    acoes += [{"rotulo": "Abrir PI", "href": area_url("pi", id_pi=c["projeto_id"]), "primario": not c.get("dash_abrir"), "icone": "file"},
-              {"rotulo": "Visão 360°", "href": area_url("projeto", id_pi=c["projeto_id"]), "icone": "layout"}]
+    acoes += [{"rotulo": "Abrir PI", "href": area_url("pi", id_pi=c["projeto_id"]), "primario": not c.get("dash_abrir"), "icone": "file"}]
     return {
         "tipo": "campanha", "eyebrow": status, "titulo": c["nome"], "logo": c.get("plataforma_logo") or "",
         "sub": " · ".join(x for x in (c.get("plataforma"), c.get("objetivo")) if x and x != "—"),
@@ -743,8 +737,7 @@ def _painel_pi(p, campanhas, extras=None) -> dict:
         nums.append({"rotulo": "Média dos seus PIs", "valor": media, "formato": "pct", "nota": "encerrados"})
     dash = dados.dash_do_pi(campanhas)
     acoes = [{"rotulo": "Ver relatório do PI", "href": f"{area_url('relatorios')}?pi={p['id']}", "primario": True, "icone": "chart"},
-             {"rotulo": "Abrir PI", "href": area_url("pi", id_pi=p["id"]), "icone": "file"},
-             {"rotulo": "Visão 360°", "href": area_url("projeto", id_pi=p["id"]), "icone": "layout"}]
+             {"rotulo": "Abrir PI", "href": area_url("pi", id_pi=p["id"]), "icone": "file"}]
     if dash:
         acoes.append({"rotulo": "Dashboard do PI", "href": dash, "externo": True, "icone": "chart"})
     if p.get("link_publico"):
@@ -875,7 +868,15 @@ def view_pi(usuario, id_pi):
     pcts = [c["pct"] for c in campanhas if c.get("pct") is not None]
     comp = {"pct": round(sum(pcts) / len(pcts)) if pcts else None, "media_pis": media_pis,
             "dash_pi": dados.dash_do_pi(campanhas)}
-    return _render("pi.html", usuario, "pis", pi=pi, campanhas=campanhas, plats=plataformas.resumo(campanhas), comp=comp)
+    projeto = dados.projeto_do_cliente(usuario["cliente_id"], id_pi) or {"vazio": True}
+    if not projeto.get("vazio"):
+        dados.marcar_encerradas(projeto["payload"].get("resultados"))
+    resumo = dados.resumo_projeto(usuario["cliente_id"], id_pi)
+    atividades = [] if projeto.get("vazio") else dados.atividades_recentes(
+        [id_pi], {id_pi: resumo} if resumo else {}, limite=8)
+    entregas = [] if projeto.get("vazio") else dados.entregas_diarias(id_pi)
+    return _render("pi.html", usuario, "pis", pi=pi, campanhas=campanhas, plats=plataformas.resumo(campanhas), comp=comp,
+                   projeto=projeto, resumo=resumo, atividades=atividades, entregas=entregas)
 
 
 def view_equipe(usuario):

@@ -14728,6 +14728,56 @@ Gere apenas o texto da mensagem, sem marcações markdown."""
         except Exception:
             return None
 
+    @app.route('/campanhas-pi/<int:id_camp>/diarios/importar-looker', methods=['POST'])
+    @login_required
+    def diarios_importar_looker(id_camp):
+        """Importa o CSV diário do Looker Studio como diários da campanha.
+        Só roda em campanha sem diários, para o acumulado não misturar com lançamentos manuais."""
+        from aicentralv2.area_cliente.looker_csv import ler_tabela_diaria
+        from aicentralv2.campanha_looker_import import METRICAS, montar_diarios
+
+        campanha = db.obter_campanha_pi_por_id(id_camp)
+        if not campanha:
+            flash('Campanha não encontrada!', 'error')
+            return _redirect_campanhas_pi_preservar_filtros()
+
+        destino = redirect(url_for('diarios_campanha', id_camp=id_camp))
+        metrica = request.form.get('metrica', '')
+        if metrica not in METRICAS:
+            flash('Escolha se o CSV é de impressões ou de cliques.', 'error')
+            return destino
+        arquivo = request.files.get('arquivo')
+        if not arquivo or not arquivo.filename:
+            flash('Selecione o CSV exportado do Looker.', 'error')
+            return destino
+        try:
+            linhas = ler_tabela_diaria(arquivo.read().decode('utf-8-sig'))
+        except (ValueError, UnicodeDecodeError) as e:
+            flash(f'Não foi possível ler o CSV: {e}', 'error')
+            return destino
+        if not linhas:
+            flash('O CSV não tem linhas de dados.', 'error')
+            return destino
+        if db.obter_diarios_campanha(id_camp):
+            flash('Esta campanha já tem diários. A importação só funciona em campanhas sem diários, '
+                  'para não misturar os acumulados.', 'error')
+            return destino
+
+        diarios, total = montar_diarios(linhas, metrica, campanha['id_pi'], id_camp)
+        try:
+            criados = sum(1 for d in diarios if db.criar_diario_campanha(d))
+            db.atualizar_campanhas_massa([{
+                'id_campanha': id_camp,
+                'totalizador_atingido': str(total),
+                'totalizador_gasto': campanha.get('totalizador_gasto') or '0',
+            }])
+        except Exception as e:
+            app.logger.error(f"Erro ao importar CSV do Looker na campanha {id_camp}: {e}")
+            flash('Erro ao importar o CSV. Confira se nenhum diário foi criado antes de tentar de novo.', 'error')
+            return destino
+        flash(f'{criados} diários importados. Total de {METRICAS[metrica][0].lower()}: {total:,}.'.replace(',', '.'), 'success')
+        return destino
+
     @app.route('/campanhas-pi/<int:id_camp>/diarios/novo', methods=['POST'])
     @login_required
     def diario_campanha_novo(id_camp):

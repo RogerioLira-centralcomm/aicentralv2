@@ -56,6 +56,27 @@
     {% endif %}
   {% endwith %}
 
+  <!-- Importação do CSV diário do Looker Studio -->
+  <form method="POST" enctype="multipart/form-data"
+        action="{{ url_for('diarios_importar_looker', id_camp=campanha.id_campanha) }}"
+        class="mb-4 flex flex-wrap items-end gap-3 bg-white p-4 rounded-lg border border-gray-200">
+    <div>
+      <label class="block text-xs font-medium text-gray-600 mb-1" for="metrica_looker">Métrica do CSV</label>
+      <select id="metrica_looker" name="metrica" required class="text-sm border border-gray-300 rounded px-2 py-1.5">
+        <option value="impressoes">Impressões (Impr.)</option>
+        <option value="cliques">Cliques (Clicks)</option>
+      </select>
+    </div>
+    <div>
+      <label class="block text-xs font-medium text-gray-600 mb-1" for="arquivo_looker">CSV da tabela diária (Looker Studio)</label>
+      <input id="arquivo_looker" type="file" name="arquivo" accept=".csv,text/csv" required class="text-sm">
+    </div>
+    <button type="submit" class="px-3 py-1.5 text-sm bg-gray-800 text-white rounded hover:bg-gray-700">
+      <i class="fas fa-file-import mr-1"></i>Importar do Looker
+    </button>
+    <p class="text-xs text-gray-500 w-full">Só funciona em campanhas sem diários. Cada dia vira um diário com o acumulado.</p>
+  </form>
+
   <!-- Tabela -->
   <div class="bg-white rounded-lg border border-gray-200 overflow-hidden">
     {% if diarios and diarios|length > 0 %}

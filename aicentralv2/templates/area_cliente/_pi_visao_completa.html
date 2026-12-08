@@ -1,41 +1,9 @@
-{% extends 'area_cliente/base.html' %}
-{% from 'area_cliente/_macros.html' import icon, data_br, periodo, status_badge, ritmo_badge, barra, vazio, plat, faixa_plataformas %}
-{% block title %}{{ (resumo.titulo if resumo else 'Projeto') }}{% endblock %}
-{% block content %}
-{% set pl = projeto.payload if not projeto.vazio else None %}
-<a class="ac-back" href="{{ area_url('pi', id_pi=resumo.id) if resumo else area_url('pis') }}">{{ icon('arrow-left', 16) }}{{ resumo.pi if resumo else 'PIs' }}</a>
-
-<header class="ac-hero ac-enter">
-  <div class="ac-hero__main">
-    <p class="ac-eyebrow">{{ resumo.pi if resumo else 'PI' }} · Visão 360°</p>
-    <h1 class="ac-h1">{{ resumo.titulo if resumo else pl.campanha }}</h1>
-    <div class="ac-hero__meta">
-      {{ status_badge(resumo.status if resumo else '') }}
-      <span>{{ icon('calendar', 16) }}{{ periodo(resumo.periodo if resumo else pl.periodo) }}</span>
-      {% if pl %}<span>{{ icon('clock', 16) }}Atualizado em {{ data_br(pl.atualizado_em) }}</span>{% endif %}
-    </div>
-  </div>
-  {% if pl %}
-  {% set dash = (pl.resultados|selectattr('dash_abrir')|first) %}
-  {% if dash %}<a class="ac-link" href="{{ dash.dash_abrir }}" target="_blank" rel="noopener">Abrir dashboard{{ icon('external', 14) }}</a>{% endif %}
-  {% endif %}
-</header>
-
-{% if not pl %}
-<div class="ac-card ac-enter">
-  {{ vazio('megaphone', 'As campanhas ainda não foram cadastradas', 'Assim que a operação cadastrar as campanhas deste PI, você vê aqui metas, entregas, cronograma e documentos.', usuario) }}
-</div>
-{% else %}
-{% set ctx = projeto.ctx %}
-<nav class="ac-tabs ac-tabs--anchors ac-enter" aria-label="Seções do projeto">
-  <a class="ac-tabs__item" href="#visao">Visão geral</a>
-  <a class="ac-tabs__item" href="#campanhas">Campanhas</a>
-  <a class="ac-tabs__item" href="#combinados">Combinados</a>
-  <a class="ac-tabs__item" href="#documentos">Documentos</a>
-  <a class="ac-tabs__item" href="#equipe">Equipe</a>
-</nav>
-
-<section id="visao" class="ac-kpis ac-kpis--3 ac-enter" aria-label="Resumo do projeto">
+{# Conteúdo que antes ficava na Visão 360°, agora no detalhe do PI. Espera: projeto, resumo, atividades, entregas. #}
+{% from 'area_cliente/_macros.html' import icon, data_br, periodo, ritmo_badge, barra, vazio %}
+{% set pl = projeto.payload if projeto and not projeto.vazio else None %}
+{% set ctx = projeto.ctx if pl else {} %}
+{% if pl %}
+<section class="ac-kpis ac-kpis--3 ac-enter" aria-label="Andamento do PI">
   <article class="ac-kpi">
     <p class="ac-kpi__label">Período decorrido</p>
     <p class="ac-kpi__value">{% if ctx.tempo_pct is not none %}{{ ctx.tempo_pct }}%{% else %}—{% endif %}</p>
@@ -56,6 +24,38 @@
   </article>
 </section>
 
+<div class="ac-grid-2">
+  <section class="ac-card ac-enter" aria-labelledby="ident-titulo">
+    <header class="ac-card__head"><h2 class="ac-h2" id="ident-titulo">Identificação</h2></header>
+    <dl class="ac-defs">
+      <div><dt>Número do PI</dt><dd>{{ resumo.pi if resumo else '—' }}</dd></div>
+      <div><dt>Cliente</dt><dd>{{ resumo.cliente if resumo and resumo.cliente else '—' }}</dd></div>
+      <div><dt>{{ resumo.contraparte.rotulo if resumo and resumo.contraparte else 'Agência' }}</dt><dd>{{ resumo.contraparte.nome if resumo and resumo.contraparte else '—' }}</dd></div>
+      <div><dt>Período</dt><dd>{{ periodo(resumo.periodo if resumo else None) }}</dd></div>
+      <div><dt>Status</dt><dd>{{ resumo.status if resumo and resumo.status else '—' }}</dd></div>
+    </dl>
+  </section>
+
+  <section class="ac-card ac-enter" aria-labelledby="ativ-titulo">
+    <header class="ac-card__head"><h2 class="ac-h2" id="ativ-titulo">Atividades recentes</h2></header>
+    {% if atividades %}
+    <ul class="ac-steps">
+      {% for a in atividades %}
+      <li class="ac-steps__item is-done">
+        <span class="ac-steps__dot" aria-hidden="true">{{ icon('check', 14) }}</span>
+        <div class="ac-steps__body">
+          <p class="ac-steps__title">{{ a.titulo }}</p>
+          <p class="ac-steps__meta">{{ data_br(a.em) }}</p>
+        </div>
+      </li>
+      {% endfor %}
+    </ul>
+    {% else %}
+    {{ vazio('clock', 'Nenhuma atividade ainda', 'As etapas da operação aparecem aqui conforme forem concluídas.') }}
+    {% endif %}
+  </section>
+</div>
+
 <section class="ac-card ac-enter" aria-labelledby="crono-titulo">
   <header class="ac-card__head"><h2 class="ac-h2" id="crono-titulo">Cronograma</h2></header>
   <ol class="ac-steps">
@@ -75,36 +75,49 @@
   </ol>
 </section>
 
-{{ faixa_plataformas(plats) }}
-
-<section id="campanhas" class="ac-section ac-enter" aria-labelledby="camp-titulo">
-  <div class="ac-section__head"><h2 class="ac-h2" id="camp-titulo">Campanhas</h2></div>
-  <div class="ac-campaigns">
-    {% for c in pl.resultados %}
-    <article class="ac-card ac-campaign">
-      <div class="ac-campaign__head">
-        {% set lp = logos.get(c.plataforma) %}
-        <div class="ac-campaign__title">
-          {{ plat(c.plataforma, lp.logo if lp else '', lp.iniciais if lp else '', 28) }}
-          <div>
-            <h3 class="ac-h3">{{ c.nome }}</h3>
-            <p class="ac-card__sub">{{ c.plataforma or '—' }} · {{ c.objetivo }} · {{ periodo(c.periodo) }}</p>
-          </div>
-        </div>
-        <div class="ac-campaign__badges">{% if c.status %}{{ status_badge(c.status) }}{% endif %}{{ ritmo_badge(c.ritmo) }}</div>
-      </div>
-      <dl class="ac-cstats">
-        <div><dt>Meta</dt><dd>{{ c.meta_label }}</dd></div>
-        <div><dt>Entregue</dt><dd>{{ c.atingido_label }}</dd></div>
-        <div><dt>Entrega</dt><dd>{% if c.pct is not none %}{{ c.pct }}%{% else %}—{% endif %}</dd></div>
-      </dl>
-      {{ barra(c.pct, 'Entrega de ' ~ c.nome, c.tempo_pct, c.ritmo, c.dias_restantes if c.tempo_pct is not none else None) }}
-      {% if c.tempo_pct is not none %}<p class="ac-perf__meta">{{ c.tempo_pct }}% do período decorrido</p>{% endif %}
-      {% if c.dash_abrir %}<a class="ac-link" href="{{ c.dash_abrir }}" target="_blank" rel="noopener">Ver dashboard{{ icon('external', 14) }}</a>{% endif %}
-    </article>
-    {% endfor %}
+{% if pl.resultados %}
+<section class="ac-section ac-enter" aria-labelledby="desemp-titulo">
+  <div class="ac-section__head"><h2 class="ac-h2" id="desemp-titulo">Desempenho por campanha</h2></div>
+  <div class="ac-table-wrap">
+    <table class="ac-table">
+      <thead><tr><th scope="col">Campanha</th><th scope="col">Plataforma</th><th scope="col">Meta</th><th scope="col">Entregue</th><th scope="col">Entrega</th><th scope="col">Ritmo</th></tr></thead>
+      <tbody>
+        {% for c in pl.resultados %}
+        <tr>
+          <td>{{ c.nome }}</td>
+          <td>{{ c.plataforma or '—' }}</td>
+          <td>{{ c.meta_label }}</td>
+          <td>{{ c.atingido_label }}</td>
+          <td>{% if c.pct is not none %}{{ c.pct }}%{% else %}—{% endif %}</td>
+          <td>{{ ritmo_badge(c.ritmo) }}</td>
+        </tr>
+        {% endfor %}
+      </tbody>
+    </table>
   </div>
 </section>
+{% endif %}
+
+{% if entregas %}
+<section class="ac-section ac-enter" aria-labelledby="entregas-titulo">
+  <div class="ac-section__head"><h2 class="ac-h2" id="entregas-titulo">Entrega diária</h2></div>
+  <div class="ac-table-wrap">
+    <table class="ac-table">
+      <thead><tr><th scope="col">Data</th><th scope="col">Campanha</th><th scope="col">Entregue no dia</th><th scope="col">Acumulado</th></tr></thead>
+      <tbody>
+        {% for e in entregas %}
+        <tr>
+          <td>{{ data_br(e.data) }}</td>
+          <td>{{ e.campanha }}</td>
+          <td>{{ '{:,.0f}'.format(e.incremento).replace(',', '.') }}</td>
+          <td>{{ '{:,.0f}'.format(e.acumulado).replace(',', '.') }}</td>
+        </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+</section>
+{% endif %}
 
 <div class="ac-grid-2">
   <section id="combinados" class="ac-card ac-enter" aria-labelledby="comb-titulo">
@@ -116,8 +129,8 @@
     </dl>
   </section>
 
-  <section id="documentos" class="ac-card ac-enter" aria-labelledby="docs-titulo">
-    <header class="ac-card__head"><h2 class="ac-h2" id="docs-titulo">Documentos</h2></header>
+  <section class="ac-card ac-enter" aria-labelledby="docs360-titulo">
+    <header class="ac-card__head"><h2 class="ac-h2" id="docs360-titulo">Arquivos da operação</h2></header>
     {% set docs = pl.modulos.documentos.itens + ctx.relatorios_liberados %}
     {% if docs %}
     <ul class="ac-files">
@@ -126,7 +139,7 @@
       {% endfor %}
     </ul>
     {% else %}
-    {{ vazio('file', 'Nenhum documento ainda', 'PI assinado, plano de mídia e prestação de contas aparecem aqui quando forem anexados.') }}
+    {{ vazio('file', 'Nenhum arquivo ainda', 'PI assinado, plano de mídia e prestação de contas aparecem aqui quando forem anexados.') }}
     {% endif %}
   </section>
 </div>
@@ -153,4 +166,3 @@
   </ul>
 </section>
 {% endif %}
-{% endblock %}

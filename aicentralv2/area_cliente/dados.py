@@ -265,6 +265,40 @@ def atividades_recentes(ids_pi, projetos_por_id, limite=6) -> list[dict]:
     return saida
 
 
+def _numero(valor) -> float:
+    try:
+        return float(str(valor).replace(",", ".")) if valor not in (None, "") else 0.0
+    except ValueError:
+        return 0.0
+
+
+def entregas_diarias(id_pi, limite=60) -> list[dict]:
+    """Diários de entrega das campanhas do PI (o que o time lançou no centralx), do mais recente ao mais antigo."""
+    if demo.eh_pi_demo(id_pi):
+        return []
+    try:
+        rows = _fetch(
+            """
+            SELECT d.data_evento, d.atingido, d.dif_atingido, c.nome_campanha
+              FROM cadu_pi_camp_diarios d
+              JOIN cadu_pi_campanha c ON c.id_campanha = d.id_campanha
+             WHERE d.id_pi = %s AND d.data_evento IS NOT NULL
+             ORDER BY d.data_evento DESC, c.id_campanha
+             LIMIT %s
+            """,
+            (int(id_pi), limite),
+        )
+    except Exception:
+        logger.warning("Diários de entrega indisponíveis.", exc_info=True)
+        return []
+    return [{
+        "data": _iso(r["data_evento"]),
+        "campanha": r["nome_campanha"] or "Campanha",
+        "incremento": _numero(r["dif_atingido"]),
+        "acumulado": _numero(r["atingido"]),
+    } for r in rows]
+
+
 def resumo_projeto(cliente_id, id_pi) -> dict | None:
     """Cartão-resumo de um PI do cliente (mesmo formato da lista)."""
     projetos = listar_projetos(cliente_id, id_pi=id_pi)

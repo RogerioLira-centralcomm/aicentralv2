@@ -1,5 +1,5 @@
 {% from 'area_cliente/_macros.html' import icon, periodo, status_badge, barra %}
-<a class="ac-project" href="{{ area_url('projeto', id_pi=p.id) }}">
+<a class="ac-project" href="{{ area_url('pi', id_pi=p.id) }}">
   <div class="ac-project__top">
     <span class="ac-project__code">{{ p.pi }}</span>
     {{ status_badge(p.status) }}

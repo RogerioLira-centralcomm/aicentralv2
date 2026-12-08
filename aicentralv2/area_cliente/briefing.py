@@ -228,7 +228,12 @@ def resumo(d: dict) -> list[tuple[str, str]]:
 
     periodo = []
     if d.get("inicio") or d.get("fim"):
-        periodo.append(f"{_fmt(d.get('inicio'))} a {_fmt(d.get('fim'))}")
+        if d.get("inicio") and d.get("fim"):
+            periodo.append(f"{_fmt(d['inicio'])} a {_fmt(d['fim'])}")
+        elif d.get("inicio"):
+            periodo.append(f"A partir de {_fmt(d['inicio'])}, data final a definir")
+        else:
+            periodo.append(f"Até {_fmt(d['fim'])}, data inicial a definir")
     if d.get("datas_chave"):
         periodo.append(f"Datas-chave: {d['datas_chave']}")
 

@@ -868,13 +868,18 @@ def view_pi(usuario, id_pi):
     pcts = [c["pct"] for c in campanhas if c.get("pct") is not None]
     comp = {"pct": round(sum(pcts) / len(pcts)) if pcts else None, "media_pis": media_pis,
             "dash_pi": dados.dash_do_pi(campanhas)}
-    projeto = dados.projeto_do_cliente(usuario["cliente_id"], id_pi) or {"vazio": True}
-    if not projeto.get("vazio"):
-        dados.marcar_encerradas(projeto["payload"].get("resultados"))
-    resumo = dados.resumo_projeto(usuario["cliente_id"], id_pi)
-    atividades = [] if projeto.get("vazio") else dados.atividades_recentes(
-        [id_pi], {id_pi: resumo} if resumo else {}, limite=8)
-    entregas = [] if projeto.get("vazio") else dados.entregas_diarias(id_pi)
+    try:
+        projeto = dados.projeto_do_cliente(usuario["cliente_id"], id_pi) or {"vazio": True}
+        if not projeto.get("vazio"):
+            dados.marcar_encerradas(projeto["payload"].get("resultados"))
+        resumo = dados.resumo_projeto(usuario["cliente_id"], id_pi)
+        atividades = [] if projeto.get("vazio") else dados.atividades_recentes(
+            [id_pi], {id_pi: resumo} if resumo else {}, limite=8)
+        entregas = [] if projeto.get("vazio") else dados.entregas_diarias(id_pi)
+    except Exception:
+        # A visão completa é complementar: se ela falhar, o restante do PI continua disponível.
+        current_app.logger.warning("Visão completa do PI indisponível.", exc_info=True)
+        projeto, resumo, atividades, entregas = {"vazio": True}, None, [], []
     return _render("pi.html", usuario, "pis", pi=pi, campanhas=campanhas, plats=plataformas.resumo(campanhas), comp=comp,
                    projeto=projeto, resumo=resumo, atividades=atividades, entregas=entregas)
 

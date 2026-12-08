@@ -226,6 +226,14 @@ def test_sair_limpa_a_sessao(app):
         assert "user_id" not in sess
 
 
+def test_numero_de_entrega_aceita_ponto_de_milhar():
+    from aicentralv2.area_cliente.dados import _numero
+    assert _numero("11184") == 11184.0
+    assert _numero("1.234.567") == 1234567.0
+    assert _numero("12,5") == 12.5
+    assert _numero(None) == 0.0
+
+
 def test_area_url():
     from aicentralv2.area_cliente import area_url
     assert area_url("inicio") == "/"

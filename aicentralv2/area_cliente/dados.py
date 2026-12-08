@@ -266,8 +266,12 @@ def atividades_recentes(ids_pi, projetos_por_id, limite=6) -> list[dict]:
 
 
 def _numero(valor) -> float:
+    """Converte o atingido guardado como texto: aceita '11184' e '1.234.567' (ponto de milhar), vírgula decimal."""
+    if valor in (None, ""):
+        return 0.0
+    texto = str(valor).strip().replace(".", "").replace(",", ".")
     try:
-        return float(str(valor).replace(",", ".")) if valor not in (None, "") else 0.0
+        return float(texto)
     except ValueError:
         return 0.0
 

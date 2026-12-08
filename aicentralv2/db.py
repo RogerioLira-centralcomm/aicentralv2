@@ -18312,6 +18312,42 @@ def obter_diario_por_id(id_diario):
         raise e
 
 
+def importar_diarios_campanha_looker(id_campanha, diarios, total_atingido):
+    """Grava todos os diários da importação do Looker e o totalizador numa única transação.
+
+    A campanha é travada (FOR UPDATE) e a regra "só sem diários" é conferida dentro da transação,
+    então dois envios simultâneos não gravam duas vezes e uma falha no meio não deixa parte gravada."""
+    conn = get_db()
+    try:
+        with conn.cursor() as cursor:
+            cursor.execute('SELECT id_campanha FROM cadu_pi_campanha WHERE id_campanha = %s FOR UPDATE', (id_campanha,))
+            if cursor.fetchone() is None:
+                raise ValueError('Campanha não encontrada.')
+            cursor.execute('SELECT 1 FROM cadu_pi_camp_diarios WHERE id_campanha = %s LIMIT 1', (id_campanha,))
+            if cursor.fetchone() is not None:
+                raise ValueError('Esta campanha já tem diários. A importação só funciona em campanhas sem diários.')
+            for d in diarios:
+                cursor.execute('''
+                    INSERT INTO cadu_pi_camp_diarios (
+                        id_pi, id_campanha, atingido, gasto,
+                        dif_atingido, dif_gasto, data_evento, created_at
+                    )
+                    VALUES (%s, %s, %s, %s, %s, %s, %s, DATE_TRUNC('second', CURRENT_TIMESTAMP))
+                ''', (d['id_pi'], d['id_campanha'], d['atingido'], d['gasto'],
+                      d['dif_atingido'], d['dif_gasto'], d['data_evento']))
+            cursor.execute('''
+                UPDATE cadu_pi_campanha
+                   SET totalizador_atingido = %s,
+                       updated_at = DATE_TRUNC('second', CURRENT_TIMESTAMP)
+                 WHERE id_campanha = %s
+            ''', (str(total_atingido), id_campanha))
+        conn.commit()
+        return len(diarios)
+    except Exception:
+        conn.rollback()
+        raise
+
+
 def criar_diario_campanha(data):
     """Cria um novo diário de campanha PI"""
     conn = get_db()

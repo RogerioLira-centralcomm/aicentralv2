@@ -14765,15 +14765,13 @@ Gere apenas o texto da mensagem, sem marcações markdown."""
 
         diarios, total = montar_diarios(linhas, metrica, campanha['id_pi'], id_camp)
         try:
-            criados = sum(1 for d in diarios if db.criar_diario_campanha(d))
-            db.atualizar_campanhas_massa([{
-                'id_campanha': id_camp,
-                'totalizador_atingido': str(total),
-                'totalizador_gasto': campanha.get('totalizador_gasto') or '0',
-            }])
+            criados = db.importar_diarios_campanha_looker(id_camp, diarios, total)
+        except ValueError as e:
+            flash(str(e), 'error')
+            return destino
         except Exception as e:
             app.logger.error(f"Erro ao importar CSV do Looker na campanha {id_camp}: {e}")
-            flash('Erro ao importar o CSV. Confira se nenhum diário foi criado antes de tentar de novo.', 'error')
+            flash('Erro ao importar o CSV. Nenhum diário foi gravado; tente de novo.', 'error')
             return destino
         flash(f'{criados} diários importados. Total de {METRICAS[metrica][0].lower()}: {total:,}.'.replace(',', '.'), 'success')
         return destino

@@ -50,7 +50,7 @@ function DailyChart({body, metric}) {
   const labels = body.daily.map(item => dayLabel(item.day));
   if (metric === 'conversions' || metric === 'rate') {
     const shown = body.types.filter(({key}) => body.totals.types[key]);
-    return <Chart type="bar" stacked height={240} labels={labels} series={shown.map(({key, label}) => ({name: label, data: body.daily.map(item => item[key])}))}
+    return <Chart type="bar" stacked height={240} labels={labels} series={shown.map(({key, label}) => ({name: label, data: body.daily.map(item => item.main[key])}))}
       colors={shown.map(({key}) => TYPE_COLORS[key])}/>;
   }
   return <Chart type="area" height={240} labels={labels} values={body.daily.map(item => item[metric] || 0)} colors={[TYPE_COLORS[metric] || '#175cd3']}/>;
@@ -115,6 +115,7 @@ export function ConversionPanel({state, retry}) {
       <Scorecards body={body} metric={metric} setMetric={setMetric}/>
       {crm.length > 0 && <p className="rs-conv-crm">Confirmadas no CRM: {crm.map(item => `${number(item.total)} ${CRM[item.kind] || item.kind}`).join(' · ')}</p>}
       <DailyChart body={body} metric={metric}/>
+      {body.truncated && <p className="rs-muted">Período com muitas ações: contadas as 50.000 mais recentes. Escolha um período menor para o número exato.</p>}
     </Section>
     <Section title="Por origem" description="Primeiro contato da visita. Abra a origem para ver as campanhas (utm_campaign).">
       {body.origins.length ? <OriginTable body={body} keys={keys}/> : <p className="rs-muted">Nenhuma visita no período.</p>}

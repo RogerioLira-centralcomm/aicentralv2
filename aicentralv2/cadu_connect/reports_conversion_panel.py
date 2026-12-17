@@ -46,7 +46,7 @@ _ACTIONS_SQL = _FIRSTS + f'''
         e.event_data->>'channel' AS channel,e.event_data->>'link_host' AS link_host,o.origin,o.campaign,o.landing
     {_SCOPE.replace('WHERE', 'JOIN origins o ON o.site_id=e.site_id AND o.session_id=e.session_id WHERE', 1)} @NARROW@
         AND e.event_kind IN ('conversion','form_submit','whatsapp_click','contact_click','outbound_click')
-    ORDER BY e.occurred_at LIMIT {MAX_ACTIONS}'''
+    ORDER BY e.occurred_at DESC LIMIT {MAX_ACTIONS}'''
 
 def action_type(row):
     """('lead', type) for a lead action, ('excluded', reason) for one that looks like a conversion but is not, or None."""
@@ -132,9 +132,11 @@ def conversion_panel(session_rows, action_rows):
         place = places.setdefault((visit['places'][main], main), 0)
         places[(visit['places'][main], main)] = place + 1
         day = visit['first_at'].astimezone(SAO_PAULO).date().isoformat()
-        entry = daily.setdefault(day, {'day': day, 'conversions': 0, **_empty_types()})
+        entry = daily.setdefault(day, {'day': day, 'conversions': 0, **_empty_types(), 'main': _empty_types()})
         entry['conversions'] += 1
-        entry[main] += 1
+        entry['main'][main] += 1
+        for kind in kinds:
+            entry[kind] += 1
     rate = lambda part, whole: round(part * 100 / whole, 2) if whole else None
     conversions = len(visits)
     origin_rows = []
@@ -186,7 +188,8 @@ def register(bp):
         narrow = _narrowing(site, customer)
         sessions_sql, actions_sql = (sql.replace('@NARROW@', narrow) for sql in (_SESSIONS_SQL, _ACTIONS_SQL))
         scope = {'client': selected['client_id'], 'since': since, 'until': until, 'site': site, 'customer': customer}
-        panel = conversion_panel(_rows(sessions_sql, scope), _rows(actions_sql, scope))
+        actions = _rows(actions_sql, scope)
+        panel = conversion_panel(_rows(sessions_sql, scope), actions)
         previous_since, previous_until = previous_window(since, until)
         before = conversion_panel(_rows(sessions_sql, {**scope, 'since': previous_since, 'until': previous_until}),
                                   _rows(actions_sql, {**scope, 'since': previous_since, 'until': previous_until}))['totals']
@@ -196,4 +199,4 @@ def register(bp):
                    'types': {kind: _change(now['types'][kind], was['types'][kind]) for kind in TYPE_ORDER}}
         crm_ready = _rows("SELECT to_regclass('public.cadu_reports_external_conversions') IS NOT NULL AS ready")[0]['ready']
         return jsonify(confirmed=_rows(_CRM_SQL, scope) if crm_ready else [], window=_window_json(since, until, days), previous_window=_window_json(previous_since, previous_until, days),
-                       types=[{'key': key, 'label': TYPES[key]} for key in TYPE_ORDER], previous=before, changes=changes, **panel)
+                       truncated=len(actions) >= MAX_ACTIONS, types=[{'key': key, 'label': TYPES[key]} for key in TYPE_ORDER], previous=before, changes=changes, **panel)

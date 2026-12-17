@@ -57,6 +57,7 @@ def test_one_visit_counts_once_with_every_action_type_and_its_origin():
     assert google['campaigns'] == [{'campaign': 'busca_bh', 'sessions': 40, 'conversions': 1, 'rate': 2.5,
                                     'types': {'form': 1, 'whatsapp': 1, 'signup': 0, 'phone': 0, 'email': 0}}]
     assert panel['places'][0]['type'] in ('form', 'whatsapp')
-    assert panel['daily'] == [{'day': '2026-12-10', 'conversions': 2, 'form': 1, 'whatsapp': 1, 'signup': 0, 'phone': 0, 'email': 0}]
+    assert panel['daily'] == [{'day': '2026-12-10', 'conversions': 2, 'form': 1, 'whatsapp': 2, 'signup': 0, 'phone': 0, 'email': 0,
+                               'main': {'form': 1, 'whatsapp': 1, 'signup': 0, 'phone': 0, 'email': 0}}]
     assert panel['excluded'] == [{'reason': 'login', 'label': 'Login e área administrativa', 'events': 1, 'sessions': 1, 'examples': ['/admin/login']}]
     assert {item['origin'] for item in panel['origins']} == {'google_ads', 'social'}   # the admin visit has no page view here

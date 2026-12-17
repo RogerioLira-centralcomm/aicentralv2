@@ -180,8 +180,6 @@ function FlowDesktop({data, save, busy, filters, refreshRevision}) {
   const [flowLayoutNote, setFlowLayoutNote] = useState('');
   const [simulation, setSimulation] = useState(null);
   const [publicationOpen,setPublicationOpen]=useState(false);
-  const [publicationNote,setPublicationNote]=useState('');
-  const [publishedConfig,setPublishedConfig]=useState(null);
   const [publicationBusy,setPublicationBusy]=useState(false);
   const [validationOpen,setValidationOpen]=useState(false);
   const [editorMode,setEditorMode]=useState(()=>new URLSearchParams(location.search).get('aba')==='paginas'?'pages':'edit');
@@ -495,18 +493,13 @@ function FlowDesktop({data, save, busy, filters, refreshRevision}) {
   };
   const openPublication = async () => {
     if(!selectedFlowId||publicationBusy)return;
-    setPublishedConfig(null);setPublicationNote('');
-    if(selectedFlow?.published_revision)try{
-      const result=await json(`/connect/api/v2/reports/flow/flows/${selectedFlowId}/versions/${selectedFlow.published_revision}`);
-      setPublishedConfig(result.version.config);
-    }catch(failure){setLocalError(`Não foi possível comparar com a publicação atual: ${failure.message}`);return;}
     setPublicationOpen(true);
   };
   const publishFlow = async () => {
     if(!selectedFlowId||publicationBusy||publishBlocked(validationIssues))return;
     setPublicationBusy(true);
     try {
-      const config={...flowConfig,settings:{...(flowConfig.settings||{}),publication_note:publicationNote.trim()}};
+      const config={...flowConfig,settings:{...(flowConfig.settings||{}),publication_note:''}};
       liveEditorRef.current={...liveEditorRef.current,config};setFlowConfig(config);
       const revision=await saveFlow();if(!revision)return;
       const result=await save(`/flow/flows/${selectedFlowId}/publish`,{expected_revision:revision},false);
@@ -518,7 +511,7 @@ function FlowDesktop({data, save, busy, filters, refreshRevision}) {
     setPublicationBusy(true);
     try {
       const revision=await saveFlow();if(!revision)return;
-      const result=await save(`/flow/flows/${selectedFlowId}/plan-versions`,{expected_revision:revision,note:publicationNote.trim()},false);
+      const result=await save(`/flow/flows/${selectedFlowId}/plan-versions`,{expected_revision:revision,note:''},false);
       setPublicationOpen(false);setPlanVersionsKey(value=>value+1);setVersionMessage(`Plano v${result.version.revision} publicado para aprovação. A medição não foi alterada.`);
     }catch(failure){setLocalError(failure.message);}finally{setPublicationBusy(false);}
   };
@@ -729,7 +722,7 @@ function FlowDesktop({data, save, busy, filters, refreshRevision}) {
     {draftConflict&&<ModalOverlay className="cadu-ds-overlay cadu-ds-overlay--center" isOpen isDismissable={false}><Modal className="cadu-ds-confirm"><Dialog aria-label="Conflito no rascunho" className="cadu-ds-confirm__dialog flow-publication-dialog"><h2>Este fluxo mudou em outra aba</h2><p>As alterações desta aba continuam aqui. Revisão local: r{revisionRef.current}. {remoteRevision==null?'Consultando a revisão mais recente…':`Revisão mais recente: r${remoteRevision}.`} Escolha qual versão manter antes de continuar a editar.</p><div className="cadu-ds-confirm__actions"><UntitledButton color="secondary" size="sm" isDisabled={busy} onPress={()=>resolveDraftConflict(false)}>Recarregar versão recente</UntitledButton><UntitledButton color="primary" size="sm" isDisabled={busy} onPress={()=>resolveDraftConflict(true)}>Substituir com minhas alterações</UntitledButton></div></Dialog></Modal></ModalOverlay>}
     {flowView==='edit'&&validationOpen&&<section className="reports-flow-validation" aria-label="Pendências do fluxo"><div className="reports-flow-validation__head"><div><h2>Pendências</h2><small>{validationIssues.length?`${blockingIssues.length} bloqueantes · ${validationIssues.filter(item=>item.severity==='warning').length} avisos${validationIssues.some(item=>item.severity==='info')?` · ${validationIssues.filter(item=>item.severity==='info').length} planejados`:''}`:'Fluxo pronto para publicar'}</small></div><ReportsActionButton color="tertiary" size="sm" onClick={()=>setValidationOpen(false)} aria-label="Fechar pendências">×</ReportsActionButton></div>{validationIssues.length?<>{[['Pendências que impedem publicar',blockingIssues],['Avisos de leitura e coleta',validationIssues.filter(item=>item.severity==='warning')],['Planejados, fora da medição',validationIssues.filter(item=>item.severity==='info')]].map(([heading,items])=>items.length>0&&<div key={heading} className="reports-flow-validation__group"><h3>{heading}</h3><ul>{items.map((issue,index)=><li className={`is-${issue.severity}`} key={`${issue.code}:${issue.nodeId||issue.edgeId||index}`}><span>{issue.message}</span><small>{issue.consequence}</small><ReportsActionButton color="link-color" size="sm" onClick={()=>focusIssue(issue)}>{issueActionLabel(issue)}</ReportsActionButton></li>)}</ul></div>)}</>:<p>Nenhuma pendência encontrada nesta revisão.</p>}</section>}
     <FlowConnectSite open={connectSiteOpen} clientId={data.client.client_id} data={data} onConnect={connectSite} onClose={()=>setConnectSiteOpen(false)}/>
-    <FlowPublicationDialog open={publicationOpen} name={flowName} host={selectedFlow?.allowed_host} revision={revisionRef.current} config={flowConfig} previous={publishedConfig} issues={validationIssues} note={publicationNote} onNoteChange={setPublicationNote} busy={publicationBusy} onClose={()=>setPublicationOpen(false)} onPublish={publishFlow} onPublishPlan={publishPlan} hasMeasuredSteps={flowConfig.nodes.some(isMeasured)}/>
+    <FlowPublicationDialog open={publicationOpen} name={flowName} config={flowConfig} issues={validationIssues} busy={publicationBusy} onClose={()=>setPublicationOpen(false)} onPublish={publishFlow} onPublishPlan={publishPlan} hasMeasuredSteps={flowConfig.nodes.some(isMeasured)}/>
     {versions&&<section className="reports-flow-history"><h3>Versões publicadas</h3><ReportsActionButton color="secondary" size="sm" onClick={()=>{setVersions(null);setVersionComparison(null);}}>Fechar histórico</ReportsActionButton>{versionComparison&&<p role="status">v{versionComparison.revision} → rascunho: etapas +{versionComparison.nodes.added} / −{versionComparison.nodes.removed} / {versionComparison.nodes.updated} alteradas; conexões +{versionComparison.edges.added} / −{versionComparison.edges.removed} / {versionComparison.edges.updated} alteradas.</p>}{versions.length?versions.map(item=><div key={item.revision}><span>Versão {item.revision} — {item.name}</span><ReportsActionButton color="secondary" size="sm" onClick={()=>compareVersion(item.revision)}>Comparar com rascunho</ReportsActionButton><ReportsActionButton color="secondary" size="sm" disabled={readOnly||busy} onClick={()=>restoreVersion(item.revision)}>Restaurar como rascunho</ReportsActionButton></div>):<p>Nenhuma versão publicada.</p>}</section>}
     {flowView==='create'&&<FlowsIndex data={data} flows={flow.flows||[]} supertagSites={flow.supertag_sites||[]} save={save} busy={busy} loading={!flowLoaded}/>}
     {flowView==='edit'&&(selectedFlow?<>

@@ -5,6 +5,7 @@ import {ReportsDrawer} from './ReportsDrawer.jsx';
 import {ReportsNativeSelect} from './ReportsNativeSelect.jsx';
 import {flowEditorUrl, json} from './reportsCommon.jsx';
 import {apiUrl} from './shell/useApi.js';
+import {ALL_CUSTOMERS, NO_CUSTOMER, readCustomer} from './shell/customerScope.js';
 
 /**
  * "Gerar fluxo a partir do tráfego": explains how the automatic flow works and, on request, reads the site's traffic,
@@ -32,7 +33,10 @@ export function FlowGenerator({site, canCreate, save}) {
   const create = async () => {
     setCreating(true);
     try {
-      const result = await save('/flow/flows', {name: state.body.suggested_name, allowed_host: site.allowed_host, config: proposal.config}, false);
+      // The draft belongs to the client being viewed, so it shows in that client's list of flows.
+      const customer = readCustomer();
+      const customerId = customer === ALL_CUSTOMERS || customer === NO_CUSTOMER ? null : customer;
+      const result = await save('/flow/flows', {name: state.body.suggested_name, allowed_host: site.allowed_host, customer_id: customerId, config: proposal.config}, false);
       location.assign(flowEditorUrl(result.flow.id, {modo: 'editar'}));
     } catch (failure) {setState(current => ({...current, error: failure.message})); setCreating(false);}
   };

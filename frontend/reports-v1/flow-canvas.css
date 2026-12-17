@@ -45,7 +45,7 @@
 .reports-flow-validation li button{justify-self:start;min-height:24px;margin-top:4px;padding:2px 10px;border:1px solid var(--color-border-primary);border-radius:6px;background:var(--color-bg-primary);color:var(--color-text-secondary);font:inherit;font-size:11px;font-weight:600;text-decoration:none;cursor:pointer}
 .reports-flow-validation li button:hover{border-color:var(--color-border-brand);color:var(--color-text-primary)}
 .reports-flow-validation>p{margin:0;color:var(--color-text-tertiary)}
-.flow-publication-dialog{display:grid;gap:14px}
+.flow-publication-dialog{display:grid;gap:12px}.flow-publication-dialog h2{margin:0;font-size:18px;overflow-wrap:anywhere}.flow-publication-planned{margin:0;font-size:13px;color:var(--color-text-tertiary)}
 .flow-publication-dialog label{display:grid;gap:7px}
 .flow-publication-summary{display:grid;gap:5px;padding:12px;border-radius:8px;background:var(--color-bg-secondary);font-size:12px}
 .flow-publication-errors{padding:12px;border-radius:8px;background:var(--color-bg-error-secondary);color:var(--color-text-error-primary);font-size:12px}

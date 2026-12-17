@@ -22,8 +22,10 @@ function GroupTag({group, label}) {
   return <span className={`live-bot-tag is-${group}`}><Icon size={12}/>{label}</span>;
 }
 
-/** Days with no visit still show as zero, so the chart reads as a timeline. */
-function fillDays(daily, days) {
+/** Days with no visit still show as zero, so the chart reads as a timeline. The window is the last N×24 h, which
+ * touches N+1 calendar days: the oldest one is kept so the bars add up to the totals above. */
+function fillDays(daily, period) {
+  const days = period + 1;
   const byDay = Object.fromEntries(daily.map(item => [item.day, item]));
   const out = [];
   const today = new Date();

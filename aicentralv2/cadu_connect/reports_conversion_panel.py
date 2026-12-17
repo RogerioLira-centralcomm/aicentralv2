@@ -1,0 +1,199 @@
+"""Conversions panel: one conversion is one visit with a lead action, counted once, read by origin and campaign.
+
+Lead actions: a form sent (or the thank-you page after it: same lead), a WhatsApp click, an exit to the sign-up or
+checkout site, a click to call or to e-mail. Not leads, and shown apart so nothing disappears silently: login and
+admin forms, job applications, exits to the client area or to the brand's other sites.
+"""
+import re
+from datetime import timedelta, timezone
+
+from flask import jsonify
+
+from ..auth import login_required_api
+from .reports_flow_generator import exit_role
+from .reports_flow_matching import normalize_host
+from .reports_journey import (ORIGIN_LABELS, _CRM_SQL, _PATH, _SCOPE, _customer_scope, _narrowing, _rows, _selection, _site_param,
+                              _window, _window_json, origin_group_sql, previous_window)
+
+TYPES = {'form': 'Formulário', 'whatsapp': 'WhatsApp', 'signup': 'Inscrição', 'phone': 'Ligação', 'email': 'E-mail'}
+TYPE_ORDER = list(TYPES)
+EXCLUDED = {'login': 'Login e área administrativa', 'jobs': 'Trabalhe conosco e vagas',
+            'portal': 'Saída para área de clientes ou outro site da marca'}
+LOGIN = re.compile(r'(^|/)(wp-admin|wp-login(\.php)?|admin|administrator|cpanel|login|logon|entrar|signin|sign-in|'
+                   r'minha-conta|my-account|area-do-aluno|area-do-cliente|senha|password|esqueci-a-senha)(/|$|\.|\?)', re.I)
+JOBS = re.compile(r'(^|/)(trabalhe-conosco|trabalhe-na-[a-z-]+|carreiras|careers|jobs|vagas-de-emprego|banco-de-talentos)(/|$)', re.I)
+WHATSAPP_HOST = re.compile(r'(^|\.)(wa\.me|whatsapp\.com|api\.whatsapp\.com|web\.whatsapp\.com)$', re.I)
+ID_SEGMENT = re.compile(r'/([0-9]+|[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}|[0-9a-f]{16,})(?=/|$)', re.I)
+SAO_PAULO = timezone(timedelta(hours=-3))
+MAX_ACTIONS = 50000
+
+_FIRSTS = f'''WITH firsts AS (
+    SELECT DISTINCT ON (e.site_id,e.session_id) e.site_id,e.session_id,s.allowed_host AS site_host,e.referrer_host,e.attribution,
+        {_PATH} AS landing
+    {_SCOPE} @NARROW@ AND e.event_kind='page_view'
+    ORDER BY e.site_id,e.session_id,e.occurred_at,e.id
+), origins AS (
+    SELECT site_id,session_id,landing,{origin_group_sql()} AS origin,
+        LOWER(BTRIM(COALESCE(attribution->>'utm_campaign',''))) AS campaign
+    FROM firsts
+)'''
+# Visits per origin, campaign and landing page: the denominators of every rate.
+_SESSIONS_SQL = _FIRSTS + '''
+    SELECT origin,campaign,landing,COUNT(*)::int AS sessions FROM origins GROUP BY origin,campaign,landing'''
+# Every candidate action with its visit's origin; Python decides what is a lead.
+_ACTIONS_SQL = _FIRSTS + f'''
+    SELECT e.site_id,e.session_id,e.event_kind,{_PATH} AS path,e.occurred_at,s.allowed_host AS site_host,
+        e.event_data->>'channel' AS channel,e.event_data->>'link_host' AS link_host,o.origin,o.campaign,o.landing
+    {_SCOPE.replace('WHERE', 'JOIN origins o ON o.site_id=e.site_id AND o.session_id=e.session_id WHERE', 1)} @NARROW@
+        AND e.event_kind IN ('conversion','form_submit','whatsapp_click','contact_click','outbound_click')
+    ORDER BY e.occurred_at LIMIT {MAX_ACTIONS}'''
+
+def action_type(row):
+    """('lead', type) for a lead action, ('excluded', reason) for one that looks like a conversion but is not, or None."""
+    kind, path = row['event_kind'], str(row.get('path') or '/')
+    if kind in ('form_submit', 'conversion'):
+        if LOGIN.search(path):
+            return 'excluded', 'login'
+        if JOBS.search(path):
+            return 'excluded', 'jobs'
+        return 'lead', 'form'      # a thank-you page after a form is the same lead: deduplicated per visit
+    if kind == 'whatsapp_click':
+        return 'lead', 'whatsapp'
+    if kind == 'contact_click':
+        channel = (row.get('channel') or '').lower()
+        return ('lead', 'email') if channel == 'email' else ('lead', 'phone') if channel in ('phone', 'tel', 'sms') else None
+    if kind == 'outbound_click':
+        host = normalize_host(row.get('link_host') or '')
+        if not host:
+            return None
+        if WHATSAPP_HOST.search(host):
+            return 'lead', 'whatsapp'
+        role = exit_role(host, normalize_host(row.get('site_host') or ''))
+        if role == 'goal':
+            return 'lead', 'signup'
+        if role == 'related':
+            return 'excluded', 'portal'
+    return None
+
+
+def page_pattern(path):
+    """/pedido/123/obrigado and /pedido/456/obrigado are one place."""
+    return ID_SEGMENT.sub('/*', str(path or '/').lower().rstrip('/') or '/') or '/'
+
+
+def _empty_types():
+    return {kind: 0 for kind in TYPE_ORDER}
+
+
+def conversion_panel(session_rows, action_rows):
+    """Conversions per visit, by type, origin, campaign, landing page, place on the site and day."""
+    sessions_by_origin, sessions_by_campaign, sessions_by_landing = {}, {}, {}
+    total_sessions = 0
+    for row in session_rows:
+        count = int(row['sessions'])
+        total_sessions += count
+        sessions_by_origin[row['origin']] = sessions_by_origin.get(row['origin'], 0) + count
+        key = (row['origin'], row['campaign'] or '')
+        sessions_by_campaign[key] = sessions_by_campaign.get(key, 0) + count
+        sessions_by_landing[row['landing']] = sessions_by_landing.get(row['landing'], 0) + count
+    visits, excluded = {}, {}
+    for row in action_rows:
+        found = action_type(row)
+        if not found:
+            continue
+        outcome, kind = found
+        if outcome == 'excluded':
+            item = excluded.setdefault(kind, {'reason': kind, 'label': EXCLUDED[kind], 'events': 0, 'sessions': set(), 'examples': {}})
+            item['events'] += 1
+            item['sessions'].add((str(row['site_id']), str(row['session_id'])))
+            example = row.get('link_host') if kind == 'portal' else row.get('path')
+            item['examples'][example] = item['examples'].get(example, 0) + 1
+            continue
+        key = (str(row['site_id']), str(row['session_id']))
+        visit = visits.setdefault(key, {'types': {}, 'origin': row['origin'], 'campaign': row['campaign'] or '',
+                                        'landing': row['landing'], 'first_at': row['occurred_at'], 'places': {}})
+        visit['types'].setdefault(kind, row['occurred_at'])
+        visit['places'].setdefault(kind, page_pattern(row['path']))
+        visit['first_at'] = min(visit['first_at'], row['occurred_at'])
+    totals_by_type = _empty_types()
+    origins, campaigns, landings, places, daily = {}, {}, {}, {}, {}
+    for visit in visits.values():
+        kinds = [kind for kind in TYPE_ORDER if kind in visit['types']]
+        main = kinds[0]
+        for kind in kinds:
+            totals_by_type[kind] += 1
+        origin = origins.setdefault(visit['origin'], {'conversions': 0, 'types': _empty_types()})
+        campaign = campaigns.setdefault((visit['origin'], visit['campaign']), {'conversions': 0, 'types': _empty_types()})
+        landing = landings.setdefault(visit['landing'], {'conversions': 0, 'types': _empty_types()})
+        for bucket in (origin, campaign, landing):
+            bucket['conversions'] += 1
+            for kind in kinds:
+                bucket['types'][kind] += 1
+        place = places.setdefault((visit['places'][main], main), 0)
+        places[(visit['places'][main], main)] = place + 1
+        day = visit['first_at'].astimezone(SAO_PAULO).date().isoformat()
+        entry = daily.setdefault(day, {'day': day, 'conversions': 0, **_empty_types()})
+        entry['conversions'] += 1
+        entry[main] += 1
+    rate = lambda part, whole: round(part * 100 / whole, 2) if whole else None
+    conversions = len(visits)
+    origin_rows = []
+    for key in set(sessions_by_origin) | set(origins):
+        data = origins.get(key, {'conversions': 0, 'types': _empty_types()})
+        sessions = sessions_by_origin.get(key, 0)
+        campaign_rows = []
+        for (origin_key, name), sessions_in in sessions_by_campaign.items():
+            if origin_key != key or not name:
+                continue
+            info = campaigns.get((key, name), {'conversions': 0, 'types': _empty_types()})
+            if info['conversions'] or sessions_in >= 20:
+                campaign_rows.append({'campaign': name, 'sessions': sessions_in, 'conversions': info['conversions'],
+                                      'rate': rate(info['conversions'], sessions_in), 'types': info['types']})
+        origin_rows.append({'origin': key, 'label': ORIGIN_LABELS.get(key, key), 'sessions': sessions,
+                            'conversions': data['conversions'], 'rate': rate(data['conversions'], sessions),
+                            'share': rate(data['conversions'], conversions), 'types': data['types'],
+                            'campaigns': sorted(campaign_rows, key=lambda item: (-item['conversions'], -item['sessions']))[:15]})
+    landing_rows = [{'landing': key, 'sessions': sessions_by_landing.get(key, 0), 'conversions': data['conversions'],
+                     'rate': rate(data['conversions'], sessions_by_landing.get(key, 0)), 'types': data['types']}
+                    for key, data in landings.items()]
+    return {
+        'totals': {'sessions': total_sessions, 'conversions': conversions, 'rate': rate(conversions, total_sessions),
+                   'types': totals_by_type},
+        'origins': sorted(origin_rows, key=lambda item: (-item['conversions'], -item['sessions'])),
+        'landings': sorted(landing_rows, key=lambda item: -item['conversions'])[:15],
+        'places': [{'place': place, 'type': kind, 'label': TYPES[kind], 'conversions': count}
+                   for (place, kind), count in sorted(places.items(), key=lambda item: -item[1])[:20]],
+        'daily': [daily[day] for day in sorted(daily)],
+        'excluded': [{'reason': item['reason'], 'label': item['label'], 'events': item['events'], 'sessions': len(item['sessions']),
+                      'examples': [value for value, _ in sorted(item['examples'].items(), key=lambda pair: -pair[1])[:3] if value]}
+                     for item in sorted(excluded.values(), key=lambda item: -item['events'])],
+    }
+
+
+def _change(current, previous):
+    return round((current - previous) * 100 / previous, 1) if previous else None
+
+
+def register(bp):
+    @bp.get('/api/v2/reports/journey/conversion-panel')
+    @login_required_api
+    def reports_journey_conversion_panel():
+        """Conversions per visit by origin, campaign and type, with the previous period of the same length."""
+        selected = _selection()
+        since, until, days = _window()
+        site = _site_param()
+        customer = _customer_scope(selected)
+        narrow = _narrowing(site, customer)
+        sessions_sql, actions_sql = (sql.replace('@NARROW@', narrow) for sql in (_SESSIONS_SQL, _ACTIONS_SQL))
+        scope = {'client': selected['client_id'], 'since': since, 'until': until, 'site': site, 'customer': customer}
+        panel = conversion_panel(_rows(sessions_sql, scope), _rows(actions_sql, scope))
+        previous_since, previous_until = previous_window(since, until)
+        before = conversion_panel(_rows(sessions_sql, {**scope, 'since': previous_since, 'until': previous_until}),
+                                  _rows(actions_sql, {**scope, 'since': previous_since, 'until': previous_until}))['totals']
+        now, was = panel['totals'], before
+        changes = {'conversions': _change(now['conversions'], was['conversions']), 'sessions': _change(now['sessions'], was['sessions']),
+                   'rate': round(now['rate'] - was['rate'], 2) if now['rate'] is not None and was['rate'] is not None else None,
+                   'types': {kind: _change(now['types'][kind], was['types'][kind]) for kind in TYPE_ORDER}}
+        crm_ready = _rows("SELECT to_regclass('public.cadu_reports_external_conversions') IS NOT NULL AS ready")[0]['ready']
+        return jsonify(confirmed=_rows(_CRM_SQL, scope) if crm_ready else [], window=_window_json(since, until, days), previous_window=_window_json(previous_since, previous_until, days),
+                       types=[{'key': key, 'label': TYPES[key]} for key in TYPE_ORDER], previous=before, changes=changes, **panel)

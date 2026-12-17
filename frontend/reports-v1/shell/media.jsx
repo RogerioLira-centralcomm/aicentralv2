@@ -10,7 +10,7 @@ export const platformName = value => ({manual:'Manual',google_ads: 'Google Ads',
  * One series (`values`) or several (`series: [{name, data}]`), e.g. the period and the comparison period.
  * Optional: `dash` per series ([0, 4] draws the comparison dashed), `colors`, `format` for tooltip values and `legend={false}` when the page draws its own key.
  */
-export function Chart({type = 'bar', labels, values, series, height = 260, horizontal = false, dash, colors, format, legend = true}) {
+export function Chart({type = 'bar', labels, values, series, height = 260, horizontal = false, stacked = false, dash, colors, format, legend = true}) {
   const host = useRef(null);
   const formatter = useRef(format);
   formatter.current = format;
@@ -18,7 +18,7 @@ export function Chart({type = 'bar', labels, values, series, height = 260, horiz
     const data = series || [{name: 'Total', data: values || []}];
     if (!host.current || !window.ApexCharts || !data[0]?.data?.length) return undefined;
     const chart = new window.ApexCharts(host.current, {
-    chart: {type, height, toolbar: {show: false}, animations: {enabled: false}, fontFamily: 'Inter, -apple-system, BlinkMacSystemFont, Segoe UI, Arial, sans-serif'},
+    chart: {type, height, stacked, toolbar: {show: false}, animations: {enabled: false}, fontFamily: 'Inter, -apple-system, BlinkMacSystemFont, Segoe UI, Arial, sans-serif'},
       series: data,
       colors: colors || ['#175cd3', '#98a2b3', '#53b1fd'],
       dataLabels: {enabled: false},
@@ -36,6 +36,6 @@ export function Chart({type = 'bar', labels, values, series, height = 260, horiz
     });
     chart.render();
     return () => chart.destroy();
-  }, [type, height, horizontal, legend, JSON.stringify(labels), JSON.stringify(values), JSON.stringify(series), JSON.stringify(dash), JSON.stringify(colors)]);
+  }, [type, height, horizontal, stacked, legend, JSON.stringify(labels), JSON.stringify(values), JSON.stringify(series), JSON.stringify(dash), JSON.stringify(colors)]);
   return (series?.[0]?.data?.length || values?.length) ? <div ref={host} className="reports-chart" /> : <Empty message="O gráfico aparece quando houver dados para esta seleção." />;
 }

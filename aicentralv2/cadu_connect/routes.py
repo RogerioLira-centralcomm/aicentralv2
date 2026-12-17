@@ -236,6 +236,9 @@ register_site_live(bp)
 from .reports_site_robots import register as register_site_robots
 register_site_robots(bp)
 
+from .reports_conversion_panel import register as register_conversion_panel
+register_conversion_panel(bp)
+
 from .reports_flow_generator import register as register_flow_generator
 register_flow_generator(bp)
 

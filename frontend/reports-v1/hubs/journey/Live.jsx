@@ -88,16 +88,17 @@ const roomOf = session => {
 };
 const signalKey = (session, step, index) => `${session.session_id}:${step.at}:${index}`;
 
+/** Width of whichever element gets the ref (the empty note or the board): a callback ref follows the swap. */
 function useWidth() {
-  const ref = useRef(null);
+  const [node, setNode] = useState(null);
   const [width, setWidth] = useState(0);
   useEffect(() => {
-    if (!ref.current) return undefined;
+    if (!node) return undefined;
     const observer = new ResizeObserver(([entry]) => setWidth(entry.contentRect.width));
-    observer.observe(ref.current);
+    observer.observe(node);
     return () => observer.disconnect();
-  }, []);
-  return [ref, width];
+  }, [node]);
+  return [setNode, width];
 }
 
 const ROOM_W = 176, ROOM_H = 268, GAP = 14, SCREEN_TOP = 46, SLOT = 30;
@@ -204,7 +205,11 @@ function RisingSignals({sessions, now, onSelect, pageName, fresh}) {
   })}</ol>;
 }
 
-/** Signals that appeared since the last refresh: they float up on the board and glow in the rising list. */
+/**
+ * Signals that appeared since the last refresh: they float up on the board and glow in the rising list.
+ * Only signals of the last minute count as new, so choosing another site or a longer window replays nothing old.
+ */
+const FRESH_MS = 60000;
 function useFreshSignals(sessions) {
   const seen = useRef(null);
   const [fresh, setFresh] = useState({keys: new Set(), bursts: []});
@@ -212,7 +217,8 @@ function useFreshSignals(sessions) {
     const current = new Map();
     sessions.forEach(session => session.steps.forEach((step, index) => { if (step.signal) current.set(signalKey(session, step, index), {session, step}); }));
     if (seen.current === null) { seen.current = new Set(current.keys()); return undefined; }
-    const added = [...current.entries()].filter(([key]) => !seen.current.has(key));
+    const added = [...current.entries()].filter(([key, {step}]) => !seen.current.has(key) && Date.now() - new Date(step.at).getTime() <= FRESH_MS);
+    current.forEach((_, key) => seen.current.add(key));
     added.forEach(([key]) => seen.current.add(key));
     if (!added.length) return undefined;
     setFresh({keys: new Set(added.map(([key]) => key)), bursts: added.map(([key, {session, step}]) => ({id: key, kind: step.signal, room: roomOf(session), label: SIGNALS_SHORT[step.signal]}))});

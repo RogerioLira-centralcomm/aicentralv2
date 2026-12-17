@@ -10,6 +10,7 @@ import {SuperTagPage} from './SuperTagPage.jsx';
 import {CAMPAIGN_STATUS, ClientsAccounts, NewClientButton, Status as CampaignStatus, channelLabel} from './ClientsAccounts.jsx';
 import {UnlinkedGoogleCampaigns} from './GoogleCampaignLinks.jsx';
 import {SharedReports} from './SharedReports.jsx';
+import {HelpCircle} from '@untitledui/icons';
 import React, {useEffect, useMemo, useRef, useState} from 'react';
 import {createRoot} from 'react-dom/client';
 import {SolutionSidebar} from '../cadu-design-system/components/SolutionSidebar.jsx';
@@ -328,7 +329,7 @@ function App() {
       access: () => data.can_manage_access ? <AccessPage data={data} save={save} busy={busy}/> : <Empty message="Seu acesso não permite administrar usuários do Reports neste cliente." />,
     }[pageSection]();
   return <ReportsContext.Provider value={context}><div data-cadu-skin="reports" className={`reports-shell reports-shell--${pageSection}${isFlowEditor?' reports-shell--flow-editor':''}`}>
-    {!isFlowEditor && <SolutionSidebar solution="Reports" autoCollapse={TABLET} userName={rootElement.dataset.userName||'Minha conta'} accountLabel={rootElement.dataset.agencyName||'Agência'} userAvatar={rootElement.dataset.userAvatar||''} creditsUrl={rootElement.dataset.creditsUrl} profileUrl={rootElement.dataset.profileUrl} accent="#175cd3" storageKey="reports-sidebar" active={route.nav} activeSolutionId="connect" solutionLogo={solutionIcons.connect} solutionUrls={solutionUrls} solutionIcons={solutionIcons} groups={groups} onNavigate={navigateOnClick} footer={<a className="rs-sidebar-help" href={`${APP_BASE}/onboarding`} onClick={event => navigateOnClick(event, `${APP_BASE}/onboarding`)} aria-current={route.nav === 'onboarding' ? 'page' : undefined}>Conhecer o Reports</a>} context={({collapsed}) => data ? <SidebarClient clients={data.clients} customers={data.customers} campaigns={data.campaigns} accounts={data.accounts} client={data.client} needsCustomer={Boolean(route.needsCustomer || phoneScoped(route))} collapsed={collapsed}
+    {!isFlowEditor && <SolutionSidebar solution="Reports" autoCollapse={TABLET} userName={rootElement.dataset.userName||'Minha conta'} accountLabel={rootElement.dataset.agencyName||'Agência'} userAvatar={rootElement.dataset.userAvatar||''} creditsUrl={rootElement.dataset.creditsUrl} profileUrl={rootElement.dataset.profileUrl} accent="#175cd3" storageKey="reports-sidebar" active={route.nav} activeSolutionId="connect" solutionLogo={solutionIcons.connect} solutionUrls={solutionUrls} solutionIcons={solutionIcons} groups={groups} onNavigate={navigateOnClick} footer={<a className="rs-sidebar-help" href={`${APP_BASE}/onboarding`} onClick={event => navigateOnClick(event, `${APP_BASE}/onboarding`)} aria-current={route.nav === 'onboarding' ? 'page' : undefined} title="Conhecer o Reports" aria-label="Conhecer o Reports"><HelpCircle size={16} aria-hidden="true"/><span>Conhecer o Reports</span></a>} context={({collapsed}) => data ? <SidebarClient clients={data.clients} customers={data.customers} campaigns={data.campaigns} accounts={data.accounts} client={data.client} needsCustomer={Boolean(route.needsCustomer || phoneScoped(route))} collapsed={collapsed}
       sites={sites} site={scope.site} onSiteChange={site => setScope({...scope, site})}/> : null} />}
     <main className="reports-main">
       <>

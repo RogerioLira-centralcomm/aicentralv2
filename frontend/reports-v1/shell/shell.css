@@ -438,3 +438,18 @@ div.rs-asset-type{cursor:default}
 .rs-sidebar-help{display:block;padding:6px 10px;border-radius:8px;font-size:13px;color:var(--rs-text-secondary,#475467);text-decoration:none}
 .rs-sidebar-help:hover,.rs-sidebar-help[aria-current="page"]{background:var(--rs-bg-hover,#f2f4f7);color:var(--rs-text,#101828)}
 .reports-flow-site{display:inline-flex;align-items:center;padding:2px 8px;border-radius:999px;background:#eff4ff;color:#175cd3;font-size:12px;font-weight:600;white-space:nowrap}
+/* Menu fechado: 64 px com 8 px de cada lado; tudo centrado, sem rolagem lateral, rodapé empilhado e a ajuda vira ícone. */
+.rs-sidebar-help{display:inline-flex;align-items:center;gap:8px}
+.reports-shell>.cadu-solution-sidebar.is-collapsed{padding:12px 8px;overflow:hidden}
+.reports-shell>.cadu-solution-sidebar.is-collapsed .cadu-solution-sidebar__header,
+.reports-shell>.cadu-solution-sidebar.is-collapsed .cadu-solution-sidebar__context,
+.reports-shell>.cadu-solution-sidebar.is-collapsed .cadu-solution-sidebar__footer{width:48px;justify-items:center;align-items:center}
+.reports-shell>.cadu-solution-sidebar.is-collapsed .cadu-solution-sidebar__nav{overflow-x:hidden;align-items:center;scrollbar-width:none}
+.reports-shell>.cadu-solution-sidebar.is-collapsed .cadu-solution-sidebar__nav::-webkit-scrollbar{display:none}
+.reports-shell>.cadu-solution-sidebar.is-collapsed .cadu-solution-sidebar__group{display:grid;justify-items:center;width:48px}
+.reports-shell>.cadu-solution-sidebar.is-collapsed .cadu-solution-sidebar__footer{display:grid;gap:6px;padding-top:8px}
+.reports-shell>.cadu-solution-sidebar.is-collapsed .cadu-sidebar-account{display:grid;justify-items:center;width:48px}
+.reports-shell>.cadu-solution-sidebar.is-collapsed .cadu-sidebar-account__profile{margin:0;justify-content:center}
+.reports-shell>.cadu-solution-sidebar.is-collapsed .cadu-solution-sidebar__footer-extra{display:grid;justify-items:center;width:48px}
+.reports-shell>.cadu-solution-sidebar.is-collapsed .rs-sidebar-help{width:40px;height:40px;padding:0;justify-content:center}
+.reports-shell>.cadu-solution-sidebar.is-collapsed .rs-sidebar-help span{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap}

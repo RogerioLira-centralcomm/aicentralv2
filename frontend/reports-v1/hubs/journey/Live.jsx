@@ -122,10 +122,11 @@ function RoomsBoard({sessions, now, onSelect}) {
 function SignalFeed({sessions, now, onSelect}) {
   const items = sessions.flatMap(session => session.steps.filter(step => step.signal).map(step => ({session, step})))
     .sort((a, b) => new Date(b.step.at) - new Date(a.step.at)).slice(0, 8);
+  // Two signals of one person can share a second (a double click): the position keeps keys unique.
   if (!items.length) return <p className="live-note">Nenhum sinal de conversão na janela: WhatsApp, inscrição, formulário ou contato aparecem aqui assim que acontecem.</p>;
-  return <ul className="live-feed">{items.map(({session, step}) => {
+  return <ul className="live-feed">{items.map(({session, step}, position) => {
     const Icon = SIGNAL_ICONS[step.signal];
-    return <li key={`${session.session_id}:${step.at}`}><button type="button" onClick={() => onSelect(session.session_id)}>
+    return <li key={`${session.session_id}:${step.at}:${position}`}><button type="button" onClick={() => onSelect(session.session_id)}>
       <span className={`live-feed__icon is-${step.signal}`}><Icon size={16}/></span>
       <span><strong>{session.origin_label} · {step.kind === 'outbound_click' ? `foi para ${step.target_host}` : (KIND_LABELS[step.kind] || 'Sinal').toLowerCase()}</strong>
         <small>em {step.path} · {ago(step.at, now)}</small></span>

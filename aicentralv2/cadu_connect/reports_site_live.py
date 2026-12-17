@@ -11,7 +11,7 @@ from flask import abort, jsonify, request
 from ..auth import login_required_api
 import re
 
-from .reports_flow_generator import INTERNAL_PATHS, exit_role
+from .reports_flow_generator import exit_role
 from .reports_flow_live import _event_origin
 from .reports_flow_matching import normalize_host
 from .reports_flow_metrics import PLATFORM_LABELS, origin_platform
@@ -30,7 +30,8 @@ HUMAN_SIGNALS = ('heartbeat', 'scroll_depth', 'click', 'whatsapp_click', 'page_l
 STEP_KINDS = ('page_view', 'form_submit', 'conversion', 'custom_event', 'whatsapp_click', 'outbound_click', 'contact_click')
 BOT_LABELS = {'crawler': 'Robô declarado', 'automation': 'Navegador automatizado', 'suspect': 'Sem sinais de pessoa',
               'internal': 'Acesso interno (admin)'}
-INTERNAL = re.compile(INTERNAL_PATHS, re.I)
+# Only the site's own admin area: a visitor's /login (parents' portal, customer account) is still a person.
+INTERNAL = re.compile(r'^/(wp-admin|wp-login|admin|cpanel)(/|$|\.)', re.I)
 # Conversion signals, strongest first: the list and the badges follow this order.
 SIGNALS = {'conversion': 'Converteu', 'signup': 'Foi se inscrever', 'whatsapp': 'Chamou no WhatsApp',
            'form': 'Enviou formulário', 'contact': 'Clicou para contato'}

@@ -64,3 +64,8 @@ def test_phone_brands_with_bot_in_the_name_are_people():
 def test_admin_sessions_are_internal_not_people():
     assert bot_kind([event('page_view', '/admin/login', 1), event('click', '/admin/login', 2)], NOW) == 'internal'
     assert bot_kind([event('page_view', '/administracao-escolar', 1), event('scroll_depth', '/administracao-escolar', 2)], NOW) == ''
+
+
+def test_a_visitor_login_page_is_still_a_person():
+    assert bot_kind([event('page_view', '/login', 1), event('scroll_depth', '/login', 2)], NOW) == ''
+    assert bot_kind([event('page_view', '/wp-admin/', 1)], NOW) == 'internal'

@@ -21,6 +21,7 @@ MAX_PAGES = 14
 MAX_GOALS = 6
 COLUMN_X = 420
 ROW_Y = 150
+PAGE_ROW_Y = 270   # a page card carries the page picture: taller than sources and goals
 INTERNAL_PATHS = r'^/(wp-admin|wp-login|wp-json|admin|xmlrpc|cpanel|login)(/|$|\.)'
 SOURCE_KINDS = {'google': 'traffic.google_search', 'meta': 'traffic.meta', 'organic': 'traffic.organic_search',
                 'direct': 'traffic.direct', 'social': 'traffic.organic_social', 'referral': 'traffic.referral',
@@ -186,10 +187,11 @@ def propose_flow(landings, transitions, goals, site_host, days):
                                           'origin': 'generated', 'from_port': 'right-out', 'to_port': 'left-in'}
     column_rows = {}
 
-    def place(column):
-        row = column_rows.get(column, 0)
-        column_rows[column] = row + 1
-        return column * COLUMN_X, row * ROW_Y
+    def place(column, height=ROW_Y):
+        """Next free spot in the column; each card takes its own height, so taller page cards never overlap."""
+        y = column_rows.get(column, 0)
+        column_rows[column] = y + height
+        return column * COLUMN_X, y
 
     for platform, sessions in platforms:
         x, y = place(-1)
@@ -203,7 +205,7 @@ def propose_flow(landings, transitions, goals, site_host, days):
         nodes.append(node)
         ids[('source', platform)] = node['id']
     for path in sorted(pages, key=lambda item: (depth[item], -(by_entry.get(item, 0) + visits.get(item, 0)))):
-        x, y = place(depth[path])
+        x, y = place(depth[path], PAGE_ROW_Y)
         entry = path in entry_paths
         evidence = (f"{_pct(by_entry[path], total)} das entradas ({_n(by_entry[path])} sessões em {days} dias)." if entry
                     else f"{_n(visits.get(path, 0))} passagens vindas de outras páginas em {days} dias.")

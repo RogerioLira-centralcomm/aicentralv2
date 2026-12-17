@@ -490,3 +490,16 @@
 .flow-inspector__goal-hint{margin:0;padding:8px 10px;border-radius:10px;background:var(--color-bg-secondary);color:var(--color-text-secondary);font-size:12px;line-height:1.45}
 .flow-page-picker__hint{margin-left:6px;padding:1px 6px;border-radius:999px;background:var(--color-bg-brand-secondary);color:var(--color-text-brand-secondary);font-size:10px;font-style:normal;font-weight:600;vertical-align:1px}
 .reports-flow-mode-badge{display:inline-grid;min-width:18px;height:18px;margin-left:6px;padding:0 5px;place-items:center;border-radius:999px;background:var(--color-bg-warning-secondary,#fef0c7);color:var(--color-text-warning-primary,#b54708);font-size:11px;font-weight:700}
+/* Publicar: menu curto sob o próprio botão. */
+.flow-publish{position:relative;display:inline-flex}
+.flow-publish__button{display:inline-flex;align-items:center;gap:6px;height:36px;padding:0 12px 0 14px;border:1px solid var(--color-border-brand);border-radius:8px;background:var(--color-bg-brand-solid);color:var(--color-text-white);font:inherit;font-size:14px;font-weight:600;cursor:pointer}
+.flow-publish__button:hover:not(:disabled){background:var(--color-bg-brand-solid_hover)}
+.flow-publish__button:disabled{opacity:.5;cursor:default}
+.reports-main .reports-flow-actions .flow-publish__menu,.flow-publish__menu{position:absolute;right:0;top:calc(100% + 6px);z-index:60;width:300px;display:grid;gap:2px;padding:6px;border:1px solid var(--color-border-secondary);border-radius:12px;background:var(--color-bg-primary,#fff);box-shadow:0 12px 32px rgba(16,24,40,.16)}
+.reports-main .reports-flow-actions .flow-publish__menu>button,.flow-publish__menu>button{display:grid;height:auto;min-height:0;width:100%;white-space:normal;gap:2px;text-align:left;border:0;border-radius:8px;background:transparent;padding:9px 10px;font:inherit;cursor:pointer}
+.flow-publish__menu>button:hover:not(:disabled){background:var(--color-bg-secondary,#f9fafb)}
+.flow-publish__menu>button:disabled{opacity:.5;cursor:default}
+.flow-publish__menu strong{font-size:14px;color:var(--color-text-primary)}
+.flow-publish__menu small{font-size:12px;line-height:1.35;color:var(--color-text-tertiary)}
+.flow-publish__blocked{margin:0 10px 6px;padding:6px 8px 6px 22px;border-radius:8px;background:var(--color-bg-error-primary,#fef3f2);color:var(--color-text-error-primary,#b42318);font-size:12px;line-height:1.35}
+.flow-publish__error{margin:4px 4px 2px;padding:8px 10px;border-radius:8px;background:var(--color-bg-error-primary,#fef3f2);color:var(--color-text-error-primary,#b42318);font-size:12px}

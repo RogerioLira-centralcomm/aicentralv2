@@ -382,9 +382,7 @@ async function main() {
     await page.waitForTimeout(150);
     assert.equal(await flowNodes.count(), 2, 'arrastar um bloco não aciona também o clique da paleta');
     await page.getByRole('button', {name: 'Publicar', exact: true}).click();
-    const publication = page.getByRole('dialog', {name: 'Publicar'});
-    await publication.getByRole('radio', {name: /Publicar plano/}).check();
-    await publication.getByRole('button', {name: 'Publicar plano', exact: true}).click();
+    await page.getByRole('menu', {name: 'Publicar'}).getByRole('menuitem', {name: /Publicar plano/}).click();
     await page.getByText('Plano v1 publicado para aprovação', {exact: false}).waitFor();
     assert.equal(state.calls.filter(item => item.path === `/flow/flows/${flowId}/plan-versions`).length, 1,
       'publicar o plano congela uma versão sem ligar a medição');

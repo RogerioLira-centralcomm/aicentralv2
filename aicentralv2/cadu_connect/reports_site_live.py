@@ -129,6 +129,24 @@ def summarize(sessions_events, site_host, now):
     return people, robots
 
 
+RETURN_DAYS = 30
+
+
+def mark_returning(people, earlier):
+    """`earlier` has one row per (visitor_id, session_id, started_at) of the last 30 days. A person returns when the same
+    browser opened another visit before this one; the row gets how many and when the last one was."""
+    by_visitor = {}
+    for row in earlier:
+        by_visitor.setdefault(str(row['visitor_id']), []).append(row)
+    for person in people:
+        started = datetime.fromisoformat(person['started_at'])
+        before = [row for row in by_visitor.get(person['visitor_id'], [])
+                  if str(row['session_id']) != person['session_id'] and row['started_at'] < started]
+        person['returning'] = ({'visits': len(before), 'last_at': max(row['started_at'] for row in before).isoformat()}
+                               if before else None)
+    return people
+
+
 def page_key(path):
     """/cbm and /cbm/ are one page on screen."""
     return (str(path or '/').split('?')[0].rstrip('/') or '/').lower()
@@ -248,11 +266,18 @@ def register(bp):
             grouped.setdefault(event['session_id'], []).append(event)
         host = normalize_host(site['allowed_host'])
         people, robots = summarize(grouped, host, now)
+        visitors = list({row['visitor_id'] for row in people})
+        earlier = _rows('''SELECT visitor_id,session_id,MIN(occurred_at) AS started_at FROM cadu_reports_supertag_events
+            WHERE site_id=%s AND event_kind='page_view' AND occurred_at>=%s AND expires_at>NOW()
+              AND visitor_id::text = ANY(%s)
+            GROUP BY visitor_id,session_id''', (str(site['id']), now - timedelta(days=RETURN_DAYS), visitors)) if visitors else []
+        mark_returning(people, earlier)
         pages = page_cards(events, [row['current_path'] for row in people], selected['client_id'], site['allowed_host'], str(site['id']))
         return jsonify(
             generated_at=now.isoformat(), window_minutes=minutes, active_seconds=ACTIVE_SECONDS,
             site={'id': str(site['id']), 'host': site['allowed_host']},
             totals={'people': len(people), 'people_active': sum(row['active'] for row in people),
                     'people_with_signal': sum(bool(row['signals']) for row in people),
+                    'people_returning': sum(bool(row.get('returning')) for row in people),
                     'robots': len(robots), 'robots_active': sum(row['active'] for row in robots)},
             pages=pages, sessions=people, robots=robots, truncated=len(grouped) >= MAX_SESSIONS)

@@ -141,3 +141,78 @@
 .live-rise__icon{display:grid;place-items:center;width:32px;height:32px;border-radius:50%;background:var(--live-green-bg);color:var(--live-green-text);flex:none}
 .live-rise__icon.is-form,.live-rise__icon.is-contact{background:#eff8ff;color:#175cd3}
 @media(prefers-reduced-motion:reduce){.live-burst,.live-rise li{animation:none}}
+
+/* Painel operacional escuro: três colunas de altura fixa, cada uma com a própria rolagem. */
+.live-page{--d-bg:#0a1020;--d-panel:#111a2e;--d-raise:#17223a;--d-line:#22304d;--d-text:#e6ebf5;--d-muted:#8b98b5;--live-green:#2fd683;--live-green-bg:rgba(47,214,131,.12);--live-green-text:#5ce6a0;
+  background:var(--d-bg);color:var(--d-text);border-radius:16px;padding:14px;gap:12px;color-scheme:dark}
+.live-summary{background:var(--d-panel);border-color:var(--d-line);color:var(--d-muted)}
+.live-summary b{color:var(--d-text)}
+.live-summary select{background:var(--d-raise);border-color:var(--d-line);color:var(--d-text)}
+.live-summary small{color:var(--d-muted)}
+.live-summary__signal{background:var(--live-green-bg);border-color:rgba(47,214,131,.35);color:var(--live-green-text)}
+.live-summary__signal.is-on{background:var(--live-green);color:#04130b}
+.live-summary__signal.is-on b{color:#04130b}
+.live-columns{height:calc(100vh - 230px);min-height:520px;align-items:stretch}
+.live-list,.live-main,.live-signals{min-height:0;overflow-y:auto;overscroll-behavior:contain;scrollbar-width:thin;scrollbar-color:var(--d-line) transparent}
+.live-list{position:static;max-height:none;background:var(--d-panel);border:1px solid var(--d-line);border-radius:14px;padding:10px}
+.live-main{padding-right:2px;align-content:start}
+.live-signals{position:static;max-height:none;background:var(--d-panel);border:1px solid var(--d-line);border-radius:14px;padding:10px;display:flex;flex-direction:column}
+@media(max-width:1280px){.live-columns{height:auto}.live-list{max-height:70vh}.live-signals{max-height:60vh}}
+.live-list h2,.live-signals h2{position:sticky;top:-10px;z-index:1;background:var(--d-panel);margin:0 -10px 6px;padding:8px 16px;color:var(--d-muted);display:flex;align-items:center;gap:8px}
+.live-list h2 span,.live-signals h2 span{margin-left:auto;color:var(--d-muted)}
+.live-list h2 i{width:8px;height:8px;border-radius:50%;background:var(--live-green);box-shadow:0 0 0 4px rgba(47,214,131,.18);animation:live-pulse 1.6s ease-in-out infinite}
+.live-list h2.is-online{color:var(--live-green-text)}
+.live-list ul+h2{margin-top:10px}
+.live-session:hover{background:var(--d-raise)}
+.live-session.is-selected{background:rgba(46,144,250,.14);border-color:#2e90fa}
+.live-session__text strong{color:var(--d-text)}
+.live-session__text em{color:var(--d-muted)}
+.live-session__text small,.live-note{color:var(--d-muted)}
+.live-signal{background:var(--live-green-bg);color:var(--live-green-text)}
+.live-signal.is-form,.live-signal.is-contact{background:rgba(83,177,253,.14);color:#84caff}
+.live-signal.is-conversion{background:var(--live-green);color:#04130b}
+.live-signal.is-returning{background:rgba(253,176,34,.14);color:#fdb022}
+.live-avatar.is-active::after{border-color:var(--d-panel)}
+.live-avatar.is-signal{box-shadow:0 0 0 2px var(--d-bg),0 0 0 4px var(--live-green),0 0 14px 4px rgba(47,214,131,.4)}
+.live-robots{border-top-color:var(--d-line)}
+.live-robots__toggle{color:var(--d-muted)}
+.live-detail,.live-stage{background:var(--d-panel);border:1px solid var(--d-line);border-radius:14px;padding:14px}
+.live-detail__head h2,.live-stage__head h2{color:var(--d-text)}
+.live-detail__head p,.live-stage__head p{color:var(--d-muted)}
+.live-button{background:var(--d-raise);border-color:var(--d-line);color:var(--d-text)}
+.live-button:hover{background:#1d2a47}
+.live-button.is-primary{background:#2e90fa;border-color:#2e90fa;color:#fff}
+.live-focus{position:relative;border-color:rgba(46,144,250,.45);box-shadow:0 0 0 1px rgba(46,144,250,.15),0 10px 30px rgba(0,0,0,.25)}
+.live-focus__label{display:inline-flex;align-items:center;gap:8px;font-size:11px;font-weight:700;text-transform:uppercase;letter-spacing:.05em;color:#84caff}
+.live-focus__label i{width:7px;height:7px;border-radius:50%;background:#2e90fa;animation:live-pulse 1.6s ease-in-out infinite}
+.live-focus{animation:live-in .45s ease-out}
+.live-badge.is-live{background:var(--live-green-bg);color:var(--live-green-text)}
+.live-track__line{background:var(--d-line)}
+.live-station i{background:var(--d-raise);border-color:var(--d-line);color:var(--d-muted)}
+.live-station.is-reached i{background:rgba(46,144,250,.18);border-color:#2e90fa;color:#84caff}
+.live-station.is-signal.is-reached i{background:var(--live-green);border-color:var(--live-green);color:#04130b}
+.live-station b{color:var(--d-text)}
+.live-station.is-signal b{color:var(--live-green-text)}
+.live-station small{color:var(--d-muted)}
+.live-legend{color:var(--d-muted)}
+.live-legend b{color:var(--d-text)}
+.live-room{background:var(--d-raise);box-shadow:0 0 0 1px var(--d-line)}
+.live-room__label b{color:var(--d-text)}
+.live-room__label small{color:var(--d-muted)}
+.live-room__count{background:var(--d-line);color:var(--d-text)}
+.live-screen{background:#0d1526;border-color:var(--d-line)}
+.live-screen img{filter:saturate(.85) brightness(.85)}
+.live-screen::after{background:linear-gradient(transparent,rgba(23,34,58,.95))}
+.live-screen__sketch i{background:var(--d-line)}
+.live-screen__sketch b{color:var(--d-text)}
+.live-screen__sketch em{background:rgba(46,144,250,.35)}
+.live-room.is-signal{box-shadow:0 0 0 2px rgba(47,214,131,.6),0 0 24px rgba(47,214,131,.18)}
+.live-room.is-signal .live-screen{background:rgba(47,214,131,.08)}
+.live-room.is-signal .live-room__count{color:#04130b}
+.live-rise{mask-image:linear-gradient(transparent,#000 14%);flex:1}
+.live-rise button{background:var(--d-raise);box-shadow:none;border:1px solid var(--d-line)}
+.live-rise button:hover{background:#1d2a47}
+.live-rise strong{color:var(--d-text)}
+.live-rise small{color:var(--d-muted)}
+.live-rise__icon.is-form,.live-rise__icon.is-contact{background:rgba(83,177,253,.14);color:#84caff}
+.live-capture small{color:var(--d-muted)}

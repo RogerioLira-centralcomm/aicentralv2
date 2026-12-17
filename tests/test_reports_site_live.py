@@ -69,3 +69,16 @@ def test_admin_sessions_are_internal_not_people():
 def test_a_visitor_login_page_is_still_a_person():
     assert bot_kind([event('page_view', '/login', 1), event('scroll_depth', '/login', 2)], NOW) == ''
     assert bot_kind([event('page_view', '/wp-admin/', 1)], NOW) == 'internal'
+
+
+def test_a_browser_seen_in_an_earlier_visit_is_marked_returning():
+    from aicentralv2.cadu_connect.reports_site_live import mark_returning
+    people = [{'visitor_id': 'v1', 'session_id': 's2', 'started_at': NOW.isoformat()},
+              {'visitor_id': 'v2', 'session_id': 's3', 'started_at': NOW.isoformat()}]
+    earlier = [{'visitor_id': 'v1', 'session_id': 's1', 'started_at': NOW - timedelta(days=2)},
+               {'visitor_id': 'v1', 'session_id': 's0', 'started_at': NOW - timedelta(days=5)},
+               {'visitor_id': 'v1', 'session_id': 's2', 'started_at': NOW},
+               {'visitor_id': 'v2', 'session_id': 's3', 'started_at': NOW}]
+    mark_returning(people, earlier)
+    assert people[0]['returning'] == {'visits': 2, 'last_at': (NOW - timedelta(days=2)).isoformat()}
+    assert people[1]['returning'] is None

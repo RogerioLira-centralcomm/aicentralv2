@@ -1,5 +1,5 @@
 import React, {useEffect, useMemo, useRef, useState} from 'react';
-import {Camera01, CheckCircle, ChevronDown, Edit05, LinkExternal01, MessageChatCircle, Phone01, PlayCircle, Zap} from '@untitledui/icons';
+import {Camera01, CheckCircle, PauseCircle, RefreshCw01, ChevronDown, Edit05, LinkExternal01, MessageChatCircle, Phone01, PlayCircle, Zap} from '@untitledui/icons';
 import {useReportsContext} from '../../shell/context.js';
 import {apiUrl, useApi} from '../../shell/useApi.js';
 import {EmptyState, ErrorState, LoadingState} from '../../shell/primitives.jsx';
@@ -15,6 +15,7 @@ import './live.css';
 const REFRESH_MS = 10000;
 const STEP_MS = 850;
 const RECENT_SECONDS = 300;
+const FOLLOW_MS = 9000;
 const MAX_ROOMS = 7;
 const SIGNAL_ICONS = {conversion: CheckCircle, signup: LinkExternal01, whatsapp: MessageChatCircle, form: Edit05, contact: Phone01};
 const SIGNAL_ROOMS = {signup: 'Foi se inscrever', whatsapp: 'No WhatsApp'};
@@ -57,13 +58,20 @@ function SignalBadges({signals}) {
   });
 }
 
+/** A browser that already visited the site before this visit (last 30 days). */
+function ReturningBadge({returning, now}) {
+  if (!returning) return null;
+  const order = returning.visits + 1;
+  return <span className="live-signal is-returning" title={`Visita anterior ${ago(returning.last_at, now)}`}><RefreshCw01 size={12}/>Voltou · {order}ª visita</span>;
+}
+
 function SessionRow({session, selected, onSelect, now, pageName}) {
   const last = session.steps[session.steps.length - 1];
   return <li><button type="button" className={`live-session${selected ? ' is-selected' : ''}${session.signals.length ? ' is-signal' : ''}`} aria-pressed={selected} onClick={() => onSelect(session.session_id)}>
     <Avatar session={session}/>
     <span className="live-session__text">
       <strong>{session.bot ? session.bot_label : session.origin_label}{session.campaign && !session.bot ? <em> · {session.campaign}</em> : null}</strong>
-      {session.signals.length > 0 && <span className="live-session__signals"><SignalBadges signals={session.signals}/></span>}
+      {(session.signals.length > 0 || session.returning) && <span className="live-session__signals"><SignalBadges signals={session.signals}/><ReturningBadge returning={session.returning} now={now}/></span>}
       <small>{last?.kind === 'outbound_click' ? `Saiu para ${last.target_host}` : pageName(session.current_path)} · {session.pages} {session.pages === 1 ? 'página' : 'páginas'}</small>
       <small>{[session.device.browser, session.device.os].filter(Boolean).join(' · ') || 'Dispositivo desconhecido'} · {session.active ? 'online agora' : ago(session.last_seen_at, now)}</small>
     </span>
@@ -252,7 +260,7 @@ function JourneyTrack({session, step}) {
   </div>;
 }
 
-function SessionDetail({session, now, onClose}) {
+function SessionDetail({session, now, follow, label}) {
   const [step, setStep] = useState(0);
   const total = session.steps.length;
   // Replays the walk from the landing page whenever another person is chosen.
@@ -262,15 +270,16 @@ function SessionDetail({session, now, onClose}) {
     const timer = setTimeout(() => setStep(value => value + 1), STEP_MS);
     return () => clearTimeout(timer);
   }, [step, total]);
-  return <section className="live-detail" aria-label="Jornada da pessoa">
+  return <section className="live-detail live-focus" aria-label="Jornada da pessoa">
+    <span className="live-focus__label"><i/>{label}</span>
     <header className="live-detail__head">
       <Avatar session={session} size={40}/>
       <div><h2>{session.bot ? session.bot_label : session.origin_label}{session.active && <span className="live-badge is-live">online</span>}</h2>
         <p>{session.campaign ? `${session.campaign} · ` : ''}{[session.device.browser, session.device.os].filter(Boolean).join(' · ')}{session.device.width ? ` · tela ${session.device.width}px` : ''} · chegou às {time(session.started_at)}</p>
-        {session.signals.length > 0 && <div className="live-session__signals"><SignalBadges signals={session.signals}/></div>}</div>
+        {(session.signals.length > 0 || session.returning) && <div className="live-session__signals"><SignalBadges signals={session.signals}/><ReturningBadge returning={session.returning} now={now}/></div>}</div>
       <div className="live-detail__actions">
         {total > 1 && <button type="button" className="live-button" onClick={() => setStep(0)}><PlayCircle size={16}/> Rever caminho</button>}
-        <button type="button" className="live-button" onClick={onClose}>Todas as pessoas</button>
+        {follow}
       </div>
     </header>
     <JourneyTrack session={session} step={step}/>
@@ -314,6 +323,16 @@ export function Live({csrf, canEdit = false}) {
   useEffect(() => {setSelected('');}, [scope.site]);
   const people = state.body?.sessions || [], robots = state.body?.robots || [];
   const fresh = useFreshSignals(people);
+  // Automatic follow: the focus panel walks through the people online (signals first), one every FOLLOW_MS.
+  const [auto, setAuto] = useState(true);
+  const [tick, setTick] = useState(0);
+  const online = people.filter(session => session.active);
+  const rotation = (online.length ? online : people.slice(0, 5));
+  useEffect(() => {
+    if (!auto || rotation.length < 2) return undefined;
+    const timer = setInterval(() => setTick(value => value + 1), FOLLOW_MS);
+    return () => clearInterval(timer);
+  }, [auto, rotation.length]);
   if (!scope.site) return <EmptyState title="Escolha um site" description="O Ao vivo mostra quem está no site escolhido na barra lateral."/>;
   // The first answer may still be on its way (the site was just chosen): keep the loading state until it lands.
   if (!state.body) return state.error ? <ErrorState message={state.error} onRetry={retry}/> : <LoadingState rows={6} label="Procurando quem está no site…"/>;
@@ -321,7 +340,12 @@ export function Live({csrf, canEdit = false}) {
   const pages = body.pages || {};
   const pageName = path => nameFrom(path, pages[pageKey(path)]?.title);
   const listed = onlySignals ? people.filter(session => session.signals.length) : people;
-  const chosen = [...people, ...robots].find(item => item.session_id === selected);
+  const manual = [...people, ...robots].find(item => item.session_id === selected);
+  const chosen = manual || (auto && rotation.length ? rotation[tick % rotation.length] : null);
+  const pick = id => {setSelected(id); setAuto(false);};
+  const gone = listed.filter(session => !session.active);
+  const here = listed.filter(session => session.active);
+  const rows = items => <ul>{items.map(session => <SessionRow key={session.session_id} session={session} selected={session.session_id === chosen?.session_id} onSelect={pick} now={now} pageName={pageName}/>)}</ul>;
   const missing = Object.entries(pages).filter(([, card]) => !card.image_url).map(([path]) => path);
   return <div className="live-page">
     <div className="live-summary" role="status">
@@ -329,36 +353,40 @@ export function Live({csrf, canEdit = false}) {
       <span><b>{number(body.totals.people)}</b> pessoas em {body.window_minutes} min</span>
       <button type="button" className={`live-summary__signal${onlySignals ? ' is-on' : ''}`} aria-pressed={onlySignals} onClick={() => setOnlySignals(value => !value)}>
         <b>{number(body.totals.people_with_signal)}</b> com sinal de conversão</button>
+      <span><b>{number(body.totals.people_returning || 0)}</b> voltaram</span>
       <span><b>{number(body.totals.robots)}</b> robôs agrupados</span>
       <label>Janela <select value={minutes} onChange={event => setMinutes(Number(event.target.value))}>{[5, 15, 30, 60].map(value => <option key={value} value={value}>{value} min</option>)}</select></label>
       <small>Atualiza a cada 10 s{state.loading ? ' · atualizando…' : ''}</small>
     </div>
     <div className="live-columns">
       <aside className="live-list" aria-label="Pessoas">
-        <h2>{onlySignals ? 'Com sinal de conversão' : 'Pessoas'} <span>{listed.length}</span></h2>
-        {listed.length ? <ul>{listed.map(session => <SessionRow key={session.session_id} session={session} selected={session.session_id === selected} onSelect={setSelected} now={now} pageName={pageName}/>)}</ul>
-          : <p className="live-note">{onlySignals ? 'Ninguém com sinal de conversão nesta janela.' : 'Ninguém navegou no site nesta janela.'}</p>}
+        {!listed.length && <p className="live-note">{onlySignals ? 'Ninguém com sinal de conversão nesta janela.' : 'Ninguém navegou no site nesta janela.'}</p>}
+        {here.length > 0 && <><h2 className="is-online"><i/>Online agora <span>{here.length}</span></h2>{rows(here)}</>}
+        {gone.length > 0 && <><h2>Já saíram <span>{gone.length}</span></h2>{rows(gone)}</>}
         {robots.length > 0 && !onlySignals && <div className="live-robots">
           <button type="button" className="live-robots__toggle" aria-expanded={robotsOpen} onClick={() => setRobotsOpen(open => !open)}>
             <Zap size={16}/> Robôs e acessos internos <span>{robots.length}</span><ChevronDown size={16} className={robotsOpen ? 'is-open' : ''}/></button>
-          {robotsOpen && <ul>{robots.map(session => <SessionRow key={session.session_id} session={session} selected={session.session_id === selected} onSelect={setSelected} now={now} pageName={pageName}/>)}</ul>}
+          {robotsOpen && rows(robots)}
           <small className="live-note">Robôs declarados e navegadores automatizados são marcados na coleta; “sem sinais de pessoa” são sessões com 3 ou mais páginas sem rolagem, clique nem tempo ativo; acessos ao /admin são da equipe do site.</small>
         </div>}
         {body.truncated && <small className="live-note">Mostrando as 300 sessões mais recentes.</small>}
       </aside>
       <div className="live-main">
-        {chosen ? <SessionDetail session={chosen} now={now} onClose={() => setSelected('')}/>
-          : <section className="live-stage" aria-label="Agora no site">
-            <header className="live-stage__head"><div><h2>Agora no site</h2>
-              <p>Cada tela é uma página; as bolinhas são as pessoas nela, na cor da origem. Clique numa pessoa para acompanhar.</p></div>
-              {canEdit && <CaptureScreens site={scope.site} missing={missing} csrf={csrf} onDone={retry}/>}</header>
-            <OriginLegend sessions={people}/>
-            <ScreensBoard sessions={people} pages={pages} now={now} onSelect={setSelected} pageName={pageName} bursts={fresh.bursts}/>
-          </section>}
+        {chosen && <SessionDetail key={chosen.session_id} session={chosen} now={now} follow={manual
+          ? <button type="button" className="live-button is-primary" onClick={() => {setSelected(''); setAuto(true);}}><PlayCircle size={16}/> Seguir automático</button>
+          : <button type="button" className="live-button" onClick={() => setAuto(value => !value)}>{auto ? <><PauseCircle size={16}/> Pausar</> : <><PlayCircle size={16}/> Seguir automático</>}</button>}
+          label={manual ? 'Acompanhando' : auto ? `Seguindo ao vivo · ${(tick % Math.max(1, rotation.length)) + 1} de ${rotation.length}` : 'Pausado'}/>}
+        <section className="live-stage" aria-label="Agora no site">
+          <header className="live-stage__head"><div><h2>Agora no site</h2>
+            <p>Cada tela é uma página; as bolinhas são as pessoas nela, na cor da origem. Clique numa pessoa para acompanhar.</p></div>
+            {canEdit && <CaptureScreens site={scope.site} missing={missing} csrf={csrf} onDone={retry}/>}</header>
+          <OriginLegend sessions={people}/>
+          <ScreensBoard sessions={people} pages={pages} now={now} onSelect={pick} pageName={pageName} bursts={fresh.bursts}/>
+        </section>
       </div>
       <aside className="live-signals" aria-label="Conversões ao vivo">
         <h2>Conversões ao vivo <span>{body.totals.people_with_signal}</span></h2>
-        <RisingSignals sessions={people} now={now} onSelect={setSelected} pageName={pageName} fresh={fresh.keys}/>
+        <RisingSignals sessions={people} now={now} onSelect={pick} pageName={pageName} fresh={fresh.keys}/>
       </aside>
     </div>
   </div>;

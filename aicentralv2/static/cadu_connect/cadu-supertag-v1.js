@@ -166,6 +166,16 @@
     return data;
   }
 
+  // The page title names the page in the reports; the server drops titles that look like personal data.
+  function pageViewData() {
+    var data = screenData();
+    try {
+      var title = String(document.title || '').replace(/\s+/g, ' ').trim();
+      if (title) data.title = title.slice(0, 160);
+    } catch (_) { /* Optional context. */ }
+    return data;
+  }
+
   function documentBox() {
     var root = document.documentElement, body = document.body;
     if (!root || !body) return null;
@@ -298,7 +308,7 @@
     pageActiveSince = document.visibilityState === 'visible' ? Date.now() : 0;
     seenVisibility = Object.create(null);
     lastScrollDepth = 0;
-    event('page_view', screenData(), undefined, activePath);
+    event('page_view', pageViewData(), undefined, activePath);
     observeMarkedElements();
   }
 

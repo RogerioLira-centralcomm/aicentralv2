@@ -1,9 +1,10 @@
-import React, {useEffect, useMemo, useState} from 'react';
-import {CheckCircle, ChevronDown, Edit05, LinkExternal01, MessageChatCircle, Phone01, PlayCircle, Users01, Zap} from '@untitledui/icons';
+import React, {useEffect, useMemo, useRef, useState} from 'react';
+import {Camera01, CheckCircle, ChevronDown, Edit05, LinkExternal01, MessageChatCircle, Phone01, PlayCircle, Zap} from '@untitledui/icons';
 import {useReportsContext} from '../../shell/context.js';
 import {apiUrl, useApi} from '../../shell/useApi.js';
 import {EmptyState, ErrorState, LoadingState} from '../../shell/primitives.jsx';
 import {number} from '../shared.jsx';
+import {json} from '../../reportsCommon.jsx';
 import './live.css';
 
 /**
@@ -28,7 +29,13 @@ const shortPath = path => {
   const parts = String(path || '/').split('/').filter(Boolean);
   return parts.length ? `/${parts[parts.length - 1]}` : 'Início';
 };
-const hueOf = session => [...session.session_id].reduce((sum, char) => sum + char.charCodeAt(0), 0) % 360;
+// One color and letter per traffic origin, the same on every page, in the list, the board and the journey.
+export const ORIGIN_STYLE = {
+  google: ['#1570ef', 'G'], meta: ['#6938ef', 'M'], tiktok: ['#101828', 'T'], linkedin: ['#0a66c2', 'in'], youtube: ['#d92d20', 'Y'],
+  organic: ['#0e9384', 'B'], direct: ['#667085', 'D'], social: ['#dd2590', 'S'], referral: ['#e04f16', 'R'],
+  email: ['#ca8504', '@'], whatsapp: ['#15803d', 'W'], sms: ['#ca8504', 'T'], campaign: ['#9e77ed', 'C'],
+};
+const originStyle = session => session.bot ? ['#98a2b3', ''] : ORIGIN_STYLE[session.origin] || ['#7f56d9', 'IA'];
 
 function useNow(ms = 1000) {
   const [now, setNow] = useState(() => Date.now());
@@ -37,9 +44,10 @@ function useNow(ms = 1000) {
 }
 
 function Avatar({session, size = 28}) {
-  const Icon = session.bot ? Zap : Users01;
+  const [color, letter] = originStyle(session);
   return <span className={`live-avatar${session.active ? ' is-active' : ''}${session.signals?.length ? ' is-signal' : ''}`}
-    style={{'--hue': hueOf(session), width: size, height: size}} aria-hidden="true"><Icon size={size * .5}/></span>;
+    style={{'--origin': color, width: size, height: size, fontSize: Math.round(size * (letter.length > 1 ? .34 : .42))}} aria-hidden="true">
+    {session.bot ? <Zap size={size * .5}/> : letter}</span>;
 }
 
 function SignalBadges({signals}) {
@@ -49,43 +57,74 @@ function SignalBadges({signals}) {
   });
 }
 
-function SessionRow({session, selected, onSelect, now}) {
+function SessionRow({session, selected, onSelect, now, pageName}) {
   const last = session.steps[session.steps.length - 1];
   return <li><button type="button" className={`live-session${selected ? ' is-selected' : ''}${session.signals.length ? ' is-signal' : ''}`} aria-pressed={selected} onClick={() => onSelect(session.session_id)}>
     <Avatar session={session}/>
     <span className="live-session__text">
       <strong>{session.bot ? session.bot_label : session.origin_label}{session.campaign && !session.bot ? <em> · {session.campaign}</em> : null}</strong>
       {session.signals.length > 0 && <span className="live-session__signals"><SignalBadges signals={session.signals}/></span>}
-      <small>{last?.kind === 'outbound_click' ? `Saiu para ${last.target_host}` : session.current_path} · {session.pages} {session.pages === 1 ? 'página' : 'páginas'}</small>
+      <small>{last?.kind === 'outbound_click' ? `Saiu para ${last.target_host}` : pageName(session.current_path)} · {session.pages} {session.pages === 1 ? 'página' : 'páginas'}</small>
       <small>{[session.device.browser, session.device.os].filter(Boolean).join(' · ') || 'Dispositivo desconhecido'} · {session.active ? 'online agora' : ago(session.last_seen_at, now)}</small>
     </span>
   </button></li>;
 }
 
+/** Same rule as the server: /cbm and /cbm/ are one page. */
+const pageKey = path => (String(path || '/').split('?')[0].replace(/\/+$/, '') || '/').toLowerCase();
+/** The page's title without the brand after " | " or " - "; else the last part of the address as words. */
+const nameFrom = (path, title) => {
+  const clean = String(title || '').trim();
+  if (clean) { const parts = clean.split(/\s+[|–—-]\s+/).filter(Boolean); return parts.length > 1 && parts[0].length >= 3 ? parts[0] : clean; }
+  const last = String(path || '/').split('/').filter(Boolean).pop();
+  if (!last) return 'Página inicial';
+  try { return decodeURIComponent(last).replace(/[-_]+/g, ' ').replace(/^./, letter => letter.toUpperCase()); } catch { return last; }
+};
+
 /** Where a person is now: a conversion room when the last step was WhatsApp or the sign-up site, else the page. */
 const roomOf = session => {
   const last = session.steps[session.steps.length - 1];
-  // /cbm and /cbm/ are the same page: one room.
-  const path = (String(session.current_path || '/').replace(/\/+$/, '') || '/').toLowerCase();
-  return last?.signal && SIGNAL_ROOMS[last.signal] ? `signal:${last.signal}` : `page:${path}`;
+  return last?.signal && SIGNAL_ROOMS[last.signal] ? `signal:${last.signal}` : `page:${pageKey(session.current_path)}`;
 };
+const signalKey = (session, step, index) => `${session.session_id}:${step.at}:${index}`;
 
-/** Pages as rooms with the people inside; avatars are absolutely placed so they glide when someone changes room. */
-function RoomsBoard({sessions, now, onSelect}) {
+function useWidth() {
+  const ref = useRef(null);
+  const [width, setWidth] = useState(0);
+  useEffect(() => {
+    if (!ref.current) return undefined;
+    const observer = new ResizeObserver(([entry]) => setWidth(entry.contentRect.width));
+    observer.observe(ref.current);
+    return () => observer.disconnect();
+  }, []);
+  return [ref, width];
+}
+
+const ROOM_W = 176, ROOM_H = 268, GAP = 14, SCREEN_TOP = 46, SLOT = 30;
+
+/**
+ * Pages as small screens (the phone capture of the page when there is one) with the people on them.
+ * Avatars are placed absolutely, so they glide to the new screen when someone navigates; a new conversion
+ * signal floats up from the screen where it happened.
+ */
+function ScreensBoard({sessions, pages, now, onSelect, pageName, bursts}) {
+  const [ref, width] = useWidth();
   const present = sessions.filter(session => session.active || now - new Date(session.last_seen_at).getTime() <= RECENT_SECONDS * 1000);
+  const columns = Math.max(1, Math.floor((width + GAP) / (ROOM_W + GAP)));
   const signature = present.map(session => `${session.session_id}:${roomOf(session)}`).join('|');
   const rooms = useMemo(() => {
     const counts = new Map();
     present.forEach(session => counts.set(roomOf(session), (counts.get(roomOf(session)) || 0) + 1));
     const signal = [...counts.keys()].filter(key => key.startsWith('signal:'));
-    const pages = [...counts.entries()].filter(([key]) => key.startsWith('page:')).sort((a, b) => b[1] - a[1]).map(([key]) => key);
-    const shown = [...signal, ...pages.slice(0, MAX_ROOMS - signal.length)];
-    return pages.length > shown.length - signal.length ? [...shown, 'other'] : shown;
-  }, [signature]);
-  if (!present.length) return <p className="live-note">Ninguém no site nos últimos 5 minutos. As sessões da janela continuam na lista ao lado.</p>;
-  const columns = Math.min(4, Math.max(2, rooms.length));
-  const rows = Math.ceil(rooms.length / columns);
-  const ROOM_H = 128, PER_ROW = 6, SLOT = 32;
+    const pageRooms = [...counts.entries()].filter(([key]) => key.startsWith('page:')).sort((a, b) => b[1] - a[1]).map(([key]) => key);
+    const limit = Math.max(MAX_ROOMS, columns * 2);
+    const shown = [...signal, ...pageRooms.slice(0, limit - signal.length)];
+    return pageRooms.length > shown.length - signal.length ? [...shown, 'other'] : shown;
+  }, [signature, columns]);
+  if (!present.length) return <div ref={ref}><p className="live-note">Ninguém no site nos últimos 5 minutos. As sessões da janela continuam na lista.</p></div>;
+  const perRow = Math.floor((ROOM_W - 16) / SLOT);
+  const roomLeft = index => (index % columns) * (ROOM_W + GAP);
+  const roomTop = index => Math.floor(index / columns) * (ROOM_H + GAP);
   const slots = new Map();
   const placed = present.map(session => {
     const key = rooms.includes(roomOf(session)) ? roomOf(session) : 'other';
@@ -93,46 +132,96 @@ function RoomsBoard({sessions, now, onSelect}) {
     slots.set(key, slot + 1);
     return {session, index: rooms.indexOf(key), slot};
   });
-  return <div className="live-board" style={{height: rows * (ROOM_H + 12)}}>
-    {rooms.map((key, index) => {
-      const signal = key.startsWith('signal:') ? key.slice(7) : '';
-      const Icon = signal ? SIGNAL_ICONS[signal] : null;
-      const label = signal ? SIGNAL_ROOMS[signal] : key === 'other' ? 'Outras páginas' : key.slice(5);
-      return <div key={key} className={`live-room${signal ? ` is-signal is-${signal}` : ''}`}
-        style={{left: `calc(${(index % columns) * 100 / columns}% + 6px)`, top: Math.floor(index / columns) * (ROOM_H + 12), width: `calc(${100 / columns}% - 12px)`, height: ROOM_H}}>
-        <span className="live-room__label" title={label}>{Icon && <Icon size={14}/>}{label}</span>
-        <b>{slots.get(key) || 0}</b>
-      </div>;
-    })}
-    {placed.map(({session, index, slot}) => {
-      const visible = slot < PER_ROW * 2;
-      const left = `calc(${(index % columns) * 100 / columns}% + ${18 + (slot % PER_ROW) * SLOT}px)`;
-      const top = Math.floor(index / columns) * (ROOM_H + 12) + 44 + Math.floor(slot / PER_ROW) * SLOT;
-      return <button key={session.session_id} type="button" className={`live-person${session.active ? '' : ' is-idle'}`}
-        style={{left, top, opacity: visible ? undefined : 0, pointerEvents: visible ? undefined : 'none', animationDelay: `${(slot % 5) * .3}s`}}
-        title={`${session.origin_label} · ${session.current_path}${session.signals.length ? ` · ${session.signals.map(item => item.label).join(', ')}` : ''}`}
-        aria-label={`Acompanhar ${session.origin_label} em ${session.current_path}`} onClick={() => onSelect(session.session_id)}>
-        <Avatar session={session}/>
-      </button>;
-    })}
+  const rows = Math.ceil(rooms.length / columns);
+  return <div ref={ref} className="live-board" style={{height: rows * (ROOM_H + GAP) - GAP, width: '100%'}}>
+    {width > 0 && <>
+      {rooms.map((key, index) => {
+        const signal = key.startsWith('signal:') ? key.slice(7) : '';
+        const Icon = signal ? SIGNAL_ICONS[signal] : null;
+        const path = key.startsWith('page:') ? key.slice(5) : '';
+        const card = pages[path] || {};
+        const label = signal ? SIGNAL_ROOMS[signal] : key === 'other' ? 'Outras páginas' : pageName(path);
+        return <div key={key} className={`live-room${signal ? ` is-signal is-${signal}` : ''}`} style={{left: roomLeft(index), top: roomTop(index), width: ROOM_W, height: ROOM_H}}>
+          <span className="live-room__label" title={path || label}><b>{label}</b>{path && <small>{path}</small>}</span>
+          <span className="live-room__count">{slots.get(key) || 0}</span>
+          <div className="live-screen">
+            {card.image_url ? <img src={card.image_url} alt="" loading="lazy"/>
+              : signal ? <span className="live-screen__signal"><Icon size={34}/></span>
+              : <span className="live-screen__sketch" aria-hidden="true"><i/><b>{label}</b><i/><i/><i className="is-short"/><em/></span>}
+          </div>
+        </div>;
+      })}
+      {placed.map(({session, index, slot}) => {
+        const visible = slot < perRow * 4;
+        const left = roomLeft(index) + 10 + (slot % perRow) * SLOT;
+        const top = roomTop(index) + ROOM_H - 40 - Math.floor(slot / perRow) * SLOT;
+        return <button key={session.session_id} type="button" className={`live-person${session.active ? '' : ' is-idle'}`}
+          style={{left, top, opacity: visible ? undefined : 0, pointerEvents: visible ? undefined : 'none', animationDelay: `${(slot % 5) * .3}s`}}
+          title={`${session.origin_label} · ${pageName(session.current_path)}${session.signals.length ? ` · ${session.signals.map(item => item.label).join(', ')}` : ''}`}
+          aria-label={`Acompanhar ${session.origin_label} em ${pageName(session.current_path)}`} onClick={() => onSelect(session.session_id)}>
+          <Avatar session={session}/>
+        </button>;
+      })}
+      {bursts.map(burst => {
+        const index = rooms.indexOf(burst.room) >= 0 ? rooms.indexOf(burst.room) : rooms.indexOf('other');
+        if (index < 0) return null;
+        const Icon = SIGNAL_ICONS[burst.kind];
+        return <span key={burst.id} className={`live-burst is-${burst.kind}`} style={{left: roomLeft(index) + ROOM_W / 2, top: roomTop(index) + ROOM_H - 70}}>
+          <Icon size={14}/>{burst.label}</span>;
+      })}
+    </>}
   </div>;
 }
 
-/** Latest conversion signals across people, newest first. */
-function SignalFeed({sessions, now, onSelect}) {
-  const items = sessions.flatMap(session => session.steps.filter(step => step.signal).map(step => ({session, step})))
-    .sort((a, b) => new Date(b.step.at) - new Date(a.step.at)).slice(0, 8);
-  // Two signals of one person can share a second (a double click): the position keeps keys unique.
-  if (!items.length) return <p className="live-note">Nenhum sinal de conversão na janela: WhatsApp, inscrição, formulário ou contato aparecem aqui assim que acontecem.</p>;
-  return <ul className="live-feed">{items.map(({session, step}, position) => {
-    const Icon = SIGNAL_ICONS[step.signal];
-    return <li key={`${session.session_id}:${step.at}:${position}`}><button type="button" onClick={() => onSelect(session.session_id)}>
-      <span className={`live-feed__icon is-${step.signal}`}><Icon size={16}/></span>
-      <span><strong>{session.origin_label} · {step.kind === 'outbound_click' ? `foi para ${step.target_host}` : (KIND_LABELS[step.kind] || 'Sinal').toLowerCase()}</strong>
-        <small>em {step.path} · {ago(step.at, now)}</small></span>
-    </button></li>;
+function OriginLegend({sessions}) {
+  const counts = new Map();
+  sessions.forEach(session => counts.set(session.origin, (counts.get(session.origin) || 0) + 1));
+  if (!counts.size) return null;
+  return <ul className="live-legend" aria-label="Cor de cada origem">{[...counts.entries()].sort((a, b) => b[1] - a[1]).map(([origin, count]) => {
+    const session = sessions.find(item => item.origin === origin);
+    return <li key={origin}><Avatar session={{...session, active: false, signals: []}} size={18}/>{session.origin_label} <b>{count}</b></li>;
   })}</ul>;
 }
+
+const signalText = (step, pageName) => step.kind === 'outbound_click' ? `foi para ${step.target_host}`
+  : step.kind === 'form_submit' ? `enviou formulário em ${pageName(step.path)}`
+  : step.kind === 'whatsapp_click' ? 'chamou no WhatsApp' : step.kind === 'contact_click' ? 'clicou para contato'
+  : (KIND_LABELS[step.kind] || 'Sinal').toLowerCase();
+
+/** Conversion interactions rising from the bottom, newest last: the people to prioritize. */
+function RisingSignals({sessions, now, onSelect, pageName, fresh}) {
+  const items = sessions.flatMap(session => session.steps.map((step, index) => ({session, step, index})).filter(item => item.step.signal))
+    .sort((a, b) => new Date(a.step.at) - new Date(b.step.at)).slice(-14);
+  if (!items.length) return <p className="live-note">WhatsApp, formulário de matrícula, contato e ida para a inscrição sobem aqui assim que acontecem, em qualquer site com a Super Tag.</p>;
+  return <ol className="live-rise">{items.map(({session, step, index}) => {
+    const Icon = SIGNAL_ICONS[step.signal];
+    const key = signalKey(session, step, index);
+    return <li key={key} className={fresh.has(key) ? 'is-fresh' : ''}><button type="button" onClick={() => onSelect(session.session_id)}>
+      <span className={`live-rise__icon is-${step.signal}`}><Icon size={16}/></span>
+      <span><strong>{signalText(step, pageName)}</strong>
+        <small><Avatar session={{...session, active: false, signals: []}} size={14}/> {session.origin_label} · {ago(step.at, now)}</small></span>
+    </button></li>;
+  })}</ol>;
+}
+
+/** Signals that appeared since the last refresh: they float up on the board and glow in the rising list. */
+function useFreshSignals(sessions) {
+  const seen = useRef(null);
+  const [fresh, setFresh] = useState({keys: new Set(), bursts: []});
+  useEffect(() => {
+    const current = new Map();
+    sessions.forEach(session => session.steps.forEach((step, index) => { if (step.signal) current.set(signalKey(session, step, index), {session, step}); }));
+    if (seen.current === null) { seen.current = new Set(current.keys()); return undefined; }
+    const added = [...current.entries()].filter(([key]) => !seen.current.has(key));
+    added.forEach(([key]) => seen.current.add(key));
+    if (!added.length) return undefined;
+    setFresh({keys: new Set(added.map(([key]) => key)), bursts: added.map(([key, {session, step}]) => ({id: key, kind: step.signal, room: roomOf(session), label: SIGNALS_SHORT[step.signal]}))});
+    const timer = setTimeout(() => setFresh(value => ({...value, bursts: []})), 3200);
+    return () => clearTimeout(timer);
+  }, [sessions]);
+  return fresh;
+}
+const SIGNALS_SHORT = {conversion: 'Converteu', signup: 'Inscrição', whatsapp: 'WhatsApp', form: 'Formulário', contact: 'Contato'};
 
 const STATION = 132;
 
@@ -183,7 +272,31 @@ function SessionDetail({session, now, onClose}) {
   </section>;
 }
 
-export function Live() {
+/** Takes the phone screenshot of the pages on the board that have none (Firecrawl, debited like the Página 360). */
+function CaptureScreens({site, missing, csrf, onDone}) {
+  const [state, setState] = useState({busy: false, message: ''});
+  if (!missing.length && !state.message) return null;
+  const run = async () => {
+    setState({busy: true, message: ''});
+    let started = 0, failure = '';
+    for (const path of missing.slice(0, 6)) {
+      try {
+        await json('/connect/api/v2/reports/pages/capture', {method: 'POST', headers: {'Content-Type': 'application/json', 'X-CSRF-Token': csrf},
+          body: JSON.stringify({site_id: site, path, device: 'mobile'})});
+        started += 1;
+      } catch (error) { failure = error.status === 409 ? 'Saldo de tokens insuficiente para capturar.' : error.message; break; }
+    }
+    setState({busy: false, message: failure || `${started} ${started === 1 ? 'tela pedida' : 'telas pedidas'}; aparecem em cerca de um minuto.`});
+    setTimeout(onDone, 45000);
+  };
+  return <span className="live-capture">
+    {missing.length > 0 && <button type="button" className="live-button" disabled={state.busy} onClick={run}>
+      <Camera01 size={16}/>{state.busy ? 'Pedindo…' : `Capturar ${Math.min(6, missing.length)} ${missing.length === 1 ? 'tela' : 'telas'}`}</button>}
+    {state.message && <small>{state.message}</small>}
+  </span>;
+}
+
+export function Live({csrf, canEdit = false}) {
   const {scope} = useReportsContext();
   const [minutes, setMinutes] = useState(15);
   const [selected, setSelected] = useState('');
@@ -193,13 +306,17 @@ export function Live() {
   const now = useNow();
   useEffect(() => {const timer = setInterval(retry, REFRESH_MS); return () => clearInterval(timer);}, [retry]);
   useEffect(() => {setSelected('');}, [scope.site]);
+  const people = state.body?.sessions || [], robots = state.body?.robots || [];
+  const fresh = useFreshSignals(people);
   if (!scope.site) return <EmptyState title="Escolha um site" description="O Ao vivo mostra quem está no site escolhido na barra lateral."/>;
   // The first answer may still be on its way (the site was just chosen): keep the loading state until it lands.
   if (!state.body) return state.error ? <ErrorState message={state.error} onRetry={retry}/> : <LoadingState rows={6} label="Procurando quem está no site…"/>;
   const body = state.body;
-  const people = body.sessions || [], robots = body.robots || [];
+  const pages = body.pages || {};
+  const pageName = path => nameFrom(path, pages[pageKey(path)]?.title);
   const listed = onlySignals ? people.filter(session => session.signals.length) : people;
   const chosen = [...people, ...robots].find(item => item.session_id === selected);
+  const missing = Object.entries(pages).filter(([, card]) => !card.image_url).map(([path]) => path);
   return <div className="live-page">
     <div className="live-summary" role="status">
       <span><b>{number(body.totals.people_active)}</b> online agora</span>
@@ -213,30 +330,30 @@ export function Live() {
     <div className="live-columns">
       <aside className="live-list" aria-label="Pessoas">
         <h2>{onlySignals ? 'Com sinal de conversão' : 'Pessoas'} <span>{listed.length}</span></h2>
-        {listed.length ? <ul>{listed.map(session => <SessionRow key={session.session_id} session={session} selected={session.session_id === selected} onSelect={setSelected} now={now}/>)}</ul>
+        {listed.length ? <ul>{listed.map(session => <SessionRow key={session.session_id} session={session} selected={session.session_id === selected} onSelect={setSelected} now={now} pageName={pageName}/>)}</ul>
           : <p className="live-note">{onlySignals ? 'Ninguém com sinal de conversão nesta janela.' : 'Ninguém navegou no site nesta janela.'}</p>}
         {robots.length > 0 && !onlySignals && <div className="live-robots">
           <button type="button" className="live-robots__toggle" aria-expanded={robotsOpen} onClick={() => setRobotsOpen(open => !open)}>
             <Zap size={16}/> Robôs e acessos internos <span>{robots.length}</span><ChevronDown size={16} className={robotsOpen ? 'is-open' : ''}/></button>
-          {robotsOpen && <ul>{robots.map(session => <SessionRow key={session.session_id} session={session} selected={session.session_id === selected} onSelect={setSelected} now={now}/>)}</ul>}
+          {robotsOpen && <ul>{robots.map(session => <SessionRow key={session.session_id} session={session} selected={session.session_id === selected} onSelect={setSelected} now={now} pageName={pageName}/>)}</ul>}
           <small className="live-note">Robôs declarados e navegadores automatizados são marcados na coleta; “sem sinais de pessoa” são sessões com 3 ou mais páginas sem rolagem, clique nem tempo ativo; acessos ao /admin são da equipe do site.</small>
         </div>}
         {body.truncated && <small className="live-note">Mostrando as 300 sessões mais recentes.</small>}
       </aside>
       <div className="live-main">
         {chosen ? <SessionDetail session={chosen} now={now} onClose={() => setSelected('')}/>
-          : <>
-            <section className="live-detail" aria-label="Agora no site">
-              <header className="live-detail__head"><div><h2>Agora no site</h2>
-                <p>Cada bolinha é uma pessoa, na página em que está; quem chamou no WhatsApp ou foi se inscrever ganha destaque verde. Clique para acompanhar.</p></div></header>
-              <RoomsBoard sessions={people} now={now} onSelect={setSelected}/>
-            </section>
-            <section className="live-detail" aria-label="Sinais de conversão">
-              <header className="live-detail__head"><div><h2>Sinais de conversão</h2><p>As pessoas para priorizar, do mais recente ao mais antigo.</p></div></header>
-              <SignalFeed sessions={people} now={now} onSelect={setSelected}/>
-            </section>
-          </>}
+          : <section className="live-stage" aria-label="Agora no site">
+            <header className="live-stage__head"><div><h2>Agora no site</h2>
+              <p>Cada tela é uma página; as bolinhas são as pessoas nela, na cor da origem. Clique numa pessoa para acompanhar.</p></div>
+              {canEdit && <CaptureScreens site={scope.site} missing={missing} csrf={csrf} onDone={retry}/>}</header>
+            <OriginLegend sessions={people}/>
+            <ScreensBoard sessions={people} pages={pages} now={now} onSelect={setSelected} pageName={pageName} bursts={fresh.bursts}/>
+          </section>}
       </div>
+      <aside className="live-signals" aria-label="Conversões ao vivo">
+        <h2>Conversões ao vivo <span>{body.totals.people_with_signal}</span></h2>
+        <RisingSignals sessions={people} now={now} onSelect={setSelected} pageName={pageName} fresh={fresh.keys}/>
+      </aside>
     </div>
   </div>;
 }

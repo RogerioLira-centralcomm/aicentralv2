@@ -211,3 +211,11 @@ def test_page_view_marks_robots_from_the_header_and_the_tag(app):
     assert 'bot' not in stored('Mozilla/5.0 (iPhone) Mobile/15E148 Instagram 356.0')
     with app.test_request_context('/', headers={'User-Agent': 'Chrome/131'}), pytest.raises(BadRequest):
         reports_supertag._event(raw_event(data={'auto': 'yes'}), current)
+
+
+def test_page_title_is_kept_short_and_dropped_when_it_looks_personal():
+    from aicentralv2.cadu_connect.reports_supertag import clean_page_title
+    assert clean_page_title('  Ensino   Infantil | Colégio Batista ') == 'Ensino Infantil | Colégio Batista'
+    assert clean_page_title('x' * 300) == 'x' * 160
+    for personal in ('Olá joao@exemplo.com', 'Pedido 1234567', 'CPF 123.456.789-00', 5, None, '   '):
+        assert clean_page_title(personal) == ''

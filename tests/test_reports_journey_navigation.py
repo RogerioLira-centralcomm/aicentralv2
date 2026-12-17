@@ -140,6 +140,8 @@ def fake_rows_for(seen):
         if 'GROUP BY site_id,path,origin' in sql:
             return [{'site_id': uuid.UUID(SITE), 'path': '/', 'origin': 'direct', 'sessions': 30},
                     {'site_id': uuid.UUID(SITE), 'path': '/', 'origin': 'google_ads', 'sessions': 10}]
+        if 'AS day' in sql:
+            return [{'day': date(2026, 12, 1), 'views': 60, 'sessions': 40, 'converted_sessions': 4}]
         if 'AS from_path' in sql:
             return [{'host': 'exemplo.com.br', 'from_path': '/', 'to_path': '/contato', 'sessions': 8}]
         if 'continued' in sql:
@@ -163,6 +165,7 @@ def test_route_returns_origins_totals_previous_pages_and_sequences(app):
     response, seen = get(app, f'?{PERIOD}')
     body = response.get_json()
     assert response.status_code == 200
+    assert response.get_json()['daily'] == [{'day': '2026-12-01', 'views': 60, 'sessions': 40, 'converted_sessions': 4}]
     assert body['totals']['sessions'] == 40 and body['previous']['sessions'] == 20 and body['quality']['low_sample'] is False
     assert body['changes'] is None                               # previous period below the minimum sample
     assert body['previous_window']['since'] and body['origin'] is None
@@ -171,7 +174,7 @@ def test_route_returns_origins_totals_previous_pages_and_sequences(app):
     assert body['pages'][0]['role'] == 'conversion' and [item['origin'] for item in body['pages'][0]['origins']] == ['direct', 'google_ads']
     assert body['pages'][0]['origins'][0]['share'] == 75.0
     assert body['pages'][0]['bounce_rate'] == 25.0 and body['sequences'][0]['share'] == 20.0 and body['paths'][0]['to_path'] == '/contato'
-    assert len(seen) == 6
+    assert len(seen) == 7
     for sql, params in seen:
         assert '{site}' not in sql and '%(site)s' not in sql and params['client'] == 174 and params['origin'] is None
     previous = [params for sql, params in seen if 'GROUP BY origin' in sql][1]

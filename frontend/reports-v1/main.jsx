@@ -314,7 +314,7 @@ function App() {
       pages: () => <PageDetail data={data} />,
       channels: () => <Channels/>,
       navigation: () => <Navigation/>,
-      live: () => <Live/>,
+      live: () => <Live csrf={data.csrf} canEdit={data.client?.role !== 'viewer'}/>,
       conversions: () => <Conversions/>,
       heatmap: () => <Heatmap data={data}/>,
       reports: () => <ReportsLibrary data={data} save={save} busy={busy}/>,

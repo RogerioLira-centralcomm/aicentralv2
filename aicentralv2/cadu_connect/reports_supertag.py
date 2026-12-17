@@ -69,6 +69,18 @@ def _check_site_url(value):
     return parsed, host, addresses
 
 
+PERSONAL_IN_TITLE = re.compile(r'@|\d{6,}|\d{3}\.\d{3}\.\d{3}')
+
+
+def clean_page_title(value):
+    """The page's <title>, kept short; dropped (never rejected) when it is not text or looks like personal data
+    (an e-mail, a document or order number), since a title can carry what the URL rule already keeps out."""
+    if not isinstance(value, str):
+        return ''
+    title = re.sub(r'\s+', ' ', value).strip()[:160]
+    return '' if not title or PERSONAL_IN_TITLE.search(title) else title
+
+
 def _site_preview(html):
     match = re.search(r'<title[^>]*>(.*?)</title>', html, re.I | re.S)
     title = re.sub(r'\s+', ' ', unescape(match.group(1))).strip()[:200] if match else ''
@@ -328,7 +340,7 @@ def _event(raw, site):
         'click': CLICK_DATA, 'whatsapp_click': CLICK_DATA,
         'visibility': {'element_id', 'ratio'}, 'scroll_depth': {'depth'},
         'form_submit': {'form_id', 'valid'}, 'custom_event': {'value', 'currency'}, 'conversion': {'value', 'currency'},
-        'page_view': {'sw', 'sh', 'dpr', 'orient', 'auto'}, 'page_leave': {'duration_ms'}, 'heartbeat': set(),
+        'page_view': {'sw', 'sh', 'dpr', 'orient', 'auto', 'title'}, 'page_leave': {'duration_ms'}, 'heartbeat': set(),
         'outbound_click': {'link_host'}, 'file_download': {'file_ext', 'link_host'}, 'contact_click': {'channel'},
         'video': {'action', 'percent'},
     }[kind]
@@ -393,6 +405,9 @@ def _event(raw, site):
             if data['orient'] not in tech.ORIENTATIONS:
                 abort(400, description='Orientação inválida.')
             clean_data['orient'] = data['orient']
+        title = clean_page_title(data.get('title'))
+        if title:
+            clean_data['title'] = title
         user_agent = request.headers.get('User-Agent') if has_request_context() else None
         clean_data['os'], clean_data['browser'] = tech.tech_from_user_agent(user_agent)
         if 'auto' in data and not isinstance(data['auto'], bool):

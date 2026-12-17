@@ -198,3 +198,22 @@
 .rs-flow-monitors__item.is-offline{border-color:var(--color-border-error,#fda29b)}
 .rs-flow-monitors__item.is-offline>svg:first-child{color:var(--color-fg-error-primary,#f04438)}
 .rs-flow-monitors__item.is-off>svg:first-child,.rs-flow-monitors__item.is-unknown>svg:first-child,.rs-flow-monitors__item.is-checking>svg:first-child{color:var(--color-fg-quaternary)}
+/* Páginas: gráficos acima da lista e o nome real da página com o endereço embaixo. */
+.rs-pages__charts{display:grid;grid-template-columns:repeat(auto-fit,minmax(320px,1fr));gap:16px;margin-bottom:16px}
+.rs-pages__chart{margin:0;border:1px solid #eaecf0;border-radius:12px;padding:12px 12px 4px;background:#fff;min-width:0}
+.rs-pages__chart figcaption{display:grid;gap:2px;padding:0 4px}
+.rs-pages__chart figcaption strong{font-size:14px;color:#101828}
+.rs-pages__chart figcaption span{font-size:12px;color:#667085}
+.rs-page-name{display:block;max-width:360px;font-weight:600;color:#101828;text-decoration:none;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.rs-page-name:hover{color:#175cd3;text-decoration:underline}
+.rs-path-sub{display:block;max-width:360px;font-family:ui-monospace,SFMono-Regular,Menlo,monospace;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.rs-pages__bars{list-style:none;margin:10px 0 0;padding:0 4px;display:grid;gap:8px}
+.rs-pages__bars li{display:grid;grid-template-columns:minmax(90px,160px) 1fr 56px;gap:10px;align-items:center;font-size:12px}
+.rs-pages__bars span{color:#344054;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.rs-pages__bars strong{text-align:right;color:#101828;font-variant-numeric:tabular-nums}
+.rs-pages__bars i{position:relative;height:12px;border-radius:6px;background:#f2f4f7;overflow:hidden}
+.rs-pages__bars b,.rs-pages__bars em,.rs-pages__legend b,.rs-pages__legend em{position:absolute;left:0;top:0;bottom:0;border-radius:6px;background:#175cd3}
+.rs-pages__bars em,.rs-pages__legend em{background:#84caff;top:3px;bottom:3px}
+.rs-pages__legend{display:flex;gap:6px 14px;align-items:center;margin:10px 4px;font-size:12px;color:#667085}
+.rs-pages__legend b,.rs-pages__legend em{position:relative;display:inline-block;width:10px;height:10px;border-radius:3px;margin-right:-8px}
+.rs-pages__legend em{top:0;bottom:0}

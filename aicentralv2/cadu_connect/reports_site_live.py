@@ -6,7 +6,7 @@ people to look at.
 """
 from datetime import datetime, timedelta, timezone
 
-from flask import abort, jsonify, request
+from flask import abort, jsonify, request, send_file
 
 from ..auth import login_required_api
 import re
@@ -129,12 +129,91 @@ def summarize(sessions_events, site_host, now):
     return people, robots
 
 
+def page_key(path):
+    """/cbm and /cbm/ are one page on screen."""
+    return (str(path or '/').split('?')[0].rstrip('/') or '/').lower()
+
+
+def screen_file(client_id, host, site_id, path):
+    """A screenshot already taken of the page, cheapest first and never a new one: the Página 360 capture (phone, then
+    computer) or the picture on the page's card in Fluxos. Tries the address with and without the trailing slash."""
+    from .reports_page_captures import _safe_path as capture_path, capture_key, current_state, get_store
+    from .reports_flow import _safe_path as flow_path
+    from .reports_flow_previews import _key as preview_key, _root as preview_root
+    key_path = page_key(path)
+    variants = list(dict.fromkeys([key_path, key_path if key_path == '/' else key_path + '/']))
+    store = get_store()
+    for device in ('mobile', 'desktop'):
+        for variant in variants:
+            try:
+                key = capture_key(client_id, host, capture_path(variant), device)
+                if current_state(store, key).get('status') in ('ready', 'failed'):
+                    found = store.image_file(key)
+                    if found is not None:
+                        return found
+            except Exception:
+                continue
+    root = preview_root()
+    for variant in variants:
+        try:
+            found = root / f"{preview_key({'client_id': client_id, 'site_id': site_id}, f'https://{host}{flow_path(variant)}')}.webp"
+            if found.exists() and found.stat().st_size > 0:
+                return found
+        except Exception:
+            continue
+    return None
+
+
+def page_cards(events, paths, client_id, host, site_id):
+    """For each page someone is on: the newest <title> the tag saw and, when a screenshot already exists, the address
+    of its small version. Reading what is on disk costs nothing; new captures are only made when someone asks."""
+    from urllib.parse import urlencode
+    titles = {}
+    for event in events:
+        if event.get('event_kind') == 'page_view' and event.get('title'):
+            titles[page_key(event['page_path'])] = event['title']   # events come oldest first: the newest wins
+    cards = {}
+    for path in dict.fromkeys(page_key(path) for path in paths):
+        found = screen_file(client_id, host, site_id, path)
+        version = int(found.stat().st_mtime) if hasattr(found, 'stat') else 0
+        cards[path] = {'title': titles.get(path), 'image_url': (
+            f"/connect/api/v2/reports/supertag/sites/{site_id}/live/screen?{urlencode({'path': path, 'v': version})}" if found else None)}
+    return cards
+
+
 def _neg(iso):
     """Sort key for newest first on ISO timestamps."""
     return -datetime.fromisoformat(iso).timestamp()
 
 
 def register(bp):
+    @bp.get('/api/v2/reports/supertag/sites/<uuid:site_id>/live/screen')
+    @login_required_api
+    def supertag_site_live_screen(site_id):
+        """The top of a page's existing screenshot, small (260 px wide), for the screens on the Ao vivo board."""
+        import io
+        from PIL import Image
+        selected = _selection()
+        site = _rows('SELECT id,allowed_host FROM cadu_reports_supertag_sites WHERE id=%s AND client_id=%s',
+                     (str(site_id), selected['client_id']))
+        path = request.args.get('path', '')
+        if not site or not path.startswith('/') or len(path) > 500:
+            abort(404)
+        found = screen_file(selected['client_id'], site[0]['allowed_host'], str(site_id), path)
+        if found is None:
+            abort(404)
+        with Image.open(found) as image:
+            width = 260
+            height = min(image.height, round(image.width * 16 / 9))   # the first phone screen, not the whole page
+            top = image.crop((0, 0, image.width, height))
+            top.thumbnail((width, round(width * 16 / 9)))
+            buffer = io.BytesIO()
+            top.convert('RGB').save(buffer, format='WEBP', quality=78)
+        buffer.seek(0)
+        response = send_file(buffer, mimetype='image/webp', max_age=0)
+        response.headers['Cache-Control'] = 'private, max-age=300'
+        return response
+
     @bp.get('/api/v2/reports/supertag/sites/<uuid:site_id>/live')
     @login_required_api
     def supertag_site_live(site_id):
@@ -159,7 +238,7 @@ def register(bp):
                 e.viewport_width,e.attribution->>'utm_source' AS utm_source,e.attribution->>'utm_campaign' AS utm_campaign,
                 e.attribution->>'click_id' AS click_id,e.event_data->>'bot' AS bot,e.event_data->>'os' AS os,
                 e.event_data->>'browser' AS browser,e.event_data->>'link_host' AS link_host,
-                e.event_data->>'channel' AS channel,NULLIF(e.event_data->>'duration_ms','')::int AS duration_ms
+                e.event_data->>'channel' AS channel,e.event_data->>'title' AS title,NULLIF(e.event_data->>'duration_ms','')::int AS duration_ms
             FROM cadu_reports_supertag_events e JOIN recent r USING (session_id)
             WHERE e.site_id=%s AND e.occurred_at>=%s AND e.expires_at>NOW()
             ORDER BY e.session_id,e.occurred_at,e.id''',
@@ -169,10 +248,11 @@ def register(bp):
             grouped.setdefault(event['session_id'], []).append(event)
         host = normalize_host(site['allowed_host'])
         people, robots = summarize(grouped, host, now)
+        pages = page_cards(events, [row['current_path'] for row in people], selected['client_id'], site['allowed_host'], str(site['id']))
         return jsonify(
             generated_at=now.isoformat(), window_minutes=minutes, active_seconds=ACTIVE_SECONDS,
             site={'id': str(site['id']), 'host': site['allowed_host']},
             totals={'people': len(people), 'people_active': sum(row['active'] for row in people),
                     'people_with_signal': sum(bool(row['signals']) for row in people),
                     'robots': len(robots), 'robots_active': sum(row['active'] for row in robots)},
-            sessions=people, robots=robots, truncated=len(grouped) >= MAX_SESSIONS)
+            pages=pages, sessions=people, robots=robots, truncated=len(grouped) >= MAX_SESSIONS)

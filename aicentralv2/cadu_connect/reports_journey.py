@@ -195,6 +195,11 @@ _NAV_PAGES_SQL = _VIEWS_CTE + ''', outcomes AS (
                 FILTER (WHERE v.event_kind='page_leave') AS avg_active_ms
         FROM ev v JOIN scoped x ON x.site_id=v.site_id AND x.session_id=v.session_id
         WHERE v.event_kind IN ('conversion','page_leave') GROUP BY v.site_id,v.path
+    ), titles AS (
+        -- The newest <title> the Super Tag saw for the page (older tags send none).
+        SELECT DISTINCT ON (site_id,path) site_id,path,event_data->>'title' AS title
+        FROM ev WHERE event_kind='page_view' AND COALESCE(event_data->>'title','')<>''
+        ORDER BY site_id,path,occurred_at DESC,id DESC
     ), pages AS (
         SELECT site_id,host,path,COUNT(*)::bigint AS views,COUNT(DISTINCT visitor_id)::bigint AS visitors,
             COUNT(DISTINCT session_id)::bigint AS sessions,
@@ -205,9 +210,18 @@ _NAV_PAGES_SQL = _VIEWS_CTE + ''', outcomes AS (
         FROM views GROUP BY site_id,host,path
     )
     SELECT p.*,COALESCE(o.conversions,0)::bigint AS conversions,
-        ROUND(o.avg_active_ms/1000,1) AS avg_active_seconds
+        ROUND(o.avg_active_ms/1000,1) AS avg_active_seconds,t.title
     FROM pages p LEFT JOIN outcomes o ON o.site_id=p.site_id AND o.path=p.path
+    LEFT JOIN titles t ON t.site_id=p.site_id AND t.path=p.path
     ORDER BY p.views DESC,p.path LIMIT %(pages)s'''
+
+# Views, sessions and converted sessions per day (São Paulo calendar), for the chart above the pages list.
+_NAV_DAILY_SQL = _SESSIONS_CTE + '''
+    SELECT (v.occurred_at AT TIME ZONE 'America/Sao_Paulo')::date AS day,COUNT(*)::bigint AS views,
+        COUNT(DISTINCT (v.site_id,v.session_id))::bigint AS sessions,
+        COUNT(DISTINCT (v.site_id,v.session_id)) FILTER (WHERE x.converted)::bigint AS converted_sessions
+    FROM ev v JOIN scoped x ON x.site_id=v.site_id AND x.session_id=v.session_id
+    WHERE v.event_kind='page_view' GROUP BY day ORDER BY day'''
 
 # Sessions that saw each page, by the origin group of the session: the "where do its visitors come from" split.
 _NAV_PAGE_ORIGINS_SQL = _VIEWS_CTE + '''
@@ -888,6 +902,7 @@ def register(bp):
                        totals=totals, previous=previous, changes=navigation_changes(totals, previous),
                        quality={'min_sessions': MIN_SESSIONS, 'rate_min_base': RATE_MIN_BASE, 'low_sample': totals['sessions'] < MIN_SESSIONS},
                        pages=pages, paths=_rows(narrow(_NAV_PATHS_SQL), scope),
+                       daily=[{**row, 'day': row['day'].isoformat()} for row in _rows(narrow(_NAV_DAILY_SQL), scope)],
                        sequences=path_sequences(_rows(narrow(_NAV_SEQUENCES_SQL), scope), totals['sessions']))
 
     @bp.get('/api/v2/reports/journey/channels')

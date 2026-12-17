@@ -45,21 +45,30 @@ def sync_published_steps(flow, selected):
     A Flow owns its own tag, while a Super Tag can fan out to many Flow tags.
     """
     nodes = (flow['draft_config'] or {}).get('nodes', [])
+    # The database keeps one active entry step per tag (cadu_reports_flow_single_entry_idx). Steps of earlier
+    # publications are archived before the new ones go in, and of several entry pages only the first is stored as
+    # the entry (the flow itself keeps all of them).
+    _rows("""UPDATE cadu_reports_flow_steps SET is_active=FALSE,is_entry=FALSE,archived_at=NOW()
+        WHERE tag_id=%s AND client_id=%s AND is_active=TRUE AND flow_revision IS DISTINCT FROM %s RETURNING id""",
+        (flow['tag_id'], selected['client_id'], flow['draft_revision']))
     active_ids = []
+    entry_taken = False
     for index, node in enumerate(nodes):
         kind = node.get('type')
         # Exit steps have no page to map: their clicks are matched by destination when the metrics are read.
         if not is_measured(node) or not has_real_path(node):
             continue
+        is_entry = bool(node.get('isEntry')) and not entry_taken
+        entry_taken = entry_taken or is_entry
         step = _rows("""INSERT INTO cadu_reports_flow_steps
             (client_id,tag_id,node_id,flow_revision,name,path_prefix,page_host,step_kind,is_entry,position,campaign_id)
             VALUES (%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s)
             ON CONFLICT(tag_id,flow_revision,node_id) DO UPDATE
-                SET is_active=TRUE,archived_at=NULL
+                SET is_active=TRUE,archived_at=NULL,is_entry=EXCLUDED.is_entry
             RETURNING id""",
             (selected['client_id'],flow['tag_id'],node['id'],
              flow['draft_revision'],node.get('title',kind),node['path'],node.get('host'),
-             kind,bool(node.get('isEntry')),index,node.get('campaign_id')))[0]
+             kind,is_entry,index,node.get('campaign_id')))[0]
         active_ids.append(step['id'])
     _rows("""UPDATE cadu_reports_flow_steps SET is_active=FALSE,is_entry=FALSE,archived_at=NOW()
         WHERE tag_id=%s AND client_id=%s AND is_active=TRUE

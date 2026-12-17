@@ -293,25 +293,40 @@ function SessionDetail({session, now, follow, label}) {
 }
 
 /** Takes the phone screenshot of the pages on the board that have none (Firecrawl, debited like the Página 360). */
+// The server runs two captures at a time and answers 429 to a third: pages go one by one, waiting for a free slot.
+const CAPTURE_WAIT_MS = 15000, CAPTURE_TRIES = 8;
+const sleep = ms => new Promise(resolve => setTimeout(resolve, ms));
+
 function CaptureScreens({site, missing, csrf, onDone}) {
   const [state, setState] = useState({busy: false, message: ''});
   if (!missing.length && !state.message) return null;
-  const run = async () => {
-    setState({busy: true, message: ''});
-    let started = 0, failure = '';
-    for (const path of missing.slice(0, 6)) {
+  const paths = missing.slice(0, 6);
+  const request = async path => {
+    for (let attempt = 1; ; attempt += 1) {
       try {
         await json('/connect/api/v2/reports/pages/capture', {method: 'POST', headers: {'Content-Type': 'application/json', 'X-CSRF-Token': csrf},
           body: JSON.stringify({site_id: site, path, device: 'mobile'})});
-        started += 1;
-      } catch (error) { failure = error.status === 409 ? 'Saldo de tokens insuficiente para capturar.' : error.message; break; }
+        return;
+      } catch (error) {
+        if (error.status !== 429 || attempt >= CAPTURE_TRIES) throw error;
+        await sleep(CAPTURE_WAIT_MS);
+      }
     }
-    setState({busy: false, message: failure || `${started} ${started === 1 ? 'tela pedida' : 'telas pedidas'}; aparecem em cerca de um minuto.`});
+  };
+  const run = async () => {
+    let started = 0, failure = '';
+    for (const path of paths) {
+      setState({busy: true, message: `Capturando ${started + 1} de ${paths.length}…`});
+      try { await request(path); started += 1; onDone(); }
+      catch (error) { failure = error.status === 409 ? 'Saldo de tokens insuficiente para capturar.' : error.message; break; }
+    }
+    setState({busy: false, message: failure ? `${started ? `${started} pedidas. ` : ''}${failure}`
+      : `${started} ${started === 1 ? 'tela pedida' : 'telas pedidas'}; aparecem em cerca de um minuto.`});
     setTimeout(onDone, 45000);
   };
   return <span className="live-capture">
     {missing.length > 0 && <button type="button" className="live-button" disabled={state.busy} onClick={run}>
-      <Camera01 size={16}/>{state.busy ? 'Pedindo…' : `Capturar ${Math.min(6, missing.length)} ${missing.length === 1 ? 'tela' : 'telas'}`}</button>}
+      <Camera01 size={16}/>{state.busy ? 'Capturando…' : `Capturar ${paths.length} ${paths.length === 1 ? 'tela' : 'telas'}`}</button>}
     {state.message && <small>{state.message}</small>}
   </span>;
 }

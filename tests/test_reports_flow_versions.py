@@ -94,3 +94,20 @@ class FlowVersionTests(TestCase):
         with self.assertRaises(Conflict):
             versions.publish_draft('flow', self.scope, 1, 7)
         sync.assert_not_called()
+
+
+class PublishedStepsEntryTests(TestCase):
+    """The database allows one active entry step per tag: old steps go first, and only one new step is the entry."""
+
+    @patch.object(versions, '_rows')
+    def test_republish_archives_before_inserting_and_keeps_one_entry(self, rows):
+        rows.return_value = [{'id': 1}]
+        page = lambda node, path: {'id': node, 'type': 'page', 'path': path, 'host': 'redebatista.com', 'isEntry': True}
+        flow = {'tag_id': 'tag', 'draft_revision': 26, 'draft_config': {'nodes': [page('a', '/cbm/'), page('b', '/cbb/'), page('c', '/')]}}
+        versions.sync_published_steps(flow, {'client_id': 174})
+        calls = [call.args for call in rows.call_args_list]
+        self.assertIn('flow_revision IS DISTINCT FROM', calls[0][0])
+        self.assertEqual(calls[0][1], ('tag', 174, 26))
+        inserts = [params for sql, params in calls if sql.lstrip().startswith('INSERT')]
+        self.assertEqual([params[8] for params in inserts], [True, False, False])
+        self.assertTrue(all('is_entry=EXCLUDED.is_entry' in sql for sql, _ in calls if sql.lstrip().startswith('INSERT')))

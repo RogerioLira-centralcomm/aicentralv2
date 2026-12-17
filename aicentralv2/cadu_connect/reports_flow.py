@@ -1310,13 +1310,20 @@ def register(bp):
                 ), reached AS (
                     SELECT node_id,COUNT(DISTINCT session_id)::bigint AS reached
                     FROM matched GROUP BY node_id
+                ), spans AS (
+                    -- First and last time each session hit each node. "Went from A to B" is "first time on A before the
+                    -- last time on B": the same answer as pairing every event of A with every event of B, without the
+                    -- self-join the planner turned into a nested loop over thousands of events (504 on the monitor).
+                    SELECT session_id,jsonb_object_agg(node_id,jsonb_build_array(first_at,last_at)) AS nodes
+                    FROM (SELECT session_id,node_id,EXTRACT(EPOCH FROM MIN(occurred_at)) AS first_at,
+                              EXTRACT(EPOCH FROM MAX(occurred_at)) AS last_at
+                          FROM matched GROUP BY session_id,node_id) per_node
+                    GROUP BY session_id
                 ), progressed AS (
                     SELECT edge.target_id AS node_id,
-                        COUNT(DISTINCT target.session_id)::bigint AS progressed
-                    FROM configured_edges edge
-                    JOIN matched source ON source.node_id=edge.source_id
-                    JOIN matched target ON target.node_id=edge.target_id
-                        AND target.session_id=source.session_id AND target.occurred_at>source.occurred_at
+                        COUNT(DISTINCT s.session_id) FILTER (WHERE
+                            (s.nodes->edge.source_id->>0)::numeric < (s.nodes->edge.target_id->>1)::numeric)::bigint AS progressed
+                    FROM configured_edges edge CROSS JOIN spans s
                     GROUP BY edge.target_id
                 )
                 SELECT n.node_id AS id,COALESCE(r.reached,0) AS reached,

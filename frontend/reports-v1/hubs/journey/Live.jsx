@@ -110,7 +110,7 @@ function useWidth() {
   return [setNode, width];
 }
 
-const ROOM_W = 176, ROOM_H = 268, GAP = 14, SCREEN_TOP = 46, SLOT = 30;
+const ROOM_W = 176, ROOM_MAX = 240, ROOM_H = 268, GAP = 14, SCREEN_TOP = 46, SLOT = 30;
 
 /**
  * Pages as small screens (the phone capture of the page when there is one) with the people on them.
@@ -132,9 +132,13 @@ function ScreensBoard({sessions, pages, now, onSelect, pageName, bursts}) {
     return pageRooms.length > shown.length - signal.length ? [...shown, 'other'] : shown;
   }, [signature, columns]);
   if (!present.length) return <div ref={ref}><p className="live-note">Ninguém no site nos últimos 5 minutos. As sessões da janela continuam na lista.</p></div>;
-  const perRow = Math.floor((ROOM_W - 16) / SLOT);
-  const roomLeft = index => (index % columns) * (ROOM_W + GAP);
-  const roomTop = index => Math.floor(index / columns) * (ROOM_H + GAP);
+  // Screens grow to fill the row (up to ROOM_MAX), keeping the phone proportion, so few pages leave no empty band.
+  const fit = Math.max(1, Math.min(columns, rooms.length));
+  const roomW = Math.min(ROOM_MAX, Math.floor((width - (fit - 1) * GAP) / fit)) || ROOM_W;
+  const roomH = Math.round(roomW * ROOM_H / ROOM_W);
+  const perRow = Math.floor((roomW - 16) / SLOT);
+  const roomLeft = index => (index % columns) * (roomW + GAP);
+  const roomTop = index => Math.floor(index / columns) * (roomH + GAP);
   const slots = new Map();
   const placed = present.map(session => {
     const key = rooms.includes(roomOf(session)) ? roomOf(session) : 'other';
@@ -143,7 +147,7 @@ function ScreensBoard({sessions, pages, now, onSelect, pageName, bursts}) {
     return {session, index: rooms.indexOf(key), slot};
   });
   const rows = Math.ceil(rooms.length / columns);
-  return <div ref={ref} className="live-board" style={{height: rows * (ROOM_H + GAP) - GAP, width: '100%'}}>
+  return <div ref={ref} className="live-board" style={{height: rows * (roomH + GAP) - GAP, width: '100%'}}>
     {width > 0 && <>
       {rooms.map((key, index) => {
         const signal = key.startsWith('signal:') ? key.slice(7) : '';
@@ -151,7 +155,7 @@ function ScreensBoard({sessions, pages, now, onSelect, pageName, bursts}) {
         const path = key.startsWith('page:') ? key.slice(5) : '';
         const card = pages[path] || {};
         const label = signal ? SIGNAL_ROOMS[signal] : key === 'other' ? 'Outras páginas' : pageName(path);
-        return <div key={key} className={`live-room${signal ? ` is-signal is-${signal}` : ''}`} style={{left: roomLeft(index), top: roomTop(index), width: ROOM_W, height: ROOM_H}}>
+        return <div key={key} className={`live-room${signal ? ` is-signal is-${signal}` : ''}`} style={{left: roomLeft(index), top: roomTop(index), width: roomW, height: roomH}}>
           <span className="live-room__label" title={path || label}><b>{label}</b>{path && <small>{path}</small>}</span>
           <span className="live-room__count">{slots.get(key) || 0}</span>
           <div className="live-screen">
@@ -164,7 +168,7 @@ function ScreensBoard({sessions, pages, now, onSelect, pageName, bursts}) {
       {placed.map(({session, index, slot}) => {
         const visible = slot < perRow * 4;
         const left = roomLeft(index) + 10 + (slot % perRow) * SLOT;
-        const top = roomTop(index) + ROOM_H - 40 - Math.floor(slot / perRow) * SLOT;
+        const top = roomTop(index) + roomH - 40 - Math.floor(slot / perRow) * SLOT;
         return <button key={session.session_id} type="button" className={`live-person${session.active ? '' : ' is-idle'}`}
           style={{left, top, opacity: visible ? undefined : 0, pointerEvents: visible ? undefined : 'none', animationDelay: `${(slot % 5) * .3}s`}}
           title={`${session.origin_label} · ${pageName(session.current_path)}${session.signals.length ? ` · ${session.signals.map(item => item.label).join(', ')}` : ''}`}
@@ -176,7 +180,7 @@ function ScreensBoard({sessions, pages, now, onSelect, pageName, bursts}) {
         const index = rooms.indexOf(burst.room) >= 0 ? rooms.indexOf(burst.room) : rooms.indexOf('other');
         if (index < 0) return null;
         const Icon = SIGNAL_ICONS[burst.kind];
-        return <span key={burst.id} className={`live-burst is-${burst.kind}`} style={{left: roomLeft(index) + ROOM_W / 2, top: roomTop(index) + ROOM_H - 70}}>
+        return <span key={burst.id} className={`live-burst is-${burst.kind}`} style={{left: roomLeft(index) + roomW / 2, top: roomTop(index) + roomH - 70}}>
           <Icon size={14}/>{burst.label}</span>;
       })}
     </>}
@@ -371,9 +375,9 @@ export function Live({csrf, canEdit = false}) {
         {gone.length > 0 && <><h2>Já saíram <span>{gone.length}</span></h2>{rows(gone)}</>}
         {robots.length > 0 && !onlySignals && <div className="live-robots">
           <button type="button" className="live-robots__toggle" aria-expanded={robotsOpen} onClick={() => setRobotsOpen(open => !open)}>
-            <Zap size={16}/> Robôs e acessos internos <span>{robots.length}</span><ChevronDown size={16} className={robotsOpen ? 'is-open' : ''}/></button>
+            <Zap size={16}/> Robôs <span>{robots.length}</span><ChevronDown size={16} className={robotsOpen ? 'is-open' : ''}/></button>
           {robotsOpen && rows(robots)}
-          <small className="live-note">Robôs declarados e navegadores automatizados são marcados na coleta; “sem sinais de pessoa” são sessões com 3 ou mais páginas sem rolagem, clique nem tempo ativo; acessos ao /admin são da equipe do site.</small>
+          <small className="live-note">Robôs declarados e navegadores automatizados são marcados na coleta; “sem sinais de pessoa” são sessões com 3 ou mais páginas sem rolagem, clique nem tempo ativo. Acessos ao /admin são da equipe do site e não aparecem.</small>
         </div>}
         {body.truncated && <small className="live-note">Mostrando as 300 sessões mais recentes.</small>}
       </aside>

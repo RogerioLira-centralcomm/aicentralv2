@@ -1,6 +1,6 @@
 from datetime import datetime, timedelta, timezone
 
-from aicentralv2.cadu_connect.reports_site_robots import arrival_of, classify, robots_report
+from aicentralv2.cadu_connect.reports_site_robots import ai_entry, ai_report, arrival_of, classify, llm_of, robots_report
 from aicentralv2.cadu_connect.reports_tech import bot_identity
 
 NOW = datetime(2026, 12, 17, 15, 0, tzinfo=timezone.utc)
@@ -17,8 +17,7 @@ def test_robot_names_and_why_they_visit():
     assert bot_identity('Mozilla/5.0 (Linux; Android 10; Cubot X30) Chrome/120 Mobile') == ('', '')
 
 
-def test_sessions_are_classified_by_mark_admin_area_or_silence():
-    assert classify({'internal': True, 'bot': 'crawler'}) == ('Acesso interno (admin)', 'internal')
+def test_sessions_are_classified_by_mark_or_silence():
     assert classify({'bot': 'crawler', 'bot_name': 'Googlebot', 'bot_group': 'search'}) == ('Googlebot', 'search')
     assert classify({'bot': 'automation'}) == ('Navegador automatizado', 'automation')   # marked before names were kept
     assert classify({}) == ('Sem sinais de pessoa', 'suspect')
@@ -57,3 +56,38 @@ def test_report_groups_robots_pages_and_arrivals():
     assert report['arrivals'][0]['example']['landing']
     ad = next(item for item in report['arrivals'] if item['arrival'].startswith('Clique em anúncio'))
     assert ad['robots'] == ['Chrome sem tela'] and ad['example']['ad_click'] is True
+
+
+def test_daily_robots_split_by_group():
+    sessions = [{'session_id': 'a', 'bot': 'crawler', 'bot_name': 'Googlebot', 'bot_group': 'search', 'views': 1, 'first_at': NOW, 'last_at': NOW},
+                {'session_id': 'b', 'bot': 'crawler', 'bot_name': 'GPTBot', 'bot_group': 'ai', 'views': 1, 'first_at': NOW, 'last_at': NOW}]
+    assert robots_report(sessions, [], [], 10)['daily'] == [{'day': '2026-12-17', 'sessions': 2, 'search': 1, 'ai': 1}]
+
+
+def test_llm_names_and_how_the_context_came_in():
+    assert llm_of('chatgpt.com') == ('chatgpt', 'ChatGPT')
+    assert llm_of('www.perplexity.ai') == ('perplexity', 'Perplexity')
+    assert llm_of('chat.deepseek.com') == ('deepseek', 'DeepSeek')
+    assert llm_of('google.com') is None and llm_of('bardahl.com') is None
+    assert ai_entry({'utm_source': 'chatgpt.com'}) == 'Link citado na resposta (marcado pela IA)'
+    assert ai_entry({'utm_source': 'chatgpt.com', 'referrer_host': 'chatgpt.com'}) == 'Link citado na resposta, clicado no site da IA'
+    assert ai_entry({'referrer_host': 'perplexity.ai'}) == 'Clique vindo do site da IA'
+
+
+def test_ai_report_counts_visits_pages_and_leads_per_assistant():
+    firsts = [{'session_id': 'a', 'landing': '/cbm/calendario-escolar/', 'utm_source': 'chatgpt.com', 'title': 'Calendário', 'occurred_at': NOW},
+              {'session_id': 'b', 'landing': '/cbm/calendario-escolar/', 'utm_source': 'chatgpt.com', 'occurred_at': NOW},
+              {'session_id': 'c', 'landing': '/', 'referrer_host': 'perplexity.ai', 'occurred_at': NOW},
+              {'session_id': 'd', 'landing': '/', 'referrer_host': 'bardahl.com', 'occurred_at': NOW}]       # not an AI
+    events = [{'session_id': 'a', 'event_kind': 'page_view', 'path': '/cbm/calendario-escolar/', 'site_host': 'redebatista.com'},
+              {'session_id': 'a', 'event_kind': 'page_view', 'path': '/matricula', 'site_host': 'redebatista.com'},
+              {'session_id': 'a', 'event_kind': 'whatsapp_click', 'path': '/matricula', 'site_host': 'redebatista.com'},
+              {'session_id': 'c', 'event_kind': 'form_submit', 'path': '/admin/login', 'site_host': 'redebatista.com'}]   # login is not a lead
+    report = ai_report(firsts, events)
+    assert report['totals'] == {'sessions': 3, 'converted': 1, 'rate': 33.3, 'agents': 2}
+    chatgpt = report['agents'][0]
+    assert (chatgpt['name'], chatgpt['sessions'], chatgpt['converted'], chatgpt['depth']) == ('ChatGPT', 2, 1, 1.5)
+    assert chatgpt['leads'] == [{'type': 'whatsapp', 'label': 'WhatsApp', 'count': 1}]
+    assert report['pages'][0] == {'path': '/cbm/calendario-escolar/', 'title': 'Calendário', 'sessions': 2, 'converted': 1,
+                                  'agents': ['ChatGPT'], 'depth': 1.5, 'rate': 50.0}
+    assert report['daily'] == [{'day': '2026-12-17', 'chatgpt': 2, 'perplexity': 1}]

@@ -125,7 +125,8 @@ def summarize(sessions_events, site_host, now):
     strength = lambda row: SIGNAL_ORDER.index(row['signals'][0]['kind']) if row['signals'] else len(SIGNAL_ORDER)
     people = sorted([row for row in rows if not row['bot']],
                     key=lambda row: (strength(row), not row['active'], _neg(row['last_seen_at'])))
-    robots = sorted([row for row in rows if row['bot']], key=lambda row: _neg(row['last_seen_at']))
+    # The site's own team in the admin area is neither a person nor a robot: left out of Ao vivo.
+    robots = sorted([row for row in rows if row['bot'] and row['bot'] != 'internal'], key=lambda row: _neg(row['last_seen_at']))
     return people, robots
 
 

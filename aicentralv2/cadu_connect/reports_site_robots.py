@@ -2,9 +2,13 @@
 
 Read-only over the Super Tag events. Only robots that run the page are seen (link previews, headless browsers,
 some crawlers): most crawlers never execute JavaScript, so they reach the site's server logs, not the tag.
-A session is a robot when the collector marked it, when it opened the site's admin area (the site's own team), or
-when it loaded several pages with no sign of a person (same rule as the Ao vivo list).
+A session is a robot when the collector marked it or when it loaded several pages with no sign of a person (same
+rule as the Ao vivo list). Sessions in the site's admin area are the site's own team: left out entirely.
+The AI section is about people: visits that arrived from an AI assistant's answer (which assistant, which page it
+cited, how the link came, what the person did next).
 """
+import re
+
 from datetime import datetime, timedelta, timezone
 
 from flask import abort, jsonify, request
@@ -18,7 +22,23 @@ PERIODS = {1, 7, 30}
 SAO_PAULO = timezone(timedelta(hours=-3))
 MAX_ROBOT_SESSIONS = 5000
 INTERNAL_SQL = r'^/(wp-admin|wp-login|admin|cpanel)(/|$|\.)'
-GROUP_LABELS = {**BOT_GROUPS, 'internal': 'Acesso interno', 'suspect': 'Sem sinais de pessoa'}
+GROUP_LABELS = {**BOT_GROUPS, 'suspect': 'Sem sinais de pessoa'}
+# AI assistants that send people with a link in the answer: referrer host or utm_source (ChatGPT tags cited links
+# with utm_source=chatgpt.com). Wider than the flow catalog, which only has blocks for ChatGPT, Gemini and Claude.
+LLMS = (
+    ('chatgpt', 'ChatGPT', ('chatgpt.com', 'chat.openai.com', 'openai.com'), ('chatgpt', 'openai')),
+    ('gemini', 'Gemini', ('gemini.google.com', 'bard.google.com'), ('gemini', 'bard')),
+    ('claude', 'Claude', ('claude.ai',), ('claude', 'anthropic')),
+    ('perplexity', 'Perplexity', ('perplexity.ai',), ('perplexity',)),
+    ('copilot', 'Copilot', ('copilot.microsoft.com', 'copilot.cloud.microsoft'), ('copilot',)),
+    ('deepseek', 'DeepSeek', ('chat.deepseek.com', 'deepseek.com'), ('deepseek',)),
+    ('grok', 'Grok', ('grok.com', 'x.ai'), ('grok',)),
+    ('meta_ai', 'Meta AI', ('meta.ai',), ('meta.ai', 'metaai')),
+    ('mistral', 'Le Chat (Mistral)', ('chat.mistral.ai',), ('mistral', 'lechat')),
+)
+LLM_COLORS = {'chatgpt': '#10a37f', 'gemini': '#1a73e8', 'claude': '#d97757', 'perplexity': '#20808d', 'copilot': '#7a5af8',
+              'deepseek': '#4d6bfe', 'grok': '#344054', 'meta_ai': '#0866ff', 'mistral': '#f79009'}
+_LLM_PATTERN = '|'.join(re.escape(token) for _, _, domains, names in LLMS for token in (*domains, *names))
 MARK_NAMES = {'crawler': ('Robô declarado', 'other'), 'automation': ('Navegador automatizado', 'automation')}
 
 # One row per session in the period, with what classifies it; the HAVING keeps only robot sessions.
@@ -32,10 +52,10 @@ _SESSIONS_SQL = '''
     FROM cadu_reports_supertag_events
     WHERE site_id=%(site)s AND occurred_at>=%(since)s AND expires_at>NOW()
     GROUP BY session_id
-    HAVING MAX(event_data->>'bot') IS NOT NULL OR BOOL_OR(page_path ~* %(internal)s)
+    HAVING NOT BOOL_OR(page_path ~* %(internal)s) AND (MAX(event_data->>'bot') IS NOT NULL
         OR (NOT BOOL_OR(event_kind = ANY(%(human)s))
             AND COUNT(DISTINCT page_path) FILTER (WHERE event_kind='page_view')>=%(min_pages)s
-            AND MIN(occurred_at) <= %(settled)s)
+            AND MIN(occurred_at) <= %(settled)s))
     ORDER BY MAX(occurred_at) DESC LIMIT %(limit)s'''
 
 _PEOPLE_SQL = '''SELECT COUNT(DISTINCT session_id)::int AS sessions FROM cadu_reports_supertag_events
@@ -60,10 +80,105 @@ _HITS_SQL = '''
     GROUP BY session_id,page_path'''
 
 
+# First page of each visit that names an AI assistant in the referrer or the campaign tags.
+_AI_FIRSTS_SQL = f'''
+    WITH firsts AS (
+        SELECT DISTINCT ON (session_id) session_id,page_path AS landing,NULLIF(LOWER(referrer_host),'') AS referrer_host,
+            NULLIF(LOWER(attribution->>'utm_source'),'') AS utm_source,NULLIF(LOWER(attribution->>'utm_medium'),'') AS utm_medium,
+            NULLIF(event_data->>'title','') AS title,occurred_at
+        FROM cadu_reports_supertag_events
+        WHERE site_id=%(site)s AND occurred_at>=%(since)s AND expires_at>NOW() AND event_kind='page_view'
+        ORDER BY session_id,occurred_at,id
+    )
+    SELECT * FROM firsts WHERE COALESCE(referrer_host,'') ~ %(llm)s OR COALESCE(utm_source,'') ~ %(llm)s'''
+# What those visits did next: pages opened and lead actions (same rules as the Conversões panel).
+_AI_EVENTS_SQL = '''
+    SELECT e.session_id,e.event_kind,e.page_path AS path,e.event_data->>'channel' AS channel,e.event_data->>'link_host' AS link_host,
+        s.allowed_host AS site_host
+    FROM cadu_reports_supertag_events e JOIN cadu_reports_supertag_sites s ON s.id=e.site_id
+    WHERE e.site_id=%(site)s AND e.occurred_at>=%(since)s AND e.expires_at>NOW() AND e.session_id::text = ANY(%(sessions)s)
+      AND e.event_kind IN ('page_view','conversion','form_submit','whatsapp_click','contact_click','outbound_click')'''
+
+
+def llm_of(value):
+    """(id, name) of the AI assistant a referrer host or utm_source names, or None."""
+    value = str(value or '').lower().strip(' .').removeprefix('www.')
+    if not value:
+        return None
+    for key, name, domains, names in LLMS:
+        if value in names or any(value == domain or value.endswith('.' + domain) for domain in domains):
+            return key, name
+    return None
+
+
+def ai_entry(row):
+    """How the AI context reached the site: the cited link carried the assistant's tag, the click came from its web
+    page (referrer), or both."""
+    tagged, referred = llm_of(row.get('utm_source')), llm_of(row.get('referrer_host'))
+    if tagged and referred:
+        return 'Link citado na resposta, clicado no site da IA'
+    if tagged:
+        return 'Link citado na resposta (marcado pela IA)'
+    return 'Clique vindo do site da IA'
+
+
+def ai_report(firsts, events):
+    """Visits sent by AI assistants: per assistant, the pages they cited, how the link came, depth and leads."""
+    from .reports_conversion_panel import TYPES, action_type
+    by_session = {}
+    for event in events:
+        by_session.setdefault(str(event['session_id']), []).append(event)
+    agents, pages, entries, daily = {}, {}, {}, {}
+    total = converted = 0
+    for row in firsts:
+        found = llm_of(row.get('utm_source')) or llm_of(row.get('referrer_host'))
+        if not found:
+            continue
+        key, name = found
+        session = str(row['session_id'])
+        visited = {event['path'] for event in by_session.get(session, []) if event['event_kind'] == 'page_view'}
+        leads = sorted({kind for event in by_session.get(session, [])
+                        for outcome, kind in [action_type(event) or ('', '')] if outcome == 'lead'})
+        total += 1
+        converted += bool(leads)
+        agent = agents.setdefault(key, {'agent': key, 'name': name, 'color': LLM_COLORS.get(key, '#667085'), 'sessions': 0,
+                                        'converted': 0, 'pages_viewed': 0, '_landings': {}, '_leads': {}})
+        agent['sessions'] += 1
+        agent['converted'] += bool(leads)
+        agent['pages_viewed'] += max(1, len(visited))
+        agent['_landings'][row['landing']] = agent['_landings'].get(row['landing'], 0) + 1
+        for kind in leads:
+            agent['_leads'][kind] = agent['_leads'].get(kind, 0) + 1
+        page = pages.setdefault(row['landing'], {'path': row['landing'], 'title': row.get('title'), 'sessions': 0, 'converted': 0,
+                                                 'pages_viewed': 0, 'agents': set()})
+        page['sessions'] += 1
+        page['converted'] += bool(leads)
+        page['pages_viewed'] += max(1, len(visited))
+        page['agents'].add(name)
+        page['title'] = page['title'] or row.get('title')
+        how = ai_entry(row)
+        entries[how] = entries.get(how, 0) + 1
+        day = row['occurred_at'].astimezone(SAO_PAULO).date().isoformat()
+        daily.setdefault(day, {})[key] = daily.setdefault(day, {}).get(key, 0) + 1
+    rate = lambda part, whole: round(part * 100 / whole, 1) if whole else 0
+    agent_rows = [{**{k: v for k, v in item.items() if not k.startswith('_')},
+                   'rate': rate(item['converted'], item['sessions']), 'depth': round(item['pages_viewed'] / item['sessions'], 1),
+                   'landings': [{'value': value, 'count': count} for value, count in sorted(item['_landings'].items(), key=lambda pair: -pair[1])[:5]],
+                   'leads': [{'type': kind, 'label': TYPES[kind], 'count': count} for kind, count in sorted(item['_leads'].items(), key=lambda pair: -pair[1])]}
+                  for item in sorted(agents.values(), key=lambda item: -item['sessions'])]
+    return {
+        'totals': {'sessions': total, 'converted': converted, 'rate': rate(converted, total), 'agents': len(agent_rows)},
+        'agents': agent_rows,
+        'pages': [{**{k: v for k, v in page.items() if k != 'pages_viewed'}, 'agents': sorted(page['agents']),
+                   'depth': round(page['pages_viewed'] / page['sessions'], 1), 'rate': rate(page['converted'], page['sessions'])}
+                  for page in sorted(pages.values(), key=lambda item: (-item['sessions'], -item['converted']))[:20]],
+        'entries': [{'entry': how, 'sessions': count} for how, count in sorted(entries.items(), key=lambda pair: -pair[1])],
+        'daily': [{'day': day, **counts} for day, counts in sorted(daily.items())],
+    }
+
+
 def classify(row):
     """(name, group) of a robot session: the robot the collector named, the admin team, or no sign of a person."""
-    if row.get('internal'):
-        return 'Acesso interno (admin)', 'internal'
     if row.get('bot'):
         if row.get('bot_name'):
             return row['bot_name'], row.get('bot_group') or 'other'
@@ -125,7 +240,7 @@ def robots_report(sessions, landings, hits, people_sessions):
             page['sessions'] += 1
             page['robots'].add(name)
         day = row['first_at'].astimezone(SAO_PAULO).date().isoformat()
-        daily[day] = daily.get(day, 0) + 1
+        daily.setdefault(day, {})[group] = daily.setdefault(day, {}).get(group, 0) + 1
     top = lambda counts, size: [{'value': value, 'count': count} for value, count in sorted(counts.items(), key=lambda item: -item[1])[:size]]
     robot_rows = []
     for robot in sorted(robots.values(), key=lambda item: -item['sessions']):
@@ -142,7 +257,7 @@ def robots_report(sessions, landings, hits, people_sessions):
         'robots': robot_rows,
         'pages': [{**page, 'robots': sorted(page['robots'])} for page in sorted(pages.values(), key=lambda item: -item['views'])[:15]],
         'arrivals': [{**item, 'robots': sorted(item['robots'])} for item in sorted(arrivals.values(), key=lambda item: -item['sessions'])[:10]],
-        'daily': [{'day': day, 'sessions': count} for day, count in sorted(daily.items())],
+        'daily': [{'day': day, 'sessions': sum(counts.values()), **counts} for day, counts in sorted(daily.items())],
     }
 
 
@@ -170,6 +285,9 @@ def register(bp):
         hits = _rows(_HITS_SQL, {**scope, 'sessions': ids}) if ids else []
         people = _rows(_PEOPLE_SQL, scope)[0]['sessions']
         report = robots_report(sessions, landings, hits, people)
-        return jsonify(days=days, generated_at=now.isoformat(), truncated=len(sessions) >= MAX_ROBOT_SESSIONS,
+        firsts = _rows(_AI_FIRSTS_SQL, {**scope, 'llm': _LLM_PATTERN})
+        ai_ids = [str(row['session_id']) for row in firsts]
+        ai = ai_report(firsts, _rows(_AI_EVENTS_SQL, {**scope, 'sessions': ai_ids}) if ai_ids else [])
+        return jsonify(ai=ai, days=days, generated_at=now.isoformat(), truncated=len(sessions) >= MAX_ROBOT_SESSIONS,
                        note='A Super Tag só vê robôs que abrem a página no navegador; a maioria dos rastreadores '
                             'não executa a página e aparece apenas nos registros do servidor do site.', **report)

@@ -333,7 +333,7 @@ async function main() {
     assert.equal(await page.getByText(/sem ID de 10 dígitos/).count(), 0,
       'contas inválidas desativadas não bloqueiam nem confundem uma integração válida');
 
-    await page.getByRole('link', {name: 'Super Tag'}).click();
+    await page.getByRole('link', {name: 'Sites e domínios'}).click();
     await page.getByRole('button', {name: 'Conectar site'}).first().click();
     await page.getByLabel('Endereço do site').fill('https://example.test');
     await page.getByRole('button', {name: 'Verificar'}).click();

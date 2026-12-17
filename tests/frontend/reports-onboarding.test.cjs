@@ -42,9 +42,9 @@ const boot = {ready: true, features: {}, csrf: 't', reports: [], link_tests: [],
     // One scene is missing on purpose: its chapter keeps a brand block instead of a broken image.
     await page.route('**/onb-3-midia.webp', route => route.fulfill({status: 404}));
     await page.goto(`http://127.0.0.1:${server.address().port}/connect/app/overview`);
-    // A tela fica logo abaixo de Visão geral, na barra lateral.
+    // O passeio fica no rodapé da barra lateral; o menu começa por Visão geral e as Jornadas.
     const links = await page.getByRole('navigation', {name: /Seções do Reports/}).getByRole('link').allTextContents();
-    assert.deepEqual(links.slice(0, 2).map(text => text.trim()), ['Visão geral', 'Conhecer o Reports']);
+    assert.deepEqual(links.slice(0, 2).map(text => text.trim()), ['Visão geral', 'Fluxos']);
     await page.getByRole('link', {name: 'Conhecer o Reports'}).click();
     await page.waitForURL('**/connect/app/onboarding**');
     await page.getByRole('heading', {name: 'Boas-vindas ao Reports', level: 2}).waitFor();

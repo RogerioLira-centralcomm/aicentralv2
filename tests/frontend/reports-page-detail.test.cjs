@@ -156,7 +156,7 @@ async function main() {
 
   // The old address lands on Site & Jornada → Páginas, a table of every page that opens the page view.
   await page.goto(`${base}/connect/app/pages`);
-  await page.getByRole('heading', {name: 'Páginas'}).waitFor();
+  await page.getByRole('heading', {name: 'Páginas', level: 1}).waitFor();
   assert.match(page.url(), /\/connect\/app\/journey\/pages/, 'endereço antigo redireciona');
   await page.getByRole('link', {name: '/lp/verao'}).waitFor();
   const href = await page.getByRole('link', {name: '/lp/verao'}).getAttribute('href');

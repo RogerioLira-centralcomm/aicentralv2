@@ -10,7 +10,7 @@ import {SuperTagPage} from './SuperTagPage.jsx';
 import {CAMPAIGN_STATUS, ClientsAccounts, NewClientButton, Status as CampaignStatus, channelLabel} from './ClientsAccounts.jsx';
 import {UnlinkedGoogleCampaigns} from './GoogleCampaignLinks.jsx';
 import {SharedReports} from './SharedReports.jsx';
-import React, {useEffect, useMemo, useState} from 'react';
+import React, {useEffect, useMemo, useRef, useState} from 'react';
 import {createRoot} from 'react-dom/client';
 import {SolutionSidebar} from '../cadu-design-system/components/SolutionSidebar.jsx';
 import {Button as UntitledButton} from '../cadu-design-system/untitled-kit/button.tsx';
@@ -226,7 +226,13 @@ function App() {
   }, [data?.client?.client_id, data?.ready, customer]);
   const siteRoute = Boolean(data?.ready) && route.scope === 'site';
   // Sites are loaded on every screen: the sidebar always shows the client's site, the header repeats it where it filters.
-  const [siteList] = useApi(data?.ready && customer ? apiUrl('/supertag/sites', {for_client: data?.client?.client_id, customer_id: customer}) : '');
+  const [siteList, reloadSites] = useApi(data?.ready ? apiUrl('/supertag/sites', {for_client: data?.client?.client_id, customer_id: customer}) : '');
+  // The sidebar keeps the list for every page; entering a site page reads it again so a site just created shows up.
+  const firstSiteLoad = useRef(true);
+  useEffect(() => {
+    if (firstSiteLoad.current) {firstSiteLoad.current = false; return;}
+    if (route.scope === 'site') reloadSites();
+  }, [route.path]);
   const sites = (siteList.body?.sites || []).filter(item => !item.revoked_at);
   useEffect(() => {
     if (!siteList.body || siteList.loading) return;

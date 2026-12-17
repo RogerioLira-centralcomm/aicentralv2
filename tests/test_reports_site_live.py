@@ -33,19 +33,25 @@ def test_a_silent_single_page_is_a_person_but_a_silent_crawl_is_not():
     assert bot_kind([event('page_view', '/', bot='crawler')], NOW) == 'crawler'
 
 
-def test_steps_fold_repeated_views_and_map_the_exit_to_the_flow():
-    nodes = [{'id': 'cbm', 'type': 'page', 'path': '/cbm/'},
-             {'id': 'saida', 'type': 'conversion', 'kind': 'conversion.outbound', 'target_host': 'inscricao.edu.br'}]
+def test_steps_fold_repeated_views_and_mark_conversion_signals():
     steps = session_steps([event('page_view', '/cbm/', 1), event('page_view', '/cbm/', 2), event('page_leave', '/cbm/', 3, duration_ms=12000),
-                           event('outbound_click', '/cbm/', 4, link_host='inscricao.edu.br')], nodes, 'site.com')
-    assert [(step['kind'], step['node_id']) for step in steps] == [('page_view', 'cbm'), ('outbound_click', 'saida')]
-    assert steps[0]['seconds'] == 12 and steps[1]['target_host'] == 'inscricao.edu.br'
+                           event('outbound_click', '/cbm/', 4, link_host='www.Inscricao.escola.edu.br'),
+                           event('outbound_click', '/cbm/', 5, link_host='instagram.com'),
+                           event('whatsapp_click', '/cbm/', 6)], 'escola.com.br')
+    assert [(step['kind'], step.get('signal')) for step in steps] == [
+        ('page_view', None), ('outbound_click', 'signup'), ('outbound_click', None), ('whatsapp_click', 'whatsapp')]
+    assert steps[0]['seconds'] == 12 and steps[1]['target_host'] == 'inscricao.escola.edu.br'
 
 
-def test_people_and_robots_are_returned_apart():
-    people, robots = summarize({'p': [event('page_view', '/', 1, session_id='p', os='iOS', browser='Instagram')],
-                                'r': [event('page_view', '/', 2, session_id='r', bot='crawler')]}, [], 'site.com', NOW)
-    assert [row['session_id'] for row in people] == ['p'] and people[0]['device']['browser'] == 'Instagram'
+def test_people_with_conversion_signals_come_first_and_robots_apart():
+    people, robots = summarize({
+        'online': [event('page_view', '/', 290, session_id='online', os='iOS', browser='Instagram')],
+        'whats': [event('page_view', '/', 10, session_id='whats'), event('whatsapp_click', '/', 11, session_id='whats')],
+        'signup': [event('page_view', '/', 5, session_id='signup'), event('outbound_click', '/', 6, session_id='signup', link_host='matricula.site.com')],
+        'robot': [event('page_view', '/', 2, session_id='robot', bot='crawler')]}, 'site.com', NOW)
+    assert [row['session_id'] for row in people] == ['signup', 'whats', 'online']
+    assert people[0]['signals'] == [{'kind': 'signup', 'label': 'Foi se inscrever'}]
+    assert people[2]['active'] and people[2]['device']['browser'] == 'Instagram'
     assert [row['bot'] for row in robots] == ['crawler'] and robots[0]['bot_label'] == 'Robô declarado'
 
 
@@ -53,3 +59,8 @@ def test_phone_brands_with_bot_in_the_name_are_people():
     assert bot_from_user_agent('Mozilla/5.0 (Linux; Android 11; Cubot Note 20 Pro) AppleWebKit/537.36 Chrome/120 Mobile Safari/537.36') == ''
     assert bot_from_user_agent('Mozilla/5.0 (compatible; bingbot/2.0; +http://www.bing.com/bingbot.htm)') == 'crawler'
     assert bot_from_user_agent('Mozilla/5.0 (compatible; YandexBot/3.0)') == 'crawler'
+
+
+def test_admin_sessions_are_internal_not_people():
+    assert bot_kind([event('page_view', '/admin/login', 1), event('click', '/admin/login', 2)], NOW) == 'internal'
+    assert bot_kind([event('page_view', '/administracao-escolar', 1), event('scroll_depth', '/administracao-escolar', 2)], NOW) == ''

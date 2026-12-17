@@ -233,6 +233,9 @@ register_flow_pages(bp)
 from .reports_site_live import register as register_site_live
 register_site_live(bp)
 
+from .reports_site_robots import register as register_site_robots
+register_site_robots(bp)
+
 from .reports_flow_generator import register as register_flow_generator
 register_flow_generator(bp)
 

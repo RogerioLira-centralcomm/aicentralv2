@@ -416,6 +416,8 @@ def _event(raw, site):
         bot = tech.bot_from_user_agent(user_agent, data.get('auto') is True) if has_request_context() else ''
         if bot:
             clean_data['bot'] = bot
+            # Which robot and why it visits (search, AI, SEO, link preview...), for the robots panel.
+            clean_data['bot_name'], clean_data['bot_group'] = tech.bot_identity(user_agent, data.get('auto') is True)
     elif kind == 'visibility':
         element_id = data.get('element_id')
         ratio = data.get('ratio')

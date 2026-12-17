@@ -5,6 +5,7 @@ import {apiUrl, useApi} from '../../shell/useApi.js';
 import {EmptyState, ErrorState, LoadingState} from '../../shell/primitives.jsx';
 import {number} from '../shared.jsx';
 import {json} from '../../reportsCommon.jsx';
+import {RobotsPanel} from './Robots.jsx';
 import './live.css';
 
 /**
@@ -317,6 +318,7 @@ export function Live({csrf, canEdit = false}) {
   const [selected, setSelected] = useState('');
   const [onlySignals, setOnlySignals] = useState(false);
   const [robotsOpen, setRobotsOpen] = useState(false);
+  const [view, setView] = useState('people');
   const [state, retry] = useApi(scope.site ? apiUrl(`/supertag/sites/${scope.site}/live`, {minutes}) : '');
   const now = useNow();
   useEffect(() => {const timer = setInterval(retry, REFRESH_MS); return () => clearInterval(timer);}, [retry]);
@@ -348,17 +350,21 @@ export function Live({csrf, canEdit = false}) {
   const rows = items => <ul>{items.map(session => <SessionRow key={session.session_id} session={session} selected={session.session_id === chosen?.session_id} onSelect={pick} now={now} pageName={pageName}/>)}</ul>;
   const missing = Object.entries(pages).filter(([, card]) => !card.image_url).map(([path]) => path);
   return <div className="live-page">
-    <div className="live-summary" role="status">
+    <div className="live-views" role="tablist" aria-label="O que ver">
+      <button type="button" role="tab" aria-selected={view === 'people'} onClick={() => setView('people')}>Pessoas</button>
+      <button type="button" role="tab" aria-selected={view === 'robots'} onClick={() => setView('robots')}>Robôs</button>
+    </div>
+    {view === 'people' && <div className="live-summary" role="status">
       <span><b>{number(body.totals.people_active)}</b> online agora</span>
       <span><b>{number(body.totals.people)}</b> pessoas em {body.window_minutes} min</span>
       <button type="button" className={`live-summary__signal${onlySignals ? ' is-on' : ''}`} aria-pressed={onlySignals} onClick={() => setOnlySignals(value => !value)}>
         <b>{number(body.totals.people_with_signal)}</b> com sinal de conversão</button>
       <span><b>{number(body.totals.people_returning || 0)}</b> voltaram</span>
-      <span><b>{number(body.totals.robots)}</b> robôs agrupados</span>
+      <button type="button" className={`live-summary__robots${view === 'robots' ? ' is-on' : ''}`} onClick={() => setView('robots')}><b>{number(body.totals.robots)}</b> robôs agrupados</button>
       <label>Janela <select value={minutes} onChange={event => setMinutes(Number(event.target.value))}>{[5, 15, 30, 60].map(value => <option key={value} value={value}>{value} min</option>)}</select></label>
       <small>Atualiza a cada 10 s{state.loading ? ' · atualizando…' : ''}</small>
-    </div>
-    <div className="live-columns">
+    </div>}
+    {view === 'robots' ? <RobotsPanel site={scope.site}/> : <div className="live-columns">
       <aside className="live-list" aria-label="Pessoas">
         {!listed.length && <p className="live-note">{onlySignals ? 'Ninguém com sinal de conversão nesta janela.' : 'Ninguém navegou no site nesta janela.'}</p>}
         {here.length > 0 && <><h2 className="is-online"><i/>Online agora <span>{here.length}</span></h2>{rows(here)}</>}
@@ -388,6 +394,6 @@ export function Live({csrf, canEdit = false}) {
         <h2>Conversões ao vivo <span>{body.totals.people_with_signal}</span></h2>
         <RisingSignals sessions={people} now={now} onSelect={pick} pageName={pageName} fresh={fresh.keys}/>
       </aside>
-    </div>
+    </div>}
   </div>;
 }

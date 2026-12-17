@@ -22,7 +22,8 @@ def test_python_matching_follows_the_destination():
     name = outbound_event_name('inscricao.escola.edu.br')
     assert match_flow_node(nodes, '/cbm/', 'site.com', 'click', name)['id'] == 'saida'
     assert match_flow_node(nodes, '/', 'site.com', 'click', 'outbound:outro.com') is None
-    assert match_flow_node(nodes, '/', 'site.com', 'click', None) is None
+    # An exit step never claims an ordinary click: it falls back to the page, as before.
+    assert match_flow_node(nodes, '/', 'site.com', 'click', None)['id'] == 'home'
     # A page view at / never lands on the exit step, which has no page of its own.
     assert match_flow_node(nodes, '/', 'site.com', 'page_view')['id'] == 'home'
 
@@ -68,3 +69,22 @@ def test_exit_click_is_mirrored_only_to_a_flow_with_that_exit_step():
     assert len(with_exit) == 1 and with_exit[0][4] == 'click' and with_exit[0][5] == 'outbound:inscricao.escola.edu.br'
     assert _fanout([EXIT], 'outro.com') == []
     assert _fanout([{'id': 'home', 'type': 'page', 'path': '/'}], 'inscricao.escola.edu.br') == []
+
+
+def test_ordinary_click_still_matches_the_page_it_happens_on():
+    nodes = [{'id': 'contato', 'type': 'page', 'path': '/contato'}, EXIT]
+    assert match_flow_node(nodes, '/contato', 'site.com', 'click', None)['id'] == 'contato'
+    assert match_flow_node(nodes, '/contato', 'site.com', 'click', 'botao_cta')['id'] == 'contato'
+
+
+def test_draft_keeps_out_a_domain_still_being_typed():
+    from aicentralv2 import create_app
+    from aicentralv2.config import DevelopmentConfig
+    from aicentralv2.cadu_connect.reports_flow import _normalize_flow_config
+    with create_app(DevelopmentConfig).test_request_context():
+        def saved(value):
+            config = {'schema_version': 3, 'nodes': [{'id': 'b', 'type': 'conversion', 'kind': 'conversion.outbound',
+                                                      'target_host': value}], 'edges': []}
+            return _normalize_flow_config(config, 'site.com')[0]['nodes'][0].get('target_host')
+        assert saved('WWW.Inscricao.Escola.edu.br') == 'inscricao.escola.edu.br'
+        assert saved('escola..edu.br') is None and saved('inscricao.') == 'inscricao' and saved('   ') is None

@@ -377,7 +377,7 @@ def register(bp):
         rows = page_influence(journeys, page_sessions, total_sessions, flow_paths, nodes_by_path, titles, compare=not truncated)
         off_flow = [row for row in rows if not row['in_flow'] and row['assisted'] + row['assisted_prior'] >= MIN_ASSISTED]
         used = {row['key'] for row in rows if row['in_flow']}
-        conversion_keys = {node_key(nodes_by_id[node_id]) for node_id in goal_ids}
+        conversion_keys = {node_key(nodes_by_id[node_id]) for node_id in goal_ids if nodes_by_id[node_id].get('path')}
         unused = [{'node_id': node['id'], 'title': node.get('title') or node['path'], 'path': node['path'], 'host': node.get('host'),
                    'key': key, 'sessions': page_sessions.get(key, 0)}
                   for key, node in sorted(nodes_by_path.items()) if key not in used and key not in conversion_keys]

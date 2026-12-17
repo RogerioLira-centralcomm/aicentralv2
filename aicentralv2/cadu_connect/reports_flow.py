@@ -584,9 +584,12 @@ def _normalize_flow_config(config, allowed_host):
             item['host'] = host
         if event_name:
             item['event_name'] = event_name
-        if node_type in ('event', 'conversion') and node.get('target_host'):
+        if node_type in ('event', 'conversion') and isinstance(node.get('target_host'), str) and node['target_host'].strip():
             # Exit step: counts the clicks from any page of the site to this domain (Super Tag outbound_click).
-            item['target_host'] = target_host({'target_host': _host(node['target_host'])})
+            # Drafts save while the domain is being typed; an incomplete value is kept out instead of failing.
+            candidate = target_host(node)
+            if re.fullmatch(r'(?=.{1,253}$)[a-z0-9][a-z0-9.-]*[a-z0-9]', candidate) and '..' not in candidate:
+                item['target_host'] = candidate
         for field in ('source','event','discoveryPageId','stepId','pageGroup','suggestedRole','groupId','stage','role','origin','role_source','pageType','pageTypeStatus','pathSource'):
             if isinstance(node.get(field), str):
                 item[field] = node[field][:120]
@@ -1301,7 +1304,7 @@ def register(bp):
                     -- so a visit to an address drawn as a page and as a conversion counts on both.
                     SELECT e.session_id,n.node_id,e.occurred_at FROM selected_events e
                     JOIN configured_nodes n ON {node_match_condition(canvas_event_name_expr)}
-                    WHERE (%s::int IS NULL OR e.flow_revision=%s) AND e.event_kind NOT IN ('page_leave','heartbeat','click')
+                    WHERE (%s::int IS NULL OR e.flow_revision=%s) AND e.event_kind NOT IN ('page_leave','heartbeat')
                 ), configured_edges AS (
                     SELECT * FROM jsonb_to_recordset(%s::jsonb) AS x(source_id TEXT,target_id TEXT)
                 ), reached AS (
@@ -2253,7 +2256,7 @@ def register(bp):
                     """+click_origin_sql('click_id')+""",'ref:'||NULLIF(LOWER(referrer_host),'')) AS origin
             FROM mapped
             WHERE event_kind IN ('page_view','conversion','error_view')
-                OR (node_id IS NOT NULL AND event_kind NOT IN ('heartbeat','page_leave','click'))
+                OR (node_id IS NOT NULL AND event_kind NOT IN ('heartbeat','page_leave'))
         ), hits AS (
             SELECT node_id,session_id,COUNT(*)::bigint AS events FROM visits
             WHERE node_id IS NOT NULL GROUP BY node_id,session_id

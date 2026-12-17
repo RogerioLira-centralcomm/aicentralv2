@@ -21,9 +21,9 @@ def normalize_host(host):
 
 
 def match_flow_node(candidates, path, host, kind, event_name=None):
-    if kind == 'click':
-        # Only exit clicks are steps: `outbound:<host>` matches the exit step to that domain, from any page
-        # unless the step names one.
+    if kind == 'click' and str(event_name or '').startswith(OUTBOUND_PREFIX):
+        # An exit click `outbound:<host>` matches the exit step to that domain, from any page unless the step
+        # names one. Other clicks keep matching the page they happen on.
         exits = [node for node in candidates if is_outbound(node) and is_measured(node)
                  and event_name == f'{OUTBOUND_PREFIX}{target_host(node)}'
                  and (not node.get('path') or normalize_path(node['path']) == normalize_path(path))

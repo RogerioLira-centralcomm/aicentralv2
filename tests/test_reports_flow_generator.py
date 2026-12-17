@@ -65,3 +65,11 @@ def test_meta_macro_in_the_source_still_counts_as_meta():
     assert _platform({'utm_source': '{site_source_name}'}) == 'meta'
     assert _platform({'utm_source': '{{site_source_name}}'}) == 'meta'
     assert _platform({'utm_source': 'parceiro'}) == 'campaign'
+
+
+def test_confirmation_pages_and_goal_hosts_are_strict():
+    from aicentralv2.cadu_connect.reports_flow_generator import THANKS
+    assert THANKS.search('/obrigado') and THANKS.search('/contato/obrigada/') and THANKS.search('/cadastro-sucesso')
+    assert not THANKS.search('/casos-de-sucesso') and not THANKS.search('/blog/obrigado-por-tudo-2025-retrospectiva')
+    assert exit_role('platform.escola.com.br', HOST) == 'related' and exit_role('leadership.org', HOST) == ''
+    assert exit_role('forms.parceiro.com', HOST) == 'goal'

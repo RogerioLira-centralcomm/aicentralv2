@@ -27,7 +27,7 @@ def tech_from_user_agent(user_agent):
 
 # Declared robots (search, ads review, SEO, AI crawlers, link previews, uptime and test tools) and HTTP libraries.
 _CRAWLERS = re.compile(
-    r'bot\b|bot/|crawler|spider|slurp|mediapartners|adsbot|google-inspectiontool|facebookexternalhit|facebookcatalog|'
+    r'(?<![a-z])bot\b|bot[/;)]|crawler|spider|slurp|mediapartners|adsbot|google-inspectiontool|facebookexternalhit|facebookcatalog|'
     r'bingpreview|embedly|whatsapp/|telegrambot|slackbot|discordbot|linkedinbot|pinterestbot|'
     r'ahrefs|semrush|mj12|dotbot|petalbot|bytespider|gptbot|chatgpt-user|oai-searchbot|claudebot|claude-user|'
     r'perplexity|ccbot|amazonbot|applebot|yandex|baiduspider|duckduckbot|sogou|seznam|'

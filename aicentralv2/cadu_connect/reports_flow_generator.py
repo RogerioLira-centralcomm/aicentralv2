@@ -27,7 +27,9 @@ SOURCE_KINDS = {'google': 'traffic.google_search', 'meta': 'traffic.meta', 'orga
                 'tiktok': 'traffic.tiktok', 'linkedin': 'traffic.linkedin', 'youtube': 'traffic.youtube',
                 'chatgpt': 'traffic.ai_chatgpt', 'claude': 'traffic.ai_claude', 'gemini': 'traffic.ai_gemini'}
 INTENT = re.compile(r'matricul|inscri|contato|fale-conosco|orcamento|agend|checkout|carrinho|cadastro|comprar|assin', re.I)
-THANKS = re.compile(r'obrigad|thank|sucesso|confirmac|confirmad', re.I)
+# Confirmation pages: the word is the whole last segment or its end ('/obrigado', '/cadastro-sucesso'), never a
+# page about success stories ('/casos-de-sucesso').
+THANKS = re.compile(r'(^|/)(obrigad[oa]s?|thank[-_]?you|thanks)(/|$)|(^|/)([a-z0-9]+[-_])?(sucesso|confirmacao|confirmado)$', re.I)
 # Exits that are not conversions: social profiles, maps, messengers, the platform's own app stores.
 NOT_GOAL_HOSTS = ('facebook.', 'instagram.', 'linkedin.', 'youtube.', 'youtu.be', 'twitter.', 'x.com', 'tiktok.',
                   'google.', 'goo.gl', 'apple.com', 'play.google', 'wa.me', 'whatsapp.', 'maps.', 'spotify.', 'pinterest.')
@@ -51,7 +53,8 @@ def _site_root(host):
     return named[-1] if named else ''
 
 
-GOAL_HOST = re.compile(r'inscri|matricul|processoseletivo|vestibular|checkout|pagamento|pagar|compra|agend|cadastro|lead|form', re.I)
+GOAL_HOST = re.compile(r'inscri|matricul|processoseletivo|vestibular|checkout|pagamento|pagar|compra|agend|cadastro|'
+                       r'(^|[.-])(leads?|forms?)([.-]|$)', re.I)
 
 
 def exit_role(link_host, site_host):

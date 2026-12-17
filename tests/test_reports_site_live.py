@@ -47,3 +47,9 @@ def test_people_and_robots_are_returned_apart():
                                 'r': [event('page_view', '/', 2, session_id='r', bot='crawler')]}, [], 'site.com', NOW)
     assert [row['session_id'] for row in people] == ['p'] and people[0]['device']['browser'] == 'Instagram'
     assert [row['bot'] for row in robots] == ['crawler'] and robots[0]['bot_label'] == 'Robô declarado'
+
+
+def test_phone_brands_with_bot_in_the_name_are_people():
+    assert bot_from_user_agent('Mozilla/5.0 (Linux; Android 11; Cubot Note 20 Pro) AppleWebKit/537.36 Chrome/120 Mobile Safari/537.36') == ''
+    assert bot_from_user_agent('Mozilla/5.0 (compatible; bingbot/2.0; +http://www.bing.com/bingbot.htm)') == 'crawler'
+    assert bot_from_user_agent('Mozilla/5.0 (compatible; YandexBot/3.0)') == 'crawler'

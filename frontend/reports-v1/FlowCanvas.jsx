@@ -10,7 +10,7 @@ import React, {useEffect, useCallback, useMemo, useRef, useState} from 'react';
 import {ReactFlow, useReactFlow, useStore, useUpdateNodeInternals, Background, BackgroundVariant, BaseEdge, EdgeLabelRenderer, Handle, MarkerType, MiniMap, Controls, ControlButton, NodeToolbar, NodeResizer, useViewport, Position, ReactFlowProvider, getBezierPath, getSmoothStepPath} from '@xyflow/react';
 import '@xyflow/react/dist/style.css';
 import {flowBlockFor} from './flowBlockRegistry.js';
-import {NODE_STATUS_LABELS,hasRealPath,isPlanned,nodeStatus} from './flowLifecycle.js';
+import {NODE_STATUS_LABELS,hasRealPath,isPlanned,nodeStatus,targetHost} from './flowLifecycle.js';
 import {FLOW_PLATFORMS, FlowPlatformLogo} from './FlowPlatformLogo.jsx';
 import './flow-canvas.css';
 import {fitToVisibleArea} from './flowViewport.js';
@@ -168,6 +168,7 @@ function ShapeNode({id,data,selected}) {
     {capture&&<img className="fnode__capture" src={preview.canvas_url||preview.url} alt="" loading="lazy" decoding="async" onLoad={()=>updateInternals(id)} onError={()=>setBrokenImage(preview.url)}/>}
     <div className="fnode__head"><span className="fnode__icon">{platform?<FlowPlatformLogo platform={block.source||node.source}/>:favicon&&!brokenIcon?<img className="fnode__favicon" src={favicon} alt="" width="16" height="16" loading="lazy" onError={()=>setBrokenIcon(true)}/>:<Icon size={16}/>}</span><span className="fnode__kind">{KIND_LABELS[node.type]||'Etapa'}</span>{data.usage&&!metric&&(data.usage.score!=null||data.usage.status==='idle')&&<span className="fnode__usage"><UsageScore row={data.usage} compact/></span>}{planned&&<span className="fnode__status">{NODE_STATUS_LABELS[nodeStatus(node)]}</span>}{block.trackable&&!planned&&!path&&node.type!=='event'&&node.type!=='conversion'&&<span className="fnode__warn" title="Configure a URL real deste nó" aria-label="Configure a URL real deste nó">!</span>}</div>
     <NodeLabel node={node} selected={selected} readOnly={readOnly} onChange={onLabelChange}/>
+    {!path&&targetHost(node)&&<small className="fnode__path" title="Cliques de qualquer página do site para este domínio">→ {targetHost(node)}</small>}
     {path?<small className="fnode__path">{data.externalHost?`${data.externalHost}${path==='/'?'':path}`:path}</small>:planned&&node.spec?.suggested_path&&<small className="fnode__path is-suggested">{node.spec.suggested_path}</small>}
     {node.type==='source'&&node.segment?.name&&<small className="fnode__segment">{node.segment.name}</small>}
     {node.type==='source'&&!node.synthetic&&!isSearchSource(node)&&(node.media?.utm?.source||PAID_UTM[block.source||node.source])&&<small className="fnode__path" title="Como as visitas desta origem são reconhecidas">utm_source={node.media?.utm?.source||PAID_UTM[block.source||node.source]}{node.media?.utm?.campaign&&` · utm_campaign=${node.media.utm.campaign}`}</small>}

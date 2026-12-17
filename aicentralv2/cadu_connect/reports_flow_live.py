@@ -1,5 +1,6 @@
 """Deterministic live presence and direct transitions; no inferred people counts."""
 from datetime import timedelta
+from .reports_flow_lifecycle import is_outbound
 from .reports_flow_matching import match_flow_node, normalize_host, normalize_path
 from .reports_flow_metrics import PLATFORM_LABELS, origin_platform, resolve_source, sources_by_platform
 
@@ -74,12 +75,12 @@ def build_live_snapshot(events, nodes, edges, now, session_limit=100):
     node_presence = {}
     for node in nodes:
         # The thank-you page is where people are most worth seeing, so conversion and error pages count too.
-        if node['type'] not in ('page', 'form', 'conversion', 'error') or node.get('event_name'):
+        if node['type'] not in ('page', 'form', 'conversion', 'error') or node.get('event_name') or is_outbound(node):
             continue
         node_presence[node['id']] = sum(count for (host, path), count in locations.items()
             if normalize_path(path) == normalize_path(node.get('path')) and (not node.get('host') or normalize_host(node['host']) == normalize_host(host)))
     conversion_pages = {(e['page_host'], e['page_path']) for e in active
-                        if any(n['type'] == 'conversion' and not n.get('event_name')
+                        if any(n['type'] == 'conversion' and not n.get('event_name') and not is_outbound(n)
                                and normalize_path(n.get('path')) == normalize_path(e['page_path']) and
                                (not n.get('host') or normalize_host(n['host']) == normalize_host(e['page_host'])) for n in nodes)}
     sessions = [{"session_id":str(e['session_id']),"visitor_id":str(e.get('visitor_id') or e['session_id']),"page":e['page_path'],"host":e['page_host'],"last_seen_at":e['occurred_at'].isoformat(),"journey":journeys.get(str(e['session_id']), [])[-20:],"conversions":sum(item['kind']=='conversion' for item in journeys.get(str(e['session_id']), []))} for e in sorted(active,key=lambda e:e['occurred_at'],reverse=True)]

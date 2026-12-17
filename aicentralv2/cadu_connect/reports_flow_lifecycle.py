@@ -4,7 +4,7 @@ import re
 
 from werkzeug.exceptions import BadRequest
 
-from .reports_flow_validation import NODE_STATUSES, has_real_path, is_measured, node_status  # noqa: F401
+from .reports_flow_validation import NODE_STATUSES, has_real_path, is_measured, is_outbound, node_status, target_host  # noqa: F401
 
 SPEC_LIMITS = {
     'goal': 500, 'suggested_path': 500, 'headline': 200, 'content': 2000, 'cta': 200,

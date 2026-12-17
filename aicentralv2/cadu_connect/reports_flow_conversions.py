@@ -15,6 +15,7 @@ from flask import abort, jsonify, request
 
 from ..auth import login_required_api
 from .reports_flow_history import matched_events_cte, node_match_json, norm_host_sql
+from .reports_flow_matching import OUTBOUND_PREFIX
 from .reports_flow_lifecycle import is_measured
 from .reports_flow_metrics import PLATFORM_LABELS, click_origin_sql, origin_platform
 from .reports_page_identity import normalize_host, normalize_path, sql_normalized_path
@@ -40,7 +41,7 @@ _COLUMNS = ('e.id,e.session_id,e.visitor_id,e.occurred_at,e.event_kind,e.event_n
 
 def conversion_node_ids(config):
     return [node['id'] for node in (config or {}).get('nodes', [])
-            if isinstance(node, dict) and node.get('type') == 'conversion' and node.get('path') and is_measured(node)]
+            if isinstance(node, dict) and node.get('type') == 'conversion' and is_measured(node)]
 
 
 def off_flow_group(path):
@@ -67,6 +68,21 @@ def collapse_steps(events, nodes_by_id, titles, conversion_id, site_host=''):
     """
     steps = []
     for event in events:
+        if event['event_kind'] == 'click':
+            # An exit click leaves the site for another domain: one step named after where it goes.
+            if not str(event.get('event_name') or '').startswith(OUTBOUND_PREFIX):
+                continue
+            node = nodes_by_id.get(event.get('node_id'))
+            target = event['event_name'][len(OUTBOUND_PREFIX):]
+            key = f'exit:{target}'
+            if not (steps and steps[-1]['key'] == key):
+                steps.append({'path': None, 'host': target, 'key': key, 'kind': 'exit',
+                              'title': (node or {}).get('title') or f'Saída para {target}',
+                              'node_id': node['id'] if node else None, 'off_flow': node is None})
+            if event['id'] == conversion_id:
+                steps[-1]['goal'] = True
+                break
+            continue
         key = page_key(event['page_path'], _other_host(event.get('page_host'), site_host))
         if event['event_kind'] == 'page_leave':
             if steps and steps[-1]['key'] == key and event.get('duration_ms'):
@@ -107,7 +123,7 @@ def path_signature(steps):
     for step in steps:
         if step['kind'] == 'gap':
             label = '…'
-        elif step['off_flow']:
+        elif step['off_flow'] and step['kind'] != 'exit':
             label = (step.get('host') or '') + off_flow_group(step['path'])
         else:
             label = step['title']
@@ -231,7 +247,9 @@ def build_journeys(flow, client_id, start, end, limit, before=None):
     if not conversions:
         return [], goal_ids, nodes_by_id, titles, False
     sessions = [str(row['session_id']) for row in conversions]
-    events = _rows(matched_events_cte(where + ' AND e.session_id=ANY(%s::uuid[]) AND e.event_kind=ANY(%s::text[])',
+    # Exit clicks (`outbound:<host>`) are steps too: an exit step can be the conversion itself.
+    events = _rows(matched_events_cte(where + " AND e.session_id=ANY(%s::uuid[]) AND (e.event_kind=ANY(%s::text[])"
+                                      " OR (e.event_kind='click' AND e.event_name LIKE 'outbound:%%'))",
                                       _COLUMNS) + f" SELECT *,{_ORIGIN} AS origin FROM mapped ORDER BY session_id,occurred_at,id",
                    (*scope, sessions, list(STEP_KINDS)))
     by_session = {}

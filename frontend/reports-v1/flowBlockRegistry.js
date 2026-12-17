@@ -1,4 +1,4 @@
-import {AlertCircle, Annotation, CheckCircle, Clock, File01, Flag01, Globe01, Mail01, QrCode01, Target01, Zap} from '@untitledui/icons';
+import {AlertCircle, Annotation, CheckCircle, Clock, File01, Flag01, Globe01, LinkExternal01, Mail01, QrCode01, Target01, Zap} from '@untitledui/icons';
 
 // One registry drives palette, canvas shape and inspector metadata. These
 // entries describe a journey; they do not execute CRM or communication actions.
@@ -24,10 +24,12 @@ const groups = [
     ['page.error','Página de erro','error']]],
   ['Eventos','event','diamond','capture',[
     ['event.custom','Evento personalizado'],['event.button','Clique em botão'],['event.whatsapp','Clique WhatsApp'],
-    ['event.form_submit','Envio de formulário'],['event.scroll','Rolagem'],['event.video','Vídeo assistido'],['event.download','Download']]],
+    ['event.form_submit','Envio de formulário'],['event.scroll','Rolagem'],['event.video','Vídeo assistido'],['event.download','Download'],
+    ['event.outbound','Saída para outro domínio']]],
   ['Conversão','conversion','diamond','success',[
     ['conversion.lead','Lead'],['conversion.signup','Cadastro'],['conversion.purchase','Compra'],
-    ['conversion.upsell','Upsell'],['conversion.customer','Cliente'],['conversion.generic','Conversão personalizada']]],
+    ['conversion.upsell','Upsell'],['conversion.customer','Cliente'],['conversion.generic','Conversão personalizada'],
+    ['conversion.outbound','Saída para outro domínio']]],
   ['Segmentação e CRM','segment','diamond','warning',[
     ['crm.segment','Segmento'],['logic.condition','Divisão / condição'],['crm.pipeline','Pipeline'],
     ['crm.deal_won','Negócio ganho'],['crm.deal_lost','Negócio perdido'],['crm.meeting','Reunião agendada']]],
@@ -40,7 +42,7 @@ const groups = [
 const typeFor = (kind,base) => ({'page.form':'form','page.thanks':'conversion','page.error':'error',
   'event.whatsapp':'whatsapp','event.form_submit':'form','logic.condition':'condition','logic.delay':'delay',
   'utility.webhook':'webhook'})[kind] || base;
-const iconFor = (kind,type) => type==='note'?Annotation:kind==='traffic.qr'?QrCode01:kind.includes('error')||kind.includes('lost')?AlertCircle:
+const iconFor = (kind,type) => kind.endsWith('.outbound')?LinkExternal01:type==='note'?Annotation:kind==='traffic.qr'?QrCode01:kind.includes('error')||kind.includes('lost')?AlertCircle:
   kind.includes('email')||kind.includes('whatsapp')||kind.includes('sms')?Mail01:
   kind.includes('delay')||kind.includes('meeting')||kind.includes('calendar')?Clock:
   type==='conversion'?CheckCircle:type==='form'?File01:type==='condition'||type==='segment'?Target01:

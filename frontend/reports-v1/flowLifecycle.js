@@ -1,4 +1,4 @@
-export {MEASURED_TYPES,NODE_STATUSES,hasRealPath,isMeasured,isPlanned,nodeStatus} from './flowValidation.js';
+export {MEASURED_TYPES,NODE_STATUSES,hasRealPath,isMeasured,isOutbound,isPlanned,nodeStatus,targetHost} from './flowValidation.js';
 
 export const NODE_STATUS_LABELS={planned:'Planejado',in_production:'Em produção',ready:'Pronto',live:'No ar'};
 export const SPEC_FIELDS=[

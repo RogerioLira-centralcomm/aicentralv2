@@ -8,7 +8,10 @@ import {Button as UntitledButton} from '../cadu-design-system/untitled-kit/butto
 import {ReportsFieldInput} from './ReportsFieldInput.jsx';
 import {ReportsTextArea} from './ReportsTextArea.jsx';
 import {flowBlockFor} from './flowBlockRegistry.js';
-import {SPEC_FIELDS,hasRealPath,isPlanned} from './flowLifecycle.js';
+import {SPEC_FIELDS,hasRealPath,isPlanned,targetHost} from './flowLifecycle.js';
+
+// Exit steps (Saída para outro domínio) count clicks to a domain; they have no page of their own.
+const isExitKind=node=>['event','conversion'].includes(node?.type)&&(String(node?.kind||'').endsWith('.outbound')||Boolean(node?.target_host));
 import {flowGoal,goalById} from './flowGoals.js';
 import {FlowBriefingDialog} from './FlowBriefingDialog.jsx';
 import {PAGE_TYPE_LABELS,ROLE_LABELS,recommend} from './flowBriefing.js';
@@ -23,6 +26,7 @@ export function measurementHint(node){
   if(node.type==='source')return 'Contado pela origem da sessão (utm_source ou site de referência).';
   if(node.type==='form')return 'Envio do formulário nesta URL, capturado automaticamente.';
   if(node.type==='whatsapp')return 'Clique em link do WhatsApp nesta URL, capturado automaticamente.';
+  if(isExitKind(node))return targetHost(node)?`Cliques em links para ${targetHost(node)}, de qualquer página do site, capturados automaticamente.`:'Informe o domínio para onde o link leva.';
   if(node.type==='event'&&node.event_name==='scroll_depth')return 'Rolagem além de 50% da página, capturada automaticamente.';
   if(['event','conversion'].includes(node.type)&&node.event_name)return `O site precisa chamar CaduSuperTag.${node.type==='conversion'?'trackConversion':'trackEvent'}('${node.event_name}').`;
   if(['page','conversion','error'].includes(node.type))return 'Visita a esta URL, capturada automaticamente.';
@@ -35,14 +39,15 @@ export function FlowInspector({sitePages,onSplitSegment,node,config=null,host=''
   const planned=isPlanned(node);
   const spec=node.spec||{};
   const observed=activity.find(item=>eventMatchesNode(item,node));
-  const pageLike=block.trackable&&node.type!=='note';
+  const exit=isExitKind(node);
+  const pageLike=block.trackable&&node.type!=='note'&&!exit;
   const rec=recommend(node);
   const currentType=node.pageTypeStatus==='unresolved'?'unresolved':node.pageType||'other';
   const currentStage=editableStage(node);
   const currentRole=node.role||(node.type==='conversion'?'conversion':'none');
   const differs=['page','form','conversion','error'].includes(node.type)&&(currentType!==rec.pageType||currentStage!==rec.stage||currentRole!==rec.role);
   const tag=(value,wanted)=>value===wanted?' · Recomendado':'';
-  const chip=node.type==='note'?null:!block.trackable?null:planned?['Planejada · fora da medição','']:!hasRealPath(node)?['Falta a URL','is-warn']:journeyMetric?.sessions>0||observed?['Recebendo dados','is-ok']:['URL definida',''];
+  const chip=node.type==='note'?null:!block.trackable?null:planned?['Planejada · fora da medição','']:exit?(targetHost(node)?(journeyMetric?.sessions>0?['Recebendo dados','is-ok']:['Domínio definido','']):['Falta o domínio','is-warn']):!hasRealPath(node)?['Falta a URL','is-warn']:journeyMetric?.sessions>0||observed?['Recebendo dados','is-ok']:['URL definida',''];
   return <ReportsPanelShell compact className="reports-node-settings flow-inspector" title={node.title||block.label} onClose={onClose} closeLabel="Fechar propriedades" footer={!readOnly&&<UntitledButton type="button" color="tertiary-destructive" size="sm" className="flow-inspector__remove" onPress={onRemove}>Remover</UntitledButton>}>
     <div className="flow-inspector__body" onFocus={onGestureStart} onBlur={onGestureEnd}>
       <div className="flow-inspector__kind"><span>{block.category}</span>{chip&&<em className={chip[1]} aria-live="polite">{chip[0]}</em>}</div>
@@ -50,7 +55,8 @@ export function FlowInspector({sitePages,onSplitSegment,node,config=null,host=''
       {node.type==='note'&&<NoteEditor node={node} readOnly={readOnly} onChange={onChange}/>}
       {config&&['page','form','conversion','event'].includes(node.type)&&<p className="flow-inspector__goal-hint"><strong>Objetivo: {goalById(flowGoal(config)).label}.</strong> {node.type==='conversion'?(flowGoal(config)==='conversion'?'Esta é a meta do fluxo. Defina o nome do evento ou a página de obrigado para ela ser medida.':'Opcional neste objetivo: use só se houver uma ação a registrar.'):goalById(flowGoal(config)).page}</p>}
       {pageLike&&<PageSource node={node} spec={spec} planned={planned} readOnly={readOnly} onChange={onChange} sitePages={sitePages} integrationsUrl={integrationsUrl} config={config} host={host} flowName={flowName} flowId={flowId} clientName={clientName}/>}
-      {['event','conversion'].includes(node.type)&&<label>Nome do evento{node.type==='conversion'?' (opcional)':''}<ReportsFieldInput disabled={readOnly} value={node.event_name||''} placeholder="lead_enviado" onChange={event=>onChange('event_name',event.target.value)}/>{node.event_name&&<small>{measurementHint(node)}</small>}</label>}
+      {exit&&<label>Domínio de destino<ReportsFieldInput disabled={readOnly} value={node.target_host||''} placeholder="inscricao.seusite.com.br" onChange={event=>onChange('target_host',event.target.value.trim().replace(/^https?:\/\//,'').replace(/\/.*$/,''))}/><small>{measurementHint(node)}</small></label>}
+      {['event','conversion'].includes(node.type)&&!exit&&<label>Nome do evento{node.type==='conversion'?' (opcional)':''}<ReportsFieldInput disabled={readOnly} value={node.event_name||''} placeholder="lead_enviado" onChange={event=>onChange('event_name',event.target.value)}/>{node.event_name&&<small>{measurementHint(node)}</small>}</label>}
       {node.type==='source'&&<>
         <label>Público<ReportsFieldInput disabled={readOnly} maxLength="80" value={node.segment?.name||''} placeholder="Ex.: Remarketing 30 dias" onChange={event=>onChange('segment',{...(node.segment||{}),name:event.target.value})}/></label>
         <label>Tipo<ReportsNativeSelect disabled={readOnly} value={node.segment?.kind||'prospeccao'} onChange={event=>onChange('segment',{...(node.segment||{}),kind:event.target.value})}>{SEGMENT_KINDS.map(([value,label])=><option key={value} value={value}>{label}</option>)}</ReportsNativeSelect></label>

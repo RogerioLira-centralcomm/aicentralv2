@@ -224,6 +224,8 @@ def _fanout_flow_events(site, prepared, page_host):
         WHERE f.client_id=%s AND f.status='published' AND t.revoked_at IS NULL''',
         (site['client_id'],))
     from .reports_flow_versions import session_snapshot, match_version_step
+    from .reports_flow_lifecycle import is_outbound, target_host
+    from .reports_flow_matching import OUTBOUND_PREFIX, outbound_event_name
     for flow in flow_rows:
         nodes = (flow.get('config') or {}).get('nodes', [])
         # A flow listens to its own site and to any other installation of the client that one of its steps lives on.
@@ -241,6 +243,14 @@ def _fanout_flow_events(site, prepared, page_host):
                         node.get('event_name') == 'scroll_depth' and node.get('path') == _safe_path(path) for node in nodes):
                     continue
                 kind, event_name = 'custom_event', 'scroll_depth'
+            elif kind == 'outbound_click':
+                # A click to another domain becomes `click` named `outbound:<host>`, mirrored only when the flow
+                # has an exit step to that domain, so ordinary outbound links never inflate flow events.
+                event_name = outbound_event_name((json.loads(data_json or '{}') or {}).get('link_host'))
+                if not event_name or not any(is_outbound(node) and f'{OUTBOUND_PREFIX}{target_host(node)}' == event_name
+                                             for node in nodes if isinstance(node, dict)):
+                    continue
+                kind = 'click'
             if kind not in {'page_view', 'page_leave', 'heartbeat', 'click', 'whatsapp_click',
                             'form_submit', 'custom_event', 'conversion'}:
                 continue

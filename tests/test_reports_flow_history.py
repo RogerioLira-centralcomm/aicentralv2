@@ -122,3 +122,31 @@ def test_a_chosen_publication_reads_only_its_own_events(db):
     new = _event(db, 67, 'page_view', '/')
     mapped = _mapped(db, CURRENT, pinned=67)
     assert new in mapped and old not in mapped
+
+
+EXIT = {'nodes': [
+    {'id': 'home', 'type': 'page', 'path': '/'},
+    {'id': 'saida', 'type': 'conversion', 'kind': 'conversion.outbound', 'target_host': 'inscricao.escola.edu.br'},
+    {'id': 'so_home', 'type': 'event', 'kind': 'event.outbound', 'target_host': 'portal.escola.edu.br', 'path': '/'},
+]}
+
+
+def test_exit_steps_are_measured_without_a_path():
+    rows = {row['node_id']: row for row in json.loads(node_match_json(EXIT))}
+    assert rows['saida']['path'] is None and rows['saida']['target_host'] == 'inscricao.escola.edu.br'
+    assert rows['home']['target_host'] is None
+
+
+def test_exit_click_matches_its_step_from_any_page(db):
+    from_home = _event(db, 67, 'click', '/', name='outbound:inscricao.escola.edu.br')
+    from_unit = _event(db, 67, 'click', '/unidades/betim', name='outbound:inscricao.escola.edu.br')
+    other_host = _event(db, 67, 'click', '/', name='outbound:outro.com')
+    plain_click = _event(db, 67, 'click', '/')
+    portal_home = _event(db, 67, 'click', '/', name='outbound:portal.escola.edu.br')
+    portal_elsewhere = _event(db, 67, 'click', '/sobre', name='outbound:portal.escola.edu.br')
+    view = _event(db, 67, 'page_view', '/')
+    mapped = _mapped(db, EXIT)
+    assert mapped[from_home] == 'saida' and mapped[from_unit] == 'saida'
+    assert mapped[other_host] is None and mapped[plain_click] is None
+    assert mapped[portal_home] == 'so_home' and mapped[portal_elsewhere] is None
+    assert mapped[view] == 'home'

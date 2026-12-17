@@ -4,14 +4,17 @@ const measured=new Set(['page','form','event','conversion','whatsapp','error']);
 export const MEASURED_TYPES=measured;
 export const NODE_STATUSES=['planned','in_production','ready','live'];
 export const hasRealPath=node=>typeof node?.path==='string'&&node.path.startsWith('/')&&!node.path.startsWith('//');
+// Exit step: a click from any page of the site to another domain (Super Tag outbound_click). No path of its own.
+export const targetHost=node=>{const host=typeof node?.target_host==='string'?node.target_host.trim().toLowerCase().replace(/\.$/,''):'';return host.startsWith('www.')?host.slice(4):host;};
+export const isOutbound=node=>['event','conversion'].includes(node?.type)&&Boolean(targetHost(node));
 // A step can exist in the plan before its page does; only ready/live steps are measured.
 // Planning is an explicit choice: without a status, a step missing its URL is "ready" and publication asks for it.
 export function nodeStatus(node){
   if(NODE_STATUSES.includes(node?.status))return node.status;
-  return !measured.has(node?.type)||hasRealPath(node)?'live':'ready';
+  return !measured.has(node?.type)||hasRealPath(node)||isOutbound(node)?'live':'ready';
 }
 export const isPlanned=node=>measured.has(node?.type)&&['planned','in_production'].includes(nodeStatus(node));
-export const isMeasured=node=>measured.has(node?.type)&&['ready','live'].includes(nodeStatus(node))&&hasRealPath(node);
+export const isMeasured=node=>measured.has(node?.type)&&['ready','live'].includes(nodeStatus(node))&&(hasRealPath(node)||isOutbound(node));
 const pageTypes=new Set(['page','form','conversion','error']);
 // A flow follows a few pages that matter; the explorer is where the rest of the site lives.
 // A flow can follow up to 20 pages (a group counts once); generated flows still start with SUGGESTED_FLOW_PAGES.
@@ -56,8 +59,8 @@ export function flowValidation(config,allowedHost='') {
   for(const node of nodes){
     const planned=isPlanned(node);
     if(planned)issues.push({severity:'info',code:'planned_step',nodeId:node.id,message:`${node.title||'Um passo'} está planejado e ainda não é medido.`});
-    else if(measured.has(node.type)&&!hasRealPath(node))issues.push({severity:'error',code:'unmapped_page',nodeId:node.id,message:`Configure a URL real de ${node.title||'um nó'} ou marque o passo como Planejado.`});
-    if(!planned&&node.type==='event'&&(!node.event_name||node.placeholder===true))issues.push({severity:'error',code:'unmapped_event',nodeId:node.id,message:`Configure o nome do evento de ${node.title||'um nó'}.`});
+    else if(measured.has(node.type)&&!hasRealPath(node)&&!isOutbound(node))issues.push({severity:'error',code:'unmapped_page',nodeId:node.id,message:`Configure a URL real de ${node.title||'um nó'} ou marque o passo como Planejado.`});
+    if(!planned&&node.type==='event'&&!isOutbound(node)&&(!node.event_name||node.placeholder===true))issues.push({severity:'error',code:'unmapped_event',nodeId:node.id,message:`Configure o nome do evento de ${node.title||'um nó'}.`});
     if(node.type==='page'&&isMeasured(node)){
       const key=`${node.host||allowedHost}:${node.path}`;
       if(pagePaths.has(key))issues.push({severity:'error',code:'duplicate_page',nodeId:node.id,message:`A URL ${node.path} já está em outra página do fluxo.`});

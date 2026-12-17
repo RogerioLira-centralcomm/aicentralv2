@@ -20,7 +20,7 @@ from .reports_v1 import _rows, _selection, _write_guard, _customer_id, _customer
 from .reports_flow_versions import expected_revision, lock_flow, save_draft, publish_draft, session_snapshot, match_version_step
 from .reports_flow_schema import DEFAULT_KINDS, to_v3
 from .reports_flow_validation import MAX_FLOW_PAGES, SUGGESTED_FLOW_PAGES, validate_flow_config
-from .reports_flow_lifecycle import NODE_STATUSES, is_measured, measured_nodes, node_status, normalize_forecast, normalize_media, normalize_segment, normalize_spec
+from .reports_flow_lifecycle import NODE_STATUSES, is_measured, is_outbound, measured_nodes, node_status, target_host, normalize_forecast, normalize_media, normalize_segment, normalize_spec
 from .reports_flow_stage import normalize_stage
 from .reports_flow_history import CONFIGURED_NODES_SQL, matched_events_cte, node_match_condition, node_match_json, publications_in_period
 from .reports_flow_metrics import SEARCH_ENGINE_IDS, click_origin_sql, apply_engagement, apply_session_bounds, edge_observation, origin_landings, origin_summary
@@ -584,6 +584,9 @@ def _normalize_flow_config(config, allowed_host):
             item['host'] = host
         if event_name:
             item['event_name'] = event_name
+        if node_type in ('event', 'conversion') and node.get('target_host'):
+            # Exit step: counts the clicks from any page of the site to this domain (Super Tag outbound_click).
+            item['target_host'] = target_host({'target_host': _host(node['target_host'])})
         for field in ('source','event','discoveryPageId','stepId','pageGroup','suggestedRole','groupId','stage','role','origin','role_source','pageType','pageTypeStatus','pathSource'):
             if isinstance(node.get(field), str):
                 item[field] = node[field][:120]
@@ -693,7 +696,7 @@ def _normalize_flow_config(config, allowed_host):
     for node in normalized:
         if not is_measured(node):
             continue
-        identity = (node['type'],node.get('host') or allowed_host,node.get('path'),node.get('event_name'))
+        identity = (node['type'],node.get('host') or allowed_host,node.get('path'),node.get('event_name'),target_host(node))
         if identity in identities and node['type'] != 'page':
             failure=BadRequest('Dois nós observam o mesmo evento na mesma página. Use um nó com várias conexões ou eventos com nomes diferentes.')
             failure.flow_code='duplicate_event';failure.node_ids=[identities[identity],node['id']]
@@ -1372,6 +1375,11 @@ def register(bp):
                         continue
                     node['tracking_status'] = tracking_health['status']
                     node['tracking_reason'] = tracking_health['reason'] + ' · estado geral da coleta'
+                    continue
+                if is_outbound(node):
+                    # An exit step has no page of its own to check: it follows the collection of the whole site.
+                    node['tracking_status'] = tracking_health['status']
+                    node['tracking_reason'] = f"Cliques de saída para {target_host(node)} · " + tracking_health['reason']
                     continue
                 recent = any(row['recent'] and
                     (not node.get('host') or row['page_host'] == node['host']) and

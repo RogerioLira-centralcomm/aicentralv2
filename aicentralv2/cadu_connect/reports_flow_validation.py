@@ -12,6 +12,18 @@ def has_real_path(node):
     return isinstance(path, str) and path.startswith('/') and not path.startswith('//')
 
 
+def target_host(node):
+    """Destination domain of an exit step: a click from any page of the site to this host (no www)."""
+    host = node.get('target_host') if isinstance(node, dict) else None
+    host = host.strip().lower().rstrip('.') if isinstance(host, str) else ''
+    return host[4:] if host.startswith('www.') else host
+
+
+def is_outbound(node):
+    """An exit step is measured by the click that leaves for its domain, so it needs no path of its own."""
+    return isinstance(node, dict) and node.get('type') in ('event', 'conversion') and bool(target_host(node))
+
+
 def node_status(node):
     """A step can exist in the plan before its page does; only ready/live steps are measured.
 
@@ -21,14 +33,14 @@ def node_status(node):
     status = node.get('status')
     if status in NODE_STATUSES:
         return status
-    if node.get('type') not in MEASURED or has_real_path(node):
+    if node.get('type') not in MEASURED or has_real_path(node) or is_outbound(node):
         return 'live'
     return 'ready'
 
 
 def is_measured(node):
     return (isinstance(node, dict) and node.get('type') in MEASURED
-            and node_status(node) in ('ready', 'live') and has_real_path(node))
+            and node_status(node) in ('ready', 'live') and (has_real_path(node) or is_outbound(node)))
 PAGE_TYPES = {'page', 'form', 'conversion', 'error'}
 # A flow follows a few pages that matter; the explorer is where the rest of the site lives.
 FLOW_GOALS = ('conversion', 'time', 'reach', 'navigation')
@@ -101,10 +113,10 @@ def validate_flow_config(config, allowed_host=''):
         if planned:
             issues.append({'severity': 'info', 'code': 'planned_step', 'node_id': node_id,
                            'message': f"{node.get('title') or 'Um passo'} está planejado e ainda não é medido."})
-        elif node.get('type') in MEASURED and not has_real_path(node):
+        elif node.get('type') in MEASURED and not has_real_path(node) and not is_outbound(node):
             issues.append({'severity': 'error', 'code': 'unmapped_page', 'node_id': node_id,
                            'message': f"Configure a URL real de {node.get('title') or 'um nó'} ou marque o passo como Planejado."})
-        if not planned and node.get('type') == 'event' and (not node.get('event_name') or node.get('placeholder') is True):
+        if not planned and node.get('type') == 'event' and not is_outbound(node) and (not node.get('event_name') or node.get('placeholder') is True):
             issues.append({'severity': 'error', 'code': 'unmapped_event', 'node_id': node_id,
                            'message': f"Configure o nome do evento de {node.get('title') or 'um nó'}."})
         if node.get('type') == 'page' and is_measured(node):

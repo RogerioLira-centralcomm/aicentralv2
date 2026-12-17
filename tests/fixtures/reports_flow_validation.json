@@ -784,5 +784,47 @@
     },
     "expected_errors": [],
     "expected_warnings": []
+  },
+  {
+    "name": "saida_para_outro_dominio",
+    "config": {
+      "nodes": [
+        {
+          "id": "origem",
+          "type": "source",
+          "title": "Meta",
+          "stage": "source"
+        },
+        {
+          "id": "home",
+          "type": "page",
+          "title": "Início",
+          "path": "/",
+          "stage": "entry"
+        },
+        {
+          "id": "saida",
+          "type": "conversion",
+          "kind": "conversion.outbound",
+          "title": "Processo seletivo",
+          "target_host": "inscricao.escola.edu.br",
+          "stage": "conversion"
+        }
+      ],
+      "edges": [
+        {
+          "id": "c1",
+          "from": "origem",
+          "to": "home"
+        },
+        {
+          "id": "c2",
+          "from": "home",
+          "to": "saida"
+        }
+      ]
+    },
+    "expected_errors": [],
+    "expected_warnings": []
   }
 ]

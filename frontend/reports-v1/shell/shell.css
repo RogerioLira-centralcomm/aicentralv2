@@ -440,7 +440,7 @@ div.rs-asset-type{cursor:default}
 .reports-flow-site{display:inline-flex;align-items:center;padding:2px 8px;border-radius:999px;background:#eff4ff;color:#175cd3;font-size:12px;font-weight:600;white-space:nowrap}
 /* Menu fechado: 64 px com 8 px de cada lado; tudo centrado, sem rolagem lateral, rodapé empilhado e a ajuda vira ícone. */
 .rs-sidebar-help{display:inline-flex;align-items:center;gap:8px}
-.reports-shell>.cadu-solution-sidebar.is-collapsed{padding:12px 8px;overflow:hidden}
+.reports-shell>.cadu-solution-sidebar.is-collapsed{padding:12px 8px}
 .reports-shell>.cadu-solution-sidebar.is-collapsed .cadu-solution-sidebar__header,
 .reports-shell>.cadu-solution-sidebar.is-collapsed .cadu-solution-sidebar__context,
 .reports-shell>.cadu-solution-sidebar.is-collapsed .cadu-solution-sidebar__footer{width:48px;justify-items:center;align-items:center}

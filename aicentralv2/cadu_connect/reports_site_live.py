@@ -130,6 +130,9 @@ def summarize(sessions_events, site_host, now):
 
 
 RETURN_DAYS = 30
+RETURN_CACHE_SECONDS = 600
+# Whether a visit is a return does not change while it lasts: answered once per session, not on every 10 s refresh.
+_returning_cache = {}
 
 
 def mark_returning(people, earlier):
@@ -266,12 +269,20 @@ def register(bp):
             grouped.setdefault(event['session_id'], []).append(event)
         host = normalize_host(site['allowed_host'])
         people, robots = summarize(grouped, host, now)
-        visitors = list({row['visitor_id'] for row in people})
+        cutoff = now.timestamp() - RETURN_CACHE_SECONDS
+        for key in [key for key, (at, _) in _returning_cache.items() if at < cutoff]:
+            _returning_cache.pop(key, None)
+        unknown = [row for row in people if row['session_id'] not in _returning_cache]
+        visitors = list({row['visitor_id'] for row in unknown})
         earlier = _rows('''SELECT visitor_id,session_id,MIN(occurred_at) AS started_at FROM cadu_reports_supertag_events
             WHERE site_id=%s AND event_kind='page_view' AND occurred_at>=%s AND expires_at>NOW()
               AND visitor_id::text = ANY(%s)
             GROUP BY visitor_id,session_id''', (str(site['id']), now - timedelta(days=RETURN_DAYS), visitors)) if visitors else []
-        mark_returning(people, earlier)
+        mark_returning(unknown, earlier)
+        for row in unknown:
+            _returning_cache[row['session_id']] = (now.timestamp(), row['returning'])
+        for row in people:
+            row['returning'] = _returning_cache[row['session_id']][1]
         pages = page_cards(events, [row['current_path'] for row in people], selected['client_id'], site['allowed_host'], str(site['id']))
         return jsonify(
             generated_at=now.isoformat(), window_minutes=minutes, active_seconds=ACTIVE_SECONDS,

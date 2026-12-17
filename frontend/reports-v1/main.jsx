@@ -36,6 +36,7 @@ import {Contents} from './hubs/journey/Contents.jsx';
 import {JourneyOverview} from './hubs/journey/JourneyOverview.jsx';
 import {Channels} from './hubs/journey/Channels.jsx';
 import {Navigation} from './hubs/journey/Navigation.jsx';
+import {Live} from './hubs/journey/Live.jsx';
 import {Conversions} from './hubs/journey/Conversions.jsx';
 import {Heatmap} from './hubs/journey/Heatmap.jsx';
 import {DataSources} from './hubs/data-sources/DataSources.jsx';
@@ -119,13 +120,15 @@ function Campaigns({data, save, busy, filters, refreshRevision}) {
 const PHONE = typeof matchMedia === 'function' && matchMedia('(max-width: 760px)').matches;
 const phoneScoped = route => PHONE && ['alerts', 'reports'].includes(route.nav);
 const TABLET = typeof matchMedia === 'function' && matchMedia('(min-width: 761px) and (max-width: 1100px)').matches;
-const reportIcons = {overview:'home', onboarding:'check', media:'analysis', journey:'branch', reports:'file', alerts:'alert', 'data-sources':'plugin', supertag:'pulse', events:'calendar', imports:'download', links:'link', customers:'users', accounts:'table', access:'folder'};
+const reportIcons = {overview:'home', onboarding:'check', media:'analysis', flows:'branch', live:'pulse', pages:'browser', site:'route', reports:'file', alerts:'alert', 'data-sources':'plugin', sites:'target', events:'calendar', imports:'download', links:'link', customers:'users', accounts:'table', access:'folder'};
+// Organised by job: follow journeys, read media, deliver, set up measurement, configure (Fase 5 do plano de reorganização).
 const NAV_GROUPS = [
-  ['', [['overview', 'Visão geral', 'overview'], ['onboarding', 'Conhecer o Reports', 'onboarding']]],
-  ['Análise', [['media', 'Mídia', 'media'], ['journey', 'Site & Jornada', 'journey'], ['reports', 'Relatórios', 'reports'], ['alerts', 'Alertas', 'alerts']]],
-  ['Dados', [['data-sources', 'Fontes de dados', 'data-sources']]],
-  ['Ferramentas', [['links', 'Link Tester', 'tools/link-tester']]],
-  ['Configurações', [['accounts', 'Clientes e contas', 'settings/accounts'], ['access', 'Acessos', 'settings/access']]],
+  ['', [['overview', 'Visão geral', 'overview']]],
+  ['Jornadas', [['flows', 'Fluxos', 'journey/flows'], ['live', 'Ao vivo', 'journey/live'], ['pages', 'Páginas', 'journey/pages'], ['site', 'Comportamento do site', 'journey']]],
+  ['Mídia', [['media', 'Mídia', 'media']]],
+  ['Entregas', [['reports', 'Relatórios', 'reports'], ['alerts', 'Alertas', 'alerts']]],
+  ['Medição', [['sites', 'Sites e domínios', 'supertag'], ['data-sources', 'Fontes de dados', 'data-sources']]],
+  ['Configurações', [['accounts', 'Clientes e contas', 'settings/accounts'], ['access', 'Acessos', 'settings/access'], ['links', 'Link Tester', 'tools/link-tester']]],
 ];
 
 // Sections that older links addressed as #section?params.
@@ -222,7 +225,8 @@ function App() {
     setScopeState(current => ({...next, site: ''}));
   }, [data?.client?.client_id, data?.ready, customer]);
   const siteRoute = Boolean(data?.ready) && route.scope === 'site';
-  const [siteList] = useApi(siteRoute ? apiUrl('/supertag/sites', {for_client: data?.client?.client_id, customer_id: customer}) : '');
+  // Sites are loaded on every screen: the sidebar always shows the client's site, the header repeats it where it filters.
+  const [siteList] = useApi(data?.ready && customer ? apiUrl('/supertag/sites', {for_client: data?.client?.client_id, customer_id: customer}) : '');
   const sites = (siteList.body?.sites || []).filter(item => !item.revoked_at);
   useEffect(() => {
     if (!siteList.body || siteList.loading) return;
@@ -230,10 +234,11 @@ function App() {
     const site = initialSite({urlSite: readScope().site || (route.page === 'supertag' ? route.entity : ''), savedSite: readSavedScope(scopeMemoryKey(data.client.client_id))?.site, sites});
     setScopeState(current => ({...current, site}));
   }, [siteList.body, customer]);
-  // Screens that always show one site (Super Tag) open on the busiest one when nothing was chosen yet.
+  // One site is always chosen once the client has any: the sidebar shows it on every screen and the Jornadas
+  // screens filter by it. Opens on the busiest one when nothing was chosen yet.
   // Functional update: the site picked above (URL, old path or saved) in the same pass wins over this fallback.
   useEffect(() => {
-    if (!route.siteRequired || scope.site || !sites.length) return;
+    if (scope.site || !sites.length) return;
     const busiest = (sites.find(item => Number(item.events_30d) > 0) || sites[0]).id;
     setScopeState(current => current.site ? current : {...current, site: busiest});
   }, [route.path, siteList.body, scope.site, customer]);
@@ -288,7 +293,7 @@ function App() {
   const customerHasNoSite = Boolean(data?.ready) && route.needsCustomer && !openFlowEntity && route.scope === 'site' && Boolean(customer) && Boolean(siteList.body) && !siteList.loading && sites.length === 0;
   const page = !data ? <LoadingState rows={4} label="Carregando Reports…"/>
     : !data.ready ? <Empty message="A base de Reports V1 ainda precisa da migração de dados." />
-    : customerHasNoSite ? <section className="untitled-scope rs-nosite"><h2>Este cliente ainda não tem um site conectado</h2><p>Site & Jornada mostra o que as pessoas fazem no site do cliente escolhido. Conecte o site e instale a Super Tag para começar.</p>{data.client.role !== 'viewer' && <UntitledButton size="md" color="primary" onPress={() => setSiteWizard(true)}>Adicionar site, fluxo e Super Tag</UntitledButton>}</section>
+    : customerHasNoSite ? <section className="untitled-scope rs-nosite"><h2>Este cliente ainda não tem um site conectado</h2><p>Fluxos, Ao vivo e Páginas mostram o que as pessoas fazem no site do cliente escolhido. Conecte o site e instale a Super Tag para começar.</p>{data.client.role !== 'viewer' && <UntitledButton size="md" color="primary" onPress={() => setSiteWizard(true)}>Adicionar site, fluxo e Super Tag</UntitledButton>}</section>
     : {
       overview: () => <Overview data={data}/>,
       onboarding: () => <Onboarding data={data} save={save} busy={busy} reload={() => load(data.client.client_id)}/>,
@@ -303,6 +308,7 @@ function App() {
       pages: () => <PageDetail data={data} />,
       channels: () => <Channels/>,
       navigation: () => <Navigation/>,
+      live: () => <Live/>,
       conversions: () => <Conversions/>,
       heatmap: () => <Heatmap data={data}/>,
       reports: () => <ReportsLibrary data={data} save={save} busy={busy}/>,
@@ -316,7 +322,8 @@ function App() {
       access: () => data.can_manage_access ? <AccessPage data={data} save={save} busy={busy}/> : <Empty message="Seu acesso não permite administrar usuários do Reports neste cliente." />,
     }[pageSection]();
   return <ReportsContext.Provider value={context}><div data-cadu-skin="reports" className={`reports-shell reports-shell--${pageSection}${isFlowEditor?' reports-shell--flow-editor':''}`}>
-    {!isFlowEditor && <SolutionSidebar solution="Reports" autoCollapse={TABLET} userName={rootElement.dataset.userName||'Minha conta'} accountLabel={rootElement.dataset.agencyName||'Agência'} userAvatar={rootElement.dataset.userAvatar||''} creditsUrl={rootElement.dataset.creditsUrl} profileUrl={rootElement.dataset.profileUrl} accent="#175cd3" storageKey="reports-sidebar" active={route.nav} activeSolutionId="connect" solutionLogo={solutionIcons.connect} solutionUrls={solutionUrls} solutionIcons={solutionIcons} groups={groups} onNavigate={navigateOnClick} context={({collapsed}) => data ? <SidebarClient clients={data.clients} customers={data.customers} campaigns={data.campaigns} accounts={data.accounts} client={data.client} needsCustomer={Boolean(route.needsCustomer || phoneScoped(route))} collapsed={collapsed}/> : null} />}
+    {!isFlowEditor && <SolutionSidebar solution="Reports" autoCollapse={TABLET} userName={rootElement.dataset.userName||'Minha conta'} accountLabel={rootElement.dataset.agencyName||'Agência'} userAvatar={rootElement.dataset.userAvatar||''} creditsUrl={rootElement.dataset.creditsUrl} profileUrl={rootElement.dataset.profileUrl} accent="#175cd3" storageKey="reports-sidebar" active={route.nav} activeSolutionId="connect" solutionLogo={solutionIcons.connect} solutionUrls={solutionUrls} solutionIcons={solutionIcons} groups={groups} onNavigate={navigateOnClick} footer={<a className="rs-sidebar-help" href={`${APP_BASE}/onboarding`} onClick={event => navigateOnClick(event, `${APP_BASE}/onboarding`)} aria-current={route.nav === 'onboarding' ? 'page' : undefined}>Conhecer o Reports</a>} context={({collapsed}) => data ? <SidebarClient clients={data.clients} customers={data.customers} campaigns={data.campaigns} accounts={data.accounts} client={data.client} needsCustomer={Boolean(route.needsCustomer || phoneScoped(route))} collapsed={collapsed}
+      sites={sites} site={scope.site} onSiteChange={site => setScope({...scope, site})}/> : null} />}
     <main className="reports-main">
       <>
           {data && !isFlowEditor && <PageHeader {...header} activeTab={route.path} actions={pageSection === 'onboarding' ? <OnboardingHeaderActions/> : pageSection === 'reports' && data.client.role !== 'viewer' ? <NewReportButton/> : pageSection === 'accounts' && data.can_manage_clients ? <NewClientButton/> : undefined}

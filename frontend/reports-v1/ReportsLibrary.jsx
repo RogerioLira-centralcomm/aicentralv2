@@ -83,7 +83,7 @@ function CreateDrawer({open, data, save, busy, onClose}) {
         {google.map((item, index) => <option key={`gads-${index}`} value={`gads:${index}`}>＋ Criar do Google Ads: {item.campaign_name || item.campaign_external_id} · {item.account_name}</option>)}
       </ReportsNativeSelect>}
       {scope === 'campaign' && !data.campaigns.length && google.length > 0 && !pickedGoogle && <Button size="sm" color="secondary" iconLeading={Plus} onPress={() => setForm({...form, media_campaign_id: 'gads:0', campaign_name: form.campaign_name || `Resultado · ${google[0].campaign_name}`})}>Criar rápido com a campanha do Google Ads</Button>}
-      {scope === 'flow' && <ReportsNativeSelect label="Fluxo" required hint={flowError || (flows && !flows.length ? 'Nenhum fluxo neste cliente. Crie em Site & Jornada › Fluxos.' : 'As campanhas ligadas ao fluxo e às etapas entram no relatório.')} value={form.flow_id} onChange={event => setForm({...form, flow_id: event.target.value})}>
+      {scope === 'flow' && <ReportsNativeSelect label="Fluxo" required hint={flowError || (flows && !flows.length ? 'Nenhum fluxo neste cliente. Crie em Jornadas › Fluxos.' : 'As campanhas ligadas ao fluxo e às etapas entram no relatório.')} value={form.flow_id} onChange={event => setForm({...form, flow_id: event.target.value})}>
         <option value="">{flows ? 'Escolha o fluxo' : 'Carregando fluxos…'}</option>{(flows || []).map(item => <option key={item.id} value={item.id}>{item.name}{item.status === 'published' ? '' : item.status === 'paused' ? ' (pausado)' : ' (rascunho)'}</option>)}
       </ReportsNativeSelect>}
       <DrawerActions onCancel={onClose} busy={busy} label="Criar relatório"/>

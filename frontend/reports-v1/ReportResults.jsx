@@ -71,7 +71,7 @@ export function ReportResults({report, onJourney, onTotals}) {
   return <Card title={title} description={description}>
     {media.loading ? <p className="text-sm text-tertiary">Carregando resultados…</p>
       : media.error ? <Alert>{media.error}</Alert>
-      : !t ? <EmptyNote title={flow ? 'Nenhuma campanha ligada a este fluxo' : 'Relatório sem campanha'}>{flow ? 'Ligue campanhas ao fluxo ou às etapas em Site & Jornada › Fluxos para ver investimento e custo por conversão.' : 'Vincule uma campanha para ver os resultados de mídia.'}</EmptyNote>
+      : !t ? <EmptyNote title={flow ? 'Nenhuma campanha ligada a este fluxo' : 'Relatório sem campanha'}>{flow ? 'Ligue campanhas ao fluxo ou às etapas em Jornadas › Fluxos para ver investimento e custo por conversão.' : 'Vincule uma campanha para ver os resultados de mídia.'}</EmptyNote>
       : <div className="flex flex-col gap-6">
         <dl className="grid grid-cols-2 gap-px overflow-hidden rounded-lg bg-border-secondary ring-1 ring-secondary sm:grid-cols-3 lg:grid-cols-6">
           <Kpi label="Investimento" value={money(t.cost)}><Delta now={t.cost} before={p?.cost}/></Kpi>

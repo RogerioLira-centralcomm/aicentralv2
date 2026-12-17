@@ -328,7 +328,7 @@ def _event(raw, site):
         'click': CLICK_DATA, 'whatsapp_click': CLICK_DATA,
         'visibility': {'element_id', 'ratio'}, 'scroll_depth': {'depth'},
         'form_submit': {'form_id', 'valid'}, 'custom_event': {'value', 'currency'}, 'conversion': {'value', 'currency'},
-        'page_view': {'sw', 'sh', 'dpr', 'orient'}, 'page_leave': {'duration_ms'}, 'heartbeat': set(),
+        'page_view': {'sw', 'sh', 'dpr', 'orient', 'auto'}, 'page_leave': {'duration_ms'}, 'heartbeat': set(),
         'outbound_click': {'link_host'}, 'file_download': {'file_ext', 'link_host'}, 'contact_click': {'channel'},
         'video': {'action', 'percent'},
     }[kind]
@@ -393,7 +393,14 @@ def _event(raw, site):
             if data['orient'] not in tech.ORIENTATIONS:
                 abort(400, description='Orientação inválida.')
             clean_data['orient'] = data['orient']
-        clean_data['os'], clean_data['browser'] = tech.tech_from_user_agent(request.headers.get('User-Agent') if has_request_context() else None)
+        user_agent = request.headers.get('User-Agent') if has_request_context() else None
+        clean_data['os'], clean_data['browser'] = tech.tech_from_user_agent(user_agent)
+        if 'auto' in data and not isinstance(data['auto'], bool):
+            abort(400, description='Sinal de navegador automatizado inválido.')
+        # Robots are kept, marked: the Ao vivo screen groups them apart, nothing is dropped at collection.
+        bot = tech.bot_from_user_agent(user_agent, data.get('auto') is True) if has_request_context() else ''
+        if bot:
+            clean_data['bot'] = bot
     elif kind == 'visibility':
         element_id = data.get('element_id')
         ratio = data.get('ratio')

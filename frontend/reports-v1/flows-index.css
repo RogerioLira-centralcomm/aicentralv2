@@ -84,3 +84,20 @@
 .reports-flow-new__links legend{margin-bottom:8px;padding:0;color:var(--color-text-secondary);font-size:14px;font-weight:600}
 .reports-flow-new__links legend small{margin-left:6px;color:var(--color-text-tertiary);font-weight:400}
 @media(max-width:560px){.reports-flow-channels__group>div,.cadu-ds-drawer .reports-form.reports-flow-new .reports-flow-new__links{grid-template-columns:1fr}.cadu-ds-drawer .reports-form.reports-flow-new .reports-flow-strategies{padding-left:0}}
+
+/* Fluxo automático: como funciona e a prévia do que será criado. */
+.reports-flow-generator{display:grid;grid-template-columns:auto 1fr auto;gap:16px;align-items:center;margin:0 0 16px;padding:16px 20px;border:1px solid #d1e0ff;border-radius:12px;background:linear-gradient(90deg,#f5f8ff,#fff)}
+.reports-flow-generator__icon{display:grid;place-items:center;width:40px;height:40px;border-radius:10px;background:#eef4ff;color:#3538cd}
+.reports-flow-generator h2{margin:0 0 6px;font-size:15px;color:#101828}
+.reports-flow-generator ol{margin:0;padding-left:18px;display:grid;gap:2px;font-size:13px;color:#475467}
+.reports-flow-generator ol strong{color:#344054}
+@media(max-width:860px){.reports-flow-generator{grid-template-columns:1fr}}
+.reports-flow-generator__period{display:flex;align-items:center;gap:8px;font-size:13px;color:#344054;margin-bottom:12px}
+.reports-flow-generator__preview{display:grid;gap:14px;font-size:13px;color:#475467}
+.reports-flow-generator__preview p{margin:0}
+.reports-flow-generator__warning{padding:8px 12px;border-radius:8px;background:#fffaeb;color:#93370d}
+.reports-flow-generator__preview h3{display:flex;gap:6px;margin:0 0 6px;font-size:13px;color:#101828}
+.reports-flow-generator__preview h3 span{color:#667085;font-weight:500}
+.reports-flow-generator__preview ul{list-style:none;margin:0;padding:0;display:grid;gap:6px}
+.reports-flow-generator__preview li{display:grid;gap:2px;padding:8px 10px;border:1px solid #eaecf0;border-radius:8px}
+.reports-flow-generator__preview li strong{color:#101828;word-break:break-word}

@@ -359,8 +359,7 @@ async function main() {
     await page.getByRole('button', {name: 'Analisar link'}).click();
     await page.getByText('O clique chega ao destino.').waitFor();
 
-    await page.getByRole('link', {name: 'Site & Jornada'}).click();
-    await page.getByRole('link', {name: 'Fluxos'}).click();
+    await page.getByRole('navigation', {name: 'Seções do Reports'}).getByRole('link', {name: 'Fluxos'}).click();
     await page.getByRole('button', {name: 'Novo fluxo'}).click();
     await page.getByRole('radio', {name: /Testar a página inicial/}).check();
     await page.getByPlaceholder('www.exemplo.com.br ou exemplo.com.br').fill('https://example.test');
@@ -408,9 +407,9 @@ async function main() {
 
     await page.goto(`http://127.0.0.1:${address.port}/connect/app?client_id=${clientId}#conversions`);
     await page.waitForURL('**/connect/app/journey/conversions**');
-    await page.getByRole('heading', {name: 'Site & Jornada', level: 1}).waitFor();
+    await page.getByRole('heading', {name: 'Fluxos', level: 1}).waitFor();
     assert.equal(await page.locator('.rs-tabs a[aria-current="page"]').innerText(), 'Conversões',
-      'rota antiga de conversões abre a aba Conversões de Site & Jornada');
+      'rota antiga de conversões abre a aba Conversões de Fluxos');
     assert.equal(await page.locator('a[href="#conversions"]').count(), 0, 'Conversões não duplica a página na navegação');
     await page.goto(`http://127.0.0.1:${address.port}/connect/app?client_id=${clientId}#data-library`);
     // The old #data-library hash lands on Importações (files view); only /connect/app/data-library keeps ?view=library.
@@ -458,8 +457,8 @@ async function main() {
     for (const [section, title] of [
       // Old #section links land on the page's current area (hub title in the header).
       ['overview', 'Visão geral'], ['accounts', 'Clientes e contas'], ['campaigns', 'Mídia'], ['reports', 'Relatórios'],
-      ['imports', 'Fontes de dados'], ['monitor', 'Fontes de dados'], ['supertag', 'Fontes de dados'],
-      ['flow', 'Site & Jornada'], ['events', 'Fontes de dados'], ['links', 'Link Tester'],
+      ['imports', 'Fontes de dados'], ['monitor', 'Fontes de dados'], ['supertag', 'Sites e domínios'],
+      ['flow', 'Fluxos'], ['events', 'Fontes de dados'], ['links', 'Link Tester'],
     ]) {
       await page.goto(`http://127.0.0.1:${address.port}/connect/app?client_id=${clientId}#${section}`);
       await page.locator('.reports-shell h1, main.reports-content[role="alert"]').first().waitFor();

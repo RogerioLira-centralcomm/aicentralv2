@@ -434,3 +434,7 @@ div.rs-asset-type{cursor:default}
 .rs-nosite p{margin:0 0 8px;color:var(--color-text-tertiary);font-size:14px;line-height:20px}
 /* The popover is rendered outside the app root: give it the app font and the list its own colors. */
 .rs-picker__popover{font-family:Inter,-apple-system,BlinkMacSystemFont,'Segoe UI',Arial,sans-serif}
+/* Ajuda (Conhecer o Reports) no rodapé da lateral e o site do fluxo no cabeçalho do editor. */
+.rs-sidebar-help{display:block;padding:6px 10px;border-radius:8px;font-size:13px;color:var(--rs-text-secondary,#475467);text-decoration:none}
+.rs-sidebar-help:hover,.rs-sidebar-help[aria-current="page"]{background:var(--rs-bg-hover,#f2f4f7);color:var(--rs-text,#101828)}
+.reports-flow-site{display:inline-flex;align-items:center;padding:2px 8px;border-radius:999px;background:#eff4ff;color:#175cd3;font-size:12px;font-weight:600;white-space:nowrap}

@@ -175,7 +175,7 @@ function SitesCard({domains, sites, loading}) {
     return Date.now() - Date.parse(item.last_event_at) > 24 * 3600e3 ? ['Sem eventos', 'is-warning'] : ['Coletando', 'is-success'];
   };
   return <Section title="Sites e Super Tag" description={loading ? 'Carregando…' : live.length ? `${live.length} ${live.length === 1 ? 'site conectado' : 'sites conectados'}` : 'Nenhum site conectado'}
-    action={more(reportUrl('journey'), 'Site & Jornada')}>
+    action={more(reportUrl('journey'), 'Comportamento do site')}>
     {loading ? <LoadingState rows={3}/> : !live.length ? <div className="ov-empty"><p className="rs-muted"><strong>Super Tag não instalada.</strong> Conecte o site do cliente e instale a Super Tag para medir sessões, origens e conversões.</p>{more(reportUrl('supertag'), 'Instalar Super Tag')}</div>
       : <ul className="ov-list">{live.slice(0, 5).map(item => {
         const [label, tone] = state(item);

@@ -160,6 +160,8 @@
       }
       if (window.devicePixelRatio > 0) data.dpr = Math.min(Math.max(window.devicePixelRatio, 0.5), 10);
       data.orient = (window.innerHeight || 0) >= (window.innerWidth || 0) ? 'portrait' : 'landscape';
+      // A browser driven by automation (Selenium, Puppeteer, Playwright) says so; the server groups it with robots.
+      if (navigator.webdriver === true) data.auto = true;
     } catch (_) { /* Optional context. */ }
     return data;
   }

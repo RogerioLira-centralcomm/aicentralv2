@@ -241,7 +241,7 @@ function AlertPanel({alert, userId, choices, busy, onAct, onClose, client, csrf}
     <footer className="al-panel__foot">
       <ReportsActionButton color="secondary" onClick={() => { setTab('ai'); setRunKey(value => value + 1); }}><Stars01 width={16} height={16} aria-hidden="true"/> Investigar com IA</ReportsActionButton>
       {alert.page_path
-        ? <ReportsActionButton color="secondary" href={reportUrl('pages', {site_id: alert.site_id, path: alert.page_path})}>Ver em Site &amp; Jornada</ReportsActionButton>
+        ? <ReportsActionButton color="secondary" href={reportUrl('pages', {site_id: alert.site_id, path: alert.page_path})}>Ver em Páginas</ReportsActionButton>
         : alert.site_id && <ReportsActionButton color="secondary" href={reportUrl('supertag', {scope_site: alert.site_id})}>Ver coleta do site</ReportsActionButton>}
       {live && alert.status !== 'investigating' && alert.status !== 'silenced' && <ReportsActionButton color="secondary" disabled={busy} onClick={() => onAct([alert.id], alert.status === 'open' || alert.status === 'acknowledged' ? 'investigate' : 'acknowledge', {})}>Em investigação</ReportsActionButton>}
       {live && <ReportsActionButton color="primary" disabled={busy} onClick={() => onAct([alert.id], 'resolve', {})}>Marcar como resolvido</ReportsActionButton>}

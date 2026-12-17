@@ -75,7 +75,7 @@ const boot = {ready: true, features: {}, csrf: 't', reports: [], link_tests: [],
     await page.getByRole('dialog', {name: 'Novo cliente e conta'}).waitFor();
     await page.keyboard.press('Escape');
     await page.getByRole('dialog', {name: 'Novo cliente e conta'}).waitFor({state: 'detached'});
-    await page.getByRole('button', {name: 'Site & Jornada'}).click();
+    await page.getByRole('button', {name: 'Jornadas'}).click();
     await page.getByRole('button', {name: 'Adicionar site, fluxo e Super Tag'}).click();
     await page.getByRole('dialog', {name: 'Site, fluxo e Super Tag'}).waitFor();
     await page.keyboard.press('Escape');

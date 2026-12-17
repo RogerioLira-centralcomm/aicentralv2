@@ -107,7 +107,7 @@ async function main() {
   await panel.waitFor();
   const panelText = await panel.innerText();
   for (const expected of ['falhou em 3 verificações', 'Taxa de conversão', '4.582', 'no período anterior', 'Evolução', 'URLs impactadas', '/lp', 'sem responsável']) assert.ok(panelText.includes(expected), `o painel deve mostrar "${expected}"`);
-  assert.ok((await panel.getByRole('link', {name: 'Ver em Site & Jornada'}).getAttribute('href')).includes('site_id=site-1'), 'liga ao detalhe da página');
+  assert.ok((await panel.getByRole('link', {name: 'Ver em Páginas'}).getAttribute('href')).includes('site_id=site-1'), 'liga ao detalhe da página');
 
   await panel.getByRole('group', {name: /Evolução/}).focus();
   await page.keyboard.press('ArrowLeft');

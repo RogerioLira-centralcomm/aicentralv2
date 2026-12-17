@@ -12,6 +12,7 @@ import {flowNextAction} from './flowNextAction.js';
 import {flowBlockRegistry} from './flowBlockRegistry.js';
 import {ALWAYS_CHANNELS, CHANNEL_GROUPS, FLOW_STRATEGIES, buildPathConfig, buildStrategyConfig, defaultStrategyChannels, instantiateTemplate, readPathSeed} from './flowStrategies.js';
 import {FlowTemplateGallery} from './FlowTemplateGallery.jsx';
+import {FlowGenerator} from './FlowGenerator.jsx';
 import {Empty, flowEditorUrl, json, reportUrl} from './reportsCommon.jsx';
 import {friendlyAgo, friendlyDateTime} from './friendlyDates.js';
 import {COLLECTION_DAYS, flowCollection, flowItemCount, flowResults, formatRate} from './flowCollection.js';
@@ -120,6 +121,7 @@ export function FlowsIndex({data, flows, supertagSites, save, busy, loading}) {
         <CaduTabs className="reports-flow-index__views" label="Fluxos e modelos" value={indexView} onChange={setIndexView} items={[{id:'flows',label:'Fluxos',count:scopedFlows.length},{id:'models',label:'Modelos',count:FLOW_STRATEGIES.length+teamTemplates.length}]}/>
         {data.client.role!=='viewer'&&<ReportsActionButton color="primary" size="sm" className="reports-flow-index__new" iconLeading={Plus} onClick={()=>setFlowCreateOpen(true)}>Novo fluxo</ReportsActionButton>}
       </div>
+      {indexView==='flows'&&scopedSite&&<FlowGenerator site={scopedSite} canCreate={data.client.role!=='viewer'} save={save}/>}
       {indexView==='models'?<FlowTemplateGallery canCreate={data.client.role!=='viewer'} onUse={startFromTemplate} teamTemplates={teamTemplates} onUseTeam={startFromTeamTemplate} onDeleteTeam={deleteTeamTemplate}/>:<>
       {allTags.length>0&&<div className="reports-flow-index__tools">
         <ReportsNativeSelect aria-label="Etiqueta" value={flowTagFilter} onChange={event=>setFlowTagFilter(event.target.value)}><option value="">Todas as etiquetas</option>{allTags.map(tag=><option key={tag} value={tag}>{tag}</option>)}</ReportsNativeSelect>

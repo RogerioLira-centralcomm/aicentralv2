@@ -230,6 +230,12 @@ register_site_pages(bp)
 from .reports_flow_pages import register as register_flow_pages
 register_flow_pages(bp)
 
+from .reports_site_live import register as register_site_live
+register_site_live(bp)
+
+from .reports_flow_generator import register as register_flow_generator
+register_flow_generator(bp)
+
 from .reports_flow_conversions import register as register_flow_conversions
 register_flow_conversions(bp)
 

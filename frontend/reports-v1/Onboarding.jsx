@@ -26,7 +26,7 @@ const CHAPTERS = [
   {key: 'midia', focus: 38, label: 'Mídia', art: 'onb-3-midia.webp', title: 'Mídia', link: ['media', 'Abrir Mídia'], quote: 'Investimento só faz sentido ao lado do resultado.',
     text: 'Investimento, cliques, custo por conversão e resultado por campanha, sempre comparados ao período anterior de mesma duração.',
     points: [[LineChartUp01, 'Compare períodos e plataformas', 'Veja o que melhorou e o que caiu.'], [Target04, 'Filtre por fonte e campanha', 'Vá do total ao detalhe em um clique.'], [Monitor02, 'Veja os criativos', 'Saiba o que está no ar agora.']]},
-  {key: 'jornada', focus: 22, label: 'Site & Jornada', art: 'onb-4-jornada.webp', title: 'Site & Jornada', action: 'site', quote: 'O clique é só o começo da jornada.',
+  {key: 'jornada', focus: 22, label: 'Jornadas', art: 'onb-4-jornada.webp', title: 'Jornadas', action: 'site', quote: 'O clique é só o começo da jornada.',
     text: 'O que as pessoas fazem depois do clique: páginas, canais, navegação, conversões e o caminho de cada visitante, medidos pela Super Tag.',
     points: [[Data, 'Super Tag', 'Mede visitas, formulários e conversões.'], [Route, 'Fluxos de ponta a ponta', 'Ligam anúncio, página, formulário e conversão.'], [Cursor02, 'Mapa de calor', 'Mostra onde as pessoas clicam.']]},
   {key: 'relatorios', focus: 32, label: 'Relatórios', art: 'onb-5-relatorios.webp', title: 'Relatórios', link: ['reports', 'Abrir Relatórios'], quote: 'Monte uma vez, entregue sempre.',

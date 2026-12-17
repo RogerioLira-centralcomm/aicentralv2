@@ -1,4 +1,5 @@
 // Route table of the Reports SPA: product areas in the sidebar, sections as tabs inside each hub.
+// Paths keep their historical /journey/* addresses; only the sidebar grouping changed (Fase 5, 2026-12-17).
 import {useEffect, useState} from 'react';
 
 export const APP_BASE = '/connect/app';
@@ -9,13 +10,21 @@ export const HUBS = {
     title: 'Mídia', description: 'Investimento, alcance e resultado das campanhas.',
     tabs: [['media', 'Visão geral'], ['media/campaigns', 'Campanhas'], ['media/google-ads', 'Google Ads'], ['media/creatives', 'Criativos']],
   },
-  journey: {
-    title: 'Site & Jornada', description: 'O que as pessoas fazem depois que chegam ao site.',
-    tabs: [['journey', 'Visão geral'], ['journey/flows', 'Fluxos'], ['journey/pages', 'Páginas'], ['journey/content', 'Conteúdos'], ['journey/channels', 'Canais'], ['journey/navigation', 'Navegação'], ['journey/conversions', 'Conversões'], ['journey/heatmap', 'Heatmap']],
+  flows: {
+    title: 'Fluxos', description: 'Jornadas do começo ao fim: desenhadas ou geradas a partir do tráfego, e acompanhadas com números.',
+    tabs: [['journey/flows', 'Fluxos'], ['journey/conversions', 'Conversões']],
+  },
+  pages: {
+    title: 'Páginas', description: 'Cada página do site: desempenho, conteúdo e onde as pessoas clicam.',
+    tabs: [['journey/pages', 'Páginas'], ['journey/content', 'Conteúdos'], ['journey/heatmap', 'Heatmap']],
+  },
+  site: {
+    title: 'Comportamento do site', description: 'De onde vêm e como navegam as visitas, dentro e fora dos fluxos.',
+    tabs: [['journey', 'Visão geral'], ['journey/channels', 'Canais'], ['journey/navigation', 'Navegação']],
   },
   data: {
-    title: 'Fontes de dados', description: 'De onde vêm os dados de mídia, site, CRM e arquivos deste cliente.',
-    tabs: [['data-sources', 'Visão geral'], ['data-sources/connect', 'Conexões e chaves'], ['supertag', 'Super Tag'], ['events', 'Eventos'], ['imports', 'Importações']],
+    title: 'Fontes de dados', description: 'De onde vêm os dados de mídia, CRM e arquivos deste cliente.',
+    tabs: [['data-sources', 'Visão geral'], ['data-sources/connect', 'Conexões e chaves'], ['events', 'Eventos'], ['imports', 'Importações']],
   },
 };
 
@@ -32,20 +41,21 @@ export const ROUTES = {
   'media/campaigns': {page: 'campaigns', nav: 'media', hub: 'media', needsCustomer: true, period: true},
   'media/google-ads': {page: 'google-ads', nav: 'media', hub: 'media', needsCustomer: true, period: true, scope: true},
   'media/creatives': {page: 'creatives', nav: 'media', hub: 'media', needsCustomer: true, period: true, scope: true},
-  journey: {page: 'journey', nav: 'journey', hub: 'journey', needsCustomer: true, siteRequired: true, period: true, scope: 'site'},
-  'journey/flows': {page: 'flow', nav: 'journey', hub: 'journey', needsCustomer: true, siteRequired: true, scope: 'site'},
-  'journey/pages': {page: 'pages', nav: 'journey', hub: 'journey', needsCustomer: true, siteRequired: true, period: true, scope: 'site'},
-  'journey/content': {page: 'content', nav: 'journey', hub: 'journey', needsCustomer: true, siteRequired: true, period: true, scope: 'site'},
-  'journey/channels': {page: 'channels', nav: 'journey', hub: 'journey', needsCustomer: true, siteRequired: true, period: true, scope: 'site'},
-  'journey/navigation': {page: 'navigation', nav: 'journey', hub: 'journey', needsCustomer: true, siteRequired: true, period: true, scope: 'site'},
-  'journey/conversions': {page: 'conversions', nav: 'journey', hub: 'journey', needsCustomer: true, siteRequired: true, period: true, scope: 'site'},
-  'journey/heatmap': {page: 'heatmap', nav: 'journey', hub: 'journey', needsCustomer: true, siteRequired: true, period: true, scope: 'site'},
+  journey: {page: 'journey', nav: 'site', hub: 'site', needsCustomer: true, siteRequired: true, period: true, scope: 'site'},
+  'journey/flows': {page: 'flow', nav: 'flows', hub: 'flows', needsCustomer: true, siteRequired: true, scope: 'site'},
+  'journey/pages': {page: 'pages', nav: 'pages', hub: 'pages', needsCustomer: true, siteRequired: true, period: true, scope: 'site'},
+  'journey/content': {page: 'content', nav: 'pages', hub: 'pages', needsCustomer: true, siteRequired: true, period: true, scope: 'site'},
+  'journey/channels': {page: 'channels', nav: 'site', hub: 'site', needsCustomer: true, siteRequired: true, period: true, scope: 'site'},
+  'journey/navigation': {page: 'navigation', nav: 'site', hub: 'site', needsCustomer: true, siteRequired: true, period: true, scope: 'site'},
+  'journey/conversions': {page: 'conversions', nav: 'flows', hub: 'flows', needsCustomer: true, siteRequired: true, period: true, scope: 'site'},
+  'journey/heatmap': {page: 'heatmap', nav: 'pages', hub: 'pages', needsCustomer: true, siteRequired: true, period: true, scope: 'site'},
+  'journey/live': {page: 'live', nav: 'live', needsCustomer: true, siteRequired: true, scope: 'site', title: 'Ao vivo', description: 'Quem está no site agora e por onde cada pessoa está passando.'},
   reports: {page: 'reports', nav: 'reports', title: 'Relatórios', description: 'Crie, organize e compartilhe análises de campanhas e jornadas.'},
   alerts: {page: 'alerts', nav: 'alerts', title: 'Alertas', description: 'Acompanhe problemas e anomalias que precisam da sua atenção, com responsável e histórico.'},
   'data-sources': {page: 'data-sources', nav: 'data-sources', hub: 'data', customers: true},
   'data-sources/connect': {page: 'monitor', nav: 'data-sources', hub: 'data', scope: 'account'},
   // Super Tag always shows one site: the header picks it, there is no "all sites" view.
-  supertag: {page: 'supertag', nav: 'data-sources', hub: 'data', scope: 'site', siteRequired: true},
+  supertag: {page: 'supertag', nav: 'sites', title: 'Sites e domínios', description: 'Super Tag de cada site, domínios medidos e saúde da coleta.', scope: 'site', siteRequired: true},
   events: {page: 'events', nav: 'data-sources', hub: 'data', period: true},
   imports: {page: 'imports', nav: 'data-sources', hub: 'data'},
   'tools/link-tester': {page: 'links', nav: 'links', title: 'Link Tester', description: 'Verifique destinos e associe links às campanhas certas.'},

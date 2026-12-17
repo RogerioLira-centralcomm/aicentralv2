@@ -199,3 +199,15 @@ def test_lead_is_not_stored_when_form_measurement_is_off(lookup, app):
                                           data=json.dumps(body), content_type='text/plain')
     assert response.status_code == 202 and response.get_json() == {'accepted': 0}
     store.assert_not_called()
+
+
+def test_page_view_marks_robots_from_the_header_and_the_tag(app):
+    current = site()
+    def stored(agent, **data):
+        with app.test_request_context('/', headers={'User-Agent': agent}):
+            return json.loads(reports_supertag._event(raw_event(data=data), current)[10])
+    assert stored('Mozilla/5.0 (compatible; Googlebot/2.1)')['bot'] == 'crawler'
+    assert stored('Mozilla/5.0 (Windows NT 10.0) Chrome/131.0 Safari/537.36', auto=True)['bot'] == 'automation'
+    assert 'bot' not in stored('Mozilla/5.0 (iPhone) Mobile/15E148 Instagram 356.0')
+    with app.test_request_context('/', headers={'User-Agent': 'Chrome/131'}), pytest.raises(BadRequest):
+        reports_supertag._event(raw_event(data={'auto': 'yes'}), current)

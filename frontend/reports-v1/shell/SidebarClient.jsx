@@ -9,7 +9,7 @@ import {useReportsContext} from './context.js';
  * Screens that analyse a single client (`needsCustomer`) have no "all" option; settings and data sources keep it.
  * With several accounts (tenants) a second, smaller select above switches the account.
  */
-export function SidebarClient({clients = [], customers = [], client, needsCustomer, collapsed, campaigns = [], accounts = []}) {
+export function SidebarClient({clients = [], customers = [], client, needsCustomer, collapsed, campaigns = [], accounts = [], sites = [], site = '', onSiteChange}) {
   const {switchClient} = useReportsContext();
   const logos = useCustomerLogos(customers.length ? client?.client_id : null);
   const count = (list, id) => list.filter(entry => entry.customer_id === id).length;
@@ -18,10 +18,14 @@ export function SidebarClient({clients = [], customers = [], client, needsCustom
     meta: `${plural(count(accounts, item.id), 'conta', 'contas')} · ${plural(count(campaigns, item.id), 'campanha', 'campanhas')}`}));
   const requested = readCustomer();
   const value = items.some(item => String(item.id) === requested) ? requested : requested === NO_CUSTOMER && !needsCustomer ? NO_CUSTOMER : needsCustomer && items[0] ? String(items[0].id) : ALL_CUSTOMERS;
-  if (!items.length && clients.length < 2) return null;
+  // The site picker is the same choice as the header's on Jornadas screens: both read and write scope.site.
+  const siteItems = sites.map(item => ({id: item.id, name: item.allowed_host || item.label,
+    meta: Number(item.events_30d) > 0 ? `${Number(item.events_30d).toLocaleString('pt-BR')} eventos em 30 dias` : 'Sem eventos em 30 dias'}));
+  if (!items.length && clients.length < 2 && !siteItems.length) return null;
   return <div className="rs-sidebar-client">
     {clients.length > 1 && !collapsed && <EntityPicker label="Conta" value={client?.client_id ?? ''} items={clients.map(item => ({id: item.id, name: item.name}))} onChange={switchClient} block compact placement="bottom start"/>}
     {items.length > 0 && <EntityPicker label="Cliente" value={value} items={items} onChange={writeCustomer} block compact={collapsed} placement="bottom start"
       {...(needsCustomer ? {} : {allLabel: 'Todos os clientes', allValue: ALL_CUSTOMERS, extra: [{id: NO_CUSTOMER, name: 'Sem cliente'}]})}/>}
+    {siteItems.length > 0 && onSiteChange && !collapsed && <EntityPicker label="Site" value={site || siteItems[0].id} items={siteItems} onChange={onSiteChange} block placement="bottom start"/>}
   </div>;
 }

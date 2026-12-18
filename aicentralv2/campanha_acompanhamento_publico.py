@@ -28,7 +28,7 @@ def normalizar_url_embed_looker_studio(url):
         return ""
 
     parsed = urlparse(text if "://" in text else f"https://{text}")
-    host = (parsed.netloc or "").lower().removeprefix("www.")
+    host = (parsed.hostname or "").lower().removeprefix("www.")  # tolera "host:" sem porta
     if host not in _LOOKER_HOSTS:
         return text
 
@@ -62,7 +62,7 @@ def normalizar_url_visualizacao_looker_studio(url):
         text = f"https://{text}"
 
     parsed = urlparse(text)
-    host = (parsed.netloc or "").lower().removeprefix("www.")
+    host = (parsed.hostname or "").lower().removeprefix("www.")  # tolera "host:" sem porta
     if host not in _LOOKER_HOSTS:
         return text
 
@@ -193,8 +193,63 @@ def _pessoa_interna(contato, nome, papel):
         "email": contato.get("email") or "",
         "telefone": telefone,
         "whatsapp": _whatsapp(telefone),
-        "foto_url": contato.get("foto_url") or "",
+        "foto_url": _foto_url(contato.get("foto_url")),
     }
+
+
+def _foto_url(foto):
+    """Foto do executivo: caminho local quando o arquivo existe aqui; senão o endereço público
+    (o upload fica no servidor de produção, e cópias locais/staging não têm o arquivo)."""
+    import os
+
+    foto = str(foto or "").strip()
+    if not foto or foto.startswith(("http://", "https://", "data:")):
+        return foto
+    try:
+        from flask import current_app
+
+        raiz = os.path.dirname(current_app.static_folder)
+        if os.path.isfile(os.path.join(raiz, foto.lstrip("/"))):
+            return foto
+        from .services.brevo_service import email_asset_url
+
+        return email_asset_url(foto)
+    except Exception:
+        return foto
+
+
+_NOMES_GENERICOS = {"usuario comercial", "usuario", "comercial", "centralcomm"}
+
+
+def _nome_generico(nome):
+    """Cadastro de preenchimento ("Usuário Comercial") não é pessoa: não vai ao cliente."""
+    import unicodedata
+
+    raw = unicodedata.normalize("NFKD", str(nome or "").strip().lower())
+    raw = "".join(ch for ch in raw if not unicodedata.combining(ch))
+    return not raw or raw in _NOMES_GENERICOS
+
+
+def _executivo_da_conta(db, pi, cotacao=None):
+    """Executivo do cliente: PI → cotação → cadastro do cliente. Ignora cadastros genéricos."""
+    candidatos = [pi.get("id_resp_comercial"), (cotacao or {}).get("responsavel_comercial")]
+    if pi.get("id_cliente"):
+        try:
+            candidatos.append((db.obter_cliente_por_id(pi["id_cliente"]) or {}).get("vendas_central_comm"))
+        except Exception:
+            pass
+    vistos = set()
+    for cid in candidatos:
+        if not cid or cid in vistos:
+            continue
+        vistos.add(cid)
+        try:
+            contato = db.obter_contato_por_id(cid) or {}
+        except Exception:
+            contato = {}
+        if contato and not _nome_generico(contato.get("nome_completo")):
+            return contato
+    return None
 
 
 def _pct(atingido, meta):
@@ -291,6 +346,97 @@ def _resultado_campanha(row, atual_id, hoje=None):
     }
 
 
+def _segmentacao(texto):
+    """Texto livre da proposta ("#1 Comportamental\n- Viajantes…") em grupos de etiquetas."""
+    grupos, atual = [], None
+    for linha in str(texto or "").splitlines():
+        t = linha.strip().strip("*").strip()
+        if not t:
+            continue
+        if t.startswith("#"):
+            titulo = re.sub(r"^#\s*\d*\s*[-–.:]?\s*", "", t).strip() or "Segmentação"
+            atual = {"titulo": titulo, "itens": []}
+            grupos.append(atual)
+            continue
+        item = re.sub(r"^[-•·]\s*", "", t).strip()
+        if not item:
+            continue
+        if atual is None:
+            atual = {"titulo": "Segmentação", "itens": []}
+            grupos.append(atual)
+        atual["itens"].append(item)
+    return [g for g in grupos if g["itens"]]
+
+
+_SIGLAS_PRACA = {"bh": "Belo Horizonte", "sp": "São Paulo", "rj": "Rio de Janeiro", "poa": "Porto Alegre",
+                 "bsb": "Brasília", "df": "Distrito Federal"}
+
+
+def contratado_detalhado(cotacao, linhas, linhas_campanhas=None):
+    """O que foi contratado, a partir das linhas da proposta aprovada. Nunca leva valores.
+
+    Sem cotação/linhas, cai nas campanhas do PI (plataforma, objetivo, meta, período).
+    """
+    itens = []
+    for l in linhas or []:
+        if l.get("is_subtotal") or l.get("is_header") or l.get("is_deleted"):
+            continue
+        texto = " ".join(str(l.get(k) or "") for k in ("especificacoes", "detalhamento", "segmentacao")).lower()
+        if "bonifica" in texto:
+            continue  # bonificação não aparece para o cliente (decisão do usuário, 2026-12-18)
+        bonus = False
+        obj = l.get("objetivo_kpi") or ""
+        vol = l.get("volume_contratado")
+        itens.append({
+            "plataforma": (l.get("plataforma") or "").strip() or "Mídia",
+            "formato": (l.get("formatos") or "").strip(),
+            "objetivo": obj,
+            "bonificacao": bonus,
+            "volume": None if bonus or not vol else f"{_volume_label(vol)} {unidade_entrega(obj)}",
+            "periodo": _fmt_periodo_br(l.get("data_inicio"), l.get("data_fim")),
+            "pracas": (l.get("praca") or "").strip(),
+            "compra": "" if bonus else (l.get("especificacoes") or "").strip(),
+            "viewability": f"{int(l['viewability_minimo'])}%" if l.get("viewability_minimo") else "",
+            "segmentacao": [] if bonus else _segmentacao(l.get("segmentacao")),
+        })
+    # Mídia comprada primeiro; bonificação por último.
+    itens.sort(key=lambda it: it["bonificacao"])
+    if not itens:
+        for r in linhas_campanhas or []:
+            obj = r.get("objetivo_nome") or ""
+            itens.append({
+                "plataforma": r.get("plataforma_nome") or r.get("nome_campanha") or "Mídia",
+                "formato": "", "objetivo": obj, "bonificacao": False,
+                "volume": f"{_volume_label(r.get('obj_contratados'))} {unidade_entrega(obj)}" if r.get("obj_contratados") else None,
+                "periodo": _fmt_periodo_br(r.get("periodo_inicio"), r.get("periodo_fim")),
+                "pracas": "", "compra": "", "viewability": "", "segmentacao": [],
+            })
+    pracas = []
+    for it in itens:
+        for p in re.split(r",|\se\s", it["pracas"]):
+            p = _SIGLAS_PRACA.get(p.strip().lower(), p.strip())
+            if p and p.lower() not in {x.lower() for x in pracas}:
+                pracas.append(p)
+    cot = cotacao or {}
+    aprovada = _as_date(cot.get("aprovada_em"))
+    return {
+        "aprovada_em": aprovada.isoformat() if aprovada else "",
+        "proposta": cot.get("numero_cotacao") or "",
+        "frequencia": cot.get("frequencia_impacto") or None,
+        "pracas": pracas,
+        "itens": itens,
+    }
+
+
+def _linhas_cotacao(db, cotacao):
+    if not (cotacao or {}).get("id"):
+        return []
+    try:
+        return db.obter_linhas_cotacao(cotacao["id"]) or []
+    except Exception:
+        return []
+
+
 def montar_payload_acompanhamento_campanha(
     id_campanha, *, service=None, linhas_campanhas=None, escopo_pi=False, link_token=None
 ):
@@ -365,29 +511,18 @@ def montar_payload_acompanhamento_campanha(
     if cotacao and cotacao.get("praca"):
         pracas.append(str(cotacao["praca"]).strip())
 
-    combinados_pi = [
-        {"rotulo": "Período", "valor": _fmt_periodo_br(inicio, fim)},
-        {
-            "rotulo": "Praças",
-            "valor": ", ".join(pracas) if pracas else "Conforme PI",
-        },
-        {
-            "rotulo": "Prazo dos materiais",
-            "valor": "5 dias úteis antes do início",
-        },
-        {
-            "rotulo": "Aprovação de criativos",
-            "valor": "Até 2 dias úteis após o envio",
-        },
-        {
-            "rotulo": "Acompanhamento",
-            "valor": "Dashboard de entregas, atualização diária",
-        },
-        {
-            "rotulo": "Canal oficial",
-            "valor": "E-mail do grupo da campanha",
-        },
-    ]
+    # Só dados reais do PI: nada de prazos ou canais genéricos que o PI não define.
+    combinados_pi = [{"rotulo": "Período de veiculação", "valor": _fmt_periodo_br(inicio, fim)}]
+    for r in linhas_campanhas or [campanha_row]:
+        partes = [p for p in (r.get("plataforma_nome"), r.get("objetivo_nome")) if p]
+        meta = _volume_label(r.get("obj_contratados"))
+        rotulo = r.get("nome_campanha") or "Campanha" if grupo else "Formato contratado"
+        valor = " · ".join(partes) or "—"
+        if meta != "—":
+            valor = f"{valor} · meta de {meta}"
+        combinados_pi.append({"rotulo": rotulo, "valor": valor})
+    if pracas:
+        combinados_pi.append({"rotulo": "Praças", "valor": ", ".join(pracas)})
 
     combinados_campanhas = []
     for item in campanhas_pi:
@@ -506,9 +641,7 @@ def montar_payload_acompanhamento_campanha(
         },
     ]
 
-    resp_comercial = None
-    if pi.get("id_resp_comercial"):
-        resp_comercial = db.obter_contato_por_id(pi["id_resp_comercial"])
+    resp_comercial = _executivo_da_conta(db, pi, cotacao)
     resp_operacao = None
     if campanha.get("id_responsavel_operacao"):
         resp_operacao = db.obter_contato_por_id(campanha["id_responsavel_operacao"])
@@ -597,12 +730,16 @@ def montar_payload_acompanhamento_campanha(
 
     executivo = _pessoa_interna(
         resp_comercial,
-        pi.get("responsavel_comercial_nome"),
+        (resp_comercial or {}).get("nome_completo"),
         "Executivo(a) de atendimento",
-    )
-    operacao_pessoa = _pessoa_interna(resp_operacao, resp_op, "Operações")
+    ) if resp_comercial else None
+    # Operação só com responsável próprio (sem cair no executivo de vendas) e sem repetir a pessoa.
+    nome_op = campanha.get("responsavel_operacao_nome") or (resp_operacao or {}).get("nome_completo")
+    operacao_pessoa = None if _nome_generico(nome_op) else _pessoa_interna(resp_operacao, nome_op, "Operações")
     if not executivo:
         executivo, operacao_pessoa = operacao_pessoa, None
+    if executivo and operacao_pessoa and operacao_pessoa["nome"] == executivo["nome"]:
+        operacao_pessoa = None
 
     atualizado = operacao.get("resumo", {}).get("ultima_atualizacao") or campanha.get(
         "updated_at"
@@ -649,6 +786,7 @@ def montar_payload_acompanhamento_campanha(
             "combinados": {
                 "aparece_apos": "pi",
                 "titulo": "Combinados",
+                "detalhe": contratado_detalhado(cotacao, _linhas_cotacao(db, cotacao), linhas_campanhas),
                 "pi": combinados_pi,
                 "campanhas": combinados_campanhas,
             },
@@ -720,19 +858,25 @@ def _num_curto(v):
 
 
 def grafico_ritmo(r, hoje=None):
-    """Dados do gráfico "entrega × ritmo ideal" de uma campanha.
+    """Gráfico "Evolução da entrega": só pontos reais (diários lançados + total de hoje).
 
-    As linhas usam um espaço normalizado 0–1000 (SVG com preserveAspectRatio=none, traço
-    sem escala); eixos e pontos saem em % para HTML, então o texto não escala com a largura.
-    Linha ideal: 0 no início até a meta no fim. Linha real: diários lançados + total de hoje.
+    Sem reta "ideal" e sem projeção. Só aparece com pelo menos 2 diários; com menos que isso
+    a curva seria uma reta inventada. A meta entra como linha de referência horizontal.
+    Linhas em espaço 0–1000 (SVG sem escala de traço); eixos e pontos em % para HTML.
     """
     hoje = hoje or date.today()
     ini, fim = _as_date(r["periodo"]["inicio"]), _as_date(r["periodo"]["fim"])
     meta = r.get("meta") or 0
-    if not ini or not fim or fim <= ini or meta <= 0:
+    serie = [(d, v) for d, v in ((_as_date(iso), val) for iso, val in r.get("serie") or []) if d]
+    if not ini or not fim or fim <= ini or meta <= 0 or len(serie) < 2 or hoje < ini:
         return None
     total_dias = (fim - ini).days
-    topo = max(meta, r.get("atingido") or 0) * 1.08
+    ref = min(max(hoje, ini), fim)
+    atingido = float(r.get("atingido") or 0)
+    pontos = sorted({d: v for d, v in serie if ini <= d <= ref}.items())
+    if not pontos or pontos[-1][0] < ref:
+        pontos.append((ref, atingido))
+    topo = max(meta, atingido, max(v for _, v in pontos)) * 1.08
 
     def fx(d):
         return min(max((d - ini).days, 0), total_dias) / total_dias
@@ -743,31 +887,112 @@ def grafico_ritmo(r, hoje=None):
     def pt(d, v):
         return f"{round(fx(d) * 1000, 1)},{round(fy(v) * 1000, 1)}"
 
-    ref = min(max(hoje, ini), fim)
-    pontos = [(ini, 0.0)]
-    for iso, val in r.get("serie") or []:
-        d = _as_date(iso)
-        if d and ini <= d <= ref:
-            pontos.append((d, val))
-    atingido = float(r.get("atingido") or 0)
-    if hoje >= ini:
-        pontos.append((ref, atingido))
-    pontos.sort(key=lambda p: p[0])
+    if pontos[0][0] > ini:
+        pontos.insert(0, (ini, 0.0))
     real = " ".join(f"{'M' if k == 0 else 'L'}{pt(d, v)}" for k, (d, v) in enumerate(pontos))
-    esperado = meta * ((ref - ini).days / total_dias) if hoje >= ini else 0
     meio = ini + timedelta(days=total_dias // 2)
     pct = lambda f: round(f * 100, 2)
     return {
-        "ideal": f"M{pt(ini, 0)} L{pt(fim, meta)}",
         "real": real,
-        "area": f"{real} L{round(fx(pontos[-1][0]) * 1000, 1)},1000 Z",
+        "area": f"{real} L{round(fx(pontos[-1][0]) * 1000, 1)},1000 L{round(fx(pontos[0][0]) * 1000, 1)},1000 Z",
+        "meta_y": pct(fy(meta)),
+        "meta_rotulo": _num_curto(meta),
         "hoje": {"x": pct(fx(ref)), "y": pct(fy(atingido))},
-        "esperado": {"y": pct(fy(esperado)), "valor": _num_curto(esperado)},
-        "eixo_y": [{"y": pct(fy(meta * f)), "rotulo": _num_curto(meta * f)} for f in (0, .5, 1)],
+        "eixo_y": [{"y": pct(fy(meta * f)), "rotulo": _num_curto(meta * f)} for f in (0, .5)],
         "eixo_x": [{"x": pct(fx(d)), "rotulo": d.strftime("%d/%m")} for d in (ini, meio, fim)],
-        "n_diarios": len(r.get("serie") or []),
+        "n_diarios": len(serie),
     }
 
+_UNIDADE_OBJETIVO = (
+    ("cpm", "impressões"), ("cpc", "cliques"), ("cpcv", "visualizações completas"),
+    ("cpv", "visualizações"), ("cpl", "leads"), ("cpe", "engajamentos"), ("cpi", "instalações"),
+)
+
+
+def unidade_entrega(objetivo):
+    """Como o cliente chama o que foi comprado: CPM → impressões, CPC → cliques…"""
+    obj = str(objetivo or "").strip().lower()
+    for chave, nome in _UNIDADE_OBJETIVO:
+        if obj == chave or obj.startswith(chave + " "):
+            return nome
+    return "entregas"
+
+
+def ritmo_campanha(r, hoje=None):
+    """Situação de entrega de uma campanha, só com fatos: entregue, tempo decorrido, média por
+    dia até agora e quanto falta por dia para fechar a meta. Sem linha "ideal" nem projeção —
+    a entrega não é linear e uma reta seria contestável. Nunca usa custo.
+    """
+    hoje = hoje or date.today()
+    ini, fim = _as_date(r["periodo"]["inicio"]), _as_date(r["periodo"]["fim"])
+    meta = r.get("meta") or 0
+    if not ini or not fim or fim <= ini or meta <= 0:
+        return None
+    total = (fim - ini).days
+    atingido = float(r.get("atingido") or 0)
+    if hoje < ini:
+        fase = "antes"
+    elif hoje > fim:
+        fase = "encerrada"
+    else:
+        fase = "no_ar"
+    decorridos = min(max((hoje - ini).days, 0), total)
+    restantes = max((fim - hoje).days, 0)
+    media_dia = atingido / decorridos if decorridos else 0
+    falta = max(meta - atingido, 0)
+    necessario_dia = falta / restantes if restantes else 0
+    pct = round(atingido / meta * 100)
+    tempo_pct = round(decorridos / total * 100)
+    inicio_recente = decorridos <= max(3, round(total * 0.15))
+    un = unidade_entrega(r.get("objetivo"))
+    data_fim = fim.strftime("%d/%m")
+
+    if fase == "antes":
+        estado, titulo = "antes", "A campanha começa em " + ini.strftime("%d/%m")
+        texto = "Os números aparecem aqui a partir do primeiro dia de veiculação."
+    elif atingido >= meta:
+        estado, titulo = "concluida", "Meta entregue"
+        texto = f"{_volume_label(atingido)} {un} entregues, {pct}% do contratado."
+    elif fase == "encerrada":
+        estado, titulo = "encerrada", "Veiculação encerrada"
+        texto = f"{_volume_label(atingido)} {un} entregues ({pct}% do contratado). O fechamento vem na prestação de contas."
+    elif media_dia >= necessario_dia * 1.15:
+        estado, titulo = "adiantado", "Entrega à frente do necessário"
+        texto = (
+            f"A média até agora ({_num_curto(media_dia)} {un}/dia) passa do que falta por dia para a meta "
+            f"({_num_curto(necessario_dia)}/dia). A operação distribui o volume para a campanha seguir ativa até {data_fim}."
+        )
+    elif media_dia >= necessario_dia * 0.9:
+        estado, titulo = "no_ritmo", "Entrega em dia"
+        texto = (
+            f"A média até agora ({_num_curto(media_dia)} {un}/dia) acompanha o que falta por dia para a meta "
+            f"({_num_curto(necessario_dia)}/dia)."
+        )
+    else:
+        estado, titulo = "otimizando", "Otimização em andamento"
+        texto = (
+            f"A média até agora é de {_num_curto(media_dia)} {un}/dia; para fechar a meta até {data_fim} são "
+            f"{_num_curto(necessario_dia)}/dia. A operação acompanha a entrega todo dia e ajusta a campanha para recuperar o volume."
+        )
+        if inicio_recente:
+            texto += " Nos primeiros dias as plataformas ainda estão calibrando a entrega."
+    return {
+        "fase": fase,
+        "estado": estado,
+        "titulo": titulo,
+        "texto": texto,
+        "unidade": un,
+        "dia": min(decorridos + 1, total) if fase == "no_ar" else (total if fase == "encerrada" else 0),
+        "dias_total": total,
+        "dias_restantes": restantes,
+        "media_dia": round(media_dia),
+        "necessario_dia": round(necessario_dia),
+        "pct": pct,
+        "tempo_pct": tempo_pct,
+        "falta": round(falta),
+    }
+
+ETAPAS_CLIENTE = ("pi", "materiais", "no_ar", "fim", "prestacao")
 
 ROTULO_CURTO_MARCO = {
     "pi": "PI aprovado",
@@ -789,11 +1014,17 @@ def contexto_pagina(payload, campanha_id=None, hoje=None):
     marcos = payload["marcos"]
     feitos = {m["id"] for m in marcos if m["realizado"]}
     atual_idx = next((i for i, m in enumerate(marcos) if not m["realizado"]), -1)
+    # Durante a veiculação o passo atual é "No ar", não "Encerramento" (que só chega no fim).
+    if 0 <= atual_idx and marcos[atual_idx]["id"] == "fim" and atual_idx > 0:
+        fim_prev = _as_date(marcos[atual_idx]["previsto"])
+        if fim_prev and hoje <= fim_prev and marcos[atual_idx - 1]["id"] == "no_ar":
+            atual_idx -= 1
     for i, m in enumerate(marcos):
         prev = _as_date(m["previsto"])
         m["atrasado"] = bool(not m["realizado"] and prev and prev < hoje)
-        m["estado"] = "done" if m["realizado"] else "current" if i == atual_idx else "todo"
+        m["estado"] = "current" if i == atual_idx else "done" if m["realizado"] else "todo"
         m["curto"] = ROTULO_CURTO_MARCO.get(m["id"], m["titulo"])
+        m["data"] = m["realizado"] or m["previsto"]
 
     resultados = payload.get("resultados") or []
     sel = next((r for r in resultados if r["id"] == campanha_id), None)
@@ -835,8 +1066,11 @@ def contexto_pagina(payload, campanha_id=None, hoje=None):
             "desvio": desvio,
             "n_com_meta": len(com_meta),
         },
-        # Gráfico "Entrega × ritmo ideal" oculto na página pública até nova definição de produto.
-        "grafico": None,
+        "grafico": grafico_ritmo(sel, hoje) if sel else None,
+        "ritmo": ritmo_campanha(sel, hoje) if sel else None,
+        "ritmos": {r["id"]: ritmo_campanha(r, hoje) for r in resultados},
+        # Visão do cliente: 5 etapas; setup, dashboard e faturamento são internos.
+        "etapas": [m for m in marcos if m["id"] in ETAPAS_CLIENTE],
         "atual": marcos[atual_idx] if atual_idx >= 0 else None,
         "feitos": feitos,
         "paginas": paginas,
@@ -868,3 +1102,81 @@ def token_amigavel(cliente, campanha):
     alfabeto = "abcdefghijkmnpqrstuvwxyz23456789"
     base = _slug_palavras(f"{cliente or ''} {campanha or ''}") or "campanha"
     return f"{base}-{''.join(secrets.choice(alfabeto) for _ in range(6))}"
+
+
+_EXT_IMAGEM = (".png", ".jpg", ".jpeg", ".gif", ".webp")
+_EXT_VIDEO = (".mp4", ".mov", ".webm")
+_GRUPOS_ARQUIVO = (
+    ("contrato", "PI e contrato"),
+    ("proposta", "Proposta e plano de mídia"),
+    ("criativos", "Criativos"),
+    ("prestacao", "Prestação de contas"),
+    ("outros", "Outros documentos"),
+)
+
+
+def _grupo_arquivo(secao, nome):
+    """Classifica o arquivo pelo que ele é (nome/extensão), não pela pasta em que caiu."""
+    baixo = nome.lower()
+    if secao == "financeiro":
+        return "prestacao"
+    if baixo.endswith(_EXT_IMAGEM + _EXT_VIDEO):
+        return "criativos"
+    if re.search(r"(^|[^a-z])pi([^a-z]|$)|contrato|assinad", baixo):
+        return "contrato"
+    if re.search(r"propost|plano|midia|mídia", baixo):
+        return "proposta"
+    return "contrato" if secao in ("principal", "assinados") and baixo.endswith(".pdf") else "outros"
+
+
+def _nome_legivel(nome):
+    base = re.sub(r"\.[a-z0-9]{2,4}$", "", nome, flags=re.I)
+    return re.sub(r"[_]+", " ", base).strip() or nome
+
+
+def arquivos_publicos_pi(pi, token, *, listar=None):
+    """Arquivos reais das pastas do PI, agrupados por tipo, sem LEIA-ME e sem pastas vazias.
+
+    Devolve ``None`` quando o PI não usa armazenamento local (pastas no Drive): a página
+    continua mostrando os links de pasta. ``False`` quando as pastas não puderam ser lidas.
+    """
+    from flask import url_for
+
+    from .services.pi_local_storage import SECOES, is_local_arquivos_url, listar_arquivos_secao
+
+    if not is_local_arquivos_url((pi or {}).get("googled_pi_princ")):
+        return None
+    listar = listar or listar_arquivos_secao
+    grupos = {k: [] for k, _ in _GRUPOS_ARQUIVO}
+    lidas = 0
+    for secao in SECOES:
+        try:
+            itens = listar(pi, secao) or []
+        except Exception:
+            continue
+        lidas += 1
+        for it in itens:
+            nome = str(it.get("name") or "")
+            if not nome or nome.lower().startswith("leia-me") or nome.startswith("."):
+                continue
+            quando = it.get("modified_at")
+            data = date.fromtimestamp(quando).isoformat() if isinstance(quando, (int, float)) else ""
+            ext = nome.rsplit(".", 1)[-1].upper() if "." in nome else ""
+            grupos[_grupo_arquivo(secao, nome)].append({
+                "nome": _nome_legivel(nome),
+                "arquivo": nome,
+                "ext": ext,
+                "tamanho": it.get("size") or 0,
+                "data": data,
+                "imagem": nome.lower().endswith(_EXT_IMAGEM),
+                "url": url_for("campanha_publica_arquivo_download", token=token, secao=secao, filename=nome),
+            })
+    if not lidas:
+        # Pastas ilegíveis daqui (ex.: cópia sem o disco de produção). Não cai nos links de
+        # pasta: os nomes delas não batem com o conteúdo e confundem o cliente.
+        return False
+    return [
+        {"id": k, "titulo": t, "itens": sorted(grupos[k], key=lambda a: a["nome"].lower())}
+        for k, t in _GRUPOS_ARQUIVO
+        if grupos[k]
+    ]

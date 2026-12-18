@@ -7070,7 +7070,10 @@ def init_routes(app):
             path = resolve_arquivo(pi, secao, filename)
         except PiLocalStorageError as exc:
             return str(exc), 404
-        return send_file(path, as_attachment=True, download_name=path.name)
+        # ?ver=1 abre no navegador (miniatura de criativo); padrão continua sendo baixar.
+        # Só imagens: HTML/SVG enviados não podem abrir como página no nosso domínio.
+        inline = request.args.get('ver') == '1' and path.suffix.lower() in ('.png', '.jpg', '.jpeg', '.gif', '.webp')
+        return send_file(path, as_attachment=not inline, download_name=path.name)
 
     @app.route('/campanha/p/<string:token>', defaults={'pagina': 'geral'})
     @app.route('/campanha/p/<string:token>/<string:pagina>')
@@ -7147,6 +7150,15 @@ def init_routes(app):
             ctx = contexto_pagina(campanha, campanha_id=campanha_id)
             info = next((p for p in ctx['paginas'] if p['id'] == pagina), None)
             qs = {'c': str(ctx['sel']['id'])} if ctx['sel'] and campanha.get('grupo') else {}
+            arquivos = None
+            if pagina == 'documentos':
+                from aicentralv2.campanha_acompanhamento_publico import arquivos_publicos_pi
+                try:
+                    pi_arq = db.obter_cadu_pi_por_id(row['id_pi']) or {}
+                    pi_arq.setdefault('id_pi', row['id_pi'])
+                    arquivos = arquivos_publicos_pi(pi_arq, token)
+                except Exception as e:
+                    app.logger.warning('Arquivos do link público pi=%s: %s', row['id_pi'], e)
             resp = make_response(render_template(
                 f'campanha_publica/{pagina}.html',
                 campanha=campanha,
@@ -7155,6 +7167,7 @@ def init_routes(app):
                 pagina_info=info or {'id': pagina, 'rotulo': 'Fale com a gente'},
                 token=token,
                 qs=qs,
+                arquivos=arquivos,
             ))
             resp.headers['X-Robots-Tag'] = 'noindex, nofollow'
             resp.headers['Referrer-Policy'] = 'strict-origin-when-cross-origin'

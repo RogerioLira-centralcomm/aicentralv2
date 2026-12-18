@@ -27,7 +27,7 @@
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap">
-<link rel="stylesheet" href="{{ url_for('static', filename='css/campanha_publica.css') }}?v=12">
+<link rel="stylesheet" href="{{ url_for('static', filename='css/campanha_publica.css') }}?v=17">
 </head>
 <body>
 <header class="top">
@@ -58,8 +58,13 @@
     {% endif %}
     <div class="top-end">
       <span class="upd">Atualizado {{ dcurta(campanha.atualizado_em) }}</span>
-      {% if pagina != 'contato' %}
-      <a class="ut-btn ut-btn-sm ut-btn-dark" href="{{ purl('contato') }}">{{ icon('contato') }}<span>Falar com o executivo</span></a>
+      {%- set ex = campanha.executivo -%}
+      {% if ex and pagina != 'contato' %}
+      {#- Abre a gaveta do executivo; sem JS, o link leva à página de contato. -#}
+      <a class="ut-btn ut-btn-sm ut-btn-dark exec-btn" href="{{ purl('contato') }}" data-abre-exec aria-haspopup="dialog" aria-label="Falar com {{ ex.nome }}">
+        <span class="avatar xs">{% if ex.foto_url %}<img src="{{ ex.foto_url }}" alt="" onerror="this.replaceWith('{{ iniciais(ex.nome) }}')">{% else %}{{ iniciais(ex.nome) }}{% endif %}</span>
+        <span>Falar com {{ ex.nome.split()[0] }}</span>
+      </a>
       {% endif %}
     </div>
   </div>
@@ -97,8 +102,38 @@
   {% block main %}{% endblock %}
 </main>
 
+{% if campanha.executivo %}
+<dialog class="exec-drawer" id="exec-drawer" aria-labelledby="exec-tit">
+  <div class="ed-head">
+    <h2 id="exec-tit">Fale com a Centralcomm</h2>
+    <button type="button" class="ed-x" data-fecha-exec aria-label="Fechar">{{ icon('x') }}</button>
+  </div>
+  <p class="muted">Sobre o PI {{ campanha.pi }}: ajustes, materiais ou resultados.</p>
+  <section class="card">
+    <span class="card-kicker">Executivo(a) da sua conta</span>
+    {{ pessoa_card(campanha.executivo, grande=True) }}
+  </section>
+  {% if campanha.operacao %}
+  <section class="card">
+    <span class="card-kicker">Operação</span>
+    {{ pessoa_card(campanha.operacao) }}
+  </section>
+  {% endif %}
+</dialog>
+{% endif %}
+
 <script>
 (() => {
+  /* Gaveta do executivo. */
+  const dlg = document.getElementById("exec-drawer");
+  document.querySelectorAll("[data-abre-exec]").forEach(a => a.addEventListener("click", e => {
+    if (!dlg || !dlg.showModal) return;
+    e.preventDefault(); dlg.showModal();
+  }));
+  if (dlg) {
+    dlg.querySelector("[data-fecha-exec]").addEventListener("click", () => dlg.close());
+    dlg.addEventListener("click", e => { if (e.target === dlg) dlg.close(); });
+  }
   /* Seletor de campanha: fecha ao clicar fora ou com Esc. */
   const s = document.getElementById("seletor");
   if (s) {

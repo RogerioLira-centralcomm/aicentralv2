@@ -1,134 +1,188 @@
 {% extends 'campanha_publica/base.html' %}
 {% from 'campanha_publica/_macros.html' import dcurta, dlonga, purl, iniciais, icon, pessoa_card with context %}
+{#- Visão geral pensada nas perguntas do cliente, nesta ordem:
+    1. Como está a entrega?  2. Precisa de atenção?  3. Onde vejo o detalhe?
+    Etapas do PI ficam no fim, abertas. Só fatos: nada de reta "ideal" ou projeção linear. -#}
 {% block main %}
 {%- set m = ctx.metricas -%}
 {%- set sel = ctx.sel -%}
 {%- set rs = campanha.resultados or [] -%}
+{%- set rt = ctx.ritmo -%}
+{%- macro num(v) -%}{{ '{:,.0f}'.format(v or 0).replace(',', '.') }}{%- endmacro -%}
 
-{# Status do PI: uma faixa só, sem repetir datas em cada etapa. #}
-<section class="status" aria-label="Status do PI" data-in style="--i:0">
-  <span class="status-lbl">Status do PI</span>
-  <ol class="steps">
-    {% for mk in campanha.marcos %}
-    <li class="{{ mk.estado }}{{ ' late' if mk.atrasado and mk.estado == 'current' }}"
-        title="{{ mk.titulo }} · {% if mk.realizado %}concluído {{ dcurta(mk.realizado) }}{% else %}previsto {{ dcurta(mk.previsto) }}{% endif %}"
-        {% if mk.estado == 'current' %}aria-current="step"{% endif %}>
-      <span class="dot">{% if mk.realizado %}{{ icon('check') }}{% endif %}</span>
-      <span class="lbl">{{ mk.curto }}</span>
+<div class="ov-main">
+
+  {# 1. Como está a entrega #}
+  <section class="card resumo" data-in style="--i:0" aria-labelledby="rs-tit">
+    <div class="rs-top">
+      <h2 id="rs-tit" class="rs-kicker">Entrega {{ 'da campanha' if sel else 'do PI' }}</h2>
+      {% if rt and rt.fase == 'no_ar' %}<span class="fase fase-live"><i aria-hidden="true"></i>No ar · dia {{ rt.dia }} de {{ rt.dias_total }}</span>
+      {% elif rt and rt.fase == 'antes' %}<span class="fase">Começa em {{ dcurta(sel.periodo.inicio) }}</span>
+      {% elif rt %}<span class="fase">Encerrada em {{ dcurta(sel.periodo.fim) }}</span>{% endif %}
+    </div>
+
+    {% if sel and rt %}
+    <p class="rs-big">
+      <span class="rs-num" data-count="{{ sel.atingido|int }}">{{ sel.atingido_label }}</span>
+      <span class="rs-un">{{ rt.unidade }} entregues</span>
+    </p>
+    <p class="rs-de">de <b>{{ sel.meta_label }}</b> contratadas · atualizado em {{ dcurta(campanha.atualizado_em) }}</p>
+
+    <div class="rs-bars">
+      <div class="rs-bar">
+        <span class="rb-lbl">Entregue</span>
+        <span class="rb-track"><i class="rb-fill" style="--w:{{ [rt.pct, 100]|min }}%"></i></span>
+        <b class="rb-val" data-count="{{ rt.pct }}" data-suffix="%">{{ rt.pct }}%</b>
+      </div>
+      <div class="rs-bar tempo">
+        <span class="rb-lbl">Tempo de campanha</span>
+        <span class="rb-track"><i class="rb-fill" style="--w:{{ [rt.tempo_pct, 100]|min }}%"></i></span>
+        <b class="rb-val" data-count="{{ rt.tempo_pct }}" data-suffix="%">{{ rt.tempo_pct }}%</b>
+      </div>
+    </div>
+
+    <dl class="rs-stats">
+      <div><dt>Média por dia até agora</dt><dd data-count="{{ rt.media_dia }}">{{ num(rt.media_dia) }}</dd></div>
+      {% if rt.fase == 'no_ar' %}
+      <div><dt>Por dia para fechar a meta</dt><dd data-count="{{ rt.necessario_dia }}">{{ num(rt.necessario_dia) }}</dd></div>
+      {% endif %}
+      <div><dt>Faltam para a meta</dt><dd data-count="{{ rt.falta }}">{{ num(rt.falta) }}</dd></div>
+      <div><dt>Termina em</dt><dd>{{ dcurta(sel.periodo.fim) }}{% if rt.fase == 'no_ar' %} <small>· {{ rt.dias_restantes }} dias</small>{% endif %}</dd></div>
+    </dl>
+
+    {% else %}
+    {# PI com várias campanhas, sem uma selecionada #}
+    <p class="rs-big">
+      <span class="rs-num"{% if m.pct is not none %} data-count="{{ m.pct }}" data-suffix="%"{% endif %}>{{ m.pct ~ '%' if m.pct is not none else '—' }}</span>
+      <span class="rs-un">entrega média das {{ rs|length }} campanhas</span>
+    </p>
+    <p class="rs-de">{{ m.n_com_meta }} com meta definida · atualizado em {{ dcurta(campanha.atualizado_em) }}</p>
+    {% if m.pct is not none and m.tempo_pct is not none %}
+    <div class="rs-bars">
+      <div class="rs-bar"><span class="rb-lbl">Entregue</span><span class="rb-track"><i class="rb-fill" style="--w:{{ [m.pct, 100]|min }}%"></i></span><b class="rb-val">{{ m.pct }}%</b></div>
+      <div class="rs-bar tempo"><span class="rb-lbl">Tempo de campanha</span><span class="rb-track"><i class="rb-fill" style="--w:{{ [m.tempo_pct, 100]|min }}%"></i></span><b class="rb-val">{{ m.tempo_pct }}%</b></div>
+    </div>
+    {% endif %}
+    {% endif %}
+  </section>
+
+  {# 2. Precisa de atenção? Aviso automático, sai dos números acima. #}
+  {% if rt %}
+  <section class="pace pace-{{ rt.estado }}" data-in style="--i:1" role="status">
+    <span class="pace-ic" aria-hidden="true">{{ icon('pace-' ~ rt.estado) }}</span>
+    <div class="pace-tx">
+      <b>{{ rt.titulo }}</b>
+      <p>{{ rt.texto }}</p>
+      {% if rt.fase == 'no_ar' %}<span class="pace-tag">Aviso automático · atualizado em {{ dcurta(campanha.atualizado_em) }}</span>{% endif %}
+    </div>
+  </section>
+  {% endif %}
+
+  {# Evolução: só com dados diários reais. Sem eles, leva ao relatório completo. #}
+  {% if sel and ctx.grafico %}
+  {%- set g = ctx.grafico -%}
+  <section class="card chart-card" data-in style="--i:2" aria-labelledby="gr">
+    <div class="card-head">
+      <h2 id="gr">Evolução da entrega</h2>
+      <div class="legend"><span><i class="lg-real"></i>Entregue (acumulado)</span><span><i class="lg-meta"></i>Meta</span></div>
+    </div>
+    <div class="chart" role="img" aria-label="Entregue {{ sel.atingido_label }} de {{ sel.meta_label }}, com {{ g.n_diarios }} dias registrados.">
+      <div class="ch-y" aria-hidden="true">{% for t in g.eixo_y %}<span style="top:{{ t.y }}%">{{ t.rotulo }}</span>{% endfor %}<span style="top:{{ g.meta_y }}%">{{ g.meta_rotulo }}</span></div>
+      <div class="ch-plot">
+        {% for t in g.eixo_y %}<i class="ch-grid" style="top:{{ t.y }}%"></i>{% endfor %}
+        <i class="ch-meta" style="top:{{ g.meta_y }}%"></i>
+        <svg viewBox="0 0 1000 1000" preserveAspectRatio="none" aria-hidden="true">
+          <path class="area" d="{{ g.area }}"/>
+          <path class="real" d="{{ g.real }}" pathLength="1"/>
+        </svg>
+        <i class="ch-pt" style="left:{{ g.hoje.x }}%;top:{{ g.hoje.y }}%" title="Entregue: {{ sel.atingido_label }}"></i>
+      </div>
+      <div class="ch-x" aria-hidden="true">{% for t in g.eixo_x %}<span style="left:{{ t.x }}%" class="{{ 'first' if loop.first else 'last' if loop.last else '' }}">{{ t.rotulo }}</span>{% endfor %}</div>
+    </div>
+  </section>
+  {% elif ctx.dash and (ctx.dash.dash_embed or ctx.dash.dash_abrir) %}
+  <a class="card cta" href="{{ purl('relatorios') }}" data-in style="--i:2">
+    <span class="cta-ic" aria-hidden="true">{{ icon('relatorios') }}</span>
+    <span class="cta-tx"><b>Relatório completo</b><span>Entrega dia a dia, cliques e CTR da plataforma.</span></span>
+    <span class="go" aria-hidden="true">{{ icon('arrow') }}</span>
+  </a>
+  {% endif %}
+
+  {% if campanha.grupo %}
+  <section class="card table-card" data-in style="--i:3" aria-labelledby="tc">
+    <div class="card-head"><h2 id="tc">Campanhas do PI</h2><span class="muted">Toque para ver a campanha</span></div>
+    <div class="tbl-wrap">
+      <table class="tbl">
+        <thead>
+          <tr>
+            <th scope="col">Campanha</th>
+            <th scope="col">Período</th>
+            <th scope="col" class="num">Meta</th>
+            <th scope="col" class="num">Entregue</th>
+            <th scope="col">% da meta</th>
+            <th scope="col">Situação</th>
+          </tr>
+        </thead>
+        <tbody>
+          {% for r in rs %}
+          {%- set rr = ctx.ritmos.get(r.id) -%}
+          <tr{% if sel and sel.id == r.id %} class="is-sel"{% endif %}>
+            <td data-label="Campanha"><a href="{{ purl('geral', {'c': r.id|string}) }}" class="tc-nm"><b>{{ r.nome }}</b><span>{{ r.plataforma }}{% if r.plataforma and r.objetivo %} · {% endif %}{{ r.objetivo if r.objetivo != '—' }}</span></a></td>
+            <td data-label="Período" class="mono">{{ dcurta(r.periodo.inicio) }} – {{ dcurta(r.periodo.fim) }}</td>
+            <td data-label="Meta" class="num">{{ r.meta_label }}</td>
+            <td data-label="Entregue" class="num">{{ r.atingido_label }}</td>
+            <td data-label="% da meta"><span class="pbar"><span class="bar{{ ' over' if (r.pct or 0) > 100 }}" style="--w:{{ [r.pct or 0, 100]|min }}%"><i></i></span><span class="mono">{{ r.pct ~ '%' if r.pct is not none else '—' }}</span></span></td>
+            <td data-label="Situação">
+              {% if not rr %}<span class="muted">—</span>
+              {% elif rr.estado == 'otimizando' %}<span class="ut-badge ut-badge-warning">Otimizando</span>
+              {% elif rr.estado == 'adiantado' %}<span class="ut-badge ut-badge-success">À frente</span>
+              {% elif rr.estado in ('no_ritmo', 'concluida') %}<span class="ut-badge ut-badge-brand">{{ 'Em dia' if rr.estado == 'no_ritmo' else 'Meta entregue' }}</span>
+              {% else %}<span class="ut-badge ut-badge-gray">{{ rr.titulo }}</span>{% endif %}
+            </td>
+          </tr>
+          {% endfor %}
+        </tbody>
+      </table>
+    </div>
+  </section>
+  {% endif %}
+</div>
+
+{# Etapas do PI: secundário, no fim da página, sempre aberto; só as 5 que importam ao cliente.
+   Horizontal no desktop, vertical no celular. Contato fica no botão do topo; arquivos na aba Documentos. #}
+<section class="card etapas" data-in style="--i:4" aria-labelledby="et-tit">
+  <div class="card-head"><h2 id="et-tit">Etapas do PI</h2></div>
+  <ol class="et-list">
+    {% for mk in ctx.etapas %}
+    <li class="{{ mk.estado }}"{% if mk.estado == 'current' %} aria-current="step"{% endif %}>
+      <span class="et-dot" aria-hidden="true">{% if mk.estado == 'done' %}{{ icon('check') }}{% endif %}</span>
+      <span class="et-tx"><b>{{ mk.titulo }}</b><span>{% if mk.realizado and mk.estado == 'done' %}Concluído em {{ dcurta(mk.realizado) }}{% elif mk.estado == 'current' and mk.id == 'no_ar' %}Desde {{ dcurta(mk.realizado or mk.previsto) }}{% else %}Previsto para {{ dcurta(mk.previsto) }}{% endif %}</span></span>
     </li>
     {% endfor %}
   </ol>
-  {% if ctx.atual %}
-  <span class="status-now">
-    Agora: <b>{{ ctx.atual.titulo }}</b>
-    <span class="mono">prev. {{ dcurta(ctx.atual.previsto) }}</span>
-    {% if ctx.atual.atrasado %}<span class="ut-badge ut-badge-error">atrasado</span>{% endif %}
-  </span>
-  {% else %}
-  <span class="status-now"><b>PI concluído</b></span>
-  {% endif %}
 </section>
+{% endblock %}
 
-{# Cards de métrica (padrão de gerenciador de mídia). Nunca exibem custo. #}
-<section class="scores" aria-label="Métricas">
-  {% if sel %}
-  <div class="score" data-in style="--i:1">
-    <span class="sc-lbl">Meta contratada</span>
-    <span class="sc-val">{{ sel.meta_label }}</span>
-    <span class="sc-sub">{{ sel.objetivo }}</span>
-  </div>
-  <div class="score" data-in style="--i:2">
-    <span class="sc-lbl">Entregue</span>
-    <span class="sc-val">{{ sel.atingido_label }}</span>
-    <span class="sc-sub">até {{ dcurta(campanha.atualizado_em) }}</span>
-  </div>
-  {% else %}
-  <div class="score" data-in style="--i:1">
-    <span class="sc-lbl">Campanhas</span>
-    <span class="sc-val">{{ rs|length }}</span>
-    <span class="sc-sub">{{ m.n_com_meta }} com meta definida</span>
-  </div>
-  {% endif %}
-  <div class="score" data-in style="--i:3">
-    <span class="sc-lbl">{{ '% da meta' if sel else 'Entrega média' }}</span>
-    <span class="sc-val">{{ m.pct ~ '%' if m.pct is not none else '—' }}</span>
-    {% if m.desvio is not none %}
-    <span class="sc-delta {{ 'up' if m.desvio >= 0 else 'down' }}">{{ '+' if m.desvio >= 0 }}{{ m.desvio }} p.p. vs ritmo esperado</span>
-    {% else %}<span class="sc-sub">Meta a confirmar</span>{% endif %}
-  </div>
-  <div class="score" data-in style="--i:4">
-    <span class="sc-lbl">Dias restantes</span>
-    <span class="sc-val">{{ m.dias_restantes if m.dias_restantes is not none else '—' }}</span>
-    <span class="sc-sub">{% if m.tempo_pct is not none %}{{ m.tempo_pct }}% do período decorrido{% else %}Período a confirmar{% endif %}</span>
-  </div>
-</section>
-
-{% if sel and ctx.grafico %}
-{%- set g = ctx.grafico -%}
-<section class="card chart-card" data-in style="--i:5" aria-labelledby="gr">
-  <div class="card-head">
-    <h2 id="gr">Entrega × ritmo ideal</h2>
-    <div class="legend">
-      <span><i class="lg-real"></i>Entregue</span>
-      <span><i class="lg-ideal"></i>Ritmo ideal</span>
-    </div>
-  </div>
-  <div class="chart" role="img"
-       aria-label="Entregue {{ sel.atingido_label }} de {{ sel.meta_label }}; o ritmo ideal para hoje seria {{ g.esperado.valor }}.">
-    <div class="ch-y" aria-hidden="true">{% for t in g.eixo_y %}<span style="top:{{ t.y }}%">{{ t.rotulo }}</span>{% endfor %}</div>
-    <div class="ch-plot">
-      {% for t in g.eixo_y %}<i class="ch-grid" style="top:{{ t.y }}%"></i>{% endfor %}
-      <svg viewBox="0 0 1000 1000" preserveAspectRatio="none" aria-hidden="true">
-        <path class="area" d="{{ g.area }}"/>
-        <path class="ideal" d="{{ g.ideal }}"/>
-        <path class="real" d="{{ g.real }}" pathLength="1"/>
-      </svg>
-      <i class="ch-today" style="left:{{ g.hoje.x }}%"></i>
-      <i class="ch-pt exp" style="left:{{ g.hoje.x }}%;top:{{ g.esperado.y }}%" title="Ritmo ideal hoje: {{ g.esperado.valor }}"></i>
-      <i class="ch-pt" style="left:{{ g.hoje.x }}%;top:{{ g.hoje.y }}%" title="Entregue: {{ sel.atingido_label }}"></i>
-    </div>
-    <div class="ch-x" aria-hidden="true">{% for t in g.eixo_x %}<span style="left:{{ t.x }}%" class="{{ 'first' if loop.first else 'last' if loop.last else '' }}">{{ t.rotulo }}</span>{% endfor %}</div>
-  </div>
-  <p class="chart-note">Hoje: <b>{{ sel.atingido_label }}</b> entregues · ritmo ideal para a data: <b>{{ g.esperado.valor }}</b>{% if not g.n_diarios %} · a curva ganha detalhe conforme a operação lança os números diários{% endif %}</p>
-</section>
-{% endif %}
-
-{% if campanha.grupo %}
-<section class="card table-card" data-in style="--i:5" aria-labelledby="tc">
-  <div class="card-head"><h2 id="tc">Campanhas do PI</h2><span class="muted">Clique para ver a campanha</span></div>
-  <div class="tbl-wrap">
-    <table class="tbl">
-      <thead>
-        <tr>
-          <th scope="col">Campanha</th>
-          <th scope="col">Status</th>
-          <th scope="col">Período</th>
-          <th scope="col" class="num">Meta</th>
-          <th scope="col" class="num">Entregue</th>
-          <th scope="col">% da meta</th>
-          <th scope="col">Ritmo</th>
-        </tr>
-      </thead>
-      <tbody>
-        {% for r in rs %}
-        <tr{% if sel and sel.id == r.id %} class="is-sel"{% endif %}>
-          <td data-label="Campanha"><a href="{{ purl('geral', {'c': r.id|string}) }}" class="tc-nm"><b>{{ r.nome }}</b><span>{{ r.plataforma }}{% if r.plataforma and r.objetivo %} · {% endif %}{{ r.objetivo if r.objetivo != '—' }}</span></a></td>
-          <td data-label="Status">{% if r.status %}<span class="ut-badge ut-badge-gray">{{ r.status }}</span>{% else %}—{% endif %}</td>
-          <td data-label="Período" class="mono">{{ dcurta(r.periodo.inicio) }} – {{ dcurta(r.periodo.fim) }}</td>
-          <td data-label="Meta" class="num">{{ r.meta_label }}</td>
-          <td data-label="Entregue" class="num">{{ r.atingido_label }}</td>
-          <td data-label="% da meta"><span class="pbar"><span class="bar{{ ' over' if (r.pct or 0) > 100 }}" style="--w:{{ [r.pct or 0, 100]|min }}%"><i></i></span><span class="mono">{{ r.pct ~ '%' if r.pct is not none else '—' }}</span></span></td>
-          <td data-label="Ritmo">
-            {% if r.ritmo == 'adiantado' %}<span class="ut-badge ut-badge-success">À frente</span>
-            {% elif r.ritmo == 'no_ritmo' %}<span class="ut-badge ut-badge-brand">No ritmo</span>
-            {% elif r.ritmo == 'atencao' %}<span class="ut-badge ut-badge-warning">Atenção</span>
-            {% else %}<span class="muted">—</span>{% endif %}
-          </td>
-        </tr>
-        {% endfor %}
-      </tbody>
-    </table>
-  </div>
-</section>
-{% endif %}
+{% block scripts %}
+<script>
+(() => {
+  /* Números contam do zero ao valor ao abrir a página (1,8 s, abaixo de 3 s); sem animação
+     se o sistema pedir menos movimento. O HTML já traz o valor final (funciona sem JS). */
+  const els = [...document.querySelectorAll("[data-count]")];
+  if (!els.length || matchMedia("(prefers-reduced-motion: reduce)").matches) return;
+  const fmt = new Intl.NumberFormat("pt-BR");
+  const dur = 1800;
+  els.forEach(el => { el.dataset.final = el.innerHTML; el.textContent = "0" + (el.dataset.suffix || ""); });
+  const t0 = performance.now();
+  const passo = t => {
+    const k = Math.min((t - t0) / dur, 1), e = 1 - Math.pow(1 - k, 3);
+    els.forEach(el => {
+      if (k < 1) el.textContent = fmt.format(Math.round(+el.dataset.count * e)) + (el.dataset.suffix || "");
+      else el.innerHTML = el.dataset.final;
+    });
+    if (k < 1) requestAnimationFrame(passo);
+  };
+  requestAnimationFrame(passo);
+})();
+</script>
 {% endblock %}

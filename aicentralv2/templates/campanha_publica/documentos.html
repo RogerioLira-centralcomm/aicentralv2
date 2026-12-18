@@ -1,33 +1,113 @@
 {% extends 'campanha_publica/base.html' %}
 {% from 'campanha_publica/_macros.html' import dcurta, dlonga, purl, iniciais, icon, pessoa_card with context %}
+{#- Documentos: o que foi contratado (da proposta aprovada, sem valores) em cima;
+    arquivos e prestação de contas lado a lado embaixo, com estados vazios explicativos. -#}
 {% block cabecalho %}
-<div class="page-head"><div class="ph-id"><h1>Documentos do PI</h1><div class="ph-meta"><span>Acordos, arquivos e prestação de contas</span></div></div></div>
+<div class="page-head"><div class="ph-id"><h1>Documentos do PI</h1><div class="ph-meta"><span>O que foi contratado, arquivos e prestação de contas</span></div></div></div>
 {% endblock %}
 {% block main %}
+{%- set det = campanha.modulos.combinados.detalhe -%}
 {%- set docs = campanha.modulos.documentos.itens -%}
-{%- set rels = ctx.relatorios_liberados -%}
-<div class="cols">
-  <section class="card" data-in style="--i:0" aria-labelledby="ac">
-    <div class="card-head"><h2 id="ac">Acordos do PI</h2></div>
-    <dl class="dl">{% for c in campanha.modulos.combinados.pi %}<div><dt>{{ c.rotulo }}</dt><dd>{{ c.valor }}</dd></div>{% endfor %}</dl>
-  </section>
-  <div class="stack">
-    <section class="card" data-in style="--i:1" aria-labelledby="dc">
-      <div class="card-head"><h2 id="dc">Arquivos</h2></div>
-      {% if docs %}
-      <ul class="list">{% for r in docs %}
-        <li><span class="ic">{{ icon('documentos') }}</span><span class="tx"><a href="{{ r.url }}" target="_blank" rel="noopener">{{ r.titulo }}</a><span>{% if '/campanha/p/' in r.url and '/arquivos/' in r.url %}CentralComm{% elif 'drive.google.com' in r.url %}Google Drive{% else %}Online{% endif %}</span></span><span class="go">{{ icon('ext') }}</span></li>
-      {% endfor %}</ul>
-      {% else %}<p class="empty">Os arquivos aparecem aqui assim que forem anexados ao PI.</p>{% endif %}
-    </section>
-    <section class="card" data-in style="--i:2" aria-labelledby="pc">
-      <div class="card-head"><h2 id="pc">Prestação de contas</h2></div>
-      {% if rels %}
-      <ul class="list">{% for r in rels %}
-        <li><span class="ic">{{ icon('relatorios') }}</span><span class="tx"><a href="{{ r.url }}" target="_blank" rel="noopener">{{ r.titulo }}</a><span>{{ dcurta(r.data) }}</span></span><span class="go">{{ icon('ext') }}</span></li>
-      {% endfor %}</ul>
-      {% else %}<p class="empty">Publicada até 10 dias após o fim da veiculação.</p>{% endif %}
-    </section>
+{%- set prest = (arquivos or [])|selectattr('id', 'equalto', 'prestacao')|list -%}
+{%- set rels = ctx.relatorios_liberados if arquivos is none else (prest[0].itens if prest else []) -%}
+{%- set grupos = (arquivos or [])|rejectattr('id', 'equalto', 'prestacao')|list -%}
+{%- set mk_prest = campanha.marcos|selectattr('id', 'equalto', 'prestacao')|first -%}
+{%- set ex = campanha.executivo -%}
+
+{# ---------- O que foi contratado ---------- #}
+<section class="card contratado" data-in style="--i:0" aria-labelledby="ct-tit">
+  <div class="card-head">
+    <div>
+      <h2 id="ct-tit">O que foi contratado</h2>
+      {% if det.aprovada_em %}<p class="muted ct-sub">Conforme a proposta {{ det.proposta }} aprovada em {{ dlonga(det.aprovada_em) }}</p>{% endif %}
+    </div>
   </div>
+
+  <dl class="ct-resumo">
+    <div><dt>{{ icon('cal') }}Período de veiculação</dt><dd>{{ campanha.modulos.combinados.pi[0].valor }}</dd></div>
+    {% if det.pracas %}<div><dt>{{ icon('pin') }}Praças</dt><dd>{{ det.pracas|join(', ') }}</dd></div>{% endif %}
+    {% if det.frequencia %}<div><dt>{{ icon('freq') }}Frequência de impacto</dt><dd>{{ det.frequencia }}</dd></div>{% endif %}
+    <div><dt>{{ icon('layers') }}Entregas contratadas</dt><dd>{{ det.itens|length }} {{ 'linha' if det.itens|length == 1 else 'linhas' }} de mídia</dd></div>
+  </dl>
+
+  <div class="ct-itens">
+    {% for it in det.itens %}
+    <article class="ct-item{{ ' bonus' if it.bonificacao }}">
+      <header class="ct-ih">
+        <b>{{ it.plataforma }}</b>
+        {% if it.formato %}<span class="ut-badge ut-badge-gray">{{ it.formato }}</span>{% endif %}
+        {% if it.objetivo %}<span class="ut-badge ut-badge-gray">{{ it.objetivo }}</span>{% endif %}
+        {% if it.bonificacao %}<span class="ut-badge ut-badge-success">Bonificação</span>{% endif %}
+      </header>
+      <dl class="ct-facts">
+        {% if it.volume %}<div><dt>Volume contratado</dt><dd>{{ it.volume }}</dd></div>{% endif %}
+        <div><dt>Período</dt><dd>{{ it.periodo }}</dd></div>
+        {% if it.pracas %}<div><dt>Praças</dt><dd>{{ it.pracas }}</dd></div>{% endif %}
+        {% if it.compra %}<div><dt>Modelo de compra</dt><dd>{{ it.compra }}</dd></div>{% endif %}
+        {% if it.viewability %}<div><dt>Viewability mínima</dt><dd>{{ it.viewability }}</dd></div>{% endif %}
+      </dl>
+      {% if it.segmentacao %}
+      <div class="ct-seg">
+        <span class="ct-seg-lbl">Público e segmentação</span>
+        {% for g in it.segmentacao %}
+        <div class="ct-seg-g"><span class="ct-seg-t">{{ g.titulo }}</span><ul class="chips">{% for x in g.itens %}<li>{{ x }}</li>{% endfor %}</ul></div>
+        {% endfor %}
+      </div>
+      {% endif %}
+    </article>
+    {% endfor %}
+  </div>
+</section>
+
+<div class="doc-cols">
+  {# ---------- Arquivos ---------- #}
+  <section class="card" data-in style="--i:1" aria-labelledby="ar-tit">
+    <div class="card-head"><h2 id="ar-tit">Arquivos</h2>{% if grupos %}<span class="muted">{{ grupos|sum(attribute='itens', start=[])|length }}</span>{% endif %}</div>
+    {% if grupos %}
+      {% for g in grupos %}
+      <div class="arq-g">
+        <span class="arq-gt">{{ g.titulo }}</span>
+        {% if g.id == 'criativos' %}
+        <ul class="thumbs">{% for a in g.itens %}
+          <li><a href="{{ a.url }}" download title="Baixar {{ a.arquivo }}">
+            {% if a.imagem %}<img src="{{ a.url }}?ver=1" alt="{{ a.nome }}" loading="lazy">{% else %}<span class="thumb-ext">{{ a.ext }}</span>{% endif %}
+            <span class="thumb-nm">{{ a.nome }}</span></a></li>
+        {% endfor %}</ul>
+        {% else %}
+        <ul class="list">{% for a in g.itens %}
+          <li><span class="ic">{{ icon('documentos') }}</span><span class="tx"><a href="{{ a.url }}" download>{{ a.nome }}</a><span>{{ a.ext }}{% if a.tamanho %} · {{ (a.tamanho / 1048576)|round(1) ~ ' MB' if a.tamanho >= 1048576 else ((a.tamanho / 1024)|round|int) ~ ' KB' }}{% endif %}{% if a.data %} · {{ dcurta(a.data) }}{% endif %}</span></span><span class="go">{{ icon('down') }}</span></li>
+        {% endfor %}</ul>
+        {% endif %}
+      </div>
+      {% endfor %}
+    {% elif arquivos is none and docs %}
+      <ul class="list">{% for r in docs %}
+        <li><span class="ic">{{ icon('documentos') }}</span><span class="tx"><a href="{{ r.url }}" target="_blank" rel="noopener">{{ r.titulo }}</a><span>Google Drive</span></span><span class="go">{{ icon('ext') }}</span></li>
+      {% endfor %}</ul>
+    {% else %}
+      <div class="vazio">
+        <span class="vazio-ic" aria-hidden="true">{{ icon('pasta') }}</span>
+        <b>Os arquivos do PI ficam aqui</b>
+        <p>PI assinado, proposta e criativos aparecem nesta área assim que forem anexados pela equipe.</p>
+        {% if ex and ex.whatsapp %}<a class="ut-btn ut-btn-sm ut-btn-secondary" href="{{ ex.whatsapp }}?text={{ ('Olá, ' ~ ex.nome.split()[0] ~ '! Pode me enviar os arquivos do PI ' ~ campanha.pi ~ '?')|urlencode }}" target="_blank" rel="noopener">{{ icon('wa') }}Pedir a {{ ex.nome.split()[0] }}</a>{% endif %}
+      </div>
+    {% endif %}
+  </section>
+
+  {# ---------- Prestação de contas ---------- #}
+  <section class="card" data-in style="--i:2" aria-labelledby="pc-tit">
+    <div class="card-head"><h2 id="pc-tit">Prestação de contas</h2></div>
+    {% if rels %}
+    <ul class="list">{% for r in rels %}
+      <li><span class="ic">{{ icon('relatorios') }}</span><span class="tx"><a href="{{ r.url }}"{% if arquivos is none %} target="_blank" rel="noopener"{% else %} download{% endif %}>{{ r.titulo or r.nome }}</a><span>{{ dcurta(r.data) }}</span></span><span class="go">{{ icon('down' if arquivos is not none else 'ext') }}</span></li>
+    {% endfor %}</ul>
+    {% else %}
+    <div class="vazio">
+      <span class="vazio-ic" aria-hidden="true">{{ icon('relatorios') }}</span>
+      <b>Relatório final da campanha</b>
+      <p>Com a entrega final de cada plataforma.{% if mk_prest and mk_prest.previsto %} Previsto para <b>{{ dlonga(mk_prest.previsto) }}</b>, 10 dias após o fim da veiculação.{% endif %}</p>
+    </div>
+    {% endif %}
+  </section>
 </div>
 {% endblock %}

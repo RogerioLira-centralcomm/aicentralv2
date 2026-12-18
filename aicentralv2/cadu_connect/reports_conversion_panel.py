@@ -213,6 +213,8 @@ def site_conversions(client_id, site_id, since, until):
             types[kind] += 1
     body = {'conversions': len(sessions), 'types': types}
     with _panel_lock:
+        for stale in [item for item, (at, _) in _site_cache.items() if time.monotonic() - at > PANEL_CACHE_SECONDS]:
+            _site_cache.pop(stale, None)
         _site_cache[key] = (time.monotonic(), body)
     return body
 

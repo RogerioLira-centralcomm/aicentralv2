@@ -1668,8 +1668,11 @@ def register(bp):
                 node['tracking_reason'] = 'Falha na última verificação da página' if broken else                     'Sinais recentes da tag' if active and recent else                     tracking_health['reason'] if not active else 'Sem sinais nesta página há 15 min; pode não haver visitas'
         # Conversions on the site by the conversion panel's rule (WhatsApp, form, sign-up, call, e-mail), not only
         # the tag's explicit 'conversion' events: a site that converts by WhatsApp or an external sign-up showed 0.
+        # A media filter (account, campaign, platform) or a pinned publication narrows the tag's events; the site-wide
+        # count can't follow it, so those views keep the tag's own conversion events.
+        narrowed = metrics_pinned or any(request.args.get(field, '').strip() for field in ('account_id', 'campaign_id', 'platform'))
         site_leads = None
-        if selected_flow and selected_flow.get('site_id'):
+        if selected_flow and selected_flow.get('site_id') and not narrowed:
             from .reports_conversion_panel import site_conversions
             if start_date and end_date:
                 zone = ZoneInfo('America/Sao_Paulo')

@@ -271,3 +271,5 @@ migrations/run_sql_migration.py add_briefing_cotacao.sql
 migrations/run_sql_migration.py create_crm_v3_comunicacao.sql
 # CRM v3 comunicação em massa (fase 4): um envio por pessoa e status do disparo; sem FK para tabelas antigas (idempotente).
 migrations/run_sql_migration.py create_crm_v3_campanha_envios.sql
+# Ao vivo: link público do site, só com o agregado (aditivo, idempotente).
+migrations/run_sql_migration.py create_reports_live_shares.sql

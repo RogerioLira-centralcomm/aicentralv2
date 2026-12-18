@@ -1,0 +1,39 @@
+"""Ao vivo public link: only the aggregate leaves the server, never a session, visitor, path or click."""
+import json
+
+from aicentralv2.cadu_connect.reports_live_share import public_view
+
+
+def person(session, origin, active, path, steps=()):
+    return {'session_id': session, 'visitor_id': 'v-' + session, 'origin': origin, 'active': active, 'current_path': path,
+            'campaign': 'Matrículas 2027', 'steps': list(steps), 'signals': [], 'context': {'referrer': 'Instagram'}}
+
+
+SNAPSHOT = {
+    'generated_at': '2026-12-18T12:00:00+00:00', 'window_minutes': 30, 'site': {'id': 'x', 'host': 'redebatista.com'},
+    'totals': {'people': 3, 'people_active': 2, 'people_with_signal': 1, 'people_returning': 1, 'robots': 4, 'robots_active': 1},
+    'pages': {'/cbm': {'title': 'Matrículas | Rede Batista', 'image_url': 'screen?path=%2Fcbm&v=1'}},
+    'sessions': [
+        person('s1', 'google', True, '/cbm/', [{'kind': 'page_view', 'path': '/cbm/', 'at': '2026-12-18T11:58:00+00:00', 'clicks': ['Betim']},
+                                               {'kind': 'whatsapp_click', 'path': '/cbm/', 'at': '2026-12-18T11:59:00+00:00', 'signal': 'whatsapp'}]),
+        person('s2', 'meta', True, '/cbm'),
+        person('s3', 'google', False, '/unidades'),
+    ],
+    'robots': [{'session_id': 'r1'}],
+}
+
+
+def test_public_view_counts_pages_origins_and_signals():
+    view = public_view(SNAPSHOT, lambda path, title: (title or path).split(' | ')[0])
+    assert view['totals'] == {'active': 2, 'people': 3, 'with_signal': 1, 'returning': 1, 'robots': 4}
+    assert view['pages'] == [{'name': 'Matrículas', 'image_url': 'screen?path=%2Fcbm&v=1', 'people': 2,
+                              'origins': {'google': 1, 'meta': 1}}]
+    assert [(row['origin'], row['people'], row['active']) for row in view['origins']] == [('google', 2, 1), ('meta', 1, 1)]
+    assert view['feed'] == [{'kind': 'whatsapp', 'label': 'Chamou no WhatsApp', 'at': '2026-12-18T11:59:00+00:00',
+                             'origin': 'google', 'origin_label': 'Google Ads', 'page': 'Matrículas'}]
+
+
+def test_public_view_leaks_nothing_about_a_person():
+    text = json.dumps(public_view(SNAPSHOT, lambda path, title: title or path))
+    for secret in ('s1', 'v-s1', 'Betim', 'Matrículas 2027', 'Instagram', 'r1', '/unidades'):
+        assert secret not in text

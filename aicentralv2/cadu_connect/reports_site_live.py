@@ -27,7 +27,29 @@ SUSPECT_AFTER_SECONDS = 30
 SUSPECT_MIN_PAGES = 3
 HUMAN_SIGNALS = ('heartbeat', 'scroll_depth', 'click', 'whatsapp_click', 'page_leave', 'visibility', 'form_submit',
                  'outbound_click', 'contact_click', 'file_download', 'video')
-STEP_KINDS = ('page_view', 'form_submit', 'conversion', 'custom_event', 'whatsapp_click', 'outbound_click', 'contact_click')
+STEP_KINDS = ('page_view', 'form_submit', 'conversion', 'custom_event', 'whatsapp_click', 'outbound_click', 'contact_click',
+              'file_download')
+MAX_CLICKS_PER_PAGE = 6
+CLICK_LABEL_CHARS = 60
+# Clicks that say nothing about what the person wants: the cookie banner and the site's own controls.
+NOISE_CLICK = re.compile(r'^(estou ciente|li e aceito|aceit|concordo|ok$|entendi|fechar|close|menu|mobile menu|abrir menu|'
+                         r'pr[oó]xim[oa]|anterior|next|prev|previous|voltar ao topo|logo)', re.I)
+# Sites that send visits, in words: the raw host of an ad frame or a search partner means nothing to the reader.
+REFERRER_NAMES = ((re.compile(r'(^|\.)instagram\.com$'), 'Instagram'),
+                  (re.compile(r'(^|\.)facebook\.com$'), 'Facebook'),
+                  (re.compile(r'^syndicatedsearch\.goog$'), 'parceiros de busca do Google'),
+                  (re.compile(r'(googlesyndication\.com|doubleclick\.net)$'), 'anúncio em site parceiro do Google'),
+                  (re.compile(r'(^|\.)google\.[a-z.]+$|googlequicksearchbox'), 'busca do Google'),
+                  (re.compile(r'(^|\.)bing\.com$'), 'busca do Bing'),
+                  (re.compile(r'(^|\.)(youtube\.com|youtu\.be)$'), 'YouTube'),
+                  (re.compile(r'(^|\.)tiktok\.com$'), 'TikTok'),
+                  (re.compile(r'(^|\.)linkedin\.com$'), 'LinkedIn'),
+                  (re.compile(r'(^|\.)chatgpt\.com$'), 'ChatGPT'),
+                  (re.compile(r'taboola'), 'Taboola'))
+# Browsers that are an app's own webview: the visit was opened inside that app, usually from a post or an ad.
+IN_APP = {'instagram': 'Instagram', 'facebook': 'Facebook', 'fban': 'Facebook', 'fbav': 'Facebook', 'tiktok': 'TikTok',
+          'linkedin': 'LinkedIn', 'twitter': 'X', 'snapchat': 'Snapchat', 'pinterest': 'Pinterest', 'line': 'LINE',
+          'whatsapp': 'WhatsApp', 'telegram': 'Telegram', 'gsa': 'app do Google'}
 BOT_LABELS = {'crawler': 'Robô declarado', 'automation': 'Navegador automatizado', 'suspect': 'Sem sinais de pessoa',
               'internal': 'Acesso interno (admin)'}
 # Only the site's own admin area: a visitor's /login (parents' portal, customer account) is still a person.
@@ -71,14 +93,39 @@ def step_signal(step, site_host):
     return None
 
 
+def _page_step(steps, path):
+    """The latest page step of `path`, where what happened on that page (scroll, clicks, time) is written."""
+    for step in reversed(steps):
+        if step['kind'] == 'page_view':
+            return step if step['path'] == path else None
+    return None
+
+
 def session_steps(events, site_host):
-    """The visible steps of a session: pages and actions in order, repeated views of one page folded together."""
+    """The visible steps of a session: pages and actions in order, repeated views of one page folded together.
+
+    Each page step also carries what the person did there: how long they stayed, how far they scrolled and the
+    labels of what they clicked, so the journey reads as what they looked for and not only where they went.
+    """
     steps = []
     for event in events:
         kind = event['event_kind']
         if kind not in STEP_KINDS:
-            if kind == 'page_leave' and steps and steps[-1]['path'] == event['page_path'] and event.get('duration_ms'):
-                steps[-1]['seconds'] = round((steps[-1].get('seconds') or 0) + int(event['duration_ms']) / 1000)
+            page = _page_step(steps, event['page_path'])
+            if page is None:
+                continue
+            if kind == 'page_leave' and event.get('duration_ms'):
+                page['seconds'] = round((page.get('seconds') or 0) + int(event['duration_ms']) / 1000)
+            elif kind == 'scroll_depth' and str(event.get('depth') or '').isdigit():
+                page['scroll'] = max(page.get('scroll') or 0, min(100, int(event['depth'])))
+            elif kind == 'click' and (event.get('el_label') or '').strip():
+                label = ' '.join(event['el_label'].split())[:CLICK_LABEL_CHARS]
+                clicks = page.setdefault('clicks', [])
+                if (not NOISE_CLICK.match(label) and label.casefold() not in {item.casefold() for item in clicks}
+                        and len(clicks) < MAX_CLICKS_PER_PAGE):
+                    clicks.append(label)
+                if not clicks:
+                    page.pop('clicks')
             continue
         if steps and kind == 'page_view' and steps[-1]['kind'] == 'page_view' and steps[-1]['path'] == event['page_path']:
             continue
@@ -87,6 +134,8 @@ def session_steps(events, site_host):
             step['target_host'] = normalize_host(event['link_host'])
         if kind == 'contact_click' and event.get('channel'):
             step['channel'] = event['channel']
+        if kind == 'file_download' and event.get('file_ext'):
+            step['file_ext'] = str(event['file_ext'])[:8].lower()
         if event.get('event_name') and kind in ('custom_event', 'conversion'):
             step['event_name'] = event['event_name']
         signal = step_signal(step, site_host)
@@ -94,6 +143,35 @@ def session_steps(events, site_host):
             step['signal'] = signal
         steps.append(step)
     return steps[-MAX_STEPS:]
+
+
+def in_app(browser):
+    """The app whose webview opened the visit (Instagram, Facebook, TikTok...), or None for a regular browser."""
+    name = (browser or '').strip().lower()
+    return next((label for key, label in IN_APP.items() if name == key or name.startswith(key + ' ')), None)
+
+
+def referrer_name(host):
+    """The site that sent the visit, by name when known (Instagram, busca do Google), else its host."""
+    return next((name for pattern, name in REFERRER_NAMES if pattern.search(host)), host)
+
+
+def session_context(events, site_host):
+    """How the visit arrived and on what: the site that sent it, a paid ad click, the app it opened in, phone or computer."""
+    landing = next((event for event in events if event['event_kind'] == 'page_view'), events[0])
+    referrer = normalize_host(landing.get('referrer_host') or '') or None
+    if referrer and site_host and (referrer == site_host or referrer.endswith('.' + site_host)):
+        referrer = None
+    device = next((event for event in events if event.get('os') or event.get('browser')), {})
+    # The system says phone or computer; a narrow window on Windows is still a computer. Width only decides when no system is known.
+    system = (device.get('os') or '').lower()
+    width = next((event.get('viewport_width') for event in events if event.get('viewport_width')), None)
+    screen = ('tablet' if 'ipad' in system else 'celular' if system in ('ios', 'android') or 'phone' in system
+              else 'computador' if system in ('windows', 'macos', 'mac os', 'linux', 'chrome os', 'chromeos')
+              else None if not width else 'celular' if width < 768 else 'tablet' if width < 1024 else 'computador')
+    return {'referrer': referrer and referrer_name(referrer), 'paid_click': any(event.get('click_id') for event in events),
+            'in_app': in_app(device.get('browser')),
+            'screen': screen}
 
 
 def summarize(sessions_events, site_host, now):
@@ -121,6 +199,9 @@ def summarize(sessions_events, site_host, now):
             'signals': signals,
             'bot': bot or None, 'bot_label': BOT_LABELS.get(bot),
             'steps': steps,
+            'context': session_context(events, site_host),
+            'engaged_seconds': sum(step.get('seconds') or 0 for step in steps),
+            'max_scroll': max((step.get('scroll') or 0 for step in steps), default=0) or None,
         })
     strength = lambda row: SIGNAL_ORDER.index(row['signals'][0]['kind']) if row['signals'] else len(SIGNAL_ORDER)
     people = sorted([row for row in rows if not row['bot']],
@@ -186,7 +267,7 @@ def screen_file(client_id, host, site_id, path):
     return None
 
 
-def page_cards(events, paths, client_id, host, site_id):
+def page_cards(events, paths, client_id, host, site_id, screen_url=None):
     """For each page someone is on: the newest <title> the tag saw and, when a screenshot already exists, the address
     of its small version. Reading what is on disk costs nothing; new captures are only made when someone asks."""
     from urllib.parse import urlencode
@@ -198,9 +279,31 @@ def page_cards(events, paths, client_id, host, site_id):
     for path in dict.fromkeys(page_key(path) for path in paths):
         found = screen_file(client_id, host, site_id, path)
         version = int(found.stat().st_mtime) if hasattr(found, 'stat') else 0
+        query = urlencode({'path': path, 'v': version})
         cards[path] = {'title': titles.get(path), 'image_url': (
-            f"/connect/api/v2/reports/supertag/sites/{site_id}/live/screen?{urlencode({'path': path, 'v': version})}" if found else None)}
+            (screen_url(query) if screen_url else f"/connect/api/v2/reports/supertag/sites/{site_id}/live/screen?{query}")
+            if found else None)}
     return cards
+
+
+def screen_response(client_id, host, site_id, path):
+    """The top of a page's existing screenshot, small (260 px wide): the screens on the Ao vivo board."""
+    import io
+    from PIL import Image
+    found = screen_file(client_id, host, site_id, path)
+    if found is None:
+        abort(404)
+    with Image.open(found) as image:
+        width = 260
+        height = min(image.height, round(image.width * 16 / 9))   # the first phone screen, not the whole page
+        top = image.crop((0, 0, image.width, height))
+        top.thumbnail((width, round(width * 16 / 9)))
+        buffer = io.BytesIO()
+        top.convert('RGB').save(buffer, format='WEBP', quality=78)
+    buffer.seek(0)
+    response = send_file(buffer, mimetype='image/webp', max_age=0)
+    response.headers['Cache-Control'] = 'private, max-age=300'
+    return response
 
 
 def _neg(iso):
@@ -208,33 +311,71 @@ def _neg(iso):
     return -datetime.fromisoformat(iso).timestamp()
 
 
+def live_snapshot(site, client_id, minutes, screen_url=None):
+    """Who is on the site in the last `minutes`: people and robots with their paths, and the pages they are on.
+
+    `screen_url(query)` builds the address of a page's small screenshot; the public view passes its own.
+    """
+    now = datetime.now(timezone.utc)
+    # Sessions seen in the window, read whole (up to 12 hours back) so each path starts at the landing page.
+    events = _rows('''WITH recent AS (
+            SELECT session_id,MAX(occurred_at) AS last_at FROM cadu_reports_supertag_events
+            WHERE site_id=%s AND occurred_at>=%s AND expires_at>NOW()
+            GROUP BY session_id ORDER BY last_at DESC LIMIT %s
+        )
+        SELECT e.id,e.session_id,e.visitor_id,e.event_kind,e.event_name,e.page_path,e.referrer_host,e.occurred_at,
+            e.viewport_width,e.attribution->>'utm_source' AS utm_source,e.attribution->>'utm_campaign' AS utm_campaign,
+            e.attribution->>'click_id' AS click_id,e.event_data->>'bot' AS bot,e.event_data->>'os' AS os,
+            e.event_data->>'browser' AS browser,e.event_data->>'link_host' AS link_host,
+            e.event_data->>'channel' AS channel,e.event_data->>'title' AS title,NULLIF(e.event_data->>'duration_ms','')::int AS duration_ms,
+            e.event_data->>'depth' AS depth,e.event_data->>'el_label' AS el_label,e.event_data->>'file_ext' AS file_ext
+        FROM cadu_reports_supertag_events e JOIN recent r USING (session_id)
+        WHERE e.site_id=%s AND e.occurred_at>=%s AND e.expires_at>NOW()
+        ORDER BY e.session_id,e.occurred_at,e.id''',
+        (str(site['id']), now - timedelta(minutes=minutes), MAX_SESSIONS, str(site['id']), now - timedelta(hours=12)))
+    grouped = {}
+    for event in events:
+        grouped.setdefault(event['session_id'], []).append(event)
+    host = normalize_host(site['allowed_host'])
+    people, robots = summarize(grouped, host, now)
+    cutoff = now.timestamp() - RETURN_CACHE_SECONDS
+    for key in [key for key, (at, _) in _returning_cache.items() if at < cutoff]:
+        _returning_cache.pop(key, None)
+    unknown = [row for row in people if row['session_id'] not in _returning_cache]
+    visitors = list({row['visitor_id'] for row in unknown})
+    earlier = _rows('''SELECT visitor_id,session_id,MIN(occurred_at) AS started_at FROM cadu_reports_supertag_events
+        WHERE site_id=%s AND event_kind='page_view' AND occurred_at>=%s AND expires_at>NOW()
+          AND visitor_id::text = ANY(%s)
+        GROUP BY visitor_id,session_id''', (str(site['id']), now - timedelta(days=RETURN_DAYS), visitors)) if visitors else []
+    mark_returning(unknown, earlier)
+    for row in unknown:
+        _returning_cache[row['session_id']] = (now.timestamp(), row['returning'])
+    for row in people:
+        row['returning'] = _returning_cache[row['session_id']][1]
+    pages = page_cards(events, [row['current_path'] for row in people], client_id, site['allowed_host'], str(site['id']),
+                     screen_url)
+    return dict(
+        generated_at=now.isoformat(), window_minutes=minutes, active_seconds=ACTIVE_SECONDS,
+        site={'id': str(site['id']), 'host': site['allowed_host']},
+        totals={'people': len(people), 'people_active': sum(row['active'] for row in people),
+                'people_with_signal': sum(bool(row['signals']) for row in people),
+                'people_returning': sum(bool(row.get('returning')) for row in people),
+                'robots': len(robots), 'robots_active': sum(row['active'] for row in robots)},
+        pages=pages, sessions=people, robots=robots, truncated=len(grouped) >= MAX_SESSIONS)
+
+
 def register(bp):
     @bp.get('/api/v2/reports/supertag/sites/<uuid:site_id>/live/screen')
     @login_required_api
     def supertag_site_live_screen(site_id):
         """The top of a page's existing screenshot, small (260 px wide), for the screens on the Ao vivo board."""
-        import io
-        from PIL import Image
         selected = _selection()
         site = _rows('SELECT id,allowed_host FROM cadu_reports_supertag_sites WHERE id=%s AND client_id=%s',
                      (str(site_id), selected['client_id']))
         path = request.args.get('path', '')
         if not site or not path.startswith('/') or len(path) > 500:
             abort(404)
-        found = screen_file(selected['client_id'], site[0]['allowed_host'], str(site_id), path)
-        if found is None:
-            abort(404)
-        with Image.open(found) as image:
-            width = 260
-            height = min(image.height, round(image.width * 16 / 9))   # the first phone screen, not the whole page
-            top = image.crop((0, 0, image.width, height))
-            top.thumbnail((width, round(width * 16 / 9)))
-            buffer = io.BytesIO()
-            top.convert('RGB').save(buffer, format='WEBP', quality=78)
-        buffer.seek(0)
-        response = send_file(buffer, mimetype='image/webp', max_age=0)
-        response.headers['Cache-Control'] = 'private, max-age=300'
-        return response
+        return screen_response(selected['client_id'], site[0]['allowed_host'], str(site_id), path)
 
     @bp.get('/api/v2/reports/supertag/sites/<uuid:site_id>/live')
     @login_required_api
@@ -249,47 +390,4 @@ def register(bp):
             minutes = WINDOWS[int(request.args.get('minutes', 15))]
         except (TypeError, ValueError, KeyError):
             abort(400, description='Use uma janela de 5, 15, 30 ou 60 minutos.')
-        now = datetime.now(timezone.utc)
-        # Sessions seen in the window, read whole (up to 12 hours back) so each path starts at the landing page.
-        events = _rows('''WITH recent AS (
-                SELECT session_id,MAX(occurred_at) AS last_at FROM cadu_reports_supertag_events
-                WHERE site_id=%s AND occurred_at>=%s AND expires_at>NOW()
-                GROUP BY session_id ORDER BY last_at DESC LIMIT %s
-            )
-            SELECT e.id,e.session_id,e.visitor_id,e.event_kind,e.event_name,e.page_path,e.referrer_host,e.occurred_at,
-                e.viewport_width,e.attribution->>'utm_source' AS utm_source,e.attribution->>'utm_campaign' AS utm_campaign,
-                e.attribution->>'click_id' AS click_id,e.event_data->>'bot' AS bot,e.event_data->>'os' AS os,
-                e.event_data->>'browser' AS browser,e.event_data->>'link_host' AS link_host,
-                e.event_data->>'channel' AS channel,e.event_data->>'title' AS title,NULLIF(e.event_data->>'duration_ms','')::int AS duration_ms
-            FROM cadu_reports_supertag_events e JOIN recent r USING (session_id)
-            WHERE e.site_id=%s AND e.occurred_at>=%s AND e.expires_at>NOW()
-            ORDER BY e.session_id,e.occurred_at,e.id''',
-            (str(site['id']), now - timedelta(minutes=minutes), MAX_SESSIONS, str(site['id']), now - timedelta(hours=12)))
-        grouped = {}
-        for event in events:
-            grouped.setdefault(event['session_id'], []).append(event)
-        host = normalize_host(site['allowed_host'])
-        people, robots = summarize(grouped, host, now)
-        cutoff = now.timestamp() - RETURN_CACHE_SECONDS
-        for key in [key for key, (at, _) in _returning_cache.items() if at < cutoff]:
-            _returning_cache.pop(key, None)
-        unknown = [row for row in people if row['session_id'] not in _returning_cache]
-        visitors = list({row['visitor_id'] for row in unknown})
-        earlier = _rows('''SELECT visitor_id,session_id,MIN(occurred_at) AS started_at FROM cadu_reports_supertag_events
-            WHERE site_id=%s AND event_kind='page_view' AND occurred_at>=%s AND expires_at>NOW()
-              AND visitor_id::text = ANY(%s)
-            GROUP BY visitor_id,session_id''', (str(site['id']), now - timedelta(days=RETURN_DAYS), visitors)) if visitors else []
-        mark_returning(unknown, earlier)
-        for row in unknown:
-            _returning_cache[row['session_id']] = (now.timestamp(), row['returning'])
-        for row in people:
-            row['returning'] = _returning_cache[row['session_id']][1]
-        pages = page_cards(events, [row['current_path'] for row in people], selected['client_id'], site['allowed_host'], str(site['id']))
-        return jsonify(
-            generated_at=now.isoformat(), window_minutes=minutes, active_seconds=ACTIVE_SECONDS,
-            site={'id': str(site['id']), 'host': site['allowed_host']},
-            totals={'people': len(people), 'people_active': sum(row['active'] for row in people),
-                    'people_with_signal': sum(bool(row['signals']) for row in people),
-                    'people_returning': sum(bool(row.get('returning')) for row in people),
-                    'robots': len(robots), 'robots_active': sum(row['active'] for row in robots)},
-            pages=pages, sessions=people, robots=robots, truncated=len(grouped) >= MAX_SESSIONS)
+        return jsonify(live_snapshot(site, selected['client_id'], minutes))

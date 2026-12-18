@@ -1,5 +1,5 @@
 import React, {useEffect, useMemo, useRef, useState} from 'react';
-import {Camera01, CheckCircle, PauseCircle, RefreshCw01, ChevronDown, Edit05, LinkExternal01, MessageChatCircle, Phone01, PlayCircle, Zap} from '@untitledui/icons';
+import {Camera01, CheckCircle, Copy01, Cursor02, Download01, Share01, PauseCircle, RefreshCw01, ChevronDown, Edit05, LinkExternal01, MessageChatCircle, Phone01, PlayCircle, Zap} from '@untitledui/icons';
 import {useReportsContext} from '../../shell/context.js';
 import {apiUrl, useApi} from '../../shell/useApi.js';
 import {EmptyState, ErrorState, LoadingState} from '../../shell/primitives.jsx';
@@ -21,7 +21,10 @@ const MAX_ROOMS = 7;
 const SIGNAL_ICONS = {conversion: CheckCircle, signup: LinkExternal01, whatsapp: MessageChatCircle, form: Edit05, contact: Phone01};
 const SIGNAL_ROOMS = {signup: 'Foi se inscrever', whatsapp: 'No WhatsApp'};
 const KIND_LABELS = {page_view: 'Página', form_submit: 'Enviou formulário', conversion: 'Conversão', custom_event: 'Evento',
-  whatsapp_click: 'Chamou no WhatsApp', outbound_click: 'Saiu para', contact_click: 'Clicou para contato'};
+  whatsapp_click: 'Chamou no WhatsApp', outbound_click: 'Saiu para', contact_click: 'Clicou para contato',
+  file_download: 'Baixou arquivo'};
+const CONTACT_LABELS = {phone: 'telefone', email: 'e-mail', whatsapp: 'WhatsApp'};
+const duration = seconds => seconds < 60 ? `${seconds} s` : `${Math.floor(seconds / 60)} min${seconds % 60 ? ` ${seconds % 60} s` : ''}`;
 const time = iso => new Date(iso).toLocaleTimeString('pt-BR', {hour: '2-digit', minute: '2-digit', second: '2-digit'});
 const ago = (iso, now) => {
   const seconds = Math.max(0, Math.round((now - new Date(iso).getTime()) / 1000));
@@ -242,30 +245,46 @@ function useFreshSignals(sessions) {
 }
 const SIGNALS_SHORT = {conversion: 'Converteu', signup: 'Inscrição', whatsapp: 'WhatsApp', form: 'Formulário', contact: 'Contato'};
 
-const STATION = 132;
-
-/** The visit as a track of stations; the avatar walks it once, conversion stations light up when reached. */
-function JourneyTrack({session, step}) {
-  const stations = session.steps;
-  const at = Math.min(step, stations.length - 1);
-  return <div className="live-track" role="img" aria-label={`Caminho com ${stations.length} passos`}>
-    <div className="live-track__rail" style={{width: Math.max(1, stations.length) * STATION}}>
-      <span className="live-track__line" style={{width: Math.max(0, stations.length - 1) * STATION}}/>
-      <span className="live-track__walked" style={{width: Math.max(0, at) * STATION}}/>
-      {stations.map((item, index) => {
-        const Icon = item.signal ? SIGNAL_ICONS[item.signal] : null;
-        return <span key={`${item.at}:${index}`} className={`live-station${index <= at ? ' is-reached' : ''}${item.signal ? ` is-signal is-${item.signal}` : ''}`} style={{left: index * STATION}}>
-          <i>{Icon ? <Icon size={16}/> : index + 1}</i>
-          <b title={item.target_host || item.path}>{item.kind === 'outbound_click' ? item.target_host : item.signal ? KIND_LABELS[item.kind] : shortPath(item.path)}</b>
-          <small>{time(item.at)}{item.seconds ? ` · ${item.seconds} s` : ''}</small>
-        </span>;
-      })}
-      {stations.length > 0 && <span className="live-walker" style={{transform: `translateX(${Math.max(0, at) * STATION}px)`}}><Avatar session={session} size={34}/></span>}
-    </div>
-  </div>;
+/** How the visit arrived and how much it read, in plain words: the line under the person's name. */
+function SessionFacts({session}) {
+  const context = session.context || {};
+  const facts = [
+    context.paid_click && 'Clicou num anúncio',
+    context.in_app && `Abriu dentro do ${context.in_app}`,
+    context.referrer && `Veio de ${context.referrer}`,
+    context.screen && `No ${context.screen}`,
+    session.engaged_seconds > 0 && `${duration(session.engaged_seconds)} lendo`,
+    session.max_scroll && `Rolou até ${session.max_scroll}%`,
+  ].filter(Boolean);
+  return facts.length ? <ul className="live-facts">{facts.map(fact => <li key={fact}>{fact}</li>)}</ul> : null;
 }
 
-function SessionDetail({session, now, follow, label}) {
+/** What the person did, step by step: each page with time, scroll and what they clicked; actions in between. */
+function StepTimeline({session, step, pageName}) {
+  const steps = session.steps;
+  return <ol className="live-timeline" aria-label="O que a pessoa fez">
+    {steps.map((item, index) => {
+      const Icon = item.signal ? SIGNAL_ICONS[item.signal] : item.kind === 'file_download' ? Download01 : null;
+      const title = item.kind === 'page_view' ? pageName(item.path)
+        : item.kind === 'outbound_click' ? `Saiu para ${item.target_host}`
+        : item.kind === 'contact_click' ? `Clicou para contato${item.channel ? ` por ${CONTACT_LABELS[item.channel] || item.channel}` : ''}`
+        : item.kind === 'file_download' ? `Baixou ${item.file_ext ? item.file_ext.toUpperCase() : 'arquivo'}`
+        : item.event_name || KIND_LABELS[item.kind] || item.kind;
+      const details = [item.seconds && duration(item.seconds), item.scroll && `leu ${item.scroll}%`].filter(Boolean);
+      return <li key={`${item.at}:${index}`} className={`live-timeline__item${index <= step ? ' is-reached' : ''}${index === Math.min(step, steps.length - 1) ? ' is-current' : ''}${item.signal ? ` is-signal is-${item.signal}` : ''}`}>
+        <time>{time(item.at)}</time>
+        <i aria-hidden="true">{Icon ? <Icon size={14}/> : index + 1}</i>
+        <div>
+          <strong title={item.path}>{title}</strong>
+          {details.length > 0 && <span>{details.join(' · ')}</span>}
+          {item.clicks?.length > 0 && <p><Cursor02 size={13}/> Clicou em {item.clicks.map(label => <em key={label}>{label}</em>)}</p>}
+        </div>
+      </li>;
+    })}
+  </ol>;
+}
+
+function SessionDetail({session, now, follow, label, pageName}) {
   const [step, setStep] = useState(0);
   const total = session.steps.length;
   // Replays the walk from the landing page whenever another person is chosen.
@@ -287,7 +306,8 @@ function SessionDetail({session, now, follow, label}) {
         {follow}
       </div>
     </header>
-    <JourneyTrack session={session} step={step}/>
+    <SessionFacts session={session}/>
+    <StepTimeline session={session} step={step} pageName={pageName}/>
     <small className="live-note">Última atividade {ago(session.last_seen_at, now)} · sessão {session.session_id.slice(0, 8)}</small>
   </section>;
 }
@@ -331,6 +351,51 @@ function CaptureScreens({site, missing, csrf, onDone}) {
   </span>;
 }
 
+/** Public link of Ao vivo: only the aggregate (online, pages, origins, conversions), never a person's path. */
+function ShareLive({site, csrf, canEdit}) {
+  const [open, setOpen] = useState(false);
+  const [state, setState] = useState({loading: true, ready: true, share: null, error: '', copied: false});
+  const [days, setDays] = useState(30);
+  const url = `/connect/api/v2/reports/supertag/sites/${site}/live/share`;
+  useEffect(() => {
+    if (!open) return undefined;
+    let cancelled = false;
+    setState(current => ({...current, loading: true, error: ''}));
+    json(url).then(body => {if (!cancelled) setState({loading: false, ready: body.ready, share: body.share, error: '', copied: false});})
+      .catch(failure => {if (!cancelled) setState(current => ({...current, loading: false, error: failure.message || 'Não foi possível ler o link.'}));});
+    return () => {cancelled = true;};
+  }, [open, url]);
+  const send = method => {
+    setState(current => ({...current, loading: true, error: ''}));
+    json(url, {method, headers: {'Content-Type': 'application/json', 'X-CSRF-Token': csrf}, body: method === 'POST' ? JSON.stringify({days}) : undefined})
+      .then(body => setState({loading: false, ready: body.ready, share: body.share, error: '', copied: false}))
+      .catch(failure => setState(current => ({...current, loading: false, error: failure.message || 'Não foi possível salvar.'})));
+  };
+  const copy = () => navigator.clipboard?.writeText(state.share.url).then(() => setState(current => ({...current, copied: true})));
+  return <div className="live-share">
+    <button type="button" className="live-button" aria-expanded={open} onClick={() => setOpen(value => !value)}><Share01 size={16}/> Compartilhar</button>
+    {open && <div className="live-share__panel" role="dialog" aria-label="Link público do Ao vivo">
+      <strong>Link público do Ao vivo</strong>
+      <p>Quem abrir vê só o movimento do site: pessoas online, páginas com gente, de onde vêm e conversões. Nenhuma pessoa nem caminho aparece.</p>
+      {state.loading ? <p className="live-note">Carregando…</p>
+        : !state.ready ? <p className="live-note">O link público fica disponível depois da próxima atualização do servidor.</p>
+        : state.share ? <>
+          <div className="live-share__url"><input readOnly value={state.share.url} onFocus={event => event.target.select()} aria-label="Endereço do link"/>
+            <button type="button" className="live-button is-primary" onClick={copy}><Copy01 size={16}/> {state.copied ? 'Copiado' : 'Copiar'}</button></div>
+          <small>Válido até {new Date(state.share.expires_at).toLocaleDateString('pt-BR')}</small>
+          {canEdit && <div className="live-share__actions">
+            <button type="button" className="live-button" onClick={() => send('POST')}>Gerar outro (desativa este)</button>
+            <button type="button" className="live-button is-danger" onClick={() => send('DELETE')}>Desativar link</button></div>}
+        </>
+        : canEdit ? <div className="live-share__actions">
+          <label>Válido por <select value={days} onChange={event => setDays(Number(event.target.value))}>{[7, 30, 90].map(value => <option key={value} value={value}>{value} dias</option>)}</select></label>
+          <button type="button" className="live-button is-primary" onClick={() => send('POST')}>Criar link</button></div>
+        : <p className="live-note">Ainda não há link público. Peça a quem administra o site.</p>}
+      {state.error && <p className="live-share__error" role="alert">{state.error}</p>}
+    </div>}
+  </div>;
+}
+
 export function Live({csrf, canEdit = false}) {
   const {scope} = useReportsContext();
   const [minutes, setMinutes] = useState(15);
@@ -369,10 +434,11 @@ export function Live({csrf, canEdit = false}) {
   const rows = items => <ul>{items.map(session => <SessionRow key={session.session_id} session={session} selected={session.session_id === chosen?.session_id} onSelect={pick} now={now} pageName={pageName}/>)}</ul>;
   const missing = Object.entries(pages).filter(([, card]) => !card.image_url).map(([path]) => path);
   return <div className="live-page">
-    <div className="live-views" role="tablist" aria-label="O que ver">
+    <div className="live-topbar"><div className="live-views" role="tablist" aria-label="O que ver">
       <button type="button" role="tab" aria-selected={view === 'people'} onClick={() => setView('people')}>Pessoas</button>
       <button type="button" role="tab" aria-selected={view === 'robots'} onClick={() => setView('robots')}>Robôs</button>
     </div>
+    <ShareLive key={scope.site} site={scope.site} csrf={csrf} canEdit={canEdit}/></div>
     {view === 'people' && <div className="live-summary" role="status">
       <span><b>{number(body.totals.people_active)}</b> online agora</span>
       <span><b>{number(body.totals.people)}</b> pessoas em {body.window_minutes} min</span>
@@ -397,7 +463,7 @@ export function Live({csrf, canEdit = false}) {
         {body.truncated && <small className="live-note">Mostrando as 300 sessões mais recentes.</small>}
       </aside>
       <div className="live-main">
-        {chosen && <SessionDetail key={chosen.session_id} session={chosen} now={now} follow={manual
+        {chosen && <SessionDetail key={chosen.session_id} session={chosen} now={now} pageName={pageName} follow={manual
           ? <button type="button" className="live-button is-primary" onClick={() => {setSelected(''); setAuto(true);}}><PlayCircle size={16}/> Seguir automático</button>
           : <button type="button" className="live-button" onClick={() => setAuto(value => !value)}>{auto ? <><PauseCircle size={16}/> Pausar</> : <><PlayCircle size={16}/> Seguir automático</>}</button>}
           label={manual ? 'Acompanhando' : auto ? `Seguindo ao vivo · ${(tick % Math.max(1, rotation.length)) + 1} de ${rotation.length}` : 'Pausado'}/>}

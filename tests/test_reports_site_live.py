@@ -85,3 +85,42 @@ def test_a_browser_seen_in_an_earlier_visit_is_marked_returning():
     mark_returning(people, earlier)
     assert people[0]['returning'] == {'visits': 2, 'last_at': (NOW - timedelta(days=2)).isoformat()}
     assert people[1]['returning'] is None
+
+
+def test_a_page_step_keeps_time_scroll_and_clicked_labels():
+    steps = session_steps([
+        event('page_view', '/'), event('scroll_depth', '/', 5, depth='50'), event('click', '/', 6, el_label='  Manaus '),
+        event('scroll_depth', '/', 7, depth='75'), event('click', '/', 8, el_label='MANAUS'),
+        event('click', '/', 8, el_label='Estou Ciente e Concordo'), event('click', '/', 8, el_label='Próximo slide'),
+        event('whatsapp_click', '/', 9), event('page_leave', '/', 10, duration_ms=40000),
+        event('page_view', '/unidades', 11), event('file_download', '/unidades', 12, file_ext='PDF'),
+    ], 'redebatista.edu.br')
+    home, whatsapp, units, download = steps
+    assert home['seconds'] == 40 and home['scroll'] == 75 and home['clicks'] == ['Manaus']
+    assert whatsapp['signal'] == 'whatsapp'
+    assert units['path'] == '/unidades' and 'scroll' not in units
+    assert download == {**download, 'kind': 'file_download', 'file_ext': 'pdf'}
+
+
+def test_session_context_tells_the_site_ad_click_app_and_screen():
+    events = [event('page_view', '/', referrer_host='www.google.com', click_id='abc', browser='Instagram', os='iOS',
+                    viewport_width=430),
+              event('page_view', '/b', 3, referrer_host='redebatista.edu.br')]
+    people, _ = summarize({'s1': events}, 'redebatista.edu.br', NOW)
+    assert people[0]['context'] == {'referrer': 'busca do Google', 'paid_click': True, 'in_app': 'Instagram', 'screen': 'celular'}
+    own = summarize({'s1': [event('page_view', '/', referrer_host='www.redebatista.edu.br', browser='Chrome')]},
+                    'redebatista.edu.br', NOW)[0][0]['context']
+    assert own['referrer'] is None and own['in_app'] is None and own['paid_click'] is False
+
+
+def test_referrers_are_named_and_unknown_hosts_kept():
+    from aicentralv2.cadu_connect.reports_site_live import referrer_name
+    assert referrer_name('syndicatedsearch.goog') == 'parceiros de busca do Google'
+    assert referrer_name('9a0c.safeframe.googlesyndication.com') == 'anúncio em site parceiro do Google'
+    assert referrer_name('m.facebook.com') == 'Facebook' and referrer_name('google.com.br') == 'busca do Google'
+    assert referrer_name('part-kaik.ai') == 'part-kaik.ai'
+
+
+def test_a_narrow_window_on_windows_is_a_computer():
+    events = [event('page_view', '/', os='Windows', browser='Chrome', viewport_width=850)]
+    assert summarize({'s1': events}, 'redebatista.edu.br', NOW)[0][0]['context']['screen'] == 'computador'

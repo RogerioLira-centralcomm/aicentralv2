@@ -288,6 +288,8 @@ def register(bp):
         firsts = _rows(_AI_FIRSTS_SQL, {**scope, 'llm': _LLM_PATTERN})
         ai_ids = [str(row['session_id']) for row in firsts]
         ai = ai_report(firsts, _rows(_AI_EVENTS_SQL, {**scope, 'sessions': ai_ids}) if ai_ids else [])
-        return jsonify(ai=ai, days=days, generated_at=now.isoformat(), truncated=len(sessions) >= MAX_ROBOT_SESSIONS,
+        from .reports_site_server_robots import server_report
+        server = server_report(str(site_id), now - timedelta(days=days))
+        return jsonify(ai=ai, server=server, days=days, generated_at=now.isoformat(), truncated=len(sessions) >= MAX_ROBOT_SESSIONS,
                        note='A Super Tag só vê robôs que abrem a página no navegador; a maioria dos rastreadores '
                             'não executa a página e aparece apenas nos registros do servidor do site.', **report)

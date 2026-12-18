@@ -98,7 +98,7 @@ function RobotsSection({body, days}) {
   const [open, setOpen] = useState('');
   const groups = body.groups;
   const timeline = fillDays(body.daily, days);
-  return <Section title="Robôs" description="Robôs que abriram páginas no navegador: buscadores, IAs, ferramentas de SEO, prévias de link e automações. A área administrativa do site (equipe) não entra.">
+  return <Section title="Robôs vistos pela tag" description="Robôs que abriram páginas no navegador: buscadores, IAs, ferramentas de SEO, prévias de link e automações. A área administrativa do site (equipe) não entra.">
     <MetricGroup label="Resumo dos robôs" items={[
       {label: 'Sessões de robôs', value: number(body.totals.robot_sessions)},
       {label: 'Das visitas', value: body.totals.robot_sessions && !body.totals.share ? '<0,1%' : pct(body.totals.share)},
@@ -157,6 +157,72 @@ function RobotsSection({body, days}) {
   </Section>;
 }
 
+function WorkerSetup({site}) {
+  const [state, retry] = useApi(apiUrl(`/supertag/sites/${site}/server-robots`));
+  const [copied, setCopied] = useState(false);
+  if (!state.body) return state.error ? <ErrorState message={state.error} onRetry={retry}/> : <LoadingState rows={3} label="Preparando o código…"/>;
+  const body = state.body;
+  const copy = () => navigator.clipboard?.writeText(body.worker).then(() => { setCopied(true); setTimeout(() => setCopied(false), 2000); });
+  return <div className="live-server-setup">
+    <ol>
+      <li>No Cloudflare do site, abra <b>Workers e Pages → Criar → Worker</b>, dê o nome <code>supertag-robos</code>, cole o código abaixo e publique.</li>
+      <li>Em <b>Configurações → Domínios e rotas</b>, adicione a rota {body.routes.map(route => <code key={route}>{route}</code>)} na zona do site, com o modo de falha <b>Fail open</b> (se o Worker falhar, o site segue normal).</li>
+      <li>Opcional, para gastar menos requisições: adicione as rotas {body.skip_routes.map(route => <code key={route}>{route}</code>)} <b>sem Worker</b> (imagens e arquivos não interessam).</li>
+      <li>Pronto: os robôs aparecem aqui em poucos minutos. Pessoas nunca são enviadas — o Worker só informa acessos de robôs (página e resposta).</li>
+    </ol>
+    <div className="live-server-setup__code"><button type="button" onClick={copy}>{copied ? 'Copiado' : 'Copiar código do Worker'}</button>
+      <pre><code>{body.worker}</code></pre></div>
+    <p className="live-bots__hint">O plano gratuito do Cloudflare cobre 100 mil requisições por dia; em sites com mais tráfego, as rotas sem Worker acima ou o plano pago (US$ 5/mês) resolvem.</p>
+  </div>;
+}
+
+function ServerRobotsSection({site, server, days}) {
+  const [setupOpen, setSetupOpen] = useState(false);
+  const description = 'Robôs que pegam só o HTML e nunca rodam a página (GPTBot, ClaudeBot, Perplexity, Meta, Common Crawl…): a tag não os vê, o servidor sim.';
+  if (!server?.installed) return <Section title="Robôs vistos pelo servidor" description={description}>
+    {!server?.available && <p className="rs-muted">A coleta pelo servidor entra no ar na próxima atualização do Super Tag; até lá, o Worker pode ser instalado, mas os acessos ainda não são guardados.</p>}
+    <p>A maioria dos robôs de IA não aparece no painel acima. Para vê-los, coloque um Worker do Cloudflare na frente do site: ele deixa o site responder normalmente e informa à Super Tag só os acessos de robôs.</p>
+    {setupOpen ? <WorkerSetup site={site}/> : <button type="button" className="live-server-setup__open" onClick={() => setSetupOpen(true)}>Ver como instalar</button>}
+  </Section>;
+  const timeline = fillDays(server.daily, days);
+  return <Section title="Robôs vistos pelo servidor" description={description}>
+    <MetricGroup label="Resumo dos robôs vistos pelo servidor" items={[
+      {label: 'Acessos de robôs', value: number(server.totals.hits)},
+      {label: 'De robôs de IA', value: number(server.totals.ai_hits), detail: pct(server.totals.hits ? server.totals.ai_hits * 100 / server.totals.hits : 0)},
+      {label: 'Robôs diferentes', value: number(server.totals.robots)},
+      {label: 'Respostas com erro', value: number(server.totals.errors), detail: 'Páginas que responderam 4xx ou 5xx a robôs'},
+    ]}/>
+    {server.robots.length ? <>
+      <div className="live-bots__charts">
+        <div>
+          <h3 className="live-bots__h3">Acessos por dia, por tipo</h3>
+          {days > 1 ? <Chart type="bar" stacked height={200} labels={timeline.map(item => dayLabel(item.day))}
+            series={server.groups.map(group => ({name: group.label, data: timeline.map(item => item[group.group] || 0)}))} colors={server.groups.map(group => GROUP_COLORS[group.group] || '#98a2b3')}/>
+            : <p className="rs-muted">Escolha 7 ou 30 dias para ver a evolução.</p>}
+        </div>
+        <div>
+          <h3 className="live-bots__h3">Por tipo</h3>
+          <Bars total={server.totals.hits} rows={server.groups.map(group => ({label: group.label, value: group.hits, color: GROUP_COLORS[group.group]}))}/>
+        </div>
+      </div>
+      <div className="rs-table-wrap"><table className="live-bots__table">
+        <thead><tr><th>Robô</th><th>Tipo</th><th className="is-num">Acessos</th><th className="is-num">Páginas</th><th className="is-num">Erros</th><th>Última vez</th><th>Páginas mais lidas</th></tr></thead>
+        <tbody>{server.robots.map(robot => <tr key={robot.name}>
+          <td><b>{robot.name}</b></td><td><GroupTag group={robot.group} label={robot.group_label}/></td>
+          <td className="is-num">{number(robot.hits)}</td><td className="is-num">{number(robot.page_count)}</td><td className="is-num">{number(robot.errors)}</td>
+          <td>{when(robot.last_seen)}</td>
+          <td><span className="live-bots__paths">{robot.pages.slice(0, 3).map(item => <code key={item.value} title={item.value}>{item.value} <b>{item.count}</b></code>)}</span></td>
+        </tr>)}</tbody>
+      </table></div>
+      <h3 className="live-bots__h3">Páginas mais lidas por robôs</h3>
+      <ol className="live-bot-pages">{server.pages.map(page => <li key={page.path}>
+        <code title={page.path}>{page.path}</code><b>{number(page.hits)}</b><small>{page.robots.slice(0, 3).join(', ')}{page.errors ? ` · ${number(page.errors)} com erro` : ''}</small></li>)}</ol>
+    </> : <p className="rs-muted">Nenhum robô no período. Último acesso recebido {when(server.last_hit_at)}.</p>}
+    <p className="live-bots__hint">Contados pelo Worker do Cloudflare desde a instalação; só acessos de robôs, nunca de pessoas. <button type="button" className="live-server-setup__open" onClick={() => setSetupOpen(value => !value)}>{setupOpen ? 'Fechar instalação' : 'Ver instalação'}</button></p>
+    {setupOpen && <WorkerSetup site={site}/>}
+  </Section>;
+}
+
 export function RobotsPanel({site}) {
   const [days, setDays] = useState(30);
   const [state, retry] = useApi(apiUrl(`/supertag/sites/${site}/robots`, {days}));
@@ -167,6 +233,6 @@ export function RobotsPanel({site}) {
         <option value={1}>24 horas</option><option value={7}>7 dias</option><option value={30}>30 dias</option></select></label>
     </div>
     {!state.body ? (state.error ? <ErrorState message={state.error} onRetry={retry}/> : <LoadingState rows={6} label="Juntando robôs e visitas de IA…"/>)
-      : <><AiSection ai={state.body.ai} days={days}/><RobotsSection body={state.body} days={days}/></>}
+      : <><AiSection ai={state.body.ai} days={days}/><ServerRobotsSection site={site} server={state.body.server} days={days}/><RobotsSection body={state.body} days={days}/></>}
   </div>;
 }

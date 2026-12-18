@@ -243,6 +243,8 @@ register_flow_base(bp)
 
 from .reports_site_robots import register as register_site_robots
 register_site_robots(bp)
+from .reports_site_server_robots import register as register_server_robots
+register_server_robots(bp)
 
 from .reports_conversion_panel import register as register_conversion_panel
 register_conversion_panel(bp)

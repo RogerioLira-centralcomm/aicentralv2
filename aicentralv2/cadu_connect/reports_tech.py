@@ -31,6 +31,7 @@ _CRAWLERS = re.compile(
     r'bingpreview|embedly|whatsapp/|telegrambot|slackbot|discordbot|linkedinbot|pinterestbot|'
     r'ahrefs|semrush|mj12|dotbot|petalbot|bytespider|gptbot|chatgpt-user|oai-searchbot|claudebot|claude-user|'
     r'perplexity|ccbot|amazonbot|applebot|yandex|baiduspider|duckduckbot|sogou|seznam|'
+    r'meta-external|cohere-ai|mistralai|anthropic-ai|'
     r'lighthouse|pagespeed|gtmetrix|pingdom|uptimerobot|statuscake|site24x7|webpagetest|ptst/|screaming frog|'
     r'curl/|wget/|python-requests|python-urllib|aiohttp|go-http-client|okhttp|java/|libwww|httpclient|axios/|node-fetch|undici',
     re.IGNORECASE)
@@ -50,6 +51,9 @@ _BOT_FAMILIES = [(re.compile(pattern, re.IGNORECASE), name, group) for pattern, 
     (r'oai-searchbot', 'OpenAI Search', 'ai'), (r'chatgpt-user', 'ChatGPT (usuário)', 'ai'), (r'gptbot', 'GPTBot', 'ai'),
     (r'claude-user', 'Claude (usuário)', 'ai'), (r'claudebot', 'ClaudeBot', 'ai'), (r'perplexity', 'Perplexity', 'ai'),
     (r'ccbot', 'Common Crawl', 'ai'), (r'bytespider', 'Bytespider (TikTok)', 'ai'), (r'amazonbot', 'Amazonbot', 'ai'),
+    (r'meta-external', 'Meta (IA)', 'ai'), (r'duckassistbot', 'DuckDuckGo IA', 'ai'), (r'mistralai', 'Mistral (Le Chat)', 'ai'),
+    (r'cohere-ai', 'Cohere', 'ai'), (r'anthropic-ai', 'Anthropic', 'ai'), (r'google-cloudvertexbot', 'Google Vertex IA', 'ai'),
+    (r'youbot', 'You.com', 'ai'), (r'diffbot', 'Diffbot', 'ai'), (r'timpibot', 'Timpi', 'ai'), (r'imagesiftbot', 'ImageSift', 'ai'),
     (r'ahrefs', 'Ahrefs', 'seo'), (r'semrush', 'Semrush', 'seo'), (r'mj12', 'Majestic', 'seo'), (r'dotbot', 'Moz', 'seo'),
     (r'screaming frog', 'Screaming Frog', 'seo'),
     (r'facebookexternalhit|facebookcatalog', 'Facebook (prévia)', 'preview'), (r'whatsapp/', 'WhatsApp (prévia)', 'preview'),

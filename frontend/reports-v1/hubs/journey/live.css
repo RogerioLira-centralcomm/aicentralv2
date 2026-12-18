@@ -266,3 +266,18 @@
 .live-share__error{color:#b42318 !important}
 .live-button.is-danger{color:#b42318}
 .live-share__panel.is-left{right:auto;left:0}
+.live-server-setup{display:grid;gap:12px;margin-top:8px}
+.live-server-setup ol{margin:0;padding-left:20px;display:grid;gap:6px;font-size:13px}
+.live-server-setup code{margin:0 3px;padding:1px 5px;border-radius:4px;background:var(--color-bg-tertiary);font-size:12px}
+.live-server-setup__code{position:relative}
+.live-server-setup__code pre{max-height:260px;overflow:auto;margin:0;padding:12px;border-radius:8px;background:#0c111d;color:#e4e7ec;font-size:11.5px;line-height:1.5}
+.live-server-setup__code pre code{background:none;padding:0;margin:0;color:inherit}
+.live-server-setup__code button{position:absolute;top:8px;right:8px;padding:5px 10px;border:1px solid #344054;border-radius:6px;background:#1d2939;color:#fff;font-size:12px;cursor:pointer}
+.live-server-setup__open{padding:6px 12px;border:1px solid var(--color-border-primary);border-radius:8px;background:var(--color-bg-primary);font-size:13px;cursor:pointer;width:max-content}
+.live-bots__hint .live-server-setup__open{padding:2px 8px;margin-left:6px;font-size:12px}
+.live-server-setup,.live-server-setup>*{min-width:0;max-width:100%}
+.live-server-setup ol li{overflow-wrap:anywhere}
+.live-server-setup code{white-space:normal}
+.live-server-setup__code pre,.live-server-setup__code pre code{white-space:pre!important;display:block}
+.live-server-setup__code pre{width:100%;box-sizing:border-box}
+.live-bots__hint{overflow-wrap:anywhere}

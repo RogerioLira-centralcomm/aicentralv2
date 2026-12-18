@@ -124,7 +124,8 @@ export function ConversionPanel({state, retry}) {
       <Section title="Onde converteram" description="Página da ação principal da visita.">
         {body.places.length ? <SmallTable label="Onde converteram" rows={body.places} columns={[
           {label: 'Página', render: row => <span className="rs-path" title={row.place}>{row.place}</span>},
-          {label: 'Ação', render: row => <span className="rs-conv-type"><i style={{background: TYPE_COLORS[row.type]}}/>{row.label}</span>},
+          {label: 'Ações', render: row => <span className="rs-conv-types">{Object.entries(row.types || {[row.type]: row.conversions}).filter(([, count]) => count)
+            .map(([kind, count]) => <span key={kind} className="rs-conv-type" title={(body.types || []).find(item => item.key === kind)?.label}><i style={{background: TYPE_COLORS[kind]}}/>{(body.types || []).find(item => item.key === kind)?.label || kind} {number(count)}</span>)}</span>},
           {label: 'Conversões', numeric: true, render: row => number(row.conversions)},
         ]}/> : <p className="rs-muted">Sem conversões no período.</p>}
       </Section>

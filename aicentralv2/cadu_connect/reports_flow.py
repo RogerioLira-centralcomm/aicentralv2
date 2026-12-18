@@ -1666,6 +1666,19 @@ def register(bp):
                     for page in checks)
                 node['tracking_status'] = 'warning' if broken or not active else 'healthy' if recent else 'quiet'
                 node['tracking_reason'] = 'Falha na última verificação da página' if broken else                     'Sinais recentes da tag' if active and recent else                     tracking_health['reason'] if not active else 'Sem sinais nesta página há 15 min; pode não haver visitas'
+        # Conversions on the site by the conversion panel's rule (WhatsApp, form, sign-up, call, e-mail), not only
+        # the tag's explicit 'conversion' events: a site that converts by WhatsApp or an external sign-up showed 0.
+        site_leads = None
+        if selected_flow and selected_flow.get('site_id'):
+            from .reports_conversion_panel import site_conversions
+            if start_date and end_date:
+                zone = ZoneInfo('America/Sao_Paulo')
+                window_start = datetime.combine(parsed_start, datetime.min.time(), zone)
+                window_end = datetime.combine(parsed_end + timedelta(days=1), datetime.min.time(), zone)
+            else:
+                window_end = datetime.now(timezone.utc).replace(minute=0, second=0, microsecond=0) + timedelta(hours=1)
+                window_start = window_end - timedelta(days=days)
+            site_leads = site_conversions(selected['client_id'], selected_flow['site_id'], window_start, window_end)
         canvas_edges = (selected_flow.get('config') or {}).get('edges', []) if selected_flow else []
         # Live presence has its own time window, independent of historical filters.
         live = {'status': 'unavailable', 'active_sessions': None, 'node_presence': {},
@@ -1699,7 +1712,8 @@ def register(bp):
                        event_group_count=event_inventory[0]['group_count'] if event_inventory else 0,
                        event_summary=event_summary,
                        tag_urls=_client_tag_urls(selected['client_id'],), activity=activity,
-                       online=live['active_sessions'], conversions=totals['conversions'], live=live,
+                       online=live['active_sessions'], conversions=site_leads['conversions'] if site_leads else totals['conversions'],
+                       conversion_types=site_leads['types'] if site_leads else None, live=live,
                        site_pages=site_pages,page_transitions=page_transitions,
                        confirmed=confirmed, period_days=days,
                        supertag_sites=supertag_sites,

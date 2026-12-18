@@ -52,6 +52,7 @@ function LeadsSection({state, retry}) {
   };
   const selected = body.leads.find(item => item.id === journeyFor);
   return <Section title="Quem converteu" description={description}>
+    {body.hidden_restricted > 0 && <p className="rs-muted">{body.hidden_restricted} {body.hidden_restricted === 1 ? 'envio de formulário de login, área administrativa ou portal ficou' : 'envios de formulários de login, área administrativa ou portal ficaram'} de fora: não são contatos. Envios assim também não são mais guardados.</p>}
     {error && <div className="rs-error" role="alert"><div><strong>Não foi possível concluir</strong><p>{error}</p></div></div>}
     <DataTable label="Quem converteu" rows={body.leads} rowKey={row => row.id} initialSort={{key: 'submitted_at', dir: 'desc'}}
       empty={<p className="rs-muted">Nenhum contato neste período. Formulários válidos enviam nome, e-mail e telefone automaticamente; campos extras são escolhidos nas Configurações da Super Tag.</p>}

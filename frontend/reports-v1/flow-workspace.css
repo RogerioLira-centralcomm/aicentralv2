@@ -503,3 +503,10 @@
 .flow-publish__menu small{font-size:12px;line-height:1.35;color:var(--color-text-tertiary)}
 .flow-publish__blocked{margin:0 10px 6px;padding:6px 8px 6px 22px;border-radius:8px;background:var(--color-bg-error-primary,#fef3f2);color:var(--color-text-error-primary,#b42318);font-size:12px;line-height:1.35}
 .flow-publish__error{margin:4px 4px 2px;padding:8px 10px;border-radius:8px;background:var(--color-bg-error-primary,#fef3f2);color:var(--color-text-error-primary,#b42318);font-size:12px}
+/* Monitor header: the title never wraps; the site sits under it and the flow picker keeps to the right. */
+.reports-main .reports-flow-topbar.reports-monitor-toolbar{display:flex;flex-direction:row;align-items:center;justify-content:space-between;flex-wrap:wrap}
+.reports-main .reports-monitor-title{flex:1 1 auto;min-width:0}
+.reports-main .reports-monitor-title h3{white-space:nowrap;margin:0}
+.reports-main .reports-monitor-title p{margin:2px 0 0;color:var(--color-text-tertiary)}
+.reports-main .reports-monitor-pick{display:flex;align-items:center;gap:8px;font-size:13px;color:var(--color-text-tertiary)}
+.reports-main .reports-monitor-pick select{min-width:280px;max-width:420px}

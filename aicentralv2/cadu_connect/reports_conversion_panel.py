@@ -5,6 +5,8 @@ checkout site, a click to call or to e-mail. Not leads, and shown apart so nothi
 admin forms, job applications, exits to the client area or to the brand's other sites.
 """
 import re
+import threading
+import time
 from datetime import timedelta, timezone
 
 from flask import jsonify
@@ -20,7 +22,8 @@ TYPE_ORDER = list(TYPES)
 EXCLUDED = {'login': 'Login e área administrativa', 'jobs': 'Trabalhe conosco e vagas',
             'portal': 'Saída para área de clientes ou outro site da marca'}
 LOGIN = re.compile(r'(^|/)(wp-admin|wp-login(\.php)?|admin|administrator|cpanel|login|logon|entrar|signin|sign-in|'
-                   r'minha-conta|my-account|area-do-aluno|area-do-cliente|senha|password|esqueci-a-senha)(/|$|\.|\?)', re.I)
+                   r'minha-conta|my-account|area-do-aluno|area-do-cliente|area-restrita|portal|perfil|meu-perfil|profile|senha|password|'
+                   r'esqueci-a-senha)(/|$|\.|\?)', re.I)
 JOBS = re.compile(r'(^|/)(trabalhe-conosco|trabalhe-na-[a-z-]+|carreiras|careers|jobs|vagas-de-emprego|banco-de-talentos)(/|$)', re.I)
 WHATSAPP_HOST = re.compile(r'(^|\.)(wa\.me|whatsapp\.com|api\.whatsapp\.com|web\.whatsapp\.com)$', re.I)
 ID_SEGMENT = re.compile(r'/([0-9]+|[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}|[0-9a-f]{16,})(?=/|$)', re.I)
@@ -129,8 +132,10 @@ def conversion_panel(session_rows, action_rows):
             bucket['conversions'] += 1
             for kind in kinds:
                 bucket['types'][kind] += 1
-        place = places.setdefault((visit['places'][main], main), 0)
-        places[(visit['places'][main], main)] = place + 1
+        # One row per page: the same page with a WhatsApp click and a sign-up is one place with two types.
+        place = places.setdefault(visit['places'][main], {'conversions': 0, 'types': _empty_types()})
+        place['conversions'] += 1
+        place['types'][main] += 1
         day = visit['first_at'].astimezone(SAO_PAULO).date().isoformat()
         entry = daily.setdefault(day, {'day': day, 'conversions': 0, **_empty_types(), 'main': _empty_types()})
         entry['conversions'] += 1
@@ -163,13 +168,53 @@ def conversion_panel(session_rows, action_rows):
                    'types': totals_by_type},
         'origins': sorted(origin_rows, key=lambda item: (-item['conversions'], -item['sessions'])),
         'landings': sorted(landing_rows, key=lambda item: -item['conversions'])[:15],
-        'places': [{'place': place, 'type': kind, 'label': TYPES[kind], 'conversions': count}
-                   for (place, kind), count in sorted(places.items(), key=lambda item: -item[1])[:20]],
+        'places': [{'place': place, 'conversions': data['conversions'], 'types': data['types'],
+                    'type': max(data['types'], key=data['types'].get), 'label': TYPES[max(data['types'], key=data['types'].get)]}
+                   for place, data in sorted(places.items(), key=lambda item: -item[1]['conversions'])[:20]],
         'daily': [daily[day] for day in sorted(daily)],
         'excluded': [{'reason': item['reason'], 'label': item['label'], 'events': item['events'], 'sessions': len(item['sessions']),
                       'examples': [value for value, _ in sorted(item['examples'].items(), key=lambda pair: -pair[1])[:3] if value]}
                      for item in sorted(excluded.values(), key=lambda item: -item['events'])],
     }
+
+
+PANEL_CACHE_SECONDS = 300
+_panel_cache, _panel_lock = {}, threading.Lock()
+
+
+def is_restricted_path(path):
+    """Login, admin, student/client area or jobs: forms there are never leads."""
+    return bool(LOGIN.search(str(path or '')) or JOBS.search(str(path or '')))
+
+
+_SITE_ACTIONS_SQL = f'''SELECT e.session_id,e.event_kind,{_PATH} AS path,s.allowed_host AS site_host,
+        e.event_data->>'channel' AS channel,e.event_data->>'link_host' AS link_host
+    {_SCOPE} AND e.site_id=%(site)s::uuid
+        AND e.event_kind IN ('conversion','form_submit','whatsapp_click','contact_click','outbound_click')
+    LIMIT {MAX_ACTIONS}'''
+_site_cache = {}
+
+
+def site_conversions(client_id, site_id, since, until):
+    """Visits of one site that converted in the window, by the same rule as the conversion panel (WhatsApp, form,
+    sign-up, call, e-mail; login, jobs and the client area left out). Cached for PANEL_CACHE_SECONDS."""
+    key = (client_id, str(site_id), since.isoformat(), until.isoformat())
+    with _panel_lock:
+        hit = _site_cache.get(key)
+        if hit and time.monotonic() - hit[0] < PANEL_CACHE_SECONDS:
+            return hit[1]
+    sessions, types = {}, _empty_types()
+    for row in _rows(_SITE_ACTIONS_SQL, {'client': client_id, 'site': str(site_id), 'since': since, 'until': until}):
+        found = action_type(row)
+        if found and found[0] == 'lead':
+            sessions.setdefault(str(row['session_id']), set()).add(found[1])
+    for kinds in sessions.values():
+        for kind in kinds:
+            types[kind] += 1
+    body = {'conversions': len(sessions), 'types': types}
+    with _panel_lock:
+        _site_cache[key] = (time.monotonic(), body)
+    return body
 
 
 def _change(current, previous):
@@ -185,6 +230,12 @@ def register(bp):
         since, until, days = _window()
         site = _site_param()
         customer = _customer_scope(selected)
+        # The panel reads two periods of actions (a few seconds): one reading serves every viewer for five minutes.
+        key = (selected['client_id'], str(site), str(customer), since.isoformat(), until.isoformat())
+        with _panel_lock:
+            hit = _panel_cache.get(key)
+            if hit and time.monotonic() - hit[0] < PANEL_CACHE_SECONDS:
+                return jsonify(hit[1])
         narrow = _narrowing(site, customer)
         sessions_sql, actions_sql = (sql.replace('@NARROW@', narrow) for sql in (_SESSIONS_SQL, _ACTIONS_SQL))
         scope = {'client': selected['client_id'], 'since': since, 'until': until, 'site': site, 'customer': customer}
@@ -198,5 +249,10 @@ def register(bp):
                    'rate': round(now['rate'] - was['rate'], 2) if now['rate'] is not None and was['rate'] is not None else None,
                    'types': {kind: _change(now['types'][kind], was['types'][kind]) for kind in TYPE_ORDER}}
         crm_ready = _rows("SELECT to_regclass('public.cadu_reports_external_conversions') IS NOT NULL AS ready")[0]['ready']
-        return jsonify(confirmed=_rows(_CRM_SQL, scope) if crm_ready else [], window=_window_json(since, until, days), previous_window=_window_json(previous_since, previous_until, days),
-                       truncated=len(actions) >= MAX_ACTIONS, types=[{'key': key, 'label': TYPES[key]} for key in TYPE_ORDER], previous=before, changes=changes, **panel)
+        body = dict(confirmed=_rows(_CRM_SQL, scope) if crm_ready else [], window=_window_json(since, until, days), previous_window=_window_json(previous_since, previous_until, days),
+                    truncated=len(actions) >= MAX_ACTIONS, types=[{'key': key, 'label': TYPES[key]} for key in TYPE_ORDER], previous=before, changes=changes, **panel)
+        with _panel_lock:
+            for stale in [item for item, (at, _) in _panel_cache.items() if time.monotonic() - at > PANEL_CACHE_SECONDS]:
+                _panel_cache.pop(stale, None)
+            _panel_cache[key] = (time.monotonic(), body)
+        return jsonify(body)

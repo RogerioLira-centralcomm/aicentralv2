@@ -496,6 +496,9 @@ def store_lead(site, *, source, source_event_id, session_id, visitor_id, form_id
     """Insert (idempotent per source event) and confirm it right away when the conversion already arrived."""
     if not leads_ready():
         return None
+    from .reports_conversion_panel import is_restricted_path
+    if source == 'form' and is_restricted_path(page_path):
+        return None   # a login or admin form: never kept as a contact
     capture = (site.get('config') or {}).get('form_capture') or {}
     confirmation, confirmed_at = 'pending', None
     if source == 'form' and capture.get('confirm') == 'valid_submit':
@@ -667,9 +670,13 @@ def register(bp):
         if request.args.get('site_id', '').strip():
             scope['site'] = _uuid(request.args['site_id'].strip(), 'Site')
             site_filter = 'AND l.site_id=%(site)s::uuid'
-        leads = [lead_row(row, can_reveal) for row in _rows(_LEADS_SQL.replace('{site}', site_filter), scope)]
+        from .reports_conversion_panel import is_restricted_path
+        rows = _rows(_LEADS_SQL.replace('{site}', site_filter), scope)
+        # Login, admin, student area and jobs forms are not leads (same rule as the conversion panel).
+        leads = [lead_row(row, can_reveal) for row in rows if not is_restricted_path(row.get('page_path'))]
+        hidden = len(rows) - len(leads)
         confirmed = sum(1 for lead in leads if lead['status'] == 'confirmed')
-        body = dict(ready=True, window=window, leads=leads, can_reveal=can_reveal,
+        body = dict(ready=True, window=window, leads=leads, can_reveal=can_reveal, hidden_restricted=hidden,
                     totals={'leads': len(leads), 'confirmed': confirmed, 'pending': len(leads) - confirmed})
         if can_reveal:
             body['csrf'] = session.get('family_csrf', '')

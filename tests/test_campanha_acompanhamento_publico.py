@@ -385,6 +385,12 @@ class CampanhaAcompanhamentoPublicoTest(unittest.TestCase):
         self.assertEqual(unidade_entrega("CPCV"), "visualizações completas")
         self.assertEqual(unidade_entrega(None), "entregas")
 
+    def test_ritmo_primeiro_dia_sem_alarme(self):
+        rt = ritmo_campanha(self._r("2026-12-18", "2027-01-18", 100000, 0), hoje=date(2026, 12, 18))
+        self.assertEqual(rt["estado"], "inicio")
+        rt2 = ritmo_campanha(self._r("2026-12-15", "2027-01-15", 100000, 0), hoje=date(2026, 12, 17))
+        self.assertEqual(rt2["estado"], "inicio")
+
     def test_ritmo_estados(self):
         hoje = date(2026, 12, 18)
         no_ritmo = ritmo_campanha(self._r("2026-12-08", "2027-01-07", 3000, 1000), hoje=hoje)

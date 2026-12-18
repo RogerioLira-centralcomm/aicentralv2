@@ -50,6 +50,13 @@
       <div><dt>Termina em</dt><dd>{{ dcurta(sel.periodo.fim) }}{% if rt.fase == 'no_ar' %} <small>· {{ rt.dias_restantes }} dias</small>{% endif %}</dd></div>
     </dl>
 
+    {% elif sel %}
+    {# Campanha sem meta ou sem período: mostra o que existe, sem cálculo de ritmo #}
+    <p class="rs-big">
+      <span class="rs-num" data-count="{{ sel.atingido|int }}">{{ sel.atingido_label }}</span>
+      <span class="rs-un">entregues</span>
+    </p>
+    <p class="rs-de">{% if sel.meta %}de <b>{{ sel.meta_label }}</b> contratadas{% else %}Meta a confirmar{% endif %} · atualizado em {{ dcurta(campanha.atualizado_em) }}</p>
     {% else %}
     {# PI com várias campanhas, sem uma selecionada #}
     <p class="rs-big">

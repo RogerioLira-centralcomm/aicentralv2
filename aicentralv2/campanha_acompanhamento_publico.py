@@ -953,6 +953,9 @@ def ritmo_campanha(r, hoje=None):
     elif atingido >= meta:
         estado, titulo = "concluida", "Meta entregue"
         texto = f"{_volume_label(atingido)} {un} entregues, {pct}% do contratado."
+    elif fase == "no_ar" and (decorridos == 0 or atingido <= 0) and inicio_recente:
+        estado, titulo = "inicio", "Campanha começando"
+        texto = "A veiculação começou. Os primeiros números da plataforma aparecem aqui em até 24 horas."
     elif fase == "encerrada":
         estado, titulo = "encerrada", "Veiculação encerrada"
         texto = f"{_volume_label(atingido)} {un} entregues ({pct}% do contratado). O fechamento vem na prestação de contas."

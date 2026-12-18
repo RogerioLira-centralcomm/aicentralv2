@@ -1081,6 +1081,41 @@ def contexto_pagina(payload, campanha_id=None, hoje=None):
             r for r in modulos["relatorios"]["itens"] if not r.get("marco") or r["marco"] in feitos
         ],
         "dash": dash,
+        "share": compartilhamento(payload, {"sel": sel}),
+    }
+
+
+def compartilhamento(payload, ctx):
+    """Título, descrição e situação da prévia do link (WhatsApp, e-mail). Sem números de entrega."""
+    sel = ctx.get("sel")
+    titulo = (payload.get("pi_titulo") or payload.get("campanha") or f"PI {payload.get('pi')}").strip()
+    escopo = [sel] if sel else (payload.get("resultados") or [])
+    plataformas = []
+    for r in escopo:
+        p = (r.get("plataforma") or "").strip()
+        if p and p not in plataformas:
+            plataformas.append(p)
+    ini = _as_date((sel or payload)["periodo"]["inicio"])
+    fim = _as_date((sel or payload)["periodo"]["fim"])
+    hoje = date.today()
+    if ini and hoje < ini:
+        situacao = f"Começa em {ini.strftime('%d/%m')}"
+    elif fim and hoje > fim:
+        situacao = f"Encerrada em {fim.strftime('%d/%m')}"
+    elif fim:
+        situacao = f"No ar até {fim.strftime('%d/%m')}"
+    else:
+        situacao = ""
+    detalhe = " e ".join(plataformas[:3])
+    descricao = (f"{situacao}. " if situacao else "") + (
+        f"Entrega, etapas e documentos do PI {payload.get('pi')} com a Centralcomm."
+    )
+    return {
+        "titulo": titulo,
+        "cliente": payload.get("cliente") or "",
+        "detalhe": detalhe,
+        "situacao": situacao,
+        "descricao": descricao,
     }
 
 

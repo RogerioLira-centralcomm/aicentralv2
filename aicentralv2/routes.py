@@ -7075,10 +7075,52 @@ def init_routes(app):
         inline = request.args.get('ver') == '1' and path.suffix.lower() in ('.png', '.jpg', '.jpeg', '.gif', '.webp')
         return send_file(path, as_attachment=not inline, download_name=path.name)
 
+    def _url_publica_absoluta(path):
+        """URL absoluta em https para prévias de link (o proxy não repassa o esquema)."""
+        host = request.host
+        local = host.split(':')[0] in ('localhost', '127.0.0.1') or host.endswith('.localhost')
+        return f"{'http' if local else 'https'}://{host}{path}"
+
+    @app.route('/campanha/p/<string:token>/og.jpg', methods=['GET'])
+    def campanha_publica_og(token):
+        """Imagem de compartilhamento do link do PI: título, situação e o 1º criativo."""
+        from aicentralv2.campanha_acompanhamento_publico import contexto_pagina, montar_payload_acompanhamento_pi
+        from aicentralv2.services.campanha_og import em_cache, gerar_og, primeiro_criativo
+
+        pi, err = _pi_acesso_publico_por_token(token)
+        if err:
+            return redirect(url_for('static', filename='images/cc_logo.png'))
+        try:
+            payload = montar_payload_acompanhamento_pi(pi['id_pi'], link_token=token)
+            share = contexto_pagina(payload)['share']
+            chave = (token, share['titulo'], share['situacao'], share['detalhe'], str(pi.get('updated_at')))
+            dados = em_cache(chave)
+            if dados is None:
+                criativo = None
+                try:
+                    pi_full = db.obter_cadu_pi_por_id(pi['id_pi']) or {}
+                    pi_full.setdefault('id_pi', pi['id_pi'])
+                    criativo = primeiro_criativo(pi_full)
+                except Exception as e:  # sem criativo, o cartão usa a marca
+                    app.logger.info('og sem criativo pi=%s: %s', pi.get('id_pi'), e)
+                dados = gerar_og(
+                    titulo=share['titulo'], cliente=share['cliente'], detalhe=share['detalhe'],
+                    situacao=share['situacao'], criativo=criativo, chave=chave,
+                )
+        except Exception as e:
+            app.logger.warning('og do link público pi=%s: %s', pi.get('id_pi'), e)
+            return redirect(url_for('static', filename='images/cc_logo.png'))
+        resp = make_response(dados)
+        resp.headers['Content-Type'] = 'image/jpeg'
+        resp.headers['Cache-Control'] = 'public, max-age=3600'
+        resp.headers['X-Robots-Tag'] = 'noindex'
+        return resp
+
     @app.route('/campanha/p/<string:token>', defaults={'pagina': 'geral'})
     @app.route('/campanha/p/<string:token>/<string:pagina>')
     def campanha_acompanhamento_publica(token, pagina):
         """Página pública de acompanhamento da campanha (dados do PI), com páginas internas."""
+        import zlib
         from datetime import datetime
 
         from aicentralv2.campanha_acompanhamento_publico import (
@@ -7168,6 +7210,10 @@ def init_routes(app):
                 token=token,
                 qs=qs,
                 arquivos=arquivos,
+                og_url=_url_publica_absoluta(url_for('campanha_acompanhamento_publica', token=token)),
+                # ?v= muda com a situação: WhatsApp guarda a imagem pela URL.
+                og_image=_url_publica_absoluta(url_for('campanha_publica_og', token=token))
+                + '?v=' + str(zlib.crc32(f"{ctx['share']['situacao']}|{ctx['share']['titulo']}".encode()) % 100000),
             ))
             resp.headers['X-Robots-Tag'] = 'noindex, nofollow'
             resp.headers['Referrer-Policy'] = 'strict-origin-when-cross-origin'

@@ -13,7 +13,25 @@
 <meta name="color-scheme" content="light">
 <meta name="theme-color" content="#0d171a">
 <meta name="robots" content="noindex, nofollow">
-<title>{% if pagina != 'geral' %}{{ pagina_info.rotulo }} · {% endif %}PI {{ campanha.pi }} · Centralcomm</title>
+{%- set sh = ctx.share if ctx and ctx.share else {} -%}
+{%- set sh_titulo = sh.titulo or ('PI ' ~ campanha.pi) -%}
+<title>{% if pagina != 'geral' %}{{ pagina_info.rotulo }} · {% endif %}{{ sh_titulo }} · Centralcomm</title>
+{# Prévia de link (WhatsApp, e-mail): título da campanha e cartão com o criativo, nunca o ícone. #}
+<meta name="description" content="{{ sh.descricao }}">
+<meta property="og:type" content="website">
+<meta property="og:site_name" content="Centralcomm">
+<meta property="og:title" content="{{ sh_titulo }}{% if sh.cliente %} · {{ sh.cliente }}{% endif %}">
+<meta property="og:description" content="{{ sh.descricao }}">
+{% if og_url %}<meta property="og:url" content="{{ og_url }}">{% endif %}
+{% if og_image %}
+<meta property="og:image" content="{{ og_image }}">
+<meta property="og:image:type" content="image/jpeg">
+<meta property="og:image:width" content="1200">
+<meta property="og:image:height" content="630">
+<meta property="og:image:alt" content="{{ sh_titulo }}">
+<meta name="twitter:card" content="summary_large_image">
+{% endif %}
+<meta property="og:locale" content="pt_BR">
 <link rel="icon" href="{{ url_for('static', filename='images/cc_logo.png') }}">
 <script>
   /* Animação de entrada só na primeira página aberta da sessão; trocar de aba não reanima. */

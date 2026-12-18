@@ -447,3 +447,39 @@ class CampanhaAcompanhamentoPublicoTest(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class CompartilhamentoTest(unittest.TestCase):
+    def _payload(self, ini, fim):
+        return {
+            "pi": "084706", "pi_titulo": "PUC Minas - Uber PMP", "cliente": "PUC",
+            "periodo": {"inicio": ini, "fim": fim},
+            "resultados": [{"plataforma": "Uber"}, {"plataforma": "Uber"}, {"plataforma": "Meta"}],
+        }
+
+    def test_titulo_e_situacao_sem_numeros(self):
+        from aicentralv2.campanha_acompanhamento_publico import compartilhamento
+        hoje = date.today()
+        sh = compartilhamento(self._payload((hoje - timedelta(days=2)).isoformat(), (hoje + timedelta(days=5)).isoformat()), {})
+        self.assertEqual(sh["titulo"], "PUC Minas - Uber PMP")
+        self.assertEqual(sh["detalhe"], "Uber e Meta")
+        self.assertTrue(sh["situacao"].startswith("No ar até"))
+        self.assertNotRegex(sh["descricao"], r"R\$|impress")
+        sh2 = compartilhamento(self._payload((hoje + timedelta(days=3)).isoformat(), (hoje + timedelta(days=9)).isoformat()), {})
+        self.assertTrue(sh2["situacao"].startswith("Começa em"))
+
+    def test_imagem_jpeg_1200x630_com_e_sem_criativo(self):
+        import io as _io
+        from PIL import Image
+        from aicentralv2.services.campanha_og import gerar_og, primeiro_criativo
+        sem = Image.open(_io.BytesIO(gerar_og(titulo="T " * 80, cliente="C", detalhe="", situacao="")))
+        self.assertEqual((sem.format, sem.size), ("JPEG", (1200, 630)))
+        pi = {"googled_pi_princ": "local:x"}
+        with patch("aicentralv2.services.pi_local_storage.is_local_arquivos_url", return_value=True):
+            caminho = primeiro_criativo(
+                pi,
+                listar=lambda p, s: [{"name": "LEIA-ME.txt"}, {"name": "b.png"}, {"name": "a.pdf"}] if s == "pecas" else [],
+                resolver=lambda p, s, n: f"/x/{s}/{n}",
+            )
+        self.assertEqual(caminho, "/x/pecas/b.png")
+        self.assertIsNone(primeiro_criativo({"googled_pi_princ": "https://drive.google.com/x"}))

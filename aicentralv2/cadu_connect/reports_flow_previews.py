@@ -119,6 +119,20 @@ def _schedule(root, key, url, host, force=False, actor=None):
         close_flock(lock);_slots.release();raise
 
 
+def _image_for(root, selected, flow, url):
+    """The flow's own capture of the page or, when there is none, one already taken elsewhere (Página 360, Ao vivo):
+    every page on the canvas shows its screen without paying for a second capture."""
+    own = root / f'{_key(selected, url)}.webp'
+    if own.exists() and own.stat().st_size > 0:
+        return own
+    from .reports_site_live import screen_file
+    parsed = urlparse(url)
+    try:
+        return screen_file(selected['client_id'], parsed.hostname, str(flow['site_id'] or ''), parsed.path or '/')
+    except Exception:
+        return None
+
+
 def register(bp):
     def context(flow_id):
         selected = _selection()
@@ -164,22 +178,27 @@ def register(bp):
         for id,url in targets.items():
             key = _key(selected,url)
             state = _state(root,key)
-            params = {'client_id':selected['client_id'],'v':state.get('captured_at',0)}
+            image = _image_for(root,selected,flow,url)
+            if image is not None and state.get('status') in ('missing','failed'):
+                state = {**state,'status':'ready','borrowed':True}
+            params = {'client_id':selected['client_id'],'v':state.get('captured_at') or (int(image.stat().st_mtime) if image is not None else 0)}
             if request.args.get('revision'): params['revision']=request.args['revision']
-            items[id] = {**state,'url':f'/connect/api/v2/reports/flow/flows/{flow_id}/previews/{id}/image?{urlencode(params)}' if (root / f'{key}.webp').exists() else None}
+            items[id] = {**state,'url':f'/connect/api/v2/reports/flow/flows/{flow_id}/previews/{id}/image?{urlencode(params)}' if image is not None else None}
             items[id]['canvas_url']=(items[id]['url']+'&size=240') if items[id]['url'] else None
         return jsonify(items=items,available=available)
 
     @bp.get('/api/v2/reports/flow/flows/<flow_id>/previews/<node_id>/image')
     @login_required_api
     def preview_image(flow_id,node_id):
-        selected,_,targets = context(flow_id)
+        selected,flow,targets = context(flow_id)
         if node_id not in targets: abort(404)
-        path = _root() / f'{_key(selected,targets[node_id])}.webp'
-        if not path.exists(): abort(404)
+        path = _image_for(_root(),selected,flow,targets[node_id])
+        if path is None: abort(404)
         if request.args.get('size')=='240':
             with Image.open(path) as image:
-                image.thumbnail((240,150));buffer=io.BytesIO();image.convert('RGB').save(buffer,format='WEBP',quality=78);buffer.seek(0)
+                # Página 360 captures are whole pages: the canvas shows the first screen, at the card's proportion.
+                top = image.crop((0,0,image.width,min(image.height,round(image.width*150/240))))
+                top.thumbnail((240,150));image=top;buffer=io.BytesIO();image.convert('RGB').save(buffer,format='WEBP',quality=78);buffer.seek(0)
             response=send_file(buffer,mimetype='image/webp',max_age=0)
         else:
             response = send_file(path,mimetype='image/webp',conditional=True,max_age=0)

@@ -152,7 +152,7 @@ function ShapeNode({id,data,selected}) {
   const block=flowBlockFor(node);
   const Icon=block.icon;
   const isPage=['page','form','error'].includes(node.type)||block.shape==='page';
-  const capture=isPage&&zoom>=.4&&preview?.url&&brokenImage!==preview.url;
+  const capture=isPage&&zoom>=.25&&preview?.url&&brokenImage!==preview.url;
   const platform=node.type==='source'&&FLOW_PLATFORMS[block.source||node.source];
   const siteHost=(node.host||data.faviconHost||'').replace(/^https?:\/\//,'');
   const favicon=isPage&&siteHost?`https://www.google.com/s2/favicons?domain=${encodeURIComponent(siteHost)}&sz=32`:'';
@@ -228,6 +228,38 @@ function FlowEdge({id,sourceX,sourceY,targetX,targetY,sourcePosition,targetPosit
 }
 
 const edgeTypes={flow:FlowEdge};
+
+// Where the cards are drawn, not where they are saved: the origins stand in one tight column (they cover every way in,
+// so they work as a fixed legend of the start) and cards of one column never cover each other. Saved positions stay.
+const SOURCE_GAP=10,COLUMN_GAP=34,COLUMN_SPAN=140;
+const estimatedHeight=node=>node.type==='source'?58:['page','form','error'].includes(node.type)?210:120;
+export function tidyPositions(nodes,measurements={}){
+  const placed=(nodes||[]).filter(node=>!node.groupId&&node.type!=='note'&&node.x!==''&&node.x!=null&&Number.isFinite(Number(node.x)));
+  const height=node=>measurements[node.id]?.height||estimatedHeight(node);
+  const out={};
+  const sources=placed.filter(node=>node.type==='source').sort((a,b)=>(Number(a.y)||0)-(Number(b.y)||0));
+  if(sources.length){
+    const x=Math.min(...sources.map(node=>Number(node.x)));
+    const total=sources.reduce((sum,node)=>sum+height(node),0)+(sources.length-1)*SOURCE_GAP;
+    const middle=sources.reduce((sum,node)=>sum+(Number(node.y)||0)+height(node)/2,0)/sources.length;
+    let y=Math.round(middle-total/2);
+    sources.forEach(node=>{out[node.id]={x,y};y+=height(node)+SOURCE_GAP;});
+  }
+  const columns=[];
+  placed.filter(node=>node.type!=='source').sort((a,b)=>Number(a.x)-Number(b.x)).forEach(node=>{
+    const column=columns.find(item=>Math.abs(item.x-Number(node.x))<COLUMN_SPAN);
+    if(column)column.nodes.push(node);else columns.push({x:Number(node.x),nodes:[node]});
+  });
+  columns.forEach(column=>{
+    let floor=-Infinity;
+    column.nodes.sort((a,b)=>(Number(a.y)||0)-(Number(b.y)||0)).forEach(node=>{
+      const y=Math.max(Number(node.y)||0,floor);
+      if(y!==(Number(node.y)||0))out[node.id]={x:Number(node.x),y};
+      floor=y+height(node)+COLUMN_GAP;
+    });
+  });
+  return out;
+}
 
 function FlowCanvasInner({onNavigationModeChange,ghostEdges=[],ghostNodes=[],config,setConfig,selectedNodeId,setSelectedNodeId,onSelectedIdsChange=()=>{},onAddNode,onInsertEdge,onDuplicateSelection,readOnly,simulatedPath=[],journey=null,snapToGrid,onReady=()=>{},onZoomChange=()=>{},onSelectedEdge,onOrganize,live=null,liveScope='',operational=false,siteHost='',fitOnMount=false,fitKey='',fitMonitor=false,onGestureStart=()=>{},onGestureEnd=()=>{},previewContext,inspectorOpen=false,forecast=null,allowArrange=false,usage=null} ) {
   const previews=useFlowPreviews(previewContext);
@@ -313,6 +345,7 @@ function FlowCanvasInner({onNavigationModeChange,ghostEdges=[],ghostNodes=[],con
       edges:rows.map(row=>({id:`exit:${row.node.id}`,source:row.node.id,target:'__exit',sourceHandle:goal?'right-out':'bottom-out',targetHandle:goal?'left-in':'top-in',type:'flow',style:{stroke:'var(--color-fg-warning-primary)',strokeWidth:measured?1+4*Math.sqrt(row.metric.exits/max):1.5,strokeDasharray:'4 6',opacity:measured?.75:.5},data:{readOnly:true}}))};
   },[exitsVisible,journey,config.nodes,config.edges,config.site_kind,config.goal]);
   const journeyArrived=useMemo(()=>{if(!journey?.nodes)return 0;const byId=new Map((config.nodes||[]).map(node=>[node.id,node]));const fromSources=journey.nodes.filter(item=>byId.get(item.id)?.type==='source').reduce((sum,item)=>sum+Number(item.sessions||0),0);return fromSources||Number(journey.funnel?.entries||0);},[journey,config.nodes]);
+  const tidy=useMemo(()=>tidyPositions(config.nodes,measurements),[config.nodes,measurements]);
   const nodes=useMemo(()=>{
     const groups=config.groups||[];
     const parents=groups.map(group=>({id:group.id,type:'groupFrame',position:{x:group.bounds.x,y:group.bounds.y},style:{width:expandedGroups.has(group.id)?group.bounds.width:180,height:expandedGroups.has(group.id)?group.bounds.height:130},data:{group,metric:journey?.group_nodes?.find(n=>n.id===group.id),collapsed:!expandedGroups.has(group.id),toggle:()=>setExpandedGroups(current=>{const next=new Set(current);next.has(group.id)?next.delete(group.id):next.add(group.id);return next;}),readOnly:readOnly||fullNavigation,ungroup:id=>setConfig(current=>ungroupNodes(current,id)),resize:(id,size)=>setConfig(current=>({...current,groups:current.groups.map(g=>g.id===id?{...g,bounds:{x:alignToGrid(size.x),y:alignToGrid(size.y),width:Math.max(FLOW_GRID*5,alignToGrid(size.width)),height:Math.max(FLOW_GRID*5,alignToGrid(size.height))}}:g)}))},draggable:canMove,selectable:true,selected:selectedIds.includes(group.id)}));
@@ -324,10 +357,10 @@ function FlowCanvasInner({onNavigationModeChange,ghostEdges=[],ghostNodes=[],con
       const parent=groups.find(g=>g.id===node.groupId);
       const canAppend=!readOnly&&!fullNavigation&&!hasOut.has(node.id)&&!['note','conversion','error'].includes(node.type)&&!(parent&&!expandedGroups.has(parent.id));
       return {id:node.id,hidden:Boolean(parent&&!expandedGroups.has(parent.id)),measured:measurements[node.id],type:flowBlockFor(node).shape,parentId:parent?.id,extent:parent?'parent':undefined,
-        className:simulatedPath.includes(node.id)?'is-simulated':'',position:{x:(Number.isFinite(Number(node.x))&&node.x!==''&&node.x!=null?Number(node.x):stageX(stageFor(node)))-(parent?.bounds.x||0),y:(Number(node.y)||0)-(parent?.bounds.y||0)},
+        className:simulatedPath.includes(node.id)?'is-simulated':'',position:!parent&&tidy[node.id]?tidy[node.id]:{x:(Number.isFinite(Number(node.x))&&node.x!==''&&node.x!=null?Number(node.x):stageX(stageFor(node)))-(parent?.bounds.x||0),y:(Number(node.y)||0)-(parent?.bounds.y||0)},
         data:{node,usage:usage?.[node.id]||null,step:stepNumbers.get(node.id),dimmed:Boolean(neighbours&&!neighbours.has(node.id)),onAppend:canAppend?appendAfter:undefined,faviconHost:primaryHost||siteHost,externalHost:node.host&&node.host!==primaryHost?node.host:'',forecastSessions:forecast&&node.type!=='note'?forecast.nodes[node.id]??null:null,paths:journey?.edges?.filter(e=>(e.from===node.id||e.to===node.id)&&e.sessions>0).sort((a,b)=>b.sessions-a.sessions).slice(0,3).map(e=>({id:e.id,sessions:e.sessions,label:`${e.to===node.id?'De':'Para'} ${config.nodes.find(n=>n.id===(e.to===node.id?e.from:e.to))?.title||'nó'}`})),preview:{...previews.items[node.id],message:previews.error||previews.items[node.id]?.message,unavailable:!previews.available},onRegenerate:previews.regenerate,canCapture:previewContext?.canCapture&&previews.available,readOnly:readOnly||fullNavigation,onLabelChange,onDuplicate:onDuplicateSelection,onRemove:id=>setConfig(current=>syncGroups({...current,nodes:current.nodes.filter(n=>n.id!==id),edges:current.edges.filter(e=>e.from!==id&&e.to!==id)})),metric:livePresence(nodeMetric(journey,node),live,node.id),arrived:journeyArrived},draggable:canMove&&!node.locked,selectable:true,selected:selectedIds.length?selectedIds.includes(node.id):node.id===selectedNodeId};
     });return [...parents,...items,...ghostNodes.map(node=>({id:`ghost:${node.id}`,type:flowBlockFor(node).shape,position:{x:node.x,y:node.y},className:"flow-ghost-node",data:{node,readOnly:true},draggable:false,selectable:false}))];
-  },[usage,stepNumbers,appendAfter,canMove,config,ghostNodes,expandedGroups,readOnly,onLabelChange,selectedNodeId,selectedIds,simulatedPath,journey,onDuplicateSelection,setConfig,live,siteHost,measurements,fullNavigation,previews.items,previews.regenerate,previews.available,previews.error,previewContext?.canCapture,journeyArrived]);
+  },[tidy,usage,stepNumbers,appendAfter,canMove,config,ghostNodes,expandedGroups,readOnly,onLabelChange,selectedNodeId,selectedIds,simulatedPath,journey,onDuplicateSelection,setConfig,live,siteHost,measurements,fullNavigation,previews.items,previews.regenerate,previews.available,previews.error,previewContext?.canCapture,journeyArrived]);
   const removeEdge=useCallback(id=>setConfig(current=>({...current,edges:current.edges.filter(edge=>edge.id!==id)})),[setConfig]);
   const edges=useMemo(()=>{
     const memberGroup=new Map((config.groups||[]).filter(g=>!expandedGroups.has(g.id)).flatMap(g=>g.memberIds.map(id=>[id,g.id])));
@@ -337,7 +370,7 @@ function FlowCanvasInner({onNavigationModeChange,ghostEdges=[],ghostNodes=[],con
     const stageNodes=new Map(projected.nodes.map(node=>[node.id,node]));
     const originals=new Map((config.edges||[]).map(e=>[e.id,e]));
     // Where each end really sits on the board (a collapsed frame stands in for its members) decides the sides.
-    const placed=new Map((config.nodes||[]).map(n=>{const live=dragPositions[n.id];const parent=(config.groups||[]).find(g=>g.id===n.groupId);return [n.id,live?{...n,x:live.x+(parent?.bounds.x||0),y:live.y+(parent?.bounds.y||0)}:n];}));
+    const placed=new Map((config.nodes||[]).map(n=>{const live=dragPositions[n.id];const parent=(config.groups||[]).find(g=>g.id===n.groupId);return [n.id,live?{...n,x:live.x+(parent?.bounds.x||0),y:live.y+(parent?.bounds.y||0)}:tidy[n.id]?{...n,...tidy[n.id]}:n];}));
     (config.groups||[]).forEach(g=>{if(!expandedGroups.has(g.id))placed.set(g.id,{x:g.bounds.x,y:g.bounds.y,width:180,height:130});});
     const authored=funnelEdges(projected,{full:fullNavigation,returns:showReturns}).map(edge=>{
       const original=originals.get(edge.id);
@@ -358,7 +391,7 @@ function FlowCanvasInner({onNavigationModeChange,ghostEdges=[],ghostNodes=[],con
         ...edgePorts(edge,placed.get(edge.from),placed.get(edge.to),{returning}),type:'flow',animated:simulated,
         style:{strokeWidth:width,opacity:muted?.12:related?1:.25,stroke:color,strokeDasharray:returning&&!simulated?'3 5':legend==='planned'?'6 6':undefined},
         markerEnd:{type:MarkerType.ArrowClosed,color,width:14,height:14,markerUnits:'userSpaceOnUse'},ariaLabel:returning?'Retorno para uma etapa anterior':undefined,
-        data:{legend,muted,routing,readOnly:readOnly||fullNavigation||aggregate,onRemove:removeEdge,onInsert:insertOnEdgeAt,hasMetric:Boolean(metric)||Boolean(forecastItem),forecast:Boolean(forecastItem),aggregate,onInspect:aggregate?undefined:onSelectedEdge,
+        data:{legend,muted,routing,readOnly:readOnly||fullNavigation||aggregate,onRemove:removeEdge,onInsert:insertOnEdgeAt,hasMetric:Boolean(metric&&(Number(metric.sessions)>=maxEdgeSessions*.05||(selectedNodeId&&related)))||Boolean(forecastItem),forecast:Boolean(forecastItem),aggregate,onInspect:aggregate?undefined:onSelectedEdge,
           flowIntensity:journey&&measured&&!returning&&!muted?Math.sqrt(Number(metric.sessions)/maxEdgeSessions):0,liveReady:live?.status==='ready',liveScope,transitionId:live?.transitions?.[edge.id]??live?.origin_transitions?.[edge.id],
           operational:operational&&!muted&&Date.now()-Date.parse(live?.edge_activity?.[edge.id])<90000&&edge.variant!=='planned'&&edge.kind!=='site_link'}};
     });
@@ -375,7 +408,7 @@ function FlowCanvasInner({onNavigationModeChange,ghostEdges=[],ghostNodes=[],con
     const spots=[];
     authored.forEach(e=>{if(!e.label)return;const a=placed.get(e.source),b=placed.get(e.target);if(!a||!b)return;const mx=((Number(a.x)||0)+(Number(b.x)||0))/2,my=((Number(a.y)||0)+(Number(b.y)||0))/2;let offset=0;while(spots.some(p=>Math.abs(p.x-mx)<90&&Math.abs(p.y-(my+offset))<26)&&offset<130)offset+=26;spots.push({x:mx,y:my+offset});if(offset)e.data={...e.data,labelOffset:offset};});
     return authored;
-  },[ghostEdges,config.edges,config.nodes,config.groups,expandedGroups,fullNavigation,showReturns,readOnly,removeEdge,insertOnEdgeAt,simulatedPath,journey,live,liveScope,operational,onSelectedEdge,selectedNodeId,forecast,routing,legendFocus,dragPositions]);
+  },[ghostEdges,config.edges,config.nodes,config.groups,expandedGroups,fullNavigation,showReturns,readOnly,removeEdge,insertOnEdgeAt,simulatedPath,journey,live,liveScope,operational,onSelectedEdge,selectedNodeId,forecast,routing,legendFocus,dragPositions,tidy]);
   const legendItems=useMemo(()=>{
     const kinds=new Set(edges.map(edge=>edge.data?.legend).filter(Boolean));
     if(exitOverlay)kinds.add('exit');

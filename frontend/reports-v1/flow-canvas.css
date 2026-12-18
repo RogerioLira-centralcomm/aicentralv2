@@ -138,7 +138,9 @@
 .fnode__exit{position:relative;flex:1 0 100%;display:grid;gap:3px}
 .fnode__exit i{display:block;height:4px;border-radius:2px;background:var(--color-bg-warning-solid);min-width:2px}
 .fnode__exit small{color:var(--color-text-warning-primary)}
-.fnode.is-compact{width:200px}.fnode.is-compact .fnode__path,.fnode.is-compact .fnode__capture{display:none}
+.fnode.is-compact{width:200px}.fnode.is-compact .fnode__path{display:none}
+/* Far away the page's screen is what identifies it: it stays, the address goes. */
+.fnode.is-compact .fnode__capture.is-placeholder{display:none}
 .fnode .react-flow__handle{width:12px;height:12px;border:2px solid var(--color-bg-primary);background:var(--color-fg-brand-primary);opacity:.55;transition:transform .12s,opacity .12s}
 .fnode .react-flow__handle::after{content:'';position:absolute;inset:-8px}
 .fnode:hover .react-flow__handle,.fnode.is-selected .react-flow__handle{opacity:1}
@@ -261,3 +263,15 @@
 .flow-observed__detail{display:grid;gap:8px;margin-top:10px}
 .flow-observed__detail p{margin:0}
 .flow-observed__actions{display:grid;gap:6px}
+
+/* Origins are the start of every journey: one tight, fixed column of compact cards (name, engines, sessions). */
+.fnode.is-type-source{width:212px;padding:8px 10px;grid-template-columns:28px minmax(0,1fr) auto;column-gap:8px;row-gap:3px;align-items:center;border-radius:12px}
+.fnode.is-type-source>.fnode__head{grid-column:1;grid-row:1/span 2;align-self:center}
+.fnode.is-type-source .fnode__kind,.fnode.is-type-source .fnode__badge,.fnode.is-type-source .fnode__path,.fnode.is-type-source .fnode__segment{display:none}
+.fnode.is-type-source .flow-shape-label{grid-column:2;font-size:13px;line-height:1.25}
+.fnode.is-type-source .fnode__engines{grid-column:2}
+.fnode.is-type-source .fnode__engines em{padding:0 5px;font-size:10.5px}
+.fnode.is-type-source .fnode__metrics,.fnode.is-type-source .fnode__forecast{grid-column:3;grid-row:1/span 2;flex-direction:column;align-items:flex-end;gap:1px;padding:0;border:0}
+.fnode.is-type-source .fnode__metrics span,.fnode.is-type-source .fnode__metrics small{font-size:10px}
+/* Smaller numbers: the card reads as a page with a count, not a scoreboard. */
+.fnode__metrics b{font-size:16px}

@@ -51,9 +51,11 @@ def public_view(snapshot, page_name=lambda path, title: title or path):
         page['people'] += 1
         page['origins'][origin] = page['origins'].get(origin, 0) + 1
     feed = []
+    # Sessions are read whole (hours back) to keep their landing page: the feed keeps only the window's signals.
+    since = datetime.fromisoformat(snapshot['generated_at']) - timedelta(minutes=snapshot['window_minutes'])
     for person in people:
         for step in person['steps']:
-            if step.get('signal'):
+            if step.get('signal') and datetime.fromisoformat(step['at']) >= since:
                 card = snapshot['pages'].get(page_key(step['path'])) or {}
                 feed.append({'kind': step['signal'], 'label': SIGNALS[step['signal']], 'at': step['at'],
                              'origin': person['origin'], 'origin_label': PLATFORM_LABELS.get(person['origin'], person['origin']),

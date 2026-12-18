@@ -37,3 +37,9 @@ def test_public_view_leaks_nothing_about_a_person():
     text = json.dumps(public_view(SNAPSHOT, lambda path, title: title or path))
     for secret in ('s1', 'v-s1', 'Betim', 'Matrículas 2027', 'Instagram', 'r1', '/unidades'):
         assert secret not in text
+
+
+def test_feed_keeps_only_signals_inside_the_window():
+    old = dict(SNAPSHOT, sessions=[person('s9', 'google', False, '/cbm', [
+        {'kind': 'whatsapp_click', 'path': '/cbm', 'at': '2026-12-18T10:00:00+00:00', 'signal': 'whatsapp'}])])
+    assert public_view(old)['feed'] == []

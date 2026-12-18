@@ -43,3 +43,36 @@ def test_feed_keeps_only_signals_inside_the_window():
     old = dict(SNAPSHOT, sessions=[person('s9', 'google', False, '/cbm', [
         {'kind': 'whatsapp_click', 'path': '/cbm', 'at': '2026-12-18T10:00:00+00:00', 'signal': 'whatsapp'}])])
     assert public_view(old)['feed'] == []
+
+
+def test_create_and_revoke_are_committed(monkeypatch):
+    """The request's connection rolls back when it closes: a link that is not committed is shown but never saved."""
+    from datetime import datetime, timezone
+    from uuid import uuid4
+    from flask import Blueprint, Flask
+    from aicentralv2.cadu_connect import reports_live_share as share
+
+    commits = []
+
+    class Db:
+        def commit(self):
+            commits.append(True)
+
+    rows = {'INSERT': [{'token': 'tok', 'expires_at': datetime.now(timezone.utc), 'created_at': datetime.now(timezone.utc)}]}
+    monkeypatch.setattr(share, '_rows', lambda sql, params=(): next((v for k, v in rows.items() if k in sql), [{'x': 1}]))
+    monkeypatch.setattr(share, 'ready', lambda: True)
+    monkeypatch.setattr(share, '_selection', lambda: {'client_id': 1, 'user_id': 2})
+    monkeypatch.setattr(share, '_write_guard', lambda selected: None)
+    monkeypatch.setattr(share, 'get_db', lambda: Db())
+    monkeypatch.setattr(share, 'login_required_api', lambda view: view)  # read when register() runs
+
+    app = Flask(__name__)
+    bp = Blueprint('t', __name__)
+    share.register(bp)
+    app.register_blueprint(bp)
+    client = app.test_client()
+    site = uuid4()
+    created = client.post(f'/api/v2/reports/supertag/sites/{site}/live/share', json={'days': 30})
+    assert created.status_code == 201 and len(commits) == 1
+    assert client.delete(f'/api/v2/reports/supertag/sites/{site}/live/share').status_code == 200
+    assert len(commits) == 2

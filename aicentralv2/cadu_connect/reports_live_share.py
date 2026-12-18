@@ -12,6 +12,7 @@ from datetime import datetime, timedelta, timezone
 from flask import abort, jsonify, make_response, render_template, request
 
 from ..auth import login_required_api
+from ..db import get_db
 from .reports_flow_metrics import PLATFORM_LABELS
 from .reports_site_live import SIGNALS, live_snapshot, page_key, screen_response
 from .reports_v1 import _rows, _selection, _write_guard
@@ -145,6 +146,7 @@ def register(bp):
             VALUES (%s,%s,%s,%s,%s) RETURNING token,expires_at,created_at''',
             (secrets.token_urlsafe(24), str(site_id), selected['client_id'], selected.get('user_id'),
              datetime.now(timezone.utc) + timedelta(days=days)))[0]
+        get_db().commit()   # the connection rolls back at the end of the request: without this the link is never saved
         return jsonify(ready=True, share=_share_body(share)), 201
 
     @bp.delete('/api/v2/reports/supertag/sites/<uuid:site_id>/live/share')
@@ -156,6 +158,7 @@ def register(bp):
         if ready():
             _rows('''UPDATE cadu_reports_live_shares SET revoked_at=NOW()
                 WHERE site_id=%s AND client_id=%s AND revoked_at IS NULL RETURNING id''', (str(site_id), selected['client_id']))
+            get_db().commit()
         return jsonify(ready=ready(), share=None)
 
     @bp.get('/public/live/<token>')

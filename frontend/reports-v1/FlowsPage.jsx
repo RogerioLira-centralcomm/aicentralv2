@@ -66,11 +66,13 @@ import {FlowOriginsRail,withoutSources} from './FlowOriginsRail.jsx';
 // The journey takes seconds to read: a request already on its way (or just answered) is reused, so the effect running
 // again while the page settles never starts a second reading of the same thing.
 const journeyRequests=new Map();
-function journeyRequest(url){
-  const hit=journeyRequests.get(url);
+function journeyRequest(url,revision){
+  // Keyed by the publication too: right after publishing, the same address must read the new drawing.
+  const key=`${url}|${revision??''}`;
+  const hit=journeyRequests.get(key);
   if(hit&&Date.now()-hit.at<60000)return hit.promise;
-  const promise=json(url).catch(failure=>{journeyRequests.delete(url);throw failure;});
-  journeyRequests.set(url,{at:Date.now(),promise});
+  const promise=json(url).catch(failure=>{journeyRequests.delete(key);throw failure;});
+  journeyRequests.set(key,{at:Date.now(),promise});
   return promise;
 }
 import {SearchLg} from '@untitledui/icons';
@@ -633,7 +635,7 @@ function FlowDesktop({data, save, busy, filters, refreshRevision}) {
     const editingPublished=flowView==='edit'&&editorMode==='edit'&&selectedFlow?.status==='published';
     if((editorMode!=='journey'&&!editingPublished&&(flowView!=='monitor'||workspaceV2))||!selectedFlowId)return;
     let cancelled=false;setJourneyLoading(true);setJourneyError('');
-    journeyRequest(`/connect/api/v2/reports/flow/flows/${selectedFlowId}/journey?days=${journeyDays}`)
+    journeyRequest(`/connect/api/v2/reports/flow/flows/${selectedFlowId}/journey?days=${journeyDays}`,selectedFlow?.published_revision)
       .then(result=>{if(!cancelled)setJourneyData(result);})
       .catch(failure=>{if(!cancelled)setJourneyError(failure.message);})
       .finally(()=>{if(!cancelled)setJourneyLoading(false);});

@@ -51,6 +51,26 @@ def page_name(path, title):
     return 'Início' if path == '/' else path
 
 
+GENERIC_TITLE_PAGES = 3   # a title shared by this many different pages is the site's name, not the page's
+
+
+def humanize(path):
+    """A readable name from the address when the page has no title of its own: /cbm/ensino-infantil -> Ensino infantil."""
+    parts = [part for part in str(path or '').split('/') if part]
+    if not parts:
+        return 'Início'
+    words = parts[-1].split('.')[0].replace('-', ' ').replace('_', ' ').strip()
+    if not words:
+        return str(path)
+    return words.upper() if len(words) <= 4 and ' ' not in words else words[:1].upper() + words[1:]
+
+
+def page_title(path, title, generic):
+    """The page's own title; the readable address when the title is missing or is only the site's name."""
+    name = page_name(path, title) if title else ''
+    return name if name and name not in generic else humanize(path)
+
+
 def is_robot(row):
     """Same reading as Ao vivo: the collector's mark, the site's admin area, or several silent pages."""
     if row.get('marked'):
@@ -143,7 +163,7 @@ def build_base(visits):
                 chain.append(node(f'{column}:{key}', column=column, type='page', path=key, title=key))
             elif section_of(key) in sections:
                 section = section_of(key)
-                chain.append(node(f'{column}:{section}', column=column, type='section', path=section, title=f'Páginas em {section}…',
+                chain.append(node(f'{column}:{section}', column=column, type='section', path=section, title=f'Páginas em {section}',
                                   pages=set()))
                 chain[-1]['pages'].add(key)
             else:
@@ -168,10 +188,15 @@ def build_base(visits):
             target['origins'][platform] += 1
             origin['signals'][signal] += 1
             edge(chain[-1]['id'], target['id'], returning)
+    # A title many different pages share ("Colégio Batista Mineiro") names the site, not the page.
+    pages_by_title = {}
+    for key, counter in titles.items():
+        pages_by_title.setdefault(page_name(key, counter.most_common(1)[0][0]), set()).add(key)
+    generic = {title for title, keys in pages_by_title.items() if len(keys) >= GENERIC_TITLE_PAGES}
     for card in nodes.values():
         if card['type'] == 'page':
-            card['title'] = page_name(card['path'], (titles.get(card['path']) or Counter()).most_common(1)[0][0]
-                                      if titles.get(card['path']) else '')
+            best = titles[card['path']].most_common(1)[0][0] if titles.get(card['path']) else ''
+            card['title'] = page_title(card['path'], best, generic)
         if card['type'] == 'section':
             card['page_count'] = len(card.pop('pages'))
         if card['type'] == 'source':
@@ -195,7 +220,13 @@ def build_base(visits):
         named = Counter(card['title'] for card in cards if card['column'] == column['key'] and card['type'] == 'page')
         for card in cards:
             if card['column'] == column['key'] and card['type'] == 'page' and named[card['title']] > 1:
-                card['title'] = f"{card['title']} · {card['path']}"
+                # Told apart by the first part of the address (the unit: CBM, CBB), else by the whole address.
+                first = [part for part in card['path'].split('/') if part]
+                card['title'] = f"{card['title']} · {humanize('/' + first[0]) if first else 'Início'}"
+        renamed = Counter(card['title'] for card in cards if card['column'] == column['key'] and card['type'] == 'page')
+        for card in cards:
+            if card['column'] == column['key'] and card['type'] == 'page' and renamed[card['title']] > 1:
+                card['title'] = f"{card['title'].split(' · ')[0]} · {card['path']}"
     return {'columns': COLUMNS, 'coverage': COVERAGE,
             'totals': {'sessions': total, 'returning': sum(item['returning'] for item in visits), 'converted': converted,
                        'rate': round(100 * converted / total, 1) if total else None},

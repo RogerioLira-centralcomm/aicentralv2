@@ -43,7 +43,16 @@ def test_same_title_pages_are_told_apart_and_long_tails_grouped_by_section():
     visits += [{'platform': 'direct', 'pages': [('/cbb', 'Matrículas Abertas')], 'returning': False, 'signals': set()}] * 4
     visits += [_visit('direct', [f'/feed/post-{i}']) for i in range(12)]
     titles = {node['title'] for node in build_base(visits)['nodes'] if node['column'] == 'p1'}
-    assert {'Matrículas Abertas · /cbm', 'Matrículas Abertas · /cbb', 'Páginas em /feed/…'} <= titles
+    assert {'Matrículas Abertas · CBM', 'Matrículas Abertas · CBB', 'Páginas em /feed/'} <= titles
+
+
+def test_the_sites_own_name_is_not_a_page_title():
+    visits = [{'platform': 'direct', 'pages': [(f'/cbm/{name}', 'Colégio Batista Mineiro')], 'returning': False, 'signals': set()}
+              for name in ('ensino-infantil', 'ensino-medio', 'uniforme-escolar')] * 3
+    visits += [{'platform': 'direct', 'pages': [('/sem-titulo', '')], 'returning': False, 'signals': set()}] * 3
+    titles = {node['path']: node['title'] for node in build_base(visits)['nodes'] if node['type'] == 'page'}
+    assert titles['/cbm/ensino-infantil'] == 'Ensino infantil' and titles['/cbm/uniforme-escolar'] == 'Uniforme escolar'
+    assert titles['/sem-titulo'] == 'Sem titulo'
 
 
 def test_visit_reads_origin_signals_and_folds_repeated_pages():

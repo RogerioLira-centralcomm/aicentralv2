@@ -1,0 +1,71 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="robots" content="noindex,nofollow">
+  <meta name="referrer" content="no-referrer">
+  <title>Fluxo base · {{ host }} · Super Tag</title>
+  <meta property="og:type" content="website">
+  <meta property="og:site_name" content="Super Tag · Centralcomm">
+  <meta property="og:title" content="Fluxo base · {{ host }}">
+  <meta property="og:description" content="Toda visita do site, da origem à 1ª, 2ª e 3ª página e à conversão.">
+  <style>
+    :root{--ink:#101828;--text:#344054;--muted:#667085;--line:#eaecf0;--soft:#f9fafb;--ok:#12b76a;--accent:#2554eb;--warn:#b54708;
+      font-family:Inter,-apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif;color:var(--text);background:var(--soft)}
+    *{box-sizing:border-box}body{margin:0}
+    header{background:#fff;border-bottom:1px solid var(--line);padding:14px max(20px,calc((100vw - 1500px)/2));display:flex;align-items:center;gap:14px;flex-wrap:wrap}
+    header h1{font-size:18px;margin:0;color:var(--ink);display:flex;align-items:center;gap:10px}
+    .pulse{width:10px;height:10px;border-radius:50%;background:var(--ok);box-shadow:0 0 0 0 #12b76a88;animation:pulse 1.8s infinite}
+    @keyframes pulse{70%{box-shadow:0 0 0 10px #12b76a00}100%{box-shadow:0 0 0 0 #12b76a00}}
+    header small{color:var(--muted);font-size:12px}header .grow{flex:1}
+    .kpis{display:flex;flex-wrap:wrap;gap:10px;align-items:center;padding:14px max(20px,calc((100vw - 1500px)/2)) 0}
+    .kpi{background:#fff;border:1px solid var(--line);border-radius:999px;padding:6px 14px;font-size:13px;color:var(--muted)}
+    .kpi b{color:var(--ink);font-variant-numeric:tabular-nums}
+    .legend{font-size:12px;color:var(--muted);display:flex;align-items:center;gap:6px}
+    .legend i{width:10px;height:10px;border-radius:50%;background:var(--accent);display:inline-block}.legend i.ret{background:#f79009;margin-left:8px}
+    .legend u{display:inline-block;width:18px;height:3px;border-radius:2px;background:var(--accent);opacity:.5;margin-left:10px}.legend u.sig{background:var(--ok);opacity:.7}
+    #board{position:relative;margin:14px max(20px,calc((100vw - 1500px)/2)) 10px;overflow:auto;
+      background:#fff radial-gradient(#e4e7ec 1px,transparent 1px) 0 0/22px 22px;border:1px solid var(--line);border-radius:14px;min-height:300px}
+    #stage{position:relative;transform-origin:0 0}
+    #stage svg{position:absolute;left:0;top:0;overflow:visible}
+    #stage path{fill:none;stroke:var(--accent);stroke-opacity:.28}#stage path.sig{stroke:var(--ok);stroke-opacity:.35}
+    #stage circle{fill:var(--accent);stroke:#fff;stroke-width:1.5}#stage circle.ret{fill:#f79009}
+    .col{position:absolute;top:10px;font-size:11px;letter-spacing:.06em;text-transform:uppercase;color:#98a2b3;font-weight:600}
+    .card{position:absolute;display:flex;flex-direction:column;gap:3px;background:#fff;border:1px solid #d0d5dd;border-radius:12px;
+      box-shadow:0 1px 2px rgba(16,24,40,.06);overflow:hidden;font-size:12px;padding:9px 11px}
+    .card>*{flex-shrink:0}
+    .card strong{color:var(--ink);font-size:13px;line-height:1.25;overflow:hidden;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical}
+    .card code{font-size:11px;color:var(--muted);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+    .card .num{color:var(--muted)}.card .num b{font-size:16px;color:var(--ink);font-variant-numeric:tabular-nums}
+    .card .exit{color:var(--warn)}.card .ret{margin-top:auto;color:var(--warn);font-size:11px}
+    .card .shot{margin:-9px -11px 6px;height:118px;background:linear-gradient(135deg,#f5f8ff,#f2f4f7) center top/cover no-repeat;border-bottom:1px solid var(--line);
+      display:grid;place-items:center;color:#98a2b3;font-size:15px;font-weight:600;text-align:center;padding:8px}
+    .card.source{border-left:3px solid var(--origin,#98a2b3)}.card .chips{display:flex;flex-wrap:wrap;gap:4px;margin-top:auto}
+    .card .chips em{font-style:normal;font-size:11px;padding:1px 7px;border-radius:999px;background:#f2f4f7;color:#475467}
+    .card .chips em.good{background:#ecfdf3;color:#067647;font-weight:600}.card .chips em.r{background:#fffaeb;color:var(--warn)}
+    .card.other,.card.section{border-style:dashed;background:#fcfcfd}
+    .card.signal{border-color:#75e0a7;background:#f6fef9}.card .kind{font-size:10px;letter-spacing:.05em;text-transform:uppercase;color:#067647;font-weight:600}
+    .card ol{list-style:none;margin:6px 0 0;padding:0;display:grid;gap:5px}
+    .card ol li{display:grid;grid-template-columns:96px 1fr auto;gap:6px;align-items:center;font-size:11px}
+    .card ol li span:first-child{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+    .card ol i{height:6px;background:#dcfae6;border-radius:3px;overflow:hidden}.card ol i b{display:block;height:100%}
+    .status{padding:60px 20px;text-align:center;color:var(--muted)}.status[hidden]{display:none}
+    footer{padding:0 max(20px,calc((100vw - 1500px)/2)) 24px;color:var(--muted);font-size:12px}
+  </style>
+</head>
+<body data-token="{{ token }}">
+  <header>
+    <h1><i class="pulse" aria-hidden="true"></i><span>Fluxo base · {{ host }}</span></h1>
+    <span class="grow"></span>
+    <small id="updated">Carregando…</small>
+  </header>
+  <div class="kpis" id="kpis" role="status"></div>
+  <div id="board" aria-label="Mapa do fluxo base">
+    <div class="status" id="status">Lendo as visitas do site…</div>
+    <div id="stage"></div>
+  </div>
+  <footer>Toda visita do site, da origem à 1ª, 2ª e 3ª página e à conversão, nos últimos 30 dias. Cada bolinha representa visitas passando por aquele caminho; laranja são as de quem já tinha vindo antes. Só números agregados: nenhuma pessoa é identificada. Super Tag · Centralcomm</footer>
+  <script src="{{ url_for('static', filename='cadu_connect/public-base.js') }}"></script>
+</body>
+</html>

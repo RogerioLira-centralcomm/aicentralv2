@@ -277,3 +277,5 @@ migrations/run_sql_migration.py create_reports_live_shares.sql
 migrations/run_sql_migration.py create_reports_flow_shares.sql
 # Super Tag: robôs vistos pelo servidor (Cloudflare Worker), agregados por dia/robô/página (aditivo, idempotente).
 migrations/run_sql_migration.py create_reports_supertag_bot_hits.sql
+# Fluxo base: link público do fluxo base do site, só o agregado (aditivo, idempotente).
+migrations/run_sql_migration.py create_reports_flow_base_shares.sql

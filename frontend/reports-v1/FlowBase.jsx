@@ -1,5 +1,7 @@
 import React, {useEffect, useLayoutEffect, useMemo, useRef, useState} from 'react';
-import {ArrowLeft, RefreshCw01} from '@untitledui/icons';
+import {ArrowLeft, Cursor01, Globe01, Image01, Link01, Mail01, RefreshCw01, Stars01, Users01} from '@untitledui/icons';
+import {FLOW_PLATFORMS, FlowPlatformLogo} from './FlowPlatformLogo.jsx';
+import {SharePublicLink} from './hubs/journey/SharePublicLink.jsx';
 import {json} from './reportsCommon.jsx';
 import {ReportsActionButton} from './ReportsActionButton.jsx';
 import {ReportsNativeSelect} from './ReportsNativeSelect.jsx';
@@ -12,49 +14,69 @@ import './flow-base.css';
 const n = value => value == null ? '–' : Number(value).toLocaleString('pt-BR');
 const pct = (part, total) => total ? `${Math.round(100 * part / total)}%` : '0%';
 const COLUMN_GAP = 120, CARD_W = 230, GAP = 16, PAD = 40;
-const HEIGHT = {source: 92, page: 214, section: 108, other: 108, signal: 236};
+const HEIGHT = {source: 112, page: 214, section: 108, other: 108, signal: 250};
+const SHOTLESS_PAGE = 108;
+const TOP = 34;   // below the column names: every column starts here, so the shortest ones don't float mid-map
+// One colour per origin, used on its card and on the conversion bars, so an origin can be followed across the map.
+export const ORIGIN_COLORS = {google: '#1a73e8', meta: '#0866ff', organic: '#34a853', direct: '#667085', referral: '#7a5af8',
+  social: '#e1306c', campaign: '#f79009', whatsapp: '#25d366', email: '#2e90fa', sms: '#2e90fa', tiktok: '#101828',
+  linkedin: '#0a66c2', youtube: '#ff0000', chatgpt: '#10a37f', gemini: '#1a73e8', claude: '#d97757', perplexity: '#20808d'};
+const ORIGIN_ICONS = {direct: Cursor01, referral: Link01, social: Users01, campaign: Globe01, sms: Mail01};
+const SHOTS_KEY = 'flow-base-shots';
+
+export function OriginIcon({platform}) {
+  if (FLOW_PLATFORMS[platform]) return <span className="flow-base-origin-icon is-logo"><FlowPlatformLogo platform={platform}/></span>;
+  const Icon = ORIGIN_ICONS[platform] || Stars01;
+  return <span className="flow-base-origin-icon" style={{color: ORIGIN_COLORS[platform] || '#667085'}}><Icon size={14}/></span>;
+}
 const SPEED = 110, MAX_DOTS = 14;
 const reduced = typeof window !== 'undefined' && window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
 const baseUrl = (site, days) => `/connect/api/v2/reports/flow/sites/${site}/base?days=${days}`;
 
-function layout(base) {
+export function layout(base, shots = true) {
+  const tall = card => card.type === 'page' && !shots ? SHOTLESS_PAGE : HEIGHT[card.type];
   const columns = base.columns.map(column => base.nodes.filter(node => node.column === column.key));
-  const heights = columns.map(cards => cards.reduce((sum, card) => sum + HEIGHT[card.type] + GAP, -GAP));
+  const heights = columns.map(cards => cards.reduce((sum, card) => sum + tall(card) + GAP, -GAP));
   const tallest = Math.max(0, ...heights);
   const pos = {};
   columns.forEach((cards, index) => {
-    let y = PAD + (tallest - heights[index]) / 2;
+    let y = TOP;
     for (const card of cards) {
-      pos[card.id] = {x: PAD + index * (CARD_W + COLUMN_GAP), y, w: CARD_W, h: HEIGHT[card.type]};
-      y += HEIGHT[card.type] + GAP;
+      pos[card.id] = {x: PAD + index * (CARD_W + COLUMN_GAP), y, w: CARD_W, h: tall(card)};
+      y += tall(card) + GAP;
     }
   });
-  return {pos, width: PAD * 2 + base.columns.length * CARD_W + (base.columns.length - 1) * COLUMN_GAP, height: PAD * 2 + tallest};
+  return {pos, width: PAD * 2 + base.columns.length * CARD_W + (base.columns.length - 1) * COLUMN_GAP, height: TOP + PAD + tallest};
 }
 
-function Card({card, site, total}) {
+const rate = value => `${String(value ?? 0).replace('.', ',')}%`;
+
+function Card({card, site, total, shots}) {
   const returning = card.sessions ? <small className="flow-base-card__returning" title="Visitas de quem já tinha vindo antes">{n(card.returning)} recorrentes · {pct(card.returning, card.sessions)}</small> : null;
-  if (card.type === 'source') return <article className="flow-base-card is-source">
-    <strong>{card.title}</strong>
-    <span className="flow-base-card__num"><b>{n(card.sessions)}</b> visitas · {pct(card.sessions, total)}</span>
-    <span className="flow-base-card__meta">{card.rate != null && <em className={card.converted ? 'is-good' : ''}>{n(card.converted)} converteram · {String(card.rate).replace('.', ',')}%</em>}</span>
-    {returning}
+  if (card.type === 'source') return <article className="flow-base-card is-source" style={{'--origin': ORIGIN_COLORS[card.platform] || '#98a2b3'}}>
+    <span className="flow-base-source__head"><OriginIcon platform={card.platform}/><strong title={card.title}>{card.title}</strong><small>{pct(card.sessions, total)}</small></span>
+    <span className="flow-base-card__num"><b>{n(card.sessions)}</b> visitas</span>
+    <span className="flow-base-source__chips">
+      <em className={card.converted ? 'is-good' : ''} title="Visitas desta origem que converteram e a taxa de conversão da origem">{n(card.converted)} converteram · {rate(card.rate)}</em>
+      <em className="is-returning" title="Visitas de quem já tinha vindo antes">{n(card.returning)} recorrentes</em>
+    </span>
   </article>;
   if (card.type === 'signal') return <article className="flow-base-card is-signal">
     <small className="flow-base-card__kind">Conversão</small>
     <strong>{card.title}</strong>
     <span className="flow-base-card__num"><b>{n(card.sessions)}</b> visitas · {pct(card.sessions, total)} do total</span>
     <ol className="flow-base-card__ranking" aria-label="Origens que mais convertem">
-      {(card.by_origin || []).slice(0, 5).map(item => <li key={item.platform}>
-        <span>{item.label}</span><i><b style={{width: `${Math.max(4, item.share)}%`}}/></i>
-        <span title="Visitas desta origem que chegaram aqui">{n(item.sessions)} · {String(item.rate).replace('.', ',')}%</span>
+      <li className="is-head"><span>Origem</span><span/><span>visitas · taxa</span></li>
+      {(card.by_origin || []).slice(0, 5).map(item => <li key={item.platform} title={`${item.label}: ${n(item.sessions)} visitas chegaram aqui · ${rate(item.rate)} de quem veio de ${item.label} fez isso`}>
+        <span><OriginIcon platform={item.platform}/>{item.label}</span><i><b style={{width: `${Math.max(4, item.share)}%`, background: ORIGIN_COLORS[item.platform] || '#12b76a'}}/></i>
+        <span>{n(item.sessions)} · {rate(item.rate)}</span>
       </li>)}
     </ol>
     {returning}
   </article>;
-  const shot = card.type === 'page' ? `/connect/api/v2/reports/supertag/sites/${site}/live/screen?path=${encodeURIComponent(card.path)}` : null;
+  const shot = card.type === 'page' && shots ? site.screen(card.path) : null;
   return <article className={`flow-base-card is-${card.type}`}>
-    {shot && <div className="flow-base-card__shot"><img src={shot} alt="" loading="lazy" onError={event => {event.currentTarget.parentElement.classList.add('is-empty'); event.currentTarget.remove();}}/></div>}
+    {shot && <div className="flow-base-card__shot" data-label={card.title}><img src={shot} alt="" loading="lazy" onError={event => {event.currentTarget.parentElement.classList.add('is-empty'); event.currentTarget.remove();}}/></div>}
     <strong title={card.title}>{card.title}</strong>
     {card.type === 'page' && <code>{card.path}</code>}
     {card.type === 'section' && <code>{n(card.page_count)} páginas</code>}
@@ -63,8 +85,8 @@ function Card({card, site, total}) {
   </article>;
 }
 
-function Map({base, site}) {
-  const {pos, width, height} = useMemo(() => layout(base), [base]);
+export function Map({base, site, shots = true}) {
+  const {pos, width, height} = useMemo(() => layout(base, shots), [base, shots]);
   const box = useRef(null), svg = useRef(null);
   const [scale, setScale] = useState(1);
   useLayoutEffect(() => {
@@ -114,7 +136,7 @@ function Map({base, site}) {
     };
     frame = requestAnimationFrame(step);
     return () => cancelAnimationFrame(frame);
-  }, [base, busiest]);
+  }, [base, busiest, shots]);
   return <div className="flow-base-map" ref={box} style={{height: height * scale}}>
     <div className="flow-base-stage" style={{width, height, transform: `scale(${scale})`}}>
       {base.columns.map((column, index) => <span key={column.key} className="flow-base-column" style={{left: PAD + index * (CARD_W + COLUMN_GAP), width: CARD_W}}>{column.label}</span>)}
@@ -124,13 +146,16 @@ function Map({base, site}) {
         <g className="flow-base-dots"/>
       </svg>
       {base.nodes.map(card => <div key={card.id} className="flow-base-slot" style={{left: pos[card.id].x, top: pos[card.id].y, width: pos[card.id].w, height: pos[card.id].h}}>
-        <Card card={card} site={site} total={base.totals.sessions}/></div>)}
+        <Card card={card} site={site} total={base.totals.sessions} shots={shots}/></div>)}
     </div>
   </div>;
 }
 
-export function FlowBase({site, onBack}) {
+export function FlowBase({site, onBack, csrf, canEdit}) {
   const [days, setDays] = useState(30);
+  const [shots, setShots] = useState(() => {try {return localStorage.getItem(SHOTS_KEY) !== 'off';} catch (_) {return true;}});
+  const toggleShots = () => setShots(value => {try {localStorage.setItem(SHOTS_KEY, value ? 'off' : 'on');} catch (_) { /* this visit only */ } return !value;});
+  const screens = useMemo(() => ({screen: path => `/connect/api/v2/reports/supertag/sites/${site.id}/live/screen?path=${encodeURIComponent(path)}`}), [site.id]);
   const [state, setState] = useState({loading: true, base: null, error: ''});
   const [tick, setTick] = useState(0);
   useEffect(() => {
@@ -148,7 +173,10 @@ export function FlowBase({site, onBack}) {
         <p>Toda visita do site, da origem à 1ª, 2ª e 3ª página e à conversão. Cada coluna mostra as páginas que somam 80% das visitas; o resto fica em “Outras páginas”. Montado pela Super Tag, não muda quando outros fluxos são editados.</p></div>
       <div className="flow-base__tools">
         <ReportsNativeSelect aria-label="Período" value={days} onChange={event => setDays(Number(event.target.value))}>{[7, 30, 90].map(value => <option key={value} value={value}>Últimos {value} dias</option>)}</ReportsNativeSelect>
+        <ReportsActionButton color="secondary" size="sm" iconLeading={Image01} aria-pressed={shots} onClick={toggleShots}>{shots ? 'Ocultar prints' : 'Mostrar prints'}</ReportsActionButton>
         <ReportsActionButton color="secondary" size="sm" iconLeading={RefreshCw01} onClick={() => setTick(value => value + 1)} disabled={state.loading}>Atualizar</ReportsActionButton>
+        <SharePublicLink url={`/connect/api/v2/reports/flow/sites/${site.id}/base/share`} csrf={csrf} canEdit={canEdit} title="Link público do fluxo base"
+          description="Quem abrir vê o fluxo base do site: origens, 1ª, 2ª e 3ª página e conversões, com as visitas andando pelas conexões. Só números agregados, nenhuma pessoa aparece."/>
       </div>
     </header>
     {totals && <div className="flow-base__kpis" role="status">
@@ -156,12 +184,13 @@ export function FlowBase({site, onBack}) {
       <span><b>{n(totals.returning)}</b> recorrentes · {pct(totals.returning, totals.sessions)}</span>
       <span><b>{n(totals.converted)}</b> converteram · {totals.rate == null ? '–' : `${String(totals.rate).replace('.', ',')}%`}</span>
       {base.origins?.[0]?.converted > 0 && <span>Origem que mais converte: <b>{base.origins[0].label}</b> · {String(base.origins[0].rate).replace('.', ',')}%</span>}
-      <span className="flow-base__legend"><i className="is-new"/> primeira visita <i className="is-returning"/> recorrente</span>
+      <span className="flow-base__legend"><i className="is-new"/> primeira visita <i className="is-returning"/> recorrente
+        <u className="is-nav"/> navegação entre páginas <u className="is-signal"/> chega a uma conversão</span>
     </div>}
     {state.error && <p className="reports-error" role="alert">{state.error}</p>}
     {state.loading && !base ? <p className="flow-base__status">Lendo as visitas do site…</p>
       : base && !totals.sessions ? <p className="flow-base__status">A Super Tag ainda não recebeu visitas neste período.</p>
-      : base && <Map base={base} site={site.id}/>}
+      : base && <Map base={base} site={screens} shots={shots}/>}
     {base && <footer className="flow-base__foot">Robôs e acessos internos ficam de fora ({n(base.robots)} neste período). Só números agregados: nenhuma pessoa é identificada.</footer>}
   </section>;
 }

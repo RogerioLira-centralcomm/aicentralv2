@@ -273,3 +273,5 @@ migrations/run_sql_migration.py create_crm_v3_comunicacao.sql
 migrations/run_sql_migration.py create_crm_v3_campanha_envios.sql
 # Ao vivo: link público do site, só com o agregado (aditivo, idempotente).
 migrations/run_sql_migration.py create_reports_live_shares.sql
+# Fluxos: link público do monitoramento, só com o agregado (aditivo, idempotente).
+migrations/run_sql_migration.py create_reports_flow_shares.sql

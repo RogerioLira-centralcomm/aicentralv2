@@ -53,7 +53,7 @@ export function ReportsWizard({label, steps, artBase, renderStep, canContinue = 
   }, []);
   return <div ref={dialog} className="rw untitled-scope" role="dialog" aria-modal="true" aria-label={label}>
     <header className="rw__bar">
-      <span className="rw__brand"><img src="/static/images/cadu/products/connect-icon.png" alt=""/>Reports</span>
+      <span className="rw__brand"><img src="/static/images/cadu/products/connect-icon.png" alt=""/>Super Tag</span>
       <span className="rw__title">{label}</span>
       <Button size="sm" color="tertiary" iconLeading={XClose} isDisabled={busy} onPress={onClose}>Sair</Button>
     </header>

@@ -35,7 +35,7 @@ PRODUCTS = {
         'creative-analyzer': ('Creative Analyzer', '/analyzer'),
         'copy-ads': ('Copy Ads', '/ferramentas-copy'),
     }},
-    'connect': {'name': 'Reports', 'navigation': (
+    'connect': {'name': 'Super Tag', 'navigation': (
         ('Operação', ('inicio', 'relatorios')),
     ), 'modules': {'inicio': ('Visão geral', None), 'relatorios': ('Relatórios', None)}},
 }

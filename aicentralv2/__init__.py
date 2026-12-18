@@ -224,7 +224,7 @@ def create_app(config_class=Config):
             return None
         path = request.path
         allowed = (path in {'/connect', '/connect/', '/connect/app', '/login', '/logout', '/perfil', '/favicon.ico', '/workspace/api/creditos/resumo'}
-                   or path.startswith(('/connect/app/', '/connect/public/supertag/', '/connect/public/live/', '/connect/api/v1/reports/', '/connect/api/v2/reports/', '/connect/relatorios',
+                   or path.startswith(('/connect/app/', '/connect/public/supertag/', '/connect/public/live/', '/connect/public/flow/', '/connect/api/v1/reports/', '/connect/api/v2/reports/', '/connect/relatorios',
                                        '/connect/importacoes', '/connect/r/')))
         if allowed:
             return None

@@ -1,11 +1,12 @@
 import React, {useEffect, useMemo, useRef, useState} from 'react';
-import {Camera01, CheckCircle, Copy01, Cursor02, Download01, Share01, PauseCircle, RefreshCw01, ChevronDown, Edit05, LinkExternal01, MessageChatCircle, Phone01, PlayCircle, Zap} from '@untitledui/icons';
+import {Camera01, CheckCircle, Cursor02, Download01, PauseCircle, RefreshCw01, ChevronDown, Edit05, LinkExternal01, MessageChatCircle, Phone01, PlayCircle, Zap} from '@untitledui/icons';
 import {useReportsContext} from '../../shell/context.js';
 import {apiUrl, useApi} from '../../shell/useApi.js';
 import {EmptyState, ErrorState, LoadingState} from '../../shell/primitives.jsx';
 import {number} from '../shared.jsx';
 import {json} from '../../reportsCommon.jsx';
 import {RobotsPanel} from './Robots.jsx';
+import {SharePublicLink} from './SharePublicLink.jsx';
 import './live.css';
 
 /**
@@ -353,47 +354,9 @@ function CaptureScreens({site, missing, csrf, onDone}) {
 
 /** Public link of Ao vivo: only the aggregate (online, pages, origins, conversions), never a person's path. */
 function ShareLive({site, csrf, canEdit}) {
-  const [open, setOpen] = useState(false);
-  const [state, setState] = useState({loading: true, ready: true, share: null, error: '', copied: false});
-  const [days, setDays] = useState(30);
-  const url = `/connect/api/v2/reports/supertag/sites/${site}/live/share`;
-  useEffect(() => {
-    if (!open) return undefined;
-    let cancelled = false;
-    setState(current => ({...current, loading: true, error: ''}));
-    json(url).then(body => {if (!cancelled) setState({loading: false, ready: body.ready, share: body.share, error: '', copied: false});})
-      .catch(failure => {if (!cancelled) setState(current => ({...current, loading: false, error: failure.message || 'Não foi possível ler o link.'}));});
-    return () => {cancelled = true;};
-  }, [open, url]);
-  const send = method => {
-    setState(current => ({...current, loading: true, error: ''}));
-    json(url, {method, headers: {'Content-Type': 'application/json', 'X-CSRF-Token': csrf}, body: method === 'POST' ? JSON.stringify({days}) : undefined})
-      .then(body => setState({loading: false, ready: body.ready, share: body.share, error: '', copied: false}))
-      .catch(failure => setState(current => ({...current, loading: false, error: failure.message || 'Não foi possível salvar.'})));
-  };
-  const copy = () => navigator.clipboard?.writeText(state.share.url).then(() => setState(current => ({...current, copied: true})));
-  return <div className="live-share">
-    <button type="button" className="live-button" aria-expanded={open} onClick={() => setOpen(value => !value)}><Share01 size={16}/> Compartilhar</button>
-    {open && <div className="live-share__panel" role="dialog" aria-label="Link público do Ao vivo">
-      <strong>Link público do Ao vivo</strong>
-      <p>Quem abrir vê só o movimento do site: pessoas online, páginas com gente, de onde vêm e conversões. Nenhuma pessoa nem caminho aparece.</p>
-      {state.loading ? <p className="live-note">Carregando…</p>
-        : !state.ready ? <p className="live-note">O link público fica disponível depois da próxima atualização do servidor.</p>
-        : state.share ? <>
-          <div className="live-share__url"><input readOnly value={state.share.url} onFocus={event => event.target.select()} aria-label="Endereço do link"/>
-            <button type="button" className="live-button is-primary" onClick={copy}><Copy01 size={16}/> {state.copied ? 'Copiado' : 'Copiar'}</button></div>
-          <small>Válido até {new Date(state.share.expires_at).toLocaleDateString('pt-BR')}</small>
-          {canEdit && <div className="live-share__actions">
-            <button type="button" className="live-button" onClick={() => send('POST')}>Gerar outro (desativa este)</button>
-            <button type="button" className="live-button is-danger" onClick={() => send('DELETE')}>Desativar link</button></div>}
-        </>
-        : canEdit ? <div className="live-share__actions">
-          <label>Válido por <select value={days} onChange={event => setDays(Number(event.target.value))}>{[7, 30, 90].map(value => <option key={value} value={value}>{value} dias</option>)}</select></label>
-          <button type="button" className="live-button is-primary" onClick={() => send('POST')}>Criar link</button></div>
-        : <p className="live-note">Ainda não há link público. Peça a quem administra o site.</p>}
-      {state.error && <p className="live-share__error" role="alert">{state.error}</p>}
-    </div>}
-  </div>;
+  return <SharePublicLink url={`/connect/api/v2/reports/supertag/sites/${site}/live/share`} csrf={csrf} canEdit={canEdit}
+    title="Link público do Ao vivo"
+    description="Quem abrir vê só o movimento do site: pessoas online, páginas com gente, de onde vêm e conversões. Nenhuma pessoa nem caminho aparece."/>;
 }
 
 export function Live({csrf, canEdit = false}) {

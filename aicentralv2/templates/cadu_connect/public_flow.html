@@ -1,0 +1,57 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="robots" content="noindex,nofollow">
+  <meta name="referrer" content="no-referrer">
+  <title>Fluxo monitorado · Super Tag</title>
+  <style>
+    :root{--ink:#101828;--text:#344054;--muted:#667085;--line:#eaecf0;--soft:#f9fafb;--ok:#12b76a;--accent:#2554eb;--warn:#b54708;
+      font-family:Inter,-apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif;color:var(--text);background:var(--soft)}
+    *{box-sizing:border-box}body{margin:0}
+    header{background:#fff;border-bottom:1px solid var(--line);padding:14px max(20px,calc((100vw - 1400px)/2));display:flex;align-items:center;gap:14px;flex-wrap:wrap}
+    header h1{font-size:18px;margin:0;color:var(--ink);display:flex;align-items:center;gap:10px}
+    .pulse{width:10px;height:10px;border-radius:50%;background:var(--ok);box-shadow:0 0 0 0 #12b76a88;animation:pulse 1.8s infinite}
+    @keyframes pulse{70%{box-shadow:0 0 0 10px #12b76a00}100%{box-shadow:0 0 0 0 #12b76a00}}
+    header small{color:var(--muted);font-size:12px}header .grow{flex:1}
+    .kpis{display:flex;flex-wrap:wrap;gap:10px;padding:14px max(20px,calc((100vw - 1400px)/2)) 0}
+    .kpi{background:#fff;border:1px solid var(--line);border-radius:999px;padding:6px 14px;font-size:13px;color:var(--muted)}
+    .kpi b{color:var(--ink);font-size:15px;font-variant-numeric:tabular-nums;margin-right:4px}
+    #board{position:relative;margin:14px max(20px,calc((100vw - 1400px)/2)) 10px;height:calc(100vh - 190px);min-height:420px;
+      background:#fff radial-gradient(#e4e7ec 1px,transparent 1px) 0 0/22px 22px;border:1px solid var(--line);border-radius:14px;overflow:hidden}
+    #stage{position:absolute;left:0;top:0;transform-origin:0 0}
+    #stage svg{position:absolute;left:0;top:0;overflow:visible}
+    .card{position:absolute;background:#fff;border:1px solid #d0d5dd;border-radius:12px;box-shadow:0 1px 3px rgba(16,24,40,.08);overflow:hidden;font-size:12px}
+    .card .shot{height:137px;background:#f2f4f7 center top/cover no-repeat;border-bottom:1px solid var(--line)}
+    .card .body{padding:8px 10px;display:grid;gap:3px}
+    .card .kind{font-size:10px;letter-spacing:.04em;text-transform:uppercase;color:var(--muted)}
+    .card strong{color:var(--ink);font-size:13px;line-height:1.25;overflow:hidden;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical}
+    .card code{font-size:11px;color:var(--muted);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+    .card .num{font-size:12px;color:var(--muted)}.card .num b{font-size:16px;color:var(--ink);font-variant-numeric:tabular-nums;margin-right:3px}
+    .card .exit{font-size:11px;color:var(--warn)}
+    .card.is-source{display:grid;grid-template-columns:1fr auto;align-items:center;gap:8px;padding:8px 10px}
+    .card.is-source strong{font-size:12px}.card.is-source .num{text-align:right;line-height:1.1}
+    .card.is-planned{border-style:dashed;opacity:.75}.badge{justify-self:start;font-size:10px;background:#f2f4f7;border-radius:999px;padding:1px 7px;color:var(--muted)}
+    .card.is-conversion{border-color:#75e0a7}
+    .status[hidden]{display:none}
+    .status{position:absolute;inset:0;display:grid;place-items:center;color:var(--muted);font-size:14px;text-align:center;padding:20px}
+    footer{padding:0 max(20px,calc((100vw - 1400px)/2)) 24px;color:var(--muted);font-size:12px}
+  </style>
+</head>
+<body data-token="{{ token }}">
+  <header>
+    <h1><i class="pulse" aria-hidden="true"></i><span id="title">Fluxo monitorado</span></h1>
+    <small id="host"></small>
+    <span class="grow"></span>
+    <small id="updated">Carregando…</small>
+  </header>
+  <div class="kpis" id="kpis" role="status"></div>
+  <div id="board" aria-label="Mapa do fluxo">
+    <div id="stage"></div>
+    <div class="status" id="status">Lendo o fluxo… a primeira leitura pode levar alguns segundos.</div>
+  </div>
+  <footer>Cada bolinha representa visitas passando por aquele caminho, na proporção do volume medido nos últimos 30 dias. Só números agregados: nenhuma pessoa é identificada. Super Tag · Centralcomm</footer>
+  <script src="{{ url_for('static', filename='cadu_connect/public-flow.js') }}"></script>
+</body>
+</html>

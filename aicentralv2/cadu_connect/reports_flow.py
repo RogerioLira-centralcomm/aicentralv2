@@ -856,6 +856,208 @@ def _with_flow_stats(flows, params):
             found[row['tag_id']] = {**row, 'days': FLOW_STATS_DAYS}
     return [{**item, 'stats': found.get(str(item.get('tag_id')), EMPTY_FLOW_STATS)} for item in flows]
 
+
+def flow_journey(flow, client_id, days, args=None):
+    """The observed journey of a published flow over the period: nodes, edges, origins and outcome.
+
+    Read by the canvas (signed in) and by the flow's public link; args carries the optional filters."""
+    args = args or {}
+    revision = flow.get('published_revision')
+    config = flow.get('active_config') or {}
+    if flow['status'] != 'published' or revision is None or flow.get('revoked_at'):
+        return dict(status='unavailable', revision=revision, period_days=days, config=None,
+                       nodes=[], edges=[], suggestions=[])
+    requested_revision=args.get('revision','')
+    if requested_revision:
+        try:
+            revision=int(requested_revision)
+        except ValueError:
+            abort(400,description='Publicação inválida.')
+        versions=_rows("""SELECT config FROM cadu_reports_flow_versions WHERE flow_id=%s
+            AND client_id=%s AND revision=%s""",
+            (flow['id'],client_id,revision))
+        if not versions:
+            abort(404,description='Publicação não encontrada neste cliente.')
+        config=versions[0]['config']
+    now=datetime.now(timezone.utc)
+    zone=ZoneInfo('America/Sao_Paulo')
+    start_arg=args.get('start_date') or args.get('from')
+    end_arg=args.get('end_date') or args.get('to')
+    try:
+        if start_arg or end_arg:
+            start_day=date.fromisoformat(start_arg or '')
+            end_day=date.fromisoformat(end_arg or '')
+            if start_day>end_day or (end_day-start_day).days>366:
+                raise ValueError()
+            start=datetime.combine(start_day,datetime.min.time(),zone)
+            end=datetime.combine(end_day+timedelta(days=1),datetime.min.time(),zone)
+        else:
+            start=datetime.combine(now.astimezone(zone).date()-timedelta(days=days-1),datetime.min.time(),zone)
+            end=now
+    except ValueError:
+        abort(400,description='Informe um intervalo válido de até 367 dias.')
+    # Without ?revision= the period reads every publication with the current drawing, so
+    # publishing again keeps the history; with it, only that publication with its own drawing.
+    pinned=bool(requested_revision)
+    scope=[node_match_json(config),client_id,flow['tag_id'],start,end,*([revision] if pinned else [])]
+    extra=' AND e.flow_revision=%s' if pinned else ''
+    for field,column in [('account_id','c.account_id'),('campaign_id','e.campaign_id')]:
+        raw=args.get(field,'')
+        if raw:
+            try:
+                number=int(raw)
+                if number<1: raise ValueError()
+            except ValueError:
+                abort(400,description='Filtro inválido.')
+            extra+=f' AND {column}=%s'
+            scope.append(number)
+    platform=args.get('platform','')
+    if platform:
+        if not re.fullmatch(r'[a-z][a-z0-9_]{0,31}',platform):
+            abort(400,description='Plataforma inválida.')
+        extra+=' AND a.platform=%s';scope.append(platform)
+    # Keep unmapped visits in the sequence. Events are matched to the drawing being read, not to
+    # the step frozen at ingestion, so a node keeps the visits its page had under older publications.
+    visits_cte=matched_events_cte(
+        "e.client_id=%s AND e.tag_id=%s AND e.occurred_at >= %s AND e.occurred_at < %s"+extra,
+        'e.id,e.session_id,e.occurred_at,e.event_kind,e.event_name,e.page_host,e.page_path,e.duration_ms,'
+        'e.utm_source,e.utm_campaign,e.click_id,e.referrer_host,e.flow_revision')+""", visits AS (
+        SELECT id,session_id,occurred_at,node_id,
+            COALESCE('utm:'||NULLIF(LOWER(utm_source),'')||'|'||COALESCE(LOWER(utm_campaign),''),
+                """+click_origin_sql('click_id')+""",'ref:'||NULLIF(LOWER(referrer_host),'')) AS origin
+        FROM mapped
+        WHERE event_kind IN ('page_view','conversion','error_view')
+            OR (node_id IS NOT NULL AND event_kind NOT IN ('heartbeat','page_leave'))
+    ), hits AS (
+        SELECT node_id,session_id,COUNT(*)::bigint AS events FROM visits
+        WHERE node_id IS NOT NULL GROUP BY node_id,session_id
+    ) """
+    hits_cte=visits_cte
+    node_rows = _rows(hits_cte + """SELECT node_id,COUNT(*)::bigint AS sessions,
+        SUM(events)::bigint AS events FROM hits GROUP BY node_id""", scope)
+    node_totals = {str(row['node_id']): row for row in node_rows}
+    collection = _rows(visits_cte + """SELECT COUNT(*)::bigint AS event_count,
+        COUNT(*) FILTER (WHERE node_id IS NOT NULL)::bigint AS mapped_event_count,
+        MAX(occurred_at) AS last_event_at FROM visits""", scope)[0]
+    has_events = bool(collection['event_count'])
+    measured_nodes = [node for node in config.get('nodes', []) if isinstance(node, dict)
+                      and node.get('id') and node.get('type') in {'page', 'form', 'event', 'conversion', 'whatsapp', 'error'}]
+    measured_ids = {node['id'] for node in measured_nodes}
+    incoming_measured = {edge.get('to') for edge in config.get('edges', [])
+                         if isinstance(edge, dict) and edge.get('from') in measured_ids}
+    entry_ids = [node['id'] for node in measured_nodes
+                 if node.get('isEntry') or node['id'] not in incoming_measured]
+    if not entry_ids and measured_nodes:
+        entry_ids = [measured_nodes[0]['id']]
+    conversion_ids = [node['id'] for node in measured_nodes if node.get('type') == 'conversion']
+    funnel = _rows(visits_cte + """, entered AS (
+        SELECT DISTINCT ON (session_id) session_id,occurred_at,id FROM visits
+        WHERE node_id=ANY(%s::text[]) ORDER BY session_id,occurred_at,id
+    ) SELECT (SELECT COUNT(*) FROM entered)::bigint AS entries,
+        (SELECT COUNT(DISTINCT v.session_id) FROM visits v JOIN entered e USING(session_id)
+            WHERE v.node_id=ANY(%s::text[]) AND (v.occurred_at,v.id)>(e.occurred_at,e.id))::bigint AS conversions""",
+        (*scope, entry_ids, conversion_ids))[0]
+    # The one conversion count of the flow: sessions that reached any measured node, and those that reached a
+    # conversion node. The canvas summary, the panel and the conversion journeys all read these.
+    outcome = _rows(visits_cte + """SELECT COUNT(DISTINCT session_id) FILTER (WHERE node_id IS NOT NULL)::bigint AS sessions,
+        COUNT(DISTINCT session_id) FILTER (WHERE node_id=ANY(%s::text[]))::bigint AS converted FROM visits""",
+        (*scope, conversion_ids))[0]
+    authored_edges = [edge for edge in config.get('edges', [])
+        if isinstance(edge, dict) and edge.get('from') and edge.get('to')]
+    transitions = _rows(visits_cte + """, numbered AS (
+        SELECT *,LAG(node_id) OVER w AS previous_node,ROW_NUMBER() OVER w AS visit_number
+        FROM visits WINDOW w AS (PARTITION BY session_id ORDER BY occurred_at,id)
+    ), collapsed AS (
+        SELECT * FROM numbered WHERE visit_number=1 OR node_id IS DISTINCT FROM previous_node
+    ), ordered AS (
+        SELECT node_id AS source_id,session_id,
+            LEAD(node_id) OVER (PARTITION BY session_id ORDER BY occurred_at,id) AS target_id
+        FROM collapsed
+    ) SELECT source_id,target_id,COUNT(DISTINCT session_id)::bigint AS sessions
+      FROM ordered WHERE source_id IS NOT NULL AND target_id IS NOT NULL AND source_id<>target_id
+      GROUP BY source_id,target_id ORDER BY sessions DESC""", tuple(scope))
+    # An authored edge represents a direct passage. Counting any later hit
+    # at the target would attribute skipped pages to edges never traversed.
+    transition_totals = {(row['source_id'], row['target_id']): int(row['sessions'])
+                         for row in transitions}
+    authored_pairs = {(edge['from'], edge['to']) for edge in authored_edges}
+    nodes = [{'id': node['id'], 'sessions': int(node_totals.get(node['id'], {}).get('sessions') or 0) if node['id'] in measured_ids else None,
+              'events': int(node_totals.get(node['id'], {}).get('events') or 0) if node['id'] in measured_ids else None}
+             for node in config.get('nodes', []) if isinstance(node, dict) and node.get('id')]
+    edges = [{'id': edge['id'], 'from': edge['from'], 'to': edge['to'],
+              'sessions': transition_totals.get((edge['from'], edge['to']), 0) if edge['from'] in measured_ids and edge['to'] in measured_ids else None,
+              'rate': round(100 * transition_totals.get((edge['from'], edge['to']), 0) /
+                            int(node_totals[edge['from']]['sessions']), 1) if node_totals.get(edge['from'], {}).get('sessions') else None,
+              'observation': edge_observation(edge,measured_ids,node_totals,transition_totals,has_events)}
+             for edge in authored_edges if edge.get('id')]
+    suggestions = [{'from': row['source_id'], 'to': row['target_id'],
+                    'sessions': int(row['sessions'])}
+                   for row in transitions if (row['source_id'], row['target_id']) not in authored_pairs][:20]
+    # Distinct sessions over the union of members, never the sum of page totals.
+    group_map={member:group['id'] for group in config.get('groups',[]) for member in group.get('memberIds',[])}
+    group_nodes=[];group_edges=[]
+    if group_map:
+        projection=json.dumps(group_map)
+        projected_cte=visits_cte+""", projected AS (
+            SELECT *,COALESCE(%s::jsonb->>node_id,node_id) AS visual_id FROM visits
+        ), numbered_groups AS (
+            SELECT *,LAG(visual_id) OVER w AS prior,ROW_NUMBER() OVER w AS sequence
+            FROM projected WINDOW w AS (PARTITION BY session_id ORDER BY occurred_at,id)
+        ), collapsed_groups AS (
+            SELECT * FROM numbered_groups WHERE sequence=1 OR visual_id IS DISTINCT FROM prior
+        ), paths_groups AS (
+            SELECT visual_id AS source,session_id,
+              LEAD(visual_id) OVER (PARTITION BY session_id ORDER BY occurred_at,id) AS target
+            FROM collapsed_groups
+        ) """
+        group_nodes=_rows(projected_cte+"SELECT visual_id AS id,COUNT(DISTINCT session_id)::bigint AS sessions,COUNT(*)::bigint AS events FROM projected WHERE visual_id IS NOT NULL GROUP BY visual_id",(*scope,projection))
+        group_edges=_rows(projected_cte+"SELECT source AS \"from\",target AS \"to\",COUNT(DISTINCT session_id)::bigint AS sessions FROM paths_groups WHERE source IS NOT NULL AND target IS NOT NULL AND source<>target GROUP BY source,target",(*scope,projection))
+        denominators={row['id']:row['sessions'] for row in group_nodes}
+        for edge in group_edges:edge['rate']=round(100*edge['sessions']/denominators[edge['from']],1) if denominators.get(edge['from']) else None
+    # First and last mapped page of each session: where people land, where they leave, and from which origin.
+    bounds = _rows(visits_cte + """, bounds AS (
+        SELECT session_id,
+            (ARRAY_AGG(node_id ORDER BY occurred_at,id))[1] AS first_node,
+            (ARRAY_AGG(node_id ORDER BY occurred_at DESC,id DESC))[1] AS last_node,
+            (ARRAY_AGG(origin ORDER BY occurred_at,id))[1] AS origin
+        FROM visits WHERE node_id IS NOT NULL GROUP BY session_id
+    ) SELECT first_node,last_node,origin,COUNT(*)::bigint AS sessions
+      FROM bounds GROUP BY first_node,last_node,origin""", tuple(scope))
+    unattributed = apply_session_bounds(config, nodes, edges, bounds, measured_ids)
+    # Engagement, for sites read by attention rather than a single conversion:
+    # active time per page (page_leave carries it) and distinct pages per session.
+    active = _rows(visits_cte + """SELECT node_id,AVG(duration_ms)::bigint AS avg_active_ms,COUNT(*)::bigint AS leaves
+        FROM mapped WHERE node_id IS NOT NULL AND event_kind='page_leave' AND duration_ms>0
+        GROUP BY node_id""", tuple(scope))
+    publications = publications_in_period(_rows(visits_cte + """SELECT flow_revision,COUNT(*)::bigint AS events,
+        MIN(occurred_at) AS first_event_at,MAX(occurred_at) AS last_event_at
+        FROM scoped GROUP BY flow_revision""", tuple(scope)), flow.get('published_revision'))
+    depth = _rows(visits_cte + """SELECT AVG(pages)::numeric(10,2) AS pages_per_session FROM (
+        SELECT session_id,COUNT(DISTINCT node_id) AS pages FROM visits WHERE node_id IS NOT NULL GROUP BY session_id) per_session""",
+        tuple(scope))[0]
+    engagement = apply_engagement(nodes, active, depth, measured_ids)
+    origins = origin_summary(bounds)
+    landings = origin_landings(bounds, config)
+    entries = int(funnel['entries'] or 0)
+    conversions = int(funnel['conversions'] or 0)
+    return dict(status='ready', revision=revision, period_days=days, config=to_v3(config),
+                   timezone='America/Sao_Paulo',generated_at=now.isoformat(),
+                   collection={'status':'observed' if has_events else 'no_data',
+                               'event_count':int(collection['event_count']),
+                               'mapped_event_count':int(collection['mapped_event_count']),
+                               'coverage_percent':round(100*collection['mapped_event_count']/collection['event_count'],1) if has_events else None,
+                               'last_event_at':collection['last_event_at'].isoformat() if collection['last_event_at'] else None,
+                               'source':'Super Tag deste fluxo'},
+                   scope={'from':start.isoformat(),'to':end.isoformat(),'revision':revision,
+                          'metrics':'publication' if pinned else 'all_publications_current_graph','publications':publications,
+                          'account_id':args.get('account_id'),'campaign_id':args.get('campaign_id'),'platform':platform},
+                   nodes=nodes, edges=edges, origins=origins, origin_landings=landings, unattributed_origins=unattributed, engagement=engagement, suggestions=suggestions,group_nodes=group_nodes,group_edges=group_edges,
+                   outcome={'sessions': int(outcome['sessions'] or 0), 'converted': int(outcome['converted'] or 0),
+                            'rate': round(100 * int(outcome['converted'] or 0) / int(outcome['sessions']), 1) if outcome['sessions'] else None},
+                   funnel={'entries': entries, 'conversions': conversions,
+                           'rate': round(100 * conversions / entries, 1) if entries else None})
+
+
 def register(bp):
     @bp.before_request
     def _plan_without_site_guard():
@@ -2198,200 +2400,7 @@ def register(bp):
             abort(400, description='Período inválido.')
         if days not in (7, 30, 90):
             abort(400, description='Período inválido.')
-        revision = flow.get('published_revision')
-        config = flow.get('active_config') or {}
-        if flow['status'] != 'published' or revision is None or flow.get('revoked_at'):
-            return jsonify(status='unavailable', revision=revision, period_days=days, config=None,
-                           nodes=[], edges=[], suggestions=[])
-        requested_revision=request.args.get('revision','')
-        if requested_revision:
-            try:
-                revision=int(requested_revision)
-            except ValueError:
-                abort(400,description='Publicação inválida.')
-            versions=_rows("""SELECT config FROM cadu_reports_flow_versions WHERE flow_id=%s
-                AND client_id=%s AND revision=%s""",
-                (flow_id,selected['client_id'],revision))
-            if not versions:
-                abort(404,description='Publicação não encontrada neste cliente.')
-            config=versions[0]['config']
-        now=datetime.now(timezone.utc)
-        zone=ZoneInfo('America/Sao_Paulo')
-        start_arg=request.args.get('start_date') or request.args.get('from')
-        end_arg=request.args.get('end_date') or request.args.get('to')
-        try:
-            if start_arg or end_arg:
-                start_day=date.fromisoformat(start_arg or '')
-                end_day=date.fromisoformat(end_arg or '')
-                if start_day>end_day or (end_day-start_day).days>366:
-                    raise ValueError()
-                start=datetime.combine(start_day,datetime.min.time(),zone)
-                end=datetime.combine(end_day+timedelta(days=1),datetime.min.time(),zone)
-            else:
-                start=datetime.combine(now.astimezone(zone).date()-timedelta(days=days-1),datetime.min.time(),zone)
-                end=now
-        except ValueError:
-            abort(400,description='Informe um intervalo válido de até 367 dias.')
-        # Without ?revision= the period reads every publication with the current drawing, so
-        # publishing again keeps the history; with it, only that publication with its own drawing.
-        pinned=bool(requested_revision)
-        scope=[node_match_json(config),selected['client_id'],flow['tag_id'],start,end,*([revision] if pinned else [])]
-        extra=' AND e.flow_revision=%s' if pinned else ''
-        for field,column in [('account_id','c.account_id'),('campaign_id','e.campaign_id')]:
-            raw=request.args.get(field,'')
-            if raw:
-                try:
-                    number=int(raw)
-                    if number<1: raise ValueError()
-                except ValueError:
-                    abort(400,description='Filtro inválido.')
-                extra+=f' AND {column}=%s'
-                scope.append(number)
-        platform=request.args.get('platform','')
-        if platform:
-            if not re.fullmatch(r'[a-z][a-z0-9_]{0,31}',platform):
-                abort(400,description='Plataforma inválida.')
-            extra+=' AND a.platform=%s';scope.append(platform)
-        # Keep unmapped visits in the sequence. Events are matched to the drawing being read, not to
-        # the step frozen at ingestion, so a node keeps the visits its page had under older publications.
-        visits_cte=matched_events_cte(
-            "e.client_id=%s AND e.tag_id=%s AND e.occurred_at >= %s AND e.occurred_at < %s"+extra,
-            'e.id,e.session_id,e.occurred_at,e.event_kind,e.event_name,e.page_host,e.page_path,e.duration_ms,'
-            'e.utm_source,e.utm_campaign,e.click_id,e.referrer_host,e.flow_revision')+""", visits AS (
-            SELECT id,session_id,occurred_at,node_id,
-                COALESCE('utm:'||NULLIF(LOWER(utm_source),'')||'|'||COALESCE(LOWER(utm_campaign),''),
-                    """+click_origin_sql('click_id')+""",'ref:'||NULLIF(LOWER(referrer_host),'')) AS origin
-            FROM mapped
-            WHERE event_kind IN ('page_view','conversion','error_view')
-                OR (node_id IS NOT NULL AND event_kind NOT IN ('heartbeat','page_leave'))
-        ), hits AS (
-            SELECT node_id,session_id,COUNT(*)::bigint AS events FROM visits
-            WHERE node_id IS NOT NULL GROUP BY node_id,session_id
-        ) """
-        hits_cte=visits_cte
-        node_rows = _rows(hits_cte + """SELECT node_id,COUNT(*)::bigint AS sessions,
-            SUM(events)::bigint AS events FROM hits GROUP BY node_id""", scope)
-        node_totals = {str(row['node_id']): row for row in node_rows}
-        collection = _rows(visits_cte + """SELECT COUNT(*)::bigint AS event_count,
-            COUNT(*) FILTER (WHERE node_id IS NOT NULL)::bigint AS mapped_event_count,
-            MAX(occurred_at) AS last_event_at FROM visits""", scope)[0]
-        has_events = bool(collection['event_count'])
-        measured_nodes = [node for node in config.get('nodes', []) if isinstance(node, dict)
-                          and node.get('id') and node.get('type') in {'page', 'form', 'event', 'conversion', 'whatsapp', 'error'}]
-        measured_ids = {node['id'] for node in measured_nodes}
-        incoming_measured = {edge.get('to') for edge in config.get('edges', [])
-                             if isinstance(edge, dict) and edge.get('from') in measured_ids}
-        entry_ids = [node['id'] for node in measured_nodes
-                     if node.get('isEntry') or node['id'] not in incoming_measured]
-        if not entry_ids and measured_nodes:
-            entry_ids = [measured_nodes[0]['id']]
-        conversion_ids = [node['id'] for node in measured_nodes if node.get('type') == 'conversion']
-        funnel = _rows(visits_cte + """, entered AS (
-            SELECT DISTINCT ON (session_id) session_id,occurred_at,id FROM visits
-            WHERE node_id=ANY(%s::text[]) ORDER BY session_id,occurred_at,id
-        ) SELECT (SELECT COUNT(*) FROM entered)::bigint AS entries,
-            (SELECT COUNT(DISTINCT v.session_id) FROM visits v JOIN entered e USING(session_id)
-                WHERE v.node_id=ANY(%s::text[]) AND (v.occurred_at,v.id)>(e.occurred_at,e.id))::bigint AS conversions""",
-            (*scope, entry_ids, conversion_ids))[0]
-        # The one conversion count of the flow: sessions that reached any measured node, and those that reached a
-        # conversion node. The canvas summary, the panel and the conversion journeys all read these.
-        outcome = _rows(visits_cte + """SELECT COUNT(DISTINCT session_id) FILTER (WHERE node_id IS NOT NULL)::bigint AS sessions,
-            COUNT(DISTINCT session_id) FILTER (WHERE node_id=ANY(%s::text[]))::bigint AS converted FROM visits""",
-            (*scope, conversion_ids))[0]
-        authored_edges = [edge for edge in config.get('edges', [])
-            if isinstance(edge, dict) and edge.get('from') and edge.get('to')]
-        transitions = _rows(visits_cte + """, numbered AS (
-            SELECT *,LAG(node_id) OVER w AS previous_node,ROW_NUMBER() OVER w AS visit_number
-            FROM visits WINDOW w AS (PARTITION BY session_id ORDER BY occurred_at,id)
-        ), collapsed AS (
-            SELECT * FROM numbered WHERE visit_number=1 OR node_id IS DISTINCT FROM previous_node
-        ), ordered AS (
-            SELECT node_id AS source_id,session_id,
-                LEAD(node_id) OVER (PARTITION BY session_id ORDER BY occurred_at,id) AS target_id
-            FROM collapsed
-        ) SELECT source_id,target_id,COUNT(DISTINCT session_id)::bigint AS sessions
-          FROM ordered WHERE source_id IS NOT NULL AND target_id IS NOT NULL AND source_id<>target_id
-          GROUP BY source_id,target_id ORDER BY sessions DESC""", tuple(scope))
-        # An authored edge represents a direct passage. Counting any later hit
-        # at the target would attribute skipped pages to edges never traversed.
-        transition_totals = {(row['source_id'], row['target_id']): int(row['sessions'])
-                             for row in transitions}
-        authored_pairs = {(edge['from'], edge['to']) for edge in authored_edges}
-        nodes = [{'id': node['id'], 'sessions': int(node_totals.get(node['id'], {}).get('sessions') or 0) if node['id'] in measured_ids else None,
-                  'events': int(node_totals.get(node['id'], {}).get('events') or 0) if node['id'] in measured_ids else None}
-                 for node in config.get('nodes', []) if isinstance(node, dict) and node.get('id')]
-        edges = [{'id': edge['id'], 'from': edge['from'], 'to': edge['to'],
-                  'sessions': transition_totals.get((edge['from'], edge['to']), 0) if edge['from'] in measured_ids and edge['to'] in measured_ids else None,
-                  'rate': round(100 * transition_totals.get((edge['from'], edge['to']), 0) /
-                                int(node_totals[edge['from']]['sessions']), 1) if node_totals.get(edge['from'], {}).get('sessions') else None,
-                  'observation': edge_observation(edge,measured_ids,node_totals,transition_totals,has_events)}
-                 for edge in authored_edges if edge.get('id')]
-        suggestions = [{'from': row['source_id'], 'to': row['target_id'],
-                        'sessions': int(row['sessions'])}
-                       for row in transitions if (row['source_id'], row['target_id']) not in authored_pairs][:20]
-        # Distinct sessions over the union of members, never the sum of page totals.
-        group_map={member:group['id'] for group in config.get('groups',[]) for member in group.get('memberIds',[])}
-        group_nodes=[];group_edges=[]
-        if group_map:
-            projection=json.dumps(group_map)
-            projected_cte=visits_cte+""", projected AS (
-                SELECT *,COALESCE(%s::jsonb->>node_id,node_id) AS visual_id FROM visits
-            ), numbered_groups AS (
-                SELECT *,LAG(visual_id) OVER w AS prior,ROW_NUMBER() OVER w AS sequence
-                FROM projected WINDOW w AS (PARTITION BY session_id ORDER BY occurred_at,id)
-            ), collapsed_groups AS (
-                SELECT * FROM numbered_groups WHERE sequence=1 OR visual_id IS DISTINCT FROM prior
-            ), paths_groups AS (
-                SELECT visual_id AS source,session_id,
-                  LEAD(visual_id) OVER (PARTITION BY session_id ORDER BY occurred_at,id) AS target
-                FROM collapsed_groups
-            ) """
-            group_nodes=_rows(projected_cte+"SELECT visual_id AS id,COUNT(DISTINCT session_id)::bigint AS sessions,COUNT(*)::bigint AS events FROM projected WHERE visual_id IS NOT NULL GROUP BY visual_id",(*scope,projection))
-            group_edges=_rows(projected_cte+"SELECT source AS \"from\",target AS \"to\",COUNT(DISTINCT session_id)::bigint AS sessions FROM paths_groups WHERE source IS NOT NULL AND target IS NOT NULL AND source<>target GROUP BY source,target",(*scope,projection))
-            denominators={row['id']:row['sessions'] for row in group_nodes}
-            for edge in group_edges:edge['rate']=round(100*edge['sessions']/denominators[edge['from']],1) if denominators.get(edge['from']) else None
-        # First and last mapped page of each session: where people land, where they leave, and from which origin.
-        bounds = _rows(visits_cte + """, bounds AS (
-            SELECT session_id,
-                (ARRAY_AGG(node_id ORDER BY occurred_at,id))[1] AS first_node,
-                (ARRAY_AGG(node_id ORDER BY occurred_at DESC,id DESC))[1] AS last_node,
-                (ARRAY_AGG(origin ORDER BY occurred_at,id))[1] AS origin
-            FROM visits WHERE node_id IS NOT NULL GROUP BY session_id
-        ) SELECT first_node,last_node,origin,COUNT(*)::bigint AS sessions
-          FROM bounds GROUP BY first_node,last_node,origin""", tuple(scope))
-        unattributed = apply_session_bounds(config, nodes, edges, bounds, measured_ids)
-        # Engagement, for sites read by attention rather than a single conversion:
-        # active time per page (page_leave carries it) and distinct pages per session.
-        active = _rows(visits_cte + """SELECT node_id,AVG(duration_ms)::bigint AS avg_active_ms,COUNT(*)::bigint AS leaves
-            FROM mapped WHERE node_id IS NOT NULL AND event_kind='page_leave' AND duration_ms>0
-            GROUP BY node_id""", tuple(scope))
-        publications = publications_in_period(_rows(visits_cte + """SELECT flow_revision,COUNT(*)::bigint AS events,
-            MIN(occurred_at) AS first_event_at,MAX(occurred_at) AS last_event_at
-            FROM scoped GROUP BY flow_revision""", tuple(scope)), flow.get('published_revision'))
-        depth = _rows(visits_cte + """SELECT AVG(pages)::numeric(10,2) AS pages_per_session FROM (
-            SELECT session_id,COUNT(DISTINCT node_id) AS pages FROM visits WHERE node_id IS NOT NULL GROUP BY session_id) per_session""",
-            tuple(scope))[0]
-        engagement = apply_engagement(nodes, active, depth, measured_ids)
-        origins = origin_summary(bounds)
-        landings = origin_landings(bounds, config)
-        entries = int(funnel['entries'] or 0)
-        conversions = int(funnel['conversions'] or 0)
-        return jsonify(status='ready', revision=revision, period_days=days, config=to_v3(config),
-                       timezone='America/Sao_Paulo',generated_at=now.isoformat(),
-                       collection={'status':'observed' if has_events else 'no_data',
-                                   'event_count':int(collection['event_count']),
-                                   'mapped_event_count':int(collection['mapped_event_count']),
-                                   'coverage_percent':round(100*collection['mapped_event_count']/collection['event_count'],1) if has_events else None,
-                                   'last_event_at':collection['last_event_at'].isoformat() if collection['last_event_at'] else None,
-                                   'source':'Super Tag deste fluxo'},
-                       scope={'from':start.isoformat(),'to':end.isoformat(),'revision':revision,
-                              'metrics':'publication' if pinned else 'all_publications_current_graph','publications':publications,
-                              'account_id':request.args.get('account_id'),'campaign_id':request.args.get('campaign_id'),'platform':platform},
-                       nodes=nodes, edges=edges, origins=origins, origin_landings=landings, unattributed_origins=unattributed, engagement=engagement, suggestions=suggestions,group_nodes=group_nodes,group_edges=group_edges,
-                       outcome={'sessions': int(outcome['sessions'] or 0), 'converted': int(outcome['converted'] or 0),
-                                'rate': round(100 * int(outcome['converted'] or 0) / int(outcome['sessions']), 1) if outcome['sessions'] else None},
-                       funnel={'entries': entries, 'conversions': conversions,
-                               'rate': round(100 * conversions / entries, 1) if entries else None})
+        return jsonify(flow_journey(flow, selected['client_id'], days, request.args))
 
     @bp.post('/api/v2/reports/flow/flows/<flow_id>/versions/<int:revision>/restore')
     @login_required_api

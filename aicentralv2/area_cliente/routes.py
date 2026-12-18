@@ -113,7 +113,7 @@ def _cadu_links(cliente_id=None):
         {"rotulo": "Studio", "icone": "sparkles", "url": product_url("studio", "/")},
         {"rotulo": "MediaSafe", "icone": "shield", "url": "", "em_breve": True},
         {"rotulo": "Flow", "icone": "flow", "url": product_url("connect", "/connect/app/flows")},
-        {"rotulo": "Reports", "icone": "chart", "url": product_url("connect", "/connect/app")},
+        {"rotulo": "Super Tag", "icone": "chart", "url": product_url("connect", "/connect/app")},
     )
 
 

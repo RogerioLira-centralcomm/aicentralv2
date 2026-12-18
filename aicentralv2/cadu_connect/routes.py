@@ -115,6 +115,7 @@ def route_guest_connect_pages():
         and not request.path.startswith("/connect/api/")
         and not request.path.startswith("/connect/public/link-tests/")
         and not request.path.startswith("/connect/public/live/")
+        and not request.path.startswith("/connect/public/flow/")
         and not request.path.startswith("/connect/public/supertag/v1/")
     ):
         return redirect(workspace_public_url(), code=302)
@@ -235,6 +236,8 @@ from .reports_site_live import register as register_site_live
 register_site_live(bp)
 from .reports_live_share import register as register_live_share
 register_live_share(bp)
+from .reports_flow_share import register as register_flow_share
+register_flow_share(bp)
 
 from .reports_site_robots import register as register_site_robots
 register_site_robots(bp)

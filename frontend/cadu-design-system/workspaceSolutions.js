@@ -2,7 +2,7 @@ export const workspaceSolutions = [
   ['workspace', 'Workspace', 'Projetos e contexto'],
   ['planner', 'Planner', 'Planos e cenários'],
   ['studio', 'Studio', 'Criação e análise'],
-  ['connect', 'Reports', 'Relatórios e resultados'],
+  ['connect', 'Super Tag', 'Relatórios e resultados'],
   ['skills', 'Skills', 'Recursos e automações'],
 ];
 

@@ -265,3 +265,4 @@
 .live-share__actions label{font-size:13px;color:#344054;display:flex;gap:6px;align-items:center}
 .live-share__error{color:#b42318 !important}
 .live-button.is-danger{color:#b42318}
+.live-share__panel.is-left{right:auto;left:0}

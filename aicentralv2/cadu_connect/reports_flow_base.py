@@ -1,0 +1,278 @@
+"""The base flow of a site: what every visit does, read straight from the site's Super Tag, never drawn by hand.
+
+Every site connected to the Super Tag has one. Columns are fixed: origins, then the 1st, 2nd and 3rd page of the visit
+(distinct pages, in the order they were first seen), then the conversion signals. Each page column shows the pages
+that together make up COVERAGE of the visits reaching that column; the rest is one "Outras páginas" card, so every
+visit is counted and the map stays readable. Nothing here depends on a drawing or a publication: focused flows are
+cut from the same visits, but changing them never changes this one.
+
+Only aggregates leave this module: counts per card and per connection, how many were returning visitors, and which
+origins convert. No visitor, session or path of a person is exposed.
+"""
+import threading
+import time
+from collections import Counter
+from datetime import datetime, timedelta, timezone
+from zoneinfo import ZoneInfo
+
+from flask import abort, jsonify, request
+
+from ..auth import login_required_api
+from ..db import get_db
+from .reports_flow_generator import exit_role
+from .reports_flow_live import _event_origin
+from .reports_flow_matching import normalize_host
+from .reports_flow_metrics import PLATFORM_LABELS, origin_platform
+from .reports_site_live import HUMAN_SIGNALS, INTERNAL, SIGNALS, SUSPECT_AFTER_SECONDS, SUSPECT_MIN_PAGES, page_key
+from .reports_v1 import _rows, _selection
+
+COVERAGE = 0.8            # pages shown per column: the ones that add up to 80% of the visits reaching it
+MAX_PAGE_CARDS = 6        # ...and never more than this many, plus "Outras páginas"
+DEPTH = 3                 # 1st, 2nd and 3rd page
+SECTION_SHARE = 0.05      # a site section (/feed/…) gets its own card when the pages left out add up to this much
+MAX_SECTION_CARDS = 3
+DAYS = (7, 30, 90)
+CACHE_SECONDS = 600
+OTHER = 'other'
+SIGNAL_KINDS = {'conversion': 'conversion', 'whatsapp_click': 'whatsapp', 'form_submit': 'form', 'contact_click': 'contact'}
+COLUMNS = [{'key': 'source', 'label': 'Origens'}, {'key': 'p1', 'label': '1ª página'}, {'key': 'p2', 'label': '2ª página'},
+           {'key': 'p3', 'label': '3ª página'}, {'key': 'signal', 'label': 'Conversões'}]
+
+_cache, _cache_lock, _locks = {}, threading.Lock(), {}
+
+
+def page_name(path, title):
+    """A page by its title without the site's name after a separator; the address when there is no title."""
+    if title:
+        for separator in (' | ', ' - ', ' – ', ' — '):
+            if separator in title:
+                return title.split(separator)[0].strip() or title
+        return title
+    return 'Início' if path == '/' else path
+
+
+def is_robot(row):
+    """Same reading as Ao vivo: the collector's mark, the site's admin area, or several silent pages."""
+    if row.get('marked'):
+        return True
+    paths = row.get('paths') or []
+    if any(INTERNAL.search(str(path or '')) for path in paths):
+        return True
+    if row.get('human'):
+        return False
+    started, ended = row.get('started'), row.get('ended')
+    long_enough = started and ended and (ended - started).total_seconds() >= SUSPECT_AFTER_SECONDS
+    return bool(long_enough and len(set(paths)) >= SUSPECT_MIN_PAGES)
+
+
+def session_signals(row, site_host):
+    found = {SIGNAL_KINDS[kind] for kind in row.get('signals') or [] if kind in SIGNAL_KINDS}
+    if any(exit_role(host, site_host) == 'goal' for host in row.get('exits') or [] if host):
+        found.add('signup')
+    return found
+
+
+def visit(row, site_host):
+    """One session as the base flow reads it: origin, the first DEPTH distinct pages, returning, signals."""
+    pages, seen = [], set()
+    for path, title in zip(row.get('paths') or [], row.get('titles') or []):
+        key = page_key(path)
+        if key not in seen:
+            seen.add(key)
+            pages.append((key, title or ''))
+    return {'platform': origin_platform(_event_origin(row)), 'pages': pages, 'returning': bool(row.get('returning')),
+            'signals': session_signals(row, site_host)}
+
+
+def section_of(path):
+    parts = [part for part in str(path).split('/') if part]
+    return f'/{parts[0]}/' if len(parts) > 1 else None
+
+
+def _pick(counter, reaching):
+    """The pages that make up COVERAGE of the visits reaching a column, at most MAX_PAGE_CARDS; then, for sites with a
+    long tail (a blog, a catalogue), the sections whose left-out pages are still a real share of the column."""
+    kept, covered = [], 0
+    for key, count in counter.most_common():
+        if kept and (covered >= COVERAGE * reaching or len(kept) >= MAX_PAGE_CARDS):
+            break
+        kept.append(key)
+        covered += count
+    sections = Counter()
+    for key, count in counter.items():
+        if key not in kept and section_of(key):
+            sections[section_of(key)] += count
+    grouped = {section for section, count in sections.most_common(MAX_SECTION_CARDS) if count >= SECTION_SHARE * reaching}
+    return set(kept), grouped
+
+
+def build_base(visits):
+    """Cards and connections from the visits (already without robots). Pure, so the tests read it without a database."""
+    visits = list(visits)
+    titles = {}
+    for item in visits:
+        for key, title in item['pages']:
+            if title:
+                titles.setdefault(key, Counter())[title] += 1
+    kept = []
+    for depth in range(DEPTH):
+        counter = Counter(item['pages'][depth][0] for item in visits if len(item['pages']) > depth)
+        kept.append(_pick(counter, sum(counter.values())))
+    nodes, edges = {}, {}
+
+    def node(node_id, **fields):
+        if node_id not in nodes:
+            nodes[node_id] = {'id': node_id, 'sessions': 0, 'returning': 0, 'converted': 0, 'exits': 0, **fields}
+        return nodes[node_id]
+
+    def edge(source, target, returning):
+        item = edges.setdefault((source, target), {'from': source, 'to': target, 'sessions': 0, 'returning': 0})
+        item['sessions'] += 1
+        item['returning'] += returning
+
+    by_origin = {}
+    for item in visits:
+        returning, converted = int(item['returning']), bool(item['signals'])
+        platform = item['platform']
+        chain = [node(f'origin:{platform}', column='source', type='source', platform=platform,
+                      title=PLATFORM_LABELS.get(platform, platform))]
+        for depth, (key, _title) in enumerate(item['pages'][:DEPTH]):
+            column = f'p{depth + 1}'
+            pages, sections = kept[depth]
+            if key in pages:
+                chain.append(node(f'{column}:{key}', column=column, type='page', path=key, title=key))
+            elif section_of(key) in sections:
+                section = section_of(key)
+                chain.append(node(f'{column}:{section}', column=column, type='section', path=section, title=f'Páginas em {section}…',
+                                  pages=set()))
+                chain[-1]['pages'].add(key)
+            else:
+                chain.append(node(f'{column}:{OTHER}', column=column, type='other', path='', title='Outras páginas'))
+        for card in chain:
+            card['sessions'] += 1
+            card['returning'] += returning
+            card['converted'] += converted
+        for source, target in zip(chain, chain[1:]):
+            edge(source['id'], target['id'], returning)
+        if len(item['pages']) <= DEPTH and len(chain) > 1:
+            chain[-1]['exits'] += 1
+        origin = by_origin.setdefault(platform, {'sessions': 0, 'converted': 0, 'signals': Counter()})
+        origin['sessions'] += 1
+        origin['converted'] += converted
+        for signal in item['signals']:
+            target = node(f'signal:{signal}', column='signal', type='signal', signal=signal, title=SIGNALS.get(signal, signal),
+                          origins=Counter())
+            target['sessions'] += 1
+            target['returning'] += returning
+            target['converted'] += 1
+            target['origins'][platform] += 1
+            origin['signals'][signal] += 1
+            edge(chain[-1]['id'], target['id'], returning)
+    for card in nodes.values():
+        if card['type'] == 'page':
+            card['title'] = page_name(card['path'], (titles.get(card['path']) or Counter()).most_common(1)[0][0]
+                                      if titles.get(card['path']) else '')
+        if card['type'] == 'section':
+            card['page_count'] = len(card.pop('pages'))
+        if card['type'] == 'source':
+            origin = by_origin.get(card['platform']) or {}
+            card['rate'] = round(100 * origin['converted'] / origin['sessions'], 1) if origin.get('sessions') else None
+        if card['type'] == 'signal':
+            # Which origins bring this conversion: count, share of the conversion, and that origin's own rate.
+            card['by_origin'] = [{'platform': platform, 'label': PLATFORM_LABELS.get(platform, platform), 'sessions': count,
+                                  'share': round(100 * count / card['sessions'], 1),
+                                  'rate': round(100 * count / by_origin[platform]['sessions'], 1)}
+                                 for platform, count in card.pop('origins').most_common()]
+    total = len(visits)
+    converted = sum(1 for item in visits if item['signals'])
+    ranking = sorted(({'platform': platform, 'label': PLATFORM_LABELS.get(platform, platform), 'sessions': row['sessions'],
+                       'converted': row['converted'], 'rate': round(100 * row['converted'] / row['sessions'], 1)}
+                      for platform, row in by_origin.items()), key=lambda row: (-row['converted'], -row['rate']))
+    order = {column['key']: index for index, column in enumerate(COLUMNS)}
+    cards = sorted(nodes.values(), key=lambda card: (order[card['column']], card['type'] == 'other', -card['sessions']))
+    # Two pages of one column with the same title (two units' "Matrículas Abertas") are told apart by the address.
+    for column in COLUMNS:
+        named = Counter(card['title'] for card in cards if card['column'] == column['key'] and card['type'] == 'page')
+        for card in cards:
+            if card['column'] == column['key'] and card['type'] == 'page' and named[card['title']] > 1:
+                card['title'] = f"{card['title']} · {card['path']}"
+    return {'columns': COLUMNS, 'coverage': COVERAGE,
+            'totals': {'sessions': total, 'returning': sum(item['returning'] for item in visits), 'converted': converted,
+                       'rate': round(100 * converted / total, 1) if total else None},
+            'origins': ranking, 'nodes': cards,
+            'edges': sorted(edges.values(), key=lambda item: -item['sessions'])}
+
+
+SESSIONS_SQL = '''WITH ev AS (
+        SELECT id,session_id,visitor_id,event_kind,page_path,occurred_at,referrer_host,attribution,event_data
+        FROM cadu_reports_supertag_events
+        WHERE site_id=%(site)s AND occurred_at>=%(start)s AND occurred_at<%(end)s AND expires_at>NOW()
+    ), first_view AS (
+        SELECT session_id,page_path,MIN(occurred_at) AS at,(ARRAY_AGG(event_data->>'title' ORDER BY occurred_at,id))[1] AS title
+        FROM ev WHERE event_kind='page_view' GROUP BY session_id,page_path
+    ), paths AS (
+        SELECT session_id,(ARRAY_AGG(page_path ORDER BY at))[1:8] AS paths,(ARRAY_AGG(COALESCE(title,'') ORDER BY at))[1:8] AS titles
+        FROM first_view GROUP BY session_id
+    ), sessions AS (
+        SELECT session_id,(ARRAY_AGG(visitor_id))[1] AS visitor_id,MIN(occurred_at) AS started,MAX(occurred_at) AS ended,
+            (ARRAY_AGG(attribution->>'utm_source' ORDER BY occurred_at,id))[1] AS utm_source,
+            (ARRAY_AGG(attribution->>'utm_campaign' ORDER BY occurred_at,id))[1] AS utm_campaign,
+            (ARRAY_AGG(attribution->>'click_id' ORDER BY occurred_at,id))[1] AS click_id,
+            (ARRAY_AGG(referrer_host ORDER BY occurred_at,id) FILTER (WHERE event_kind='page_view'))[1] AS referrer_host,
+            BOOL_OR(event_kind = ANY(%(human)s)) AS human,
+            BOOL_OR(COALESCE(event_data->>'bot','')<>'') AS marked,
+            ARRAY_AGG(DISTINCT event_kind) FILTER (WHERE event_kind = ANY(%(signals)s)) AS signals,
+            ARRAY_AGG(DISTINCT event_data->>'link_host') FILTER (WHERE event_kind='outbound_click') AS exits
+        FROM ev GROUP BY session_id
+    ), firsts AS (
+        -- A returning visitor already had an earlier session on this site, inside the site's retention.
+        SELECT DISTINCT ON (visitor_id) visitor_id,session_id FROM cadu_reports_supertag_events
+        WHERE site_id=%(site)s AND expires_at>NOW() AND occurred_at<%(end)s
+            AND visitor_id IN (SELECT visitor_id FROM sessions WHERE visitor_id IS NOT NULL)
+        ORDER BY visitor_id,occurred_at,id
+    )
+    SELECT s.*,p.paths,p.titles,(f.session_id IS NOT NULL AND f.session_id<>s.session_id) AS returning
+    FROM sessions s JOIN paths p USING (session_id) LEFT JOIN firsts f USING (visitor_id)'''
+
+
+def site_base(site, days, now=None):
+    now = now or datetime.now(timezone.utc)
+    zone = ZoneInfo('America/Sao_Paulo')
+    start = datetime.combine(now.astimezone(zone).date() - timedelta(days=days - 1), datetime.min.time(), zone)
+    rows = _rows(SESSIONS_SQL, {'site': str(site['id']), 'start': start, 'end': now, 'human': list(HUMAN_SIGNALS),
+                                'signals': list(SIGNAL_KINDS)})
+    get_db().rollback()
+    host = normalize_host(site['allowed_host'])
+    people = [visit(row, host) for row in rows if not is_robot(row)]
+    return {'status': 'ready', 'site': {'id': str(site['id']), 'host': site['allowed_host'], 'label': site.get('label')},
+            'period_days': days, 'generated_at': now.isoformat(), 'robots': len(rows) - len(people), **build_base(people)}
+
+
+def cached_base(site, days):
+    """One reading per site and period every CACHE_SECONDS; viewers arriving meanwhile wait for it."""
+    key = (str(site['id']), days)
+    with _cache_lock:
+        lock = _locks.setdefault(key, threading.Lock())
+    with lock:
+        hit = _cache.get(key)
+        if hit and time.monotonic() - hit[0] < CACHE_SECONDS:
+            return hit[1]
+        body = site_base(site, days)
+        _cache[key] = (time.monotonic(), body)
+        return body
+
+
+def register(bp):
+    @bp.get('/api/v2/reports/flow/sites/<uuid:site_id>/base')
+    @login_required_api
+    def flow_site_base(site_id):
+        selected = _selection()
+        found = _rows('''SELECT id,label,allowed_host FROM cadu_reports_supertag_sites
+            WHERE id=%s AND client_id=%s AND revoked_at IS NULL''', (str(site_id), selected['client_id']))
+        if not found:
+            abort(404, description='Site não encontrado neste cliente.')
+        try:
+            days = int(request.args.get('days', 30))
+        except ValueError:
+            days = 30
+        return jsonify(cached_base(found[0], days if days in DAYS else 30))

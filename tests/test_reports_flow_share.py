@@ -83,3 +83,15 @@ def test_unpublished_flow_cannot_be_shared(monkeypatch):
     share.register(bp)
     app.register_blueprint(bp)
     assert app.test_client().post(f'/api/v2/reports/flow/flows/{uuid4()}/share', json={'days': 30}).status_code == 409
+
+
+def test_visits_outside_the_drawing_get_their_own_card():
+    journey = {**JOURNEY,
+               'origin_landings': JOURNEY['origin_landings'] + [{'platform': 'direct', 'label': 'Acesso direto', 'node_id': 'outside:pages', 'sessions': 12, 'drawn': False}],
+               'outside_landings': [{'from': 'origin:direct', 'to': 'outside:pages', 'sessions': 12}, {'from': 'meta', 'to': 'outside:pages', 'sessions': 5}]}
+    view = public_flow(FLOW, journey)
+    nodes = {node['id']: node for node in view['nodes']}
+    assert nodes['origin:direct']['sessions'] == 42 and nodes['outside:pages']['sessions'] == 17
+    assert nodes['outside:pages']['title'] == 'Outras páginas do site'
+    edges = {(edge['from'], edge['to']): edge['sessions'] for edge in view['edges']}
+    assert edges[('origin:direct', 'outside:pages')] == 12 and edges[('meta', 'outside:pages')] == 5

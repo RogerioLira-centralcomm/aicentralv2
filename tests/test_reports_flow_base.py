@@ -1,0 +1,62 @@
+"""Site base flow: every visit counted once, pages that make 80% per column, returning visitors and converting origins."""
+from datetime import datetime, timedelta, timezone
+
+from aicentralv2.cadu_connect.reports_flow_base import build_base, is_robot, visit
+
+
+def _visit(platform, pages, returning=False, signals=()):
+    return {'platform': platform, 'pages': [(page, page.strip('/').title()) for page in pages], 'returning': returning,
+            'signals': set(signals)}
+
+
+def test_columns_keep_80_percent_and_send_the_rest_to_other_pages():
+    visits = [_visit('meta', ['/a'])] * 8 + [_visit('google', ['/b'])] + [_visit('direct', ['/c'])]
+    base = build_base(visits)
+    first = {node['id']: node['sessions'] for node in base['nodes'] if node['column'] == 'p1'}
+    assert first == {'p1:/a': 8, 'p1:other': 2}
+    assert sum(first.values()) == base['totals']['sessions'] == 10
+
+
+def test_paths_returning_and_exits_are_counted_on_cards_and_connections():
+    visits = [_visit('meta', ['/a', '/b', '/c', '/d'], returning=True), _visit('meta', ['/a', '/b']), _visit('meta', ['/a'])]
+    base = build_base(visits)
+    nodes = {node['id']: node for node in base['nodes']}
+    assert nodes['p1:/a']['sessions'] == 3 and nodes['p1:/a']['exits'] == 1 and nodes['p1:/a']['returning'] == 1
+    assert nodes['p2:/b']['exits'] == 1 and nodes['p3:/c']['exits'] == 0      # the 4-page visit went on
+    edges = {(edge['from'], edge['to']): (edge['sessions'], edge['returning']) for edge in base['edges']}
+    assert edges[('origin:meta', 'p1:/a')] == (3, 1) and edges[('p1:/a', 'p2:/b')] == (2, 1)
+    assert base['totals']['returning'] == 1
+
+
+def test_conversion_cards_rank_the_origins_that_convert():
+    visits = ([_visit('google', ['/a'], signals=['whatsapp'])] * 3 + [_visit('google', ['/a'])]
+              + [_visit('meta', ['/a'], signals=['whatsapp'])] + [_visit('meta', ['/a'])] * 9)
+    base = build_base(visits)
+    whatsapp = next(node for node in base['nodes'] if node['id'] == 'signal:whatsapp')
+    assert [(row['platform'], row['sessions'], row['rate']) for row in whatsapp['by_origin']] == [('google', 3, 75.0), ('meta', 1, 10.0)]
+    assert [(row['platform'], row['rate']) for row in base['origins']] == [('google', 75.0), ('meta', 10.0)]
+    assert base['totals']['converted'] == 4 and base['totals']['rate'] == 28.6
+
+
+def test_same_title_pages_are_told_apart_and_long_tails_grouped_by_section():
+    visits = [{'platform': 'direct', 'pages': [('/cbm', 'Matrículas Abertas')], 'returning': False, 'signals': set()}] * 5
+    visits += [{'platform': 'direct', 'pages': [('/cbb', 'Matrículas Abertas')], 'returning': False, 'signals': set()}] * 4
+    visits += [_visit('direct', [f'/feed/post-{i}']) for i in range(12)]
+    titles = {node['title'] for node in build_base(visits)['nodes'] if node['column'] == 'p1'}
+    assert {'Matrículas Abertas · /cbm', 'Matrículas Abertas · /cbb', 'Páginas em /feed/…'} <= titles
+
+
+def test_visit_reads_origin_signals_and_folds_repeated_pages():
+    row = {'utm_source': 'google', 'utm_campaign': 'x', 'paths': ['/a/', '/a', '/b?x=1'], 'titles': ['A', 'A', 'B'],
+           'returning': True, 'signals': ['whatsapp_click', 'heartbeat'], 'exits': ['inscricao.example.com', 'instagram.com']}
+    item = visit(row, 'example.com')
+    assert [page for page, _ in item['pages']] == ['/a', '/b'] and item['returning'] is True
+    assert 'whatsapp' in item['signals']
+
+
+def test_robots_and_the_admin_area_stay_out():
+    now = datetime.now(timezone.utc)
+    assert is_robot({'marked': True, 'paths': ['/']})
+    assert is_robot({'paths': ['/wp-admin/x'], 'human': True})
+    assert is_robot({'paths': ['/a', '/b', '/c'], 'human': False, 'started': now - timedelta(minutes=2), 'ended': now})
+    assert not is_robot({'paths': ['/a'], 'human': False, 'started': now, 'ended': now})

@@ -12,9 +12,37 @@ export const originKind=platform=>KINDS[platform]||'traffic.referral';
  * campaigns nobody drew. The monitor adds those as read-only source nodes so the map shows every arrival.
  * Synthetic ids are `origin:<platform>` and `origin:<platform>:<node>`; the live feed uses the same edge ids.
  */
-export function withUnmappedOrigins(journey) {
+export const OUTSIDE_NODE='outside:pages';
+
+/**
+ * Visits that never reached a drawn page still came from somewhere: one read-only card, "Outras páginas do site",
+ * receives them, so every origin card adds up to all its sessions.
+ */
+function withOutsidePages(journey) {
   const config=journey?.config;
-  const landings=(journey?.origin_landings||[]).filter(item=>!item.drawn&&(config?.nodes||[]).some(node=>node.id===item.node_id));
+  const arrivals=(journey?.outside_landings||[]).filter(item=>Number(item.sessions)>0&&(config.nodes||[]).some(node=>node.id===item.from));
+  if(!config||!arrivals.length)return journey;
+  const pages=(config.nodes||[]).filter(node=>node.type!=='source'&&!node.synthetic);
+  const x=pages.length?Math.min(...pages.map(node=>Number(node.x)||0)):stageX('entry');
+  const column=pages.filter(node=>Math.abs((Number(node.x)||0)-x)<=140);
+  const y=column.length?Math.max(...column.map(node=>Number(node.y)||0))+360:100;
+  const total=arrivals.reduce((sum,item)=>sum+Number(item.sessions),0);
+  const node={id:OUTSIDE_NODE,type:'page',kind:'page',title:'Outras páginas do site',path:'',stage:'entry',x,y,locked:true,synthetic:true};
+  const edges=arrivals.map(item=>({id:`outside:${item.from}`,from:item.from,to:OUTSIDE_NODE,variant:'direct',synthetic:true}));
+  const edgeMetrics=arrivals.map(item=>{const from=(journey.nodes||[]).find(metric=>metric.id===item.from);const denominator=Number(from?.sessions)||null;
+    const rate=denominator?Math.round(1000*item.sessions/denominator)/10:null;
+    return {id:`outside:${item.from}`,from:item.from,to:OUTSIDE_NODE,sessions:item.sessions,rate,observation:{status:'measured',sessions:item.sessions,rate,denominator}};});
+  return {...journey,config:{...config,nodes:[...config.nodes,node],edges:[...(config.edges||[]),...edges]},
+    nodes:[...(journey.nodes||[]),{id:OUTSIDE_NODE,sessions:total,entrances:total,events:null,estimated_from:'origin'}],edges:[...(journey.edges||[]),...edgeMetrics]};
+}
+
+export function withUnmappedOrigins(journey) {
+  return withOutsidePages(withDrawnOrigins(journey));
+}
+
+function withDrawnOrigins(journey) {
+  const config=journey?.config;
+  const landings=(journey?.origin_landings||[]).filter(item=>!item.drawn&&(item.node_id===OUTSIDE_NODE||(config?.nodes||[]).some(node=>node.id===item.node_id)));
   if(!config||!landings.length)return journey;
   const sources=config.nodes.filter(node=>node.type==='source');
   const x=sources.length?Math.min(...sources.map(node=>Number(node.x)||0)):stageX('source');
@@ -30,8 +58,9 @@ export function withUnmappedOrigins(journey) {
     metrics.push({id:`origin:${platform}`,sessions:totals[platform],events:null,estimated_from:'origin'});
     y+=step;
   }
-  const edges=landings.map(item=>({id:`origin:${item.platform}:${item.node_id}`,from:`origin:${item.platform}`,to:item.node_id,variant:'direct',synthetic:true}));
-  const edgeMetrics=landings.map(item=>{const rate=Math.round(1000*item.sessions/totals[item.platform])/10;
+  const wired=landings.filter(item=>item.node_id!==OUTSIDE_NODE);
+  const edges=wired.map(item=>({id:`origin:${item.platform}:${item.node_id}`,from:`origin:${item.platform}`,to:item.node_id,variant:'direct',synthetic:true}));
+  const edgeMetrics=wired.map(item=>{const rate=Math.round(1000*item.sessions/totals[item.platform])/10;
     return {id:`origin:${item.platform}:${item.node_id}`,from:`origin:${item.platform}`,to:item.node_id,sessions:item.sessions,rate,observation:{status:'measured',sessions:item.sessions,rate,denominator:totals[item.platform]}};});
   return {...journey,config:{...config,nodes:[...config.nodes,...nodes],edges:[...(config.edges||[]),...edges]},
     nodes:[...(journey.nodes||[]),...metrics],edges:[...(journey.edges||[]),...edgeMetrics]};

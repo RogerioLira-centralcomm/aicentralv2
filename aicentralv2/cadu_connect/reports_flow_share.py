@@ -12,6 +12,7 @@ from flask import abort, jsonify, make_response, render_template, request, send_
 
 from ..auth import login_required_api
 from ..db import get_db
+from .reports_flow_metrics import OUTSIDE_NODE
 from .reports_flow import _flow_row, _host_allowed, _safe_path, flow_journey
 from .reports_flow_schema import to_v3
 from .reports_public_og import absolute, cached_png, flow_card, png_response, version
@@ -43,13 +44,15 @@ def with_unmapped_origins(config, journey):
     nodes, edges = list(config.get('nodes') or []), list(config.get('edges') or [])
     ids = {node.get('id') for node in nodes}
     landings = [item for item in journey.get('origin_landings') or []
-                if not item.get('drawn') and item.get('node_id') in ids and _int(item.get('sessions'))]
+                if not item.get('drawn') and (item.get('node_id') in ids or item.get('node_id') == OUTSIDE_NODE)
+                and _int(item.get('sessions'))]
+    metrics = {}
     if not landings:
-        return nodes, edges, {}
+        return _with_outside(nodes, edges, metrics, journey)
     sources = [node for node in nodes if node.get('type') == 'source']
     x = min((_int(node.get('x')) or 0 for node in sources), default=-320)
     y = max((_int(node.get('y')) or 0 for node in sources), default=0) + 240
-    totals, metrics = {}, {}
+    totals = {}
     for item in landings:
         totals[item['platform']] = totals.get(item['platform'], 0) + int(item['sessions'])
     for platform, total in totals.items():
@@ -59,8 +62,29 @@ def with_unmapped_origins(config, journey):
         metrics[node_id] = {'sessions': total}
         y += 240
     for item in landings:
+        if item['node_id'] == OUTSIDE_NODE:
+            continue
         edge_id = f"origin:{item['platform']}:{item['node_id']}"
         edges.append({'id': edge_id, 'from': f"origin:{item['platform']}", 'to': item['node_id']})
+        metrics[edge_id] = {'sessions': int(item['sessions'])}
+    return _with_outside(nodes, edges, metrics, journey)
+
+
+def _with_outside(nodes, edges, metrics, journey):
+    """Visits that never reached a drawn page go to one card, so every origin adds up to all its sessions."""
+    ids = {node.get('id') for node in nodes}
+    arrivals = [item for item in journey.get('outside_landings') or [] if item.get('from') in ids and _int(item.get('sessions'))]
+    if not arrivals:
+        return nodes, edges, metrics
+    pages = [node for node in nodes if node.get('type') != 'source' and not str(node.get('id', '')).startswith('origin:')]
+    x = min((_int(node.get('x')) or 0 for node in pages), default=0)
+    column = [node for node in pages if abs((_int(node.get('x')) or 0) - x) <= 140]
+    y = max((_int(node.get('y')) or 0 for node in column), default=0) + 360
+    nodes.append({'id': OUTSIDE_NODE, 'type': 'page', 'title': 'Outras páginas do site', 'x': x, 'y': y})
+    metrics[OUTSIDE_NODE] = {'sessions': sum(int(item['sessions']) for item in arrivals)}
+    for item in arrivals:
+        edge_id = f"outside:{item['from']}"
+        edges.append({'id': edge_id, 'from': item['from'], 'to': OUTSIDE_NODE})
         metrics[edge_id] = {'sessions': int(item['sessions'])}
     return nodes, edges, metrics
 
@@ -71,8 +95,9 @@ def public_flow(flow, journey, image_ids=()):
     nodes, edges, synthetic = with_unmapped_origins(config, journey)
     node_metrics = {item['id']: item for item in journey.get('nodes') or []}
     edge_metrics = {item['id']: item for item in journey.get('edges') or [] if item.get('id')}
-    node_metrics.update({key: value for key, value in synthetic.items() if key.startswith('origin:') and key.count(':') == 1})
-    edge_metrics.update({key: value for key, value in synthetic.items() if key.count(':') == 2})
+    node_ids = {node.get('id') for node in nodes if isinstance(node, dict)}
+    node_metrics.update({key: value for key, value in synthetic.items() if key in node_ids})
+    edge_metrics.update({key: value for key, value in synthetic.items() if key not in node_ids})
     shown, out_nodes = set(), []
     for node in nodes[:MAX_NODES]:
         if not isinstance(node, dict) or not node.get('id') or node.get('type') in ('note', 'group', 'groupFrame'):

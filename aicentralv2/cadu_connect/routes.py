@@ -238,6 +238,8 @@ from .reports_live_share import register as register_live_share
 register_live_share(bp)
 from .reports_flow_share import register as register_flow_share
 register_flow_share(bp)
+from .reports_flow_base import register as register_flow_base
+register_flow_base(bp)
 
 from .reports_site_robots import register as register_site_robots
 register_site_robots(bp)

@@ -23,7 +23,7 @@ from .reports_flow_validation import MAX_FLOW_PAGES, SUGGESTED_FLOW_PAGES, valid
 from .reports_flow_lifecycle import NODE_STATUSES, is_measured, is_outbound, measured_nodes, node_status, target_host, normalize_forecast, normalize_media, normalize_segment, normalize_spec
 from .reports_flow_stage import normalize_stage
 from .reports_flow_history import CONFIGURED_NODES_SQL, matched_events_cte, node_match_condition, node_match_json, publications_in_period
-from .reports_flow_metrics import SEARCH_ENGINE_IDS, click_origin_sql, apply_engagement, apply_session_bounds, edge_observation, origin_landings, origin_summary
+from .reports_flow_metrics import SEARCH_ENGINE_IDS, click_origin_sql, apply_engagement, apply_session_bounds, edge_observation, origin_landings, origin_summary, outside_landings
 
 MAX_TAG_EVENTS_PER_MINUTE = 1200
 MAX_DISCOVERY_PAGES = 60
@@ -838,29 +838,50 @@ EMPTY_FLOW_STATS = {'events': 0, 'sessions': 0, 'entry_sessions': 0, 'converted_
 
 
 def _with_flow_stats(flows, params):
-    """Attach to every flow what its tag actually received in the last 30 days: the list shows data, not just configuration."""
-    tag_ids = [str(item['tag_id']) for item in flows if item.get('tag_id')]
+    """Attach to every flow what its Super Tag received in the last 30 days: the list shows data, not just configuration.
+    A site's base flow adds up all the site's tags; a visit counts once (the tags share the session id)."""
+    def group_of(item):
+        return f"site:{item['site_id']}" if item.get('base') and item.get('site_id') else f"tag:{item['tag_id']}"
+    pairs = {(str(item['tag_id']), group_of(item)) for item in flows if item.get('tag_id')}
     found = {}
-    if tag_ids:
-        for row in _rows('''SELECT e.tag_id::text AS tag_id,
-                COUNT(*)::bigint AS events,
+    if pairs:
+        tags, groups = [pair[0] for pair in pairs], [pair[1] for pair in pairs]
+        for row in _rows('''SELECT m.grp,
+                COUNT(DISTINCT (e.session_id,e.occurred_at,e.event_kind,e.page_path))::bigint AS events,
                 COUNT(DISTINCT e.session_id) FILTER (WHERE e.event_kind IN ('page_view','conversion'))::bigint AS sessions,
-                COUNT(DISTINCT e.session_id) FILTER (WHERE e.event_kind IN ('page_view','conversion') AND s.is_entry)::bigint AS entry_sessions,
+                -- Every arrival on the site, as the monitor counts it: the step frozen at ingestion would forget
+                -- the visits of older drawings and of the site's other tags.
+                COUNT(DISTINCT e.session_id) FILTER (WHERE e.event_kind='page_view')::bigint AS entry_sessions,
                 COUNT(DISTINCT e.session_id) FILTER (WHERE e.event_kind='conversion')::bigint AS converted_sessions,
-                COUNT(*) FILTER (WHERE e.event_kind='conversion')::bigint AS conversions,
+                COUNT(DISTINCT (e.session_id,e.occurred_at,e.event_name)) FILTER (WHERE e.event_kind='conversion')::bigint AS conversions,
                 MAX(e.occurred_at) AS last_event_at
-            FROM cadu_reports_flow_events e LEFT JOIN cadu_reports_flow_steps s ON s.id=e.step_id
+            FROM cadu_reports_flow_events e
+            JOIN unnest(%s::uuid[],%s::text[]) AS m(tag_id,grp) ON m.tag_id=e.tag_id
             WHERE e.client_id=%s AND e.tag_id = ANY(%s::uuid[])
                 AND e.occurred_at > NOW() - (%s * INTERVAL '1 day')
-            GROUP BY e.tag_id''', (*params, tag_ids, FLOW_STATS_DAYS)):
-            found[row['tag_id']] = {**row, 'days': FLOW_STATS_DAYS}
-    return [{**item, 'stats': found.get(str(item.get('tag_id')), EMPTY_FLOW_STATS)} for item in flows]
+            GROUP BY m.grp''', (tags, groups, *params, tags, FLOW_STATS_DAYS)):
+            found[row['grp']] = {**row, 'days': FLOW_STATS_DAYS}
+    return [{**item, 'stats': {key: value for key, value in found.get(group_of(item), EMPTY_FLOW_STATS).items() if key != 'grp'}}
+            if item.get('tag_id') else {**item, 'stats': EMPTY_FLOW_STATS} for item in flows]
 
 
-def flow_journey(flow, client_id, days, args=None):
+def site_tags(flow, client_id):
+    """This flow's Super Tag first, then the other flows' of the same site, oldest first."""
+    rows = _rows("""SELECT tag_id FROM cadu_reports_flow_registry WHERE client_id=%s AND site_id=%s AND tag_id IS NOT NULL
+        ORDER BY created_at""", (client_id, str(flow['site_id']))) if flow.get('site_id') else []
+    tags = [str(flow['tag_id'])]
+    for row in rows:
+        if str(row['tag_id']) not in tags:
+            tags.append(str(row['tag_id']))
+    return tags
+
+
+def flow_journey(flow, client_id, days, args=None, site_wide=False):
     """The observed journey of a published flow over the period: nodes, edges, origins and outcome.
 
-    Read by the canvas (signed in) and by the flow's public link; args carries the optional filters."""
+    Read by the canvas (signed in) and by the flow's public link; args carries the optional filters.
+    A focused flow counts only its own Super Tag; `site_wide` (the site's base flow) reads every tag of the site,
+    and sends visits that never reach a drawn page to "Outras páginas do site"."""
     args = args or {}
     revision = flow.get('published_revision')
     config = flow.get('active_config') or {}
@@ -899,7 +920,21 @@ def flow_journey(flow, client_id, days, args=None):
     # Without ?revision= the period reads every publication with the current drawing, so
     # publishing again keeps the history; with it, only that publication with its own drawing.
     pinned=bool(requested_revision)
-    scope=[node_match_json(config),client_id,flow['tag_id'],start,end,*([revision] if pinned else [])]
+    # The site's history is the site's, not the drawing's: every Super Tag installed for this site's flows
+    # is read, so a new flow (or one regenerated from traffic) starts with what was already measured.
+    # Tags of one site share the session id, so each session is read from one tag only: this flow's first.
+    tags=site_tags(flow,client_id) if site_wide and not pinned else [str(flow['tag_id'])]
+    if len(tags)==1:
+        where="e.client_id=%s AND e.tag_id=%s AND e.occurred_at >= %s AND e.occurred_at < %s"
+        scope=[node_match_json(config),client_id,tags[0],start,end]
+    else:
+        where=("e.client_id=%s AND e.tag_id=ANY(%s::uuid[]) AND e.occurred_at >= %s AND e.occurred_at < %s"
+               " AND (e.session_id,array_position(%s::uuid[],e.tag_id)) IN ("
+               "SELECT session_id,MIN(array_position(%s::uuid[],tag_id)) FROM cadu_reports_flow_events"
+               " WHERE client_id=%s AND tag_id=ANY(%s::uuid[]) AND occurred_at >= %s AND occurred_at < %s GROUP BY session_id)")
+        scope=[node_match_json(config),client_id,tags,start,end,tags,tags,client_id,tags,start,end]
+    if pinned:
+        scope.append(revision)
     extra=' AND e.flow_revision=%s' if pinned else ''
     for field,column in [('account_id','c.account_id'),('campaign_id','e.campaign_id')]:
         raw=args.get(field,'')
@@ -919,7 +954,7 @@ def flow_journey(flow, client_id, days, args=None):
     # Keep unmapped visits in the sequence. Events are matched to the drawing being read, not to
     # the step frozen at ingestion, so a node keeps the visits its page had under older publications.
     visits_cte=matched_events_cte(
-        "e.client_id=%s AND e.tag_id=%s AND e.occurred_at >= %s AND e.occurred_at < %s"+extra,
+        where+extra,
         'e.id,e.session_id,e.occurred_at,e.event_kind,e.event_name,e.page_host,e.page_path,e.duration_ms,'
         'e.utm_source,e.utm_campaign,e.click_id,e.referrer_host,e.flow_revision')+""", visits AS (
         SELECT id,session_id,occurred_at,node_id,
@@ -1015,14 +1050,19 @@ def flow_journey(flow, client_id, days, args=None):
         denominators={row['id']:row['sessions'] for row in group_nodes}
         for edge in group_edges:edge['rate']=round(100*edge['sessions']/denominators[edge['from']],1) if denominators.get(edge['from']) else None
     # First and last mapped page of each session: where people land, where they leave, and from which origin.
+    # Every session counts for its origin, also the ones that never reach a drawn page (first_node NULL):
+    # they are the "Outras páginas do site" of the canvas, instead of disappearing from the origins.
     bounds = _rows(visits_cte + """, bounds AS (
         SELECT session_id,
-            (ARRAY_AGG(node_id ORDER BY occurred_at,id))[1] AS first_node,
-            (ARRAY_AGG(node_id ORDER BY occurred_at DESC,id DESC))[1] AS last_node,
+            (ARRAY_AGG(node_id ORDER BY occurred_at,id) FILTER (WHERE node_id IS NOT NULL))[1] AS first_node,
+            (ARRAY_AGG(node_id ORDER BY occurred_at DESC,id DESC) FILTER (WHERE node_id IS NOT NULL))[1] AS last_node,
             (ARRAY_AGG(origin ORDER BY occurred_at,id))[1] AS origin
-        FROM visits WHERE node_id IS NOT NULL GROUP BY session_id
+        FROM visits GROUP BY session_id
     ) SELECT first_node,last_node,origin,COUNT(*)::bigint AS sessions
       FROM bounds GROUP BY first_node,last_node,origin""", tuple(scope))
+    if not site_wide:
+        # A focused flow only knows the visits that pass through its drawing.
+        bounds = [row for row in bounds if row['first_node'] is not None]
     unattributed = apply_session_bounds(config, nodes, edges, bounds, measured_ids)
     # Engagement, for sites read by attention rather than a single conversion:
     # active time per page (page_leave carries it) and distinct pages per session.
@@ -1038,6 +1078,7 @@ def flow_journey(flow, client_id, days, args=None):
     engagement = apply_engagement(nodes, active, depth, measured_ids)
     origins = origin_summary(bounds)
     landings = origin_landings(bounds, config)
+    outside = outside_landings(bounds, config) if site_wide else []
     entries = int(funnel['entries'] or 0)
     conversions = int(funnel['conversions'] or 0)
     return dict(status='ready', revision=revision, period_days=days, config=to_v3(config),
@@ -1047,11 +1088,11 @@ def flow_journey(flow, client_id, days, args=None):
                                'mapped_event_count':int(collection['mapped_event_count']),
                                'coverage_percent':round(100*collection['mapped_event_count']/collection['event_count'],1) if has_events else None,
                                'last_event_at':collection['last_event_at'].isoformat() if collection['last_event_at'] else None,
-                               'source':'Super Tag deste fluxo'},
+                               'source':'Super Tag deste fluxo' if len(tags)==1 else 'Super Tags do site','tags':len(tags)},
                    scope={'from':start.isoformat(),'to':end.isoformat(),'revision':revision,
                           'metrics':'publication' if pinned else 'all_publications_current_graph','publications':publications,
                           'account_id':args.get('account_id'),'campaign_id':args.get('campaign_id'),'platform':platform},
-                   nodes=nodes, edges=edges, origins=origins, origin_landings=landings, unattributed_origins=unattributed, engagement=engagement, suggestions=suggestions,group_nodes=group_nodes,group_edges=group_edges,
+                   nodes=nodes, edges=edges, origins=origins, origin_landings=landings, outside_landings=outside, unattributed_origins=unattributed, engagement=engagement, suggestions=suggestions,group_nodes=group_nodes,group_edges=group_edges,
                    outcome={'sessions': int(outcome['sessions'] or 0), 'converted': int(outcome['converted'] or 0),
                             'rate': round(100 * int(outcome['converted'] or 0) / int(outcome['sessions']), 1) if outcome['sessions'] else None},
                    funnel={'entries': entries, 'conversions': conversions,

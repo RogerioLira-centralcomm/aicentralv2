@@ -236,6 +236,25 @@ def apply_session_bounds(config, nodes, edges, bounds, measured_ids):
             for platform, count in sorted(unattributed.items(), key=lambda pair: -pair[1])]
 
 
+OUTSIDE_NODE = 'outside:pages'
+
+
+def outside_landings(bounds, config):
+    """Sessions that never reached a drawn page, by the card their origin is shown on: a drawn source node
+    when one claims it, else the canvas' own `origin:<platform>` card."""
+    grouped = sources_by_platform(config.get('nodes', []))
+    totals = {}
+    for row in bounds or []:
+        if row.get('first_node') is not None:
+            continue
+        platform = origin_platform(row.get('origin'))
+        source = resolve_source(row.get('origin'), grouped.get(platform)) if platform in grouped else None
+        key = source['id'] if source else f'origin:{platform}'
+        totals[key] = totals.get(key, 0) + int(row['sessions'] or 0)
+    return [{'from': key, 'to': OUTSIDE_NODE, 'sessions': sessions}
+            for key, sessions in sorted(totals.items(), key=lambda item: -item[1]) if sessions]
+
+
 def origin_summary(bounds):
     totals, engines = {}, {}
     for row in bounds or []:
@@ -283,6 +302,5 @@ def origin_landings(bounds, config):
         totals[key] = totals.get(key, 0) + int(row['sessions'] or 0)
     return [{'platform': platform,
              'label': PLATFORM_LABELS.get(platform, platform) + (' · sem origem identificada' if platform in unclaimed_drawn and not claimed else ''),
-             'node_id': node_id, 'sessions': sessions, 'drawn': claimed}
-            for (platform, claimed, node_id), sessions in sorted(totals.items(), key=lambda item: -item[1])
-            if node_id is not None]
+             'node_id': node_id if node_id is not None else OUTSIDE_NODE, 'sessions': sessions, 'drawn': claimed}
+            for (platform, claimed, node_id), sessions in sorted(totals.items(), key=lambda item: -item[1])]

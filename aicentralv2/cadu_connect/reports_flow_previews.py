@@ -181,7 +181,7 @@ def register(bp):
             image = _image_for(root,selected,flow,url)
             if image is not None and state.get('status') in ('missing','failed'):
                 state = {**state,'status':'ready','borrowed':True}
-            params = {'client_id':selected['client_id'],'v':state.get('captured_at') or (int(image.stat().st_mtime) if image is not None else 0)}
+            params = {'client_id':selected['client_id'],'v':state.get('captured_at') or (int(image.stat().st_mtime) if hasattr(image,'stat') else 0)}
             if request.args.get('revision'): params['revision']=request.args['revision']
             items[id] = {**state,'url':f'/connect/api/v2/reports/flow/flows/{flow_id}/previews/{id}/image?{urlencode(params)}' if image is not None else None}
             items[id]['canvas_url']=(items[id]['url']+'&size=240') if items[id]['url'] else None

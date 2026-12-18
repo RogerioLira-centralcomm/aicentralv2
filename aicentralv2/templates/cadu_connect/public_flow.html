@@ -5,7 +5,17 @@
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="robots" content="noindex,nofollow">
   <meta name="referrer" content="no-referrer">
-  <title>Fluxo monitorado · Super Tag</title>
+  <title>{{ og_title }} · Super Tag</title>
+  <meta property="og:type" content="website">
+  <meta property="og:site_name" content="Super Tag · Centralcomm">
+  <meta property="og:title" content="{{ og_title }}">
+  <meta property="og:description" content="{{ og_description }}{% if host %} {{ host }}.{% endif %}">
+  <meta property="og:image" content="{{ og_image }}">
+  <meta property="og:image:type" content="image/png">
+  <meta property="og:image:width" content="1200">
+  <meta property="og:image:height" content="630">
+  <meta name="twitter:card" content="summary_large_image">
+  <meta name="twitter:image" content="{{ og_image }}">
   <style>
     :root{--ink:#101828;--text:#344054;--muted:#667085;--line:#eaecf0;--soft:#f9fafb;--ok:#12b76a;--accent:#2554eb;--warn:#b54708;
       font-family:Inter,-apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif;color:var(--text);background:var(--soft)}

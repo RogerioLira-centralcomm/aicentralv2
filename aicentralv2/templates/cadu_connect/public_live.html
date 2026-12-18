@@ -6,6 +6,16 @@
   <meta name="robots" content="noindex,nofollow">
   <meta name="referrer" content="no-referrer">
   <title>{{ host }} · Ao vivo · Super Tag</title>
+  <meta property="og:type" content="website">
+  <meta property="og:site_name" content="Super Tag · Centralcomm">
+  <meta property="og:title" content="{{ label or host }} · Ao vivo">
+  <meta property="og:description" content="Quem está no site agora, em que páginas e de onde veio. Só números agregados.">
+  <meta property="og:image" content="{{ og_image }}">
+  <meta property="og:image:type" content="image/png">
+  <meta property="og:image:width" content="1200">
+  <meta property="og:image:height" content="630">
+  <meta name="twitter:card" content="summary_large_image">
+  <meta name="twitter:image" content="{{ og_image }}">
   <style>
     :root{--ink:#101828;--text:#344054;--muted:#667085;--line:#eaecf0;--soft:#f9fafb;--ok:#12b76a;--accent:#1570ef;
       font-family:Inter,-apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif;color:var(--text);background:var(--soft)}

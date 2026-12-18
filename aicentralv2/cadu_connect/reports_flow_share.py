@@ -14,10 +14,12 @@ from ..auth import login_required_api
 from ..db import get_db
 from .reports_flow import _flow_row, _host_allowed, _safe_path, flow_journey
 from .reports_flow_schema import to_v3
+from .reports_public_og import absolute, cached_png, flow_card, png_response, version
 from .reports_v1 import _rows, _selection, _write_guard
 
 SHARE_DAYS = (7, 30, 90)
 PERIOD_DAYS = 30
+OG_SECONDS = 600            # the preview picture follows the numbers' own ten-minute reading
 CACHE_SECONDS = 600          # the journey takes seconds to read: one reading serves every viewer for ten minutes
 MAX_NODES = 120
 MEASURED = {'page', 'form', 'event', 'conversion', 'whatsapp', 'error'}
@@ -230,9 +232,20 @@ def register(bp):
 
     @bp.get('/public/flow/<token>')
     def flow_share_page(token):
-        if not _share_of(token):
+        share = _share_of(token)
+        if not share:
             abort(404)
-        response = _public(make_response(render_template('cadu_connect/public_flow.html', token=token)))
+        flow = _flow_row(share['flow_id'], {'client_id': share['client_id']})
+        cached = _cache.get(str(share['flow_id']))
+        totals = (cached[1].get('totals') or {}) if cached else {}
+        if totals.get('arrived') is not None:
+            description = f"{totals['arrived']:,}".replace(',', '.') + f' visitas em {PERIOD_DAYS} dias, andando pelas etapas do fluxo.'
+        else:
+            description = 'O caminho das visitas pelo site, etapa por etapa, com o volume de cada conexão.'
+        og = absolute(f'/connect/public/flow/{token}/og.png?v={version(OG_SECONDS)}')
+        response = _public(make_response(render_template('cadu_connect/public_flow.html', token=token, og_image=og,
+                                                         og_title=f"{flow.get('name') or 'Fluxo'} · Fluxo monitorado",
+                                                         og_description=description, host=flow.get('allowed_host'))))
         response.headers['Content-Security-Policy'] = (
             "default-src 'none'; script-src 'self'; connect-src 'self'; img-src 'self'; style-src 'unsafe-inline'; "
             "base-uri 'none'; form-action 'none'; frame-ancestors 'none'")
@@ -244,6 +257,25 @@ def register(bp):
         if not share:
             return _public(jsonify(error='not_found')), 404
         return _public(jsonify(_snapshot(share)))
+
+    @bp.get('/public/flow/<token>/og.png')
+    def flow_share_og(token):
+        share = _share_of(token)
+        if not share:
+            abort(404)
+
+        def build():
+            view = _snapshot(share)
+            flow = _flow_row(share['flow_id'], {'client_id': share['client_id']})
+            targets = _page_targets(flow, flow.get('active_config') or {})
+            screens = {}
+            for node in view.get('nodes') or []:
+                if node.get('image') and node['id'] in targets:
+                    found = _image(flow, share['client_id'], targets[node['id']])
+                    if found is not None:
+                        screens[node['id']] = found
+            return flow_card(view, screens)
+        return png_response(cached_png(f"flow:{share['flow_id']}", OG_SECONDS, build), OG_SECONDS)
 
     @bp.get('/public/flow/<token>/screen/<node_id>')
     def flow_share_screen(token, node_id):

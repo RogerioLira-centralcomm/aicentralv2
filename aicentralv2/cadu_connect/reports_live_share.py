@@ -7,6 +7,7 @@ journey leaves the server through it.
 """
 import secrets
 import time
+from urllib.parse import parse_qs, urlparse
 from datetime import datetime, timedelta, timezone
 
 from flask import abort, jsonify, make_response, render_template, request
@@ -14,11 +15,13 @@ from flask import abort, jsonify, make_response, render_template, request
 from ..auth import login_required_api
 from ..db import get_db
 from .reports_flow_metrics import PLATFORM_LABELS
-from .reports_site_live import SIGNALS, live_snapshot, page_key, screen_response
+from .reports_public_og import absolute, cached_png, live_card, png_response, version
+from .reports_site_live import SIGNALS, live_snapshot, page_key, screen_file, screen_response
 from .reports_v1 import _rows, _selection, _write_guard
 
 SHARE_DAYS = (7, 30, 90)
 PUBLIC_WINDOW_MINUTES = 30
+OG_SECONDS = 120              # the preview picture of who is online is redrawn every two minutes
 PUBLIC_CACHE_SECONDS = 10      # every viewer of a site's link reads the same snapshot: one query per 10 s per site
 MAX_PAGES = 8
 MAX_FEED = 12
@@ -166,8 +169,9 @@ def register(bp):
         share = _share_of(token)
         if not share:
             abort(404)
+        og = absolute(f"/connect/public/live/{share['token']}/og.png?v={version(OG_SECONDS)}")
         response = _public(make_response(render_template('cadu_connect/public_live.html', token=share['token'],
-                                                         host=share['allowed_host'], label=share['label'])))
+                                                         host=share['allowed_host'], label=share['label'], og_image=og)))
         response.headers['Content-Security-Policy'] = (
             "default-src 'none'; script-src 'self'; connect-src 'self'; img-src 'self'; style-src 'unsafe-inline'; "
             "base-uri 'none'; form-action 'none'; frame-ancestors 'none'")
@@ -189,6 +193,27 @@ def register(bp):
             _cache[site_id] = (time.monotonic(), body)
         # Image addresses are relative to the link, so a cached body serves every token of the site.
         return _public(jsonify({**body, 'expires_at': share['expires_at'].isoformat()}))
+
+    @bp.get('/public/live/<token>/og.png')
+    def live_share_og(token):
+        share = _share_of(token)
+        if not share:
+            abort(404)
+        site_id = str(share['site_id'])
+
+        def build():
+            snapshot = live_snapshot({'id': site_id, 'allowed_host': share['allowed_host']}, share['client_id'],
+                                     PUBLIC_WINDOW_MINUTES, screen_url=lambda query: f'screen?{query}')
+            get_db().rollback()
+            view = public_view(snapshot, _name)
+            screens = {}
+            for page in view['pages'][:4]:
+                path = parse_qs(urlparse(page.get('image_url') or '').query).get('path', [''])[0]
+                found = screen_file(share['client_id'], share['allowed_host'], site_id, path) if path.startswith('/') else None
+                if found is not None:
+                    screens[page['name']] = found
+            return live_card(view, share['label'], share['allowed_host'], screens)
+        return png_response(cached_png(f'live:{site_id}', OG_SECONDS, build), OG_SECONDS)
 
     @bp.get('/public/live/<token>/screen')
     def live_share_screen(token):

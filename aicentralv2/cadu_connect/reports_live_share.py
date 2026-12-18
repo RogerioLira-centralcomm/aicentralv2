@@ -207,11 +207,11 @@ def register(bp):
             get_db().rollback()
             view = public_view(snapshot, _name)
             screens = {}
-            for page in view['pages'][:4]:
+            for index, page in enumerate(view['pages'][:4]):
                 path = parse_qs(urlparse(page.get('image_url') or '').query).get('path', [''])[0]
                 found = screen_file(share['client_id'], share['allowed_host'], site_id, path) if path.startswith('/') else None
                 if found is not None:
-                    screens[page['name']] = found
+                    screens[index] = found  # by position: two pages can share a title
             return live_card(view, share['label'], share['allowed_host'], screens)
         return png_response(cached_png(f'live:{site_id}', OG_SECONDS, build), OG_SECONDS)
 

@@ -263,7 +263,7 @@ def flow_card(view, screens=None):
 # ------------------------------------------------------------------------------------------------- Ao vivo
 
 def live_card(view, label, host, screens=None):
-    """og:image of an Ao vivo link: who is on the site now and the busiest pages. `screens` maps page name to a capture."""
+    """og:image of an Ao vivo link: who is on the site now and the busiest pages. `screens` maps the page's position to a capture."""
     screens = screens or {}
     image, draw = _canvas()
     totals = view.get('totals') or {}
@@ -280,7 +280,7 @@ def live_card(view, label, host, screens=None):
             x = 56 + index * (width + gap)
             draw.rounded_rectangle((x, top, x + width, top + height), radius=14, fill=SOFT, outline=LINE, width=2)
             shot_h = max(40, height - 76)
-            shot = _shot(screens[page['name']], (width - 4, shot_h)) if page.get('name') in screens else None
+            shot = _shot(screens[index], (width - 4, shot_h)) if index in screens else None
             if shot:
                 image.paste(shot, (x + 2, top + 2))
             else:

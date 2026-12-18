@@ -275,3 +275,34 @@
 .fnode.is-type-source .fnode__metrics span,.fnode.is-type-source .fnode__metrics small{font-size:10px}
 /* Smaller numbers: the card reads as a page with a count, not a scoreboard. */
 .fnode__metrics b{font-size:16px}
+
+/* Monitoring: origins in a fixed column on the left, the observed journey docked on the right (collapsible). */
+.reports-flow-designer.is-monitoring{--rail:240px;--dock:372px}
+.reports-flow-designer.is-monitoring.is-dock-collapsed{--dock:44px}
+.reports-main .reports-flow-designer.is-monitoring>.reports-flow-canvas{position:absolute;inset:0 var(--dock) 0 var(--rail);width:auto}
+.reports-flow-designer.is-monitoring>.reports-node-palette{display:none}
+.flow-origins-rail{position:absolute;z-index:12;top:0;bottom:0;left:0;width:var(--rail,240px);min-height:0;overflow:auto;border-right:1px solid var(--color-border-secondary);background:var(--color-bg-primary);padding:12px;font-size:12px}
+.flow-origins-rail header{display:grid;gap:2px;margin-bottom:10px}.flow-origins-rail header strong{font-size:13px;color:var(--color-text-primary)}
+.flow-origins-rail header small,.flow-origins-rail__empty{color:var(--color-text-tertiary)}
+.flow-origins-rail>ol{list-style:none;margin:0;padding:0;display:grid;gap:10px}
+.flow-origins-rail>ol>li{display:grid;gap:4px;padding:8px;border:1px solid var(--color-border-secondary);border-radius:10px}
+.flow-origins-rail>ol>li.is-observed{border-style:dashed}
+.flow-origins-rail__head{display:flex;justify-content:space-between;gap:8px}.flow-origins-rail__head span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;color:var(--color-text-primary);font-weight:600}
+.flow-origins-rail__head b{font-variant-numeric:tabular-nums}
+.flow-origins-rail__bar{display:block;height:4px;border-radius:2px;background:var(--color-bg-tertiary);overflow:hidden}.flow-origins-rail__bar b{display:block;height:100%;background:#2554eb}
+.flow-origins-rail ul{list-style:none;margin:0;padding:0;display:grid;gap:2px}
+.flow-origins-rail ul li{display:flex;justify-content:space-between;gap:6px;color:var(--color-text-tertiary)}
+.flow-origins-rail ul button{all:unset;cursor:pointer;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;color:var(--color-text-secondary)}
+.flow-origins-rail ul button:hover,.flow-origins-rail ul button:focus-visible{color:#2554eb;text-decoration:underline}
+.flow-origins-rail__note{color:var(--color-text-tertiary);font-size:11px}
+.reports-flow-designer.is-monitoring>.flow-journey-panel{position:absolute;top:0;right:0;bottom:0;left:auto;width:var(--dock);max-height:none;height:auto;z-index:12;border-radius:0;border-width:0 0 0 1px;box-shadow:none;z-index:1}
+.flow-journey-panel.is-collapsed{padding:8px 6px;overflow:hidden}
+.flow-journey-panel.is-collapsed>:not(.flow-journey-panel__head){display:none}
+.flow-journey-panel.is-collapsed .flow-journey-panel__head{flex-direction:column;align-items:center}
+.flow-journey-panel.is-collapsed .flow-journey-panel__head>div{writing-mode:vertical-rl;transform:rotate(180deg)}
+.flow-journey-panel.is-collapsed .flow-journey-panel__head small{display:none}
+.flow-origins-rail{overflow-x:hidden}
+.flow-origins-rail>ol>li,.flow-origins-rail ul li,.flow-origins-rail__head{min-width:0}
+.flow-origins-rail__head b,.flow-origins-rail ul li>span{flex-shrink:0}
+.reports-flow-designer .flow-origins-rail ul button{appearance:none;border:0;background:none;box-shadow:none;padding:0;margin:0;min-width:0;min-height:0;height:auto;flex:1 1 auto;text-align:left;font:inherit;border-radius:0}
+.reports-main .reports-flow-designer .flow-origins-rail ul li>button{border:0!important;background:transparent!important;box-shadow:none!important;outline-offset:1px}

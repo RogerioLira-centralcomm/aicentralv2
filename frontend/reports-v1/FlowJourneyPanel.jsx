@@ -66,14 +66,14 @@ function Pages({state,onAddPage}){
   </div>;
 }
 
-export function FlowJourneyPanel({flowId,journey,days,onDaysChange,onAddSuggestion,onAddPage,onClose,loading,error}) {
+export function FlowJourneyPanel({flowId,journey,days,onDaysChange,onAddSuggestion,onAddPage,onClose,loading,error,collapsed=false,onToggle}) {
   const [tab,setTab]=useState('summary');
   const conversions=useFlowResource(flowId,'conversions',days,tab==='conversions');
   const pages=useFlowResource(flowId,'influence',days,tab==='pages');
   const suggestions=journey?.suggestions||[];
   const byId=Object.fromEntries((journey?.config?.nodes||[]).map(node=>[node.id,node.title]));
   const {outcome,funnel}=journey||{};
-  return <section className="flow-journey-panel" aria-label="Jornada observada"><div className="flow-journey-panel__head"><div><strong>Jornada observada</strong><small>{journey?.scope?.metrics==='publication'?`Só a publicação v${journey.revision}`:`Todas as publicações do período · desenho v${journey?.revision??'—'}`}</small></div><Button size="sm" color="tertiary" onPress={onClose}>Fechar</Button></div>
+  return <section className={`flow-journey-panel${collapsed?' is-collapsed':''}`} aria-label="Jornada observada"><div className="flow-journey-panel__head"><div><strong>Jornada observada</strong><small>{journey?.scope?.metrics==='publication'?`Só a publicação v${journey.revision}`:`Todas as publicações do período · desenho v${journey?.revision??'—'}`}</small></div><span className="flow-journey-panel__actions">{onToggle&&<Button size="sm" color="tertiary" aria-expanded={!collapsed} onPress={onToggle}>{collapsed?'Abrir':'Recolher'}</Button>}{!collapsed&&<Button size="sm" color="tertiary" onPress={onClose}>Fechar</Button>}</span></div>
     <div className="flow-journey-panel__filters">{[7,30,90].map(period=><Button key={period} size="sm" color={period===days?'secondary':'tertiary'} onPress={()=>onDaysChange(period)}>{period} dias</Button>)}</div>
     {flowId&&<div className="flow-journey-panel__tabs" role="group" aria-label="Seções da jornada">{TABS.map(([id,label])=><Button key={id} aria-pressed={tab===id} size="sm" color={tab===id?'secondary':'tertiary'} onPress={()=>setTab(id)}>{label}</Button>)}</div>}
     {tab==='conversions'?<Conversions state={conversions}/>:tab==='pages'?<Pages state={pages} onAddPage={onAddPage}/>:

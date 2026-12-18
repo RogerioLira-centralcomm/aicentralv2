@@ -4,6 +4,8 @@ import math
 import re
 import secrets
 import string
+import threading
+import time
 import uuid
 from concurrent.futures import ThreadPoolExecutor, as_completed
 from datetime import date, datetime, timedelta, timezone
@@ -838,31 +840,46 @@ EMPTY_FLOW_STATS = {'events': 0, 'sessions': 0, 'entry_sessions': 0, 'converted_
 
 
 def _with_flow_stats(flows, params):
-    """Attach to every flow what its Super Tag received in the last 30 days: the list shows data, not just configuration.
-    A site's base flow adds up all the site's tags; a visit counts once (the tags share the session id)."""
-    def group_of(item):
-        return f"site:{item['site_id']}" if item.get('base') and item.get('site_id') else f"tag:{item['tag_id']}"
-    pairs = {(str(item['tag_id']), group_of(item)) for item in flows if item.get('tag_id')}
+    """Attach to every flow what its tag actually received in the last 30 days: the list shows data, not just configuration."""
+    tag_ids = [str(item['tag_id']) for item in flows if item.get('tag_id')]
     found = {}
-    if pairs:
-        tags, groups = [pair[0] for pair in pairs], [pair[1] for pair in pairs]
-        for row in _rows('''SELECT m.grp,
-                COUNT(DISTINCT (e.session_id,e.occurred_at,e.event_kind,e.page_path))::bigint AS events,
+    if tag_ids:
+        for row in _rows('''SELECT e.tag_id::text AS tag_id,
+                COUNT(*)::bigint AS events,
                 COUNT(DISTINCT e.session_id) FILTER (WHERE e.event_kind IN ('page_view','conversion'))::bigint AS sessions,
-                -- Every arrival on the site, as the monitor counts it: the step frozen at ingestion would forget
-                -- the visits of older drawings and of the site's other tags.
+                -- Every arrival, as the monitor counts it: the step frozen at ingestion forgets older drawings' visits.
                 COUNT(DISTINCT e.session_id) FILTER (WHERE e.event_kind='page_view')::bigint AS entry_sessions,
                 COUNT(DISTINCT e.session_id) FILTER (WHERE e.event_kind='conversion')::bigint AS converted_sessions,
-                COUNT(DISTINCT (e.session_id,e.occurred_at,e.event_name)) FILTER (WHERE e.event_kind='conversion')::bigint AS conversions,
+                COUNT(*) FILTER (WHERE e.event_kind='conversion')::bigint AS conversions,
                 MAX(e.occurred_at) AS last_event_at
             FROM cadu_reports_flow_events e
-            JOIN unnest(%s::uuid[],%s::text[]) AS m(tag_id,grp) ON m.tag_id=e.tag_id
             WHERE e.client_id=%s AND e.tag_id = ANY(%s::uuid[])
                 AND e.occurred_at > NOW() - (%s * INTERVAL '1 day')
-            GROUP BY m.grp''', (tags, groups, *params, tags, FLOW_STATS_DAYS)):
-            found[row['grp']] = {**row, 'days': FLOW_STATS_DAYS}
-    return [{**item, 'stats': {key: value for key, value in found.get(group_of(item), EMPTY_FLOW_STATS).items() if key != 'grp'}}
-            if item.get('tag_id') else {**item, 'stats': EMPTY_FLOW_STATS} for item in flows]
+            GROUP BY e.tag_id''', (*params, tag_ids, FLOW_STATS_DAYS)):
+            found[row['tag_id']] = {**row, 'days': FLOW_STATS_DAYS}
+    return [{**item, 'stats': found.get(str(item.get('tag_id')), EMPTY_FLOW_STATS)} for item in flows]
+
+
+JOURNEY_CACHE_SECONDS = 120
+_journey_cache, _journey_cache_lock, _journey_locks = {}, threading.Lock(), {}
+
+
+def cached_journey(flow, client_id, days, args):
+    """The journey takes seconds to read: readers of the same flow, publication and filters share one reading for
+    JOURNEY_CACHE_SECONDS, and a reader arriving while it runs waits for it instead of starting another."""
+    key = (str(flow['id']), client_id, flow.get('published_revision'), days, tuple(sorted((args or {}).items())))
+    with _journey_cache_lock:
+        for stale in [item for item, (at, _) in _journey_cache.items() if time.monotonic() - at > JOURNEY_CACHE_SECONDS]:
+            _journey_cache.pop(stale, None)
+            _journey_locks.pop(stale, None)
+        lock = _journey_locks.setdefault(key, threading.Lock())
+    with lock:
+        hit = _journey_cache.get(key)
+        if hit and time.monotonic() - hit[0] < JOURNEY_CACHE_SECONDS:
+            return hit[1]
+        body = flow_journey(flow, client_id, days, args)
+        _journey_cache[key] = (time.monotonic(), body)
+        return body
 
 
 def site_tags(flow, client_id):
@@ -2441,7 +2458,7 @@ def register(bp):
             abort(400, description='Período inválido.')
         if days not in (7, 30, 90):
             abort(400, description='Período inválido.')
-        return jsonify(flow_journey(flow, selected['client_id'], days, request.args))
+        return jsonify(cached_journey(flow, selected['client_id'], days, request.args))
 
     @bp.post('/api/v2/reports/flow/flows/<flow_id>/versions/<int:revision>/restore')
     @login_required_api

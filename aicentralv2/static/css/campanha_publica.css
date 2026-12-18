@@ -572,3 +572,13 @@ html.anim .rb-fill { animation: grow 1.8s var(--ease) both .2s; }
   .ct-resumo dd { font-size: 13px; }
 }
 
+
+/* Etapas: "no ar" concluído com check e pulso; linha até o fim enche com o tempo decorrido. */
+.et-list li.live .et-dot { box-shadow: 0 0 0 0 rgba(36, 160, 120, .45); animation: et-pulso 2.2s ease-out infinite; }
+.et-list li.live:not(:last-child)::before { background: linear-gradient(to bottom, var(--colors-brand-400) var(--p, 0%), var(--colors-gray-200) var(--p, 0%)); }
+.et-list li.live .et-tx b { color: var(--ink); font-weight: 600; }
+@keyframes et-pulso { 0% { box-shadow: 0 0 0 0 rgba(36, 160, 120, .45); } 70%, 100% { box-shadow: 0 0 0 8px rgba(36, 160, 120, 0); } }
+@media (prefers-reduced-motion: reduce) { .et-list li.live .et-dot { animation: none; } }
+@media (min-width: 761px) {
+  .et-list li.live:not(:last-child)::before { background: linear-gradient(to right, var(--colors-brand-400) var(--p, 0%), var(--colors-gray-200) var(--p, 0%)); }
+}

@@ -161,9 +161,12 @@
   <div class="card-head"><h2 id="et-tit">Etapas do PI</h2></div>
   <ol class="et-list">
     {% for mk in ctx.etapas %}
-    <li class="{{ mk.estado }}"{% if mk.estado == 'current' %} aria-current="step"{% endif %}>
-      <span class="et-dot" aria-hidden="true">{% if mk.estado == 'done' %}{{ icon('check') }}{% endif %}</span>
-      <span class="et-tx"><b>{{ mk.titulo }}</b><span>{% if mk.realizado and mk.estado == 'done' %}Concluído em {{ dcurta(mk.realizado) }}{% elif mk.estado == 'current' and mk.id == 'no_ar' %}Desde {{ dcurta(mk.realizado or mk.previsto) }}{% else %}Previsto para {{ dcurta(mk.previsto) }}{% endif %}</span></span>
+    {#- "Campanhas no ar" já aconteceu: leva check; a linha até o fim da veiculação enche com o tempo decorrido. -#}
+    {%- set live = mk.id == 'no_ar' and mk.estado == 'current' -%}
+    {%- set tp = rt.tempo_pct if rt and rt.fase == 'no_ar' else 0 -%}
+    <li class="{{ 'done live' if live else mk.estado }}"{% if live %} aria-current="step" style="--p:{{ [[tp, 3]|max, 100]|min }}%"{% elif mk.estado == 'current' %} aria-current="step"{% endif %}>
+      <span class="et-dot" aria-hidden="true">{% if mk.estado == 'done' or live %}{{ icon('check') }}{% endif %}</span>
+      <span class="et-tx"><b>{{ mk.titulo }}</b><span>{% if live %}No ar desde {{ dcurta(mk.realizado or mk.previsto) }}{% if rt and rt.fase == 'no_ar' %} · dia {{ rt.dia }} de {{ rt.dias_total }}{% endif %}{% elif mk.realizado and mk.estado == 'done' %}Concluído em {{ dcurta(mk.realizado) }}{% else %}Previsto para {{ dcurta(mk.previsto) }}{% endif %}</span></span>
     </li>
     {% endfor %}
   </ol>

@@ -1683,3 +1683,109 @@ dialog.sessionDrawer[open] {
     }
   }
 }
+
+.timeline {
+  flex: 1;
+  min-width: 140px;
+  display: flex;
+  flex-direction: column;
+}
+.activity {
+  display: flex;
+  align-items: flex-end;
+  gap: 1px;
+  height: 26px;
+}
+.activity i {
+  flex: 1;
+  background: var(--line);
+  border-radius: 1px 1px 0 0;
+}
+.activity i.signal {
+  background: #f79009;
+}
+.activity i.confirmed {
+  background: #12b76a;
+}
+.when {
+  font-variant-numeric: tabular-nums;
+}
+.player .bad {
+  color: #b42318;
+}
+
+.panelBody {
+  padding: 0 18px 24px;
+  display: grid;
+  gap: 12px;
+}
+.panelBody h3 {
+  font-size: 15px;
+  margin-top: 8px;
+}
+.panelRow {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+.panelBody .muted,
+.panelBody small {
+  color: var(--muted, #667085);
+}
+.panelBody .bad {
+  color: #b42318;
+}
+.figures {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 8px;
+}
+.figures div {
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  padding: 8px 10px;
+  display: grid;
+}
+.figures b {
+  font-size: 20px;
+}
+.rows {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+.rows li {
+  display: grid;
+  gap: 3px;
+  padding: 10px 0;
+  border-bottom: 1px solid var(--line);
+}
+.rows li > span {
+  display: grid;
+  gap: 2px;
+}
+.dot {
+  display: inline-block;
+  width: 9px;
+  height: 9px;
+  border-radius: 50%;
+  margin-right: 6px;
+}
+.shareUrl {
+  display: flex;
+  gap: 8px;
+}
+.shareUrl input {
+  flex: 1;
+  min-width: 0;
+}
+.danger {
+  color: #b42318;
+}
+
+.tools {
+  display: flex;
+  gap: 8px;
+  margin-left: auto;
+}

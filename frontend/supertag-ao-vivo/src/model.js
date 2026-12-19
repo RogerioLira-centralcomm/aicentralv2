@@ -1,6 +1,8 @@
 // Turns the Ao vivo API (/live) into the model the Supervisão screens draw: pages and results as nodes, origins as
 // sources, each visit as events on a clock in seconds. Pure functions: no fetch, no Vue, so it runs in node tests.
 
+import { flowPlan, followed } from "./flow.js";
+
 export const ACTIVE_SECONDS = 90; // "on the site now", same as the server
 export const MAX_PAGES = 8; // pages of their own on the map and the funnel; the rest are "Outras páginas"
 export const OTHER = "other";
@@ -78,7 +80,7 @@ export function indexer() {
  * Build the site and its visits from one /live reading.
  * `t0` is the epoch second the screen clock counts from; `index` keeps each visit's avatar between readings.
  */
-export function buildModel(data, { t0, index, site: info = {} }) {
+export function buildModel(data, { t0, index, site: info = {}, flow = null }) {
   // Whole seconds: the funnel lanes (`at % limit`) and "Atividade agora" compare seconds, not milliseconds.
   const seconds = (iso) => Math.floor(new Date(iso).getTime() / 1000 - t0);
   const people = data.sessions || [];
@@ -86,7 +88,8 @@ export function buildModel(data, { t0, index, site: info = {} }) {
     Object.entries(data.pages || {}).map(([path, card]) => [path, card?.title]),
   );
 
-  // The busiest pages get a node; the others share one.
+  // The pages of the site's flow when it has one; else the busiest pages seen, the others sharing one node.
+  const plan = flowPlan(flow, info.domain || data.site?.host);
   const views = new Map();
   for (const s of people)
     for (const step of s.steps || [])
@@ -97,12 +100,14 @@ export function buildModel(data, { t0, index, site: info = {} }) {
   const top = [...views.keys()]
     .sort((a, b) => views.get(b) - views.get(a) || a.localeCompare(b))
     .slice(0, MAX_PAGES);
-  const pages = new Map(
-    top.map((key) => [
-      key,
-      { id: key, name: pageName(key, titles[key]), path: key, type: "Página" },
-    ]),
-  );
+  const pages =
+    plan?.pageByKey ??
+    new Map(
+      top.map((key) => [
+        key,
+        { id: key, name: pageName(key, titles[key]), path: key, type: "Página" },
+      ]),
+    );
   // Two pages with one title (a site that repeats its name in <title>) are told apart by their address.
   const named = new Map();
   for (const node of pages.values())
@@ -115,7 +120,12 @@ export function buildModel(data, { t0, index, site: info = {} }) {
     path: "Demais endereços",
     type: "Página",
   };
-  const pageNode = (path) => pages.get(pageKey(path)) || other;
+  let usedOther = false;
+  const pageNode = (path) => {
+    const found = pages.get(pageKey(path));
+    if (!found) usedOther = true;
+    return found || other;
+  };
 
   // Results seen in this reading, with the page where each happens most.
   const outcomeCounts = new Map();
@@ -136,7 +146,8 @@ export function buildModel(data, { t0, index, site: info = {} }) {
           seconds: step.seconds ?? null,
         });
       } else if (step.signal && OUTCOMES[step.signal]) {
-        const base = OUTCOMES[step.signal];
+        const base = { ...OUTCOMES[step.signal] };
+        base.name = plan?.goals.get(base.id)?.name ?? base.name;
         const node = { ...base, page: page.id };
         const counts = outcomeCounts.get(base.id) || new Map();
         counts.set(page.id, (counts.get(page.id) || 0) + 1);
@@ -175,9 +186,15 @@ export function buildModel(data, { t0, index, site: info = {} }) {
     const page = [...counts.keys()].sort((a, b) => counts.get(b) - counts.get(a))[0];
     outcomes[base.id] = { ...base, page };
   }
+  // A goal of the flow is on the board even before anyone reaches it, under the name the flow gives it.
+  for (const [id, goal] of plan?.goals ?? []) {
+    const base = Object.values(OUTCOMES).find((item) => item.id === id);
+    if (!base) continue;
+    outcomes[id] = { ...base, ...outcomes[id], name: goal.name };
+  }
   const nodes = [
     ...pages.values(),
-    ...(people.length && views.size > top.length ? [other] : []),
+    ...((plan ? usedOther : people.length && views.size > top.length) ? [other] : []),
     ...Object.values(outcomes),
   ];
   const visits = sessions.filter(Boolean);
@@ -198,7 +215,23 @@ export function buildModel(data, { t0, index, site: info = {} }) {
     .map((key) => key.split("\n"));
   // The main funnel: the busiest entry page to each result seen, through the most common walk that reaches one.
   const toResult = journeys.find((ids) => outcomes[ids.at(-1)]);
-  const funnels = toResult ? [{ name: "Até um resultado", steps: toResult }] : [];
+  const nameOf = (id) => nodes.find((node) => node.id === id)?.name || id;
+  let funnels = toResult ? [{ name: "Até um resultado", steps: toResult }] : [];
+  if (plan) {
+    // The paths the flow draws, the most followed first; with nobody on them yet, the flow's own order.
+    const ranked = plan.paths
+      .filter((path) => path.steps.every((id) => nodes.some((node) => node.id === id)))
+      .map((path) => ({
+        steps: path.steps,
+        reached: followed(visits, path.steps),
+        entered: followed(visits, path.steps.slice(0, 1)),
+      }))
+      .sort((a, b) => b.reached - a.reached || b.entered - a.entered || a.steps.length - b.steps.length);
+    funnels = ranked.slice(0, 12).map((path) => ({
+      name: path.steps.map(nameOf).join(" → "),
+      steps: path.steps,
+    }));
+  }
   if (!journeys.length && !funnels.length && nodes.length)
     funnels.push({ name: "Entrada", steps: [nodes[0].id] });
 
@@ -212,6 +245,7 @@ export function buildModel(data, { t0, index, site: info = {} }) {
       journeys,
       funnels,
       outcomes,
+      flow: plan ? { name: plan.name, entry: plan.entry, next: plan.next } : null,
     },
     sessions: visits,
     sources: dedupe(visits.map(({ badge, letter, name, color }) => ({ badge, letter, name, color }))),

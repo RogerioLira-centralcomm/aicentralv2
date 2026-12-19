@@ -21,7 +21,8 @@ ACTIVE_SECONDS = 90          # "on the site now": same window as the flow monito
 WINDOWS = {5: 5, 15: 15, 30: 30, 60: 60}   # minutes of recent sessions the list can show
 # Longer windows: the sessions of the period, paged, for the list and the replay (presence "online" only means something
 # in the minute windows). 'yesterday' is the São Paulo calendar day before today.
-LONG_WINDOWS = {'1d': 'Último dia', 'yesterday': 'Ontem', '7d': 'Última semana', '30d': 'Último mês'}
+LONG_WINDOWS = {'6h': 'Últimas 6 horas', 'today': 'Hoje', '1d': 'Último dia', 'yesterday': 'Ontem', '7d': 'Última semana',
+                '30d': 'Último mês'}
 PAGE_SIZE = 300
 
 
@@ -34,6 +35,11 @@ def window_bounds(key, now):
             end = local.replace(hour=0, minute=0, second=0, microsecond=0)
             start = end - timedelta(days=1)
             return start.astimezone(timezone.utc), end.astimezone(timezone.utc), LONG_WINDOWS[key], 1440
+        if key == '6h':
+            return now - timedelta(hours=6), now, LONG_WINDOWS[key], 360
+        if key == 'today':
+            start = day_start(now)
+            return start, now, LONG_WINDOWS[key], max(61, int((now - start).total_seconds() // 60))
         days = {'1d': 1, '7d': 7, '30d': 30}[key]
         return now - timedelta(days=days), now, LONG_WINDOWS[key], days * 1440
     minutes = WINDOWS[int(key)]
@@ -403,6 +409,33 @@ def live_snapshot(site, client_id, minutes, screen_url=None, window=None, offset
         pages=pages, sessions=people, robots=robots, truncated=len(grouped) >= MAX_SESSIONS)
 
 
+FLOW_NODE_FIELDS = ('id', 'type', 'kind', 'stage', 'title', 'path', 'host', 'x', 'y', 'isEntry', 'status', 'event_name')
+
+
+def flow_payload(rows):
+    """The published flow of a site as the Supervisão screen draws it: its pages, goals and the paths between them.
+    `rows` come newest first; the flow someone built wins over the automatic "Jornada observada" one."""
+    chosen = next((row for row in rows if not str(row['name']).startswith('Jornada observada')), rows[0] if rows else None)
+    if not chosen:
+        return {'flow': None, 'nodes': [], 'edges': []}
+    config = chosen.get('config') or {}
+    nodes = [{key: node[key] for key in FLOW_NODE_FIELDS if key in node} for node in config.get('nodes', [])
+             if node.get('id') and node.get('type')]
+    known = {node['id'] for node in nodes}
+    edges = [{'from': edge['from'], 'to': edge['to']} for edge in config.get('edges', [])
+             if edge.get('from') in known and edge.get('to') in known]
+    return {'flow': {'id': str(chosen['id']), 'name': chosen['name'], 'revision': chosen['published_revision']},
+            'nodes': nodes, 'edges': edges}
+
+
+def site_flow(site_id, client_id):
+    rows = _rows('''SELECT f.id,f.name,f.published_revision,v.config FROM cadu_reports_flow_registry f
+        JOIN cadu_reports_flow_versions v ON v.flow_id=f.id AND v.revision=f.published_revision
+        WHERE f.client_id=%s AND f.site_id=%s AND f.status='published'
+        ORDER BY f.published_at DESC NULLS LAST,f.updated_at DESC LIMIT 20''', (client_id, str(site_id)))
+    return flow_payload(rows)
+
+
 # What the Supervisão screen counts as a result: a conversion closes the visit, the other signals show interest.
 CONFIRMED_SIGNALS = ('conversion', 'form')
 INTEREST_SIGNALS = ('signup', 'whatsapp', 'contact')
@@ -480,10 +513,20 @@ def register(bp):
         version = int(bundle.stat().st_mtime) if bundle.exists() else 0
         response = make_response(render_template(
             'cadu_connect/ao_vivo.html', site=site, client_id=selected['client_id'], asset_version=version,
+            csrf=session['family_csrf'], can_edit=selected['role'] != 'viewer',
             sites=[{'id': str(row['id']), 'name': row['label'] or row['allowed_host'], 'domain': row['allowed_host']}
                    for row in sites]))
         response.headers['Cache-Control'] = 'no-store'
         return response
+
+    @bp.get('/api/v2/reports/supertag/sites/<uuid:site_id>/live/flow')
+    @login_required_api
+    def supertag_site_live_flow(site_id):
+        """The site's published flow (pages, goals, paths): what the funnel and the map of Ao vivo are drawn from."""
+        selected = _selection()
+        if not _rows('SELECT 1 FROM cadu_reports_supertag_sites WHERE id=%s AND client_id=%s', (str(site_id), selected['client_id'])):
+            abort(404)
+        return jsonify(site_flow(site_id, selected['client_id']))
 
     @bp.get('/api/v2/reports/supertag/sites/<uuid:site_id>/live/day')
     @login_required_api

@@ -10,7 +10,7 @@
 <body>
   {# Ao vivo in Vue, its own screen for monitoring; the rest of Reports is the React app. #}
   <div id="app" data-site-id="{{ site.id }}" data-client-id="{{ client_id }}"
-       data-sites="{{ sites|tojson|forceescape }}" data-reports-url="/connect/app/journey"></div>
+       data-sites="{{ sites|tojson|forceescape }}" data-csrf="{{ csrf }}" data-can-edit="{{ '1' if can_edit else '' }}" data-reports-url="/connect/app/journey"></div>
   <script type="module" src="{{ url_for('static', filename='cadu_connect/ao_vivo/app.js') }}?v={{ asset_version }}"></script>
 </body>
 </html>

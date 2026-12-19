@@ -9,6 +9,8 @@ const subset = ref("cohort");
 
 import Mark from "./Mark.vue";
 import Alerts from "./Alerts.vue";
+import RobotsPanel from "./RobotsPanel.vue";
+import ShareLink from "./ShareLink.vue";
 const alertsEnabled = ref(localStorage.getItem("supertag-alerts") !== "off");
 watch(alertsEnabled, (value) =>
   localStorage.setItem("supertag-alerts", value ? "on" : "off"),
@@ -25,6 +27,10 @@ import {
   page as screen,
   start,
   LAG,
+  PERIODS,
+  replay,
+  openReplay,
+  closeReplay,
 } from "./sites";
 import { ACTIVE_SECONDS } from "./model.js";
 const REPLAY_SECONDS = 3600;
@@ -416,11 +422,44 @@ function choose(id) {
   );
 }
 const now = performance.now();
-function switchMode(isLive) {
-  live.value = isLive;
+// Replay speeds: seconds of the site per second of screen. Long periods need bigger steps to be watchable.
+const activityPeak = computed(() =>
+  Math.max(1, ...replay.buckets.map((b) => b.visits)),
+);
+const speeds = computed(() =>
+  !replay.active
+    ? [1, 2, 4, 8]
+    : replay.duration > 7200
+      ? [60, 300, 900, 3600, 14400]
+      : [1, 4, 15, 60, 300],
+);
+// Where the slider starts: the period chosen, or the hour before the moment a live board was paused.
+const rangeStart = computed(() =>
+  replay.active ? 0 : end.value - REPLAY_SECONDS,
+);
+const span = computed(() =>
+  replay.active ? replay.duration : REPLAY_SECONDS,
+);
+async function chooseReplay(window) {
+  const duration = await openReplay(window);
+  if (duration == null) return;
+  clear();
+  selected.value = "";
+  live.value = false;
+  end.value = duration;
+  time.value = 0;
+  speed.value =
+    speeds.value.find((v) => duration / v <= 120) ?? speeds.value.at(-1);
   playing.value = true;
+}
+function switchMode(isLive) {
+  if (!isLive) return chooseReplay(replay.window);
+  closeReplay();
+  live.value = true;
+  playing.value = true;
+  speed.value = 1;
   end.value = 12 + Math.floor((performance.now() - now) / 1000);
-  time.value = end.value - (isLive ? 0 : 600);
+  time.value = end.value;
 }
 watch(index, () => {
   navigation.value = null;
@@ -443,7 +482,7 @@ const historyEvents = computed(() => {
   // Every result of the last hour read from the site, newest first.
   for (const s of allVisits()) {
     for (const { node, at } of s.outcomes) {
-      if (at <= historyAt.value && at > historyAt.value - REPLAY_SECONDS)
+      if (at <= historyAt.value && at > historyAt.value - span.value)
         records.push({ s, at, node, type: node.type, name: node.name });
     }
   }
@@ -491,6 +530,12 @@ const nextSteps = computed(() =>
     }))
     .filter((step) => step.count),
 );
+const panel = ref("");
+const panelDialog = ref();
+function openPanel(name) {
+  panel.value = name;
+  panelDialog.value.showModal();
+}
 const flowDialog = ref();
 const edge = ref(null);
 const sourceFilter = ref("");
@@ -568,7 +613,8 @@ function pause() {
     playing.value = false;
     return;
   }
-  if (time.value >= end.value) time.value = end.value - 600;
+  if (time.value >= end.value)
+    time.value = replay.active ? 0 : end.value - 600;
   playing.value = !playing.value;
 }
 </script>
@@ -604,6 +650,10 @@ function pause() {
   <main>
     <div class="bar">
       <h1>Supervisão de acessos</h1>
+      <div class="tools">
+        <button @click="openPanel('robots')">Robôs</button>
+        <button @click="openPanel('share')">Compartilhar</button>
+      </div>
       <div class="tabs">
         <button :class="{ active: live }" @click="switchMode(true)">
           Ao vivo</button
@@ -1141,16 +1191,54 @@ function pause() {
           >
             {{ playing ? "Pausar" : "Reproduzir" }}</button><template
             v-if="!live"
-            ><input
-              aria-label="Linha do tempo"
-              type="range"
-              :min="end - REPLAY_SECONDS"
-              :max="end"
-              step=".05"
-              v-model.number="time"
-              @input="playing = false"
-            /><select aria-label="Velocidade" v-model="speed">
-              <option v-for="v in [1, 2, 4, 8]" :value="v">
+            ><select
+              aria-label="Período do replay"
+              :value="replay.window"
+              :disabled="replay.loading"
+              @change="chooseReplay($event.target.value)"
+            >
+              <option v-for="[value, label] in PERIODS" :value="value">
+                {{ label }}
+              </option></select
+            ><div class="timeline">
+              <div v-if="replay.active" class="activity" aria-hidden="true">
+                <i
+                  v-for="(bucket, n) in replay.buckets"
+                  :key="n"
+                  :class="{
+                    confirmed: bucket.confirmed,
+                    signal: !bucket.confirmed && bucket.signals,
+                  }"
+                  :style="{
+                    height:
+                      Math.max(
+                        bucket.visits ? 8 : 0,
+                        (bucket.visits / activityPeak) * 100,
+                      ) + '%',
+                  }"
+                ></i>
+              </div>
+              <input
+                aria-label="Linha do tempo"
+                type="range"
+                :min="rangeStart"
+                :max="end"
+                :step="replay.active ? 1 : 0.05"
+                v-model.number="time"
+                @input="playing = false"
+              />
+            </div>
+            <small class="when">{{ clock(time) }}</small>
+            <small v-if="replay.loading">Lendo o período…</small>
+            <small v-else-if="replay.error" class="bad">{{ replay.error }}</small>
+            <small v-else-if="replay.active"
+              >{{ replay.count.toLocaleString("pt-BR") }} visitas<template
+                v-if="replay.truncated"
+              >
+                (as mais recentes)</template
+              ></small
+            ><select aria-label="Velocidade" v-model="speed">
+              <option v-for="v in speeds" :value="v">
                 {{ v }}×
               </option></select
             ><button @click="switchMode(true)">Voltar ao vivo</button></template
@@ -1175,7 +1263,7 @@ function pause() {
           <button @click="historyDialog.close()">Fechar</button>
         </div>
         <small
-          >{{ site.domain }} · {{ clock(historyAt - REPLAY_SECONDS) }} –
+          >{{ site.domain }} · {{ clock(historyAt - span) }} –
           {{ clock(historyAt) }}</small
         >
         <div class="bar">
@@ -1219,6 +1307,24 @@ function pause() {
       </div>
     </dialog>
     <SessionTrace ref="trace" />
+    <dialog
+      class="eventDrawer"
+      ref="panelDialog"
+      aria-labelledby="panel-title"
+      @click.self="panelDialog.close()"
+      @close="panel = ''"
+    >
+      <div class="drawerTop">
+        <div class="bar">
+          <h2 id="panel-title">
+            {{ panel === "robots" ? "Robôs e vindos de IA" : "Link público" }}
+          </h2>
+          <button @click="panelDialog.close()">Fechar</button>
+        </div>
+      </div>
+      <RobotsPanel v-if="panel === 'robots'" :open="panel === 'robots'" />
+      <ShareLink v-else-if="panel === 'share'" :open="panel === 'share'" />
+    </dialog>
     <dialog ref="flowDialog" aria-labelledby="flows-title">
       <div class="bar">
         <h2 id="flows-title">

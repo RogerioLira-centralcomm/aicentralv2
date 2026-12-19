@@ -9,6 +9,8 @@ export const page = {
   clientId: boot.clientId,
   sites: JSON.parse(boot.sites || "[]"),
   reportsUrl: boot.reportsUrl || "/connect/app",
+  csrf: boot.csrf || "",
+  canEdit: !!boot.canEdit,
 };
 const REFRESH_MS = 10000;
 const DAY_REFRESH_MS = 60000;
@@ -35,6 +37,34 @@ export const sources = reactive([]);
 export const status = reactive({ loaded: false, error: "", updatedAt: null, day: null });
 const visits = shallowRef([]);
 const index = indexer();
+let flow = null; // the site's published flow, read once: what the funnel and the map are drawn from
+
+// Replay of a past period: its own visits and its own clock (second 0 is the start of the period).
+export const PERIODS = [
+  ["15", "15 min"],
+  ["30", "30 min"],
+  ["60", "1 hora"],
+  ["6h", "6 horas"],
+  ["today", "Hoje"],
+  ["yesterday", "Ontem"],
+  ["7d", "7 dias"],
+  ["30d", "30 dias"],
+];
+const PAGE_SIZE = 300; // sessions per reading of the server
+const MAX_READS = 10;
+export const replay = reactive({
+  active: false,
+  loading: false,
+  error: "",
+  window: "60",
+  label: "",
+  duration: 0,
+  count: 0,
+  truncated: false,
+  buckets: [],
+});
+const replayVisits = shallowRef([]);
+let replayT0 = 0;
 
 const api = (path) =>
   `/connect/api/v2/reports/supertag/sites/${page.siteId}/${path}${path.includes("?") ? "&" : "?"}client_id=${encodeURIComponent(page.clientId)}`;
@@ -46,7 +76,36 @@ async function read(path) {
   return response.json();
 }
 
+/** Reads any endpoint of this site (robots, share link…). */
+export const get = read;
+
+/** Writes to this site's endpoints: the create and revoke calls of the public link. */
+export async function send(method, path, body) {
+  const response = await fetch(api(path), {
+    method,
+    credentials: "same-origin",
+    headers: {
+      Accept: "application/json",
+      "Content-Type": "application/json",
+      "X-CSRF-Token": page.csrf,
+    },
+    body: body ? JSON.stringify(body) : undefined,
+  });
+  const data = await response.json().catch(() => ({}));
+  if (!response.ok) throw new Error(data.error || data.description || data.message || "Não foi possível salvar.");
+  return data;
+}
+
+async function loadFlow() {
+  try {
+    flow = await read("live/flow");
+  } catch {
+    flow = null; // without it the screen draws the pages people were seen on
+  }
+}
+
 async function refresh() {
+  if (replay.active) return;
   try {
     const data = await read("live?window=60");
     if (!synced && data.generated_at) {
@@ -54,7 +113,7 @@ async function refresh() {
       T0 += Date.parse(data.generated_at) / 1000 - Date.now() / 1000;
       synced = true;
     }
-    const model = buildModel(data, { t0: T0, index, site: info });
+    const model = buildModel(data, { t0: T0, index, site: info, flow });
     Object.assign(sites[0], model.site);
     sources.splice(0, sources.length, ...model.sources);
     visits.value = model.sessions;
@@ -78,28 +137,105 @@ let started = false;
 export function start() {
   if (started || !page.siteId) return;
   started = true;
-  refresh();
+  loadFlow().then(refresh);
   refreshDay();
   setInterval(() => document.visibilityState === "visible" && refresh(), REFRESH_MS);
   setInterval(() => document.visibilityState === "visible" && refreshDay(), DAY_REFRESH_MS);
   document.addEventListener("visibilitychange", () => document.visibilityState === "visible" && refresh());
 }
 
+const shown = () => (replay.active ? replayVisits.value : visits.value);
+
 /** Visits online at second `t` (or, with `departed`, the ones that had left by then). */
 export function snapshot(_site, t, departed = false) {
-  return at(visits.value, t, departed);
+  return at(shown(), t, departed);
 }
 
 /** Every visit read, whatever its time: the history of results. */
 export function allVisits() {
-  return visits.value;
+  return shown();
 }
 
-export const clock = (t) =>
-  new Date((T0 + t) * 1000).toLocaleTimeString("pt-BR", {
-    timeZone: "America/Sao_Paulo",
-    hour12: false,
-  });
+/** Time of day of screen second `t`; long periods also say the day. */
+export const clock = (t) => {
+  const date = new Date(((replay.active ? replayT0 : T0) + t) * 1000);
+  const zone = { timeZone: "America/Sao_Paulo" };
+  const time = date.toLocaleTimeString("pt-BR", { ...zone, hour12: false });
+  return replay.active && replay.duration > 86400
+    ? `${date.toLocaleDateString("pt-BR", { ...zone, day: "2-digit", month: "2-digit" })} ${time}`
+    : time;
+};
+
+/** Visits started and results reached along the period: the shape of the day under the slider. */
+export function activity(visitList, duration, size = 72) {
+  const buckets = Array.from({ length: size }, () => ({ visits: 0, signals: 0, confirmed: 0 }));
+  const place = (second) =>
+    buckets[Math.max(0, Math.min(size - 1, Math.floor((second / Math.max(1, duration)) * size)))];
+  for (const visit of visitList) {
+    place(visit.start).visits += 1;
+    for (const { node, at: second } of visit.outcomes)
+      place(second)[node.type === "Conversão" ? "confirmed" : "signals"] += 1;
+  }
+  return buckets;
+}
+
+/** Reads every page of a period, newest first, up to MAX_READS pages. A page holds PAGE_SIZE rows of people and
+ * robots together, so a page is full when the server says `truncated`, not when it has PAGE_SIZE people. */
+async function readPeriod(window) {
+  let first = null;
+  const sessions = [];
+  const seen = new Set();
+  for (let reads = 0; reads < MAX_READS; reads += 1) {
+    const data = await read(`live?window=${window}&offset=${reads * PAGE_SIZE}`);
+    first ??= data;
+    for (const session of data.sessions || [])
+      if (!seen.has(session.session_id)) {
+        seen.add(session.session_id);
+        sessions.push(session);
+      }
+    if (!data.truncated) return { ...first, sessions, truncated: false };
+  }
+  return { ...first, sessions, truncated: true };
+}
+
+/** Opens the replay of a period (the minute windows and the long ones); the funnel and the map follow it. */
+export async function openReplay(window = "60") {
+  replay.loading = true;
+  replay.error = "";
+  replay.window = window;
+  try {
+    const data = await readPeriod(window);
+    const start = Date.parse(data.window_start) / 1000;
+    const finish = Date.parse(data.window_end) / 1000;
+    // A period too busy to read whole shows its most recent visits: the slider starts where they do.
+    const firstSeen = Math.min(...data.sessions.map((s) => Date.parse(s.started_at) / 1000));
+    replayT0 = Math.floor(data.truncated && Number.isFinite(firstSeen) ? Math.max(start, firstSeen) : start);
+    const model = buildModel(data, { t0: replayT0, index, site: info, flow });
+    replayVisits.value = model.sessions;
+    Object.assign(sites[0], model.site);
+    sources.splice(0, sources.length, ...model.sources);
+    replay.label = data.window_label || "";
+    replay.duration = Math.max(60, Math.floor(finish - replayT0));
+    replay.count = model.sessions.length;
+    replay.truncated = data.truncated;
+    replay.buckets = activity(model.sessions, replay.duration);
+    replay.active = true;
+    return replay.duration;
+  } catch (error) {
+    replay.error = error.message;
+    return null;
+  } finally {
+    replay.loading = false;
+  }
+}
+
+/** Back to the live board: the next reading redraws it. */
+export function closeReplay() {
+  if (!replay.active) return;
+  replay.active = false;
+  replayVisits.value = [];
+  refresh();
+}
 
 /** Today's totals (São Paulo day), from the server; zero until the first reading. */
 export function dailyTotals() {

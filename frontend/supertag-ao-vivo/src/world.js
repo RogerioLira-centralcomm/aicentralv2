@@ -91,7 +91,7 @@ export function departingActors(sessions, time) {
     const progress = elapsed / 3.2;
     result.push({
       ...session,
-      i: session.i + 1000,
+      i: session.i + 1e9, // same look as +1000, but never the number of a real visit
       leaving: true,
       walking: true,
       progress,
@@ -193,8 +193,21 @@ export function startWorld(host, read) {
       group.rotation.z = swing * 0.065;
       head.rotation.x = walking ? 0.06 + Math.abs(swing) * 0.12 : 0.15;
     }
-    for (const [id, { group }] of avatars)
-      group.visible = state.some((actor) => actor.i === id);
+    // A screen left open for days meets thousands of visits: an avatar not drawn for a minute is freed.
+    const shown = new Set(state.map((actor) => actor.i));
+    const stamp = performance.now();
+    for (const [id, avatar] of avatars) {
+      avatar.group.visible = shown.has(id);
+      if (shown.has(id)) avatar.seen = stamp;
+      else if (stamp - (avatar.seen ?? stamp) > 60000) {
+        scene.remove(avatar.group);
+        avatar.group.traverse(({ geometry, material }) => {
+          geometry?.dispose();
+          material?.dispose();
+        });
+        avatars.delete(id);
+      }
+    }
     renderer.render(scene, camera);
   });
   return () => {

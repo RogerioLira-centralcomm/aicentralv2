@@ -73,6 +73,12 @@ test("pages that share a title are named by their address", () => {
   assert.deepEqual(site.nodes.map((n) => n.name), ["Rede · Sobre", "Rede · Contato"]);
 });
 
+test("steps are whole seconds, so lanes and 'agora' compare the same numbers", () => {
+  const odd = visit("w1", "direct", [["/cbm", 1.4], ["/unidades", 2.6]]);
+  const { sessions } = buildModel({ sessions: [odd] }, { t0: T0 + 0.25, index: indexer() });
+  assert.ok(sessions[0].events.every((e) => Number.isInteger(e.at)));
+});
+
 test("page names", () => {
   assert.equal(pageKey("/CBM/?x=1"), "/cbm");
   assert.equal(pageName("/processo-seletivo"), "Processo seletivo");

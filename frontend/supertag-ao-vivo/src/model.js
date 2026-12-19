@@ -71,7 +71,8 @@ export function indexer() {
  * `t0` is the epoch second the screen clock counts from; `index` keeps each visit's avatar between readings.
  */
 export function buildModel(data, { t0, index, site: info = {} }) {
-  const seconds = (iso) => new Date(iso).getTime() / 1000 - t0;
+  // Whole seconds: the funnel lanes (`at % limit`) and "Atividade agora" compare seconds, not milliseconds.
+  const seconds = (iso) => Math.floor(new Date(iso).getTime() / 1000 - t0);
   const people = data.sessions || [];
   const titles = Object.fromEntries(
     Object.entries(data.pages || {}).map(([path, card]) => [path, card?.title]),

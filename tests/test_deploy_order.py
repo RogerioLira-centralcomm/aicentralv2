@@ -106,6 +106,19 @@ def _runner():
     return module
 
 
+class _FakeLedger:
+    """Registro em memória: os testes nunca abrem conexão (o .env local aponta para o banco de produção)."""
+
+    def __init__(self, applied=None):
+        self.applied, self.recorded = dict(applied or {}), {}
+
+    def record(self, key, digest):
+        self.recorded[key] = digest
+
+    def close(self):
+        pass
+
+
 def _run_with_order(tmp_path, monkeypatch, *, v2_installed):
     runner = _runner()
     order = tmp_path / 'ORDER.txt'
@@ -113,6 +126,7 @@ def _run_with_order(tmp_path, monkeypatch, *, v2_installed):
     monkeypatch.setattr(runner, 'ORDER_FILE', order)
     monkeypatch.setattr(runner, 'missing_files', lambda steps, root=None: [])
     monkeypatch.setattr(runner, 'reports_v2_installed', lambda: v2_installed)
+    monkeypatch.setattr(runner, 'open_ledger', lambda: _FakeLedger())
     ran = []
     monkeypatch.setattr(runner.subprocess, 'run', lambda cmd, cwd=None: ran.append(cmd[1]) or type('R', (), {'returncode': 0})())
     assert runner.main([]) == 0
@@ -147,3 +161,71 @@ def test_frontend_is_built_before_the_service_stops_when_requirements_change():
 
 def test_deploy_reports_how_long_the_site_was_down():
     assert 'SERVICE_STOPPED_AT=$SECONDS' in SCRIPT and 'fora do ar por' in SCRIPT
+
+
+def _ledger_case(tmp_path, monkeypatch, applied_from=None, force=False):
+    runner = _runner()
+    (tmp_path / 'migrations').mkdir()
+    for name in ('a.py', 'b.py'):
+        (tmp_path / 'migrations' / name).write_text(f'print("{name}")\n')
+    (tmp_path / 'migrations' / 'x.sql').write_text('SELECT 1;\n')
+    order = tmp_path / 'ORDER.txt'
+    order.write_text('migrations/a.py\nmigrations/run.py x.sql\nmigrations/b.py\nmigrations/a.py\n')
+    (tmp_path / 'migrations' / 'run.py').write_text('pass\n')
+    monkeypatch.setattr(runner, 'ROOT', tmp_path)
+    monkeypatch.setattr(runner, 'ORDER_FILE', order)
+    monkeypatch.setattr(runner, 'missing_files', lambda steps, root=None: [])
+    if force:
+        monkeypatch.setenv('FORCE_MIGRATIONS', '1')
+    else:
+        monkeypatch.delenv('FORCE_MIGRATIONS', raising=False)
+    ledger = _FakeLedger(applied_from)
+    monkeypatch.setattr(runner, 'open_ledger', lambda: ledger)
+    ran = []
+    monkeypatch.setattr(runner.subprocess, 'run', lambda cmd, cwd=None: ran.append(' '.join(cmd[1:])) or type('R', (), {'returncode': 0})())
+    # step_digest lê os arquivos a partir de ROOT; o padrão do parâmetro foi fixado na importação.
+    original = runner.step_digest
+    monkeypatch.setattr(runner, 'step_digest', lambda step, root=None: original(step, tmp_path))
+    assert runner.main([]) == 0
+    return runner, ran, ledger, tmp_path
+
+
+def test_applied_steps_are_skipped_and_new_ones_run(tmp_path, monkeypatch):
+    _runner_module, ran, ledger, root = _ledger_case(tmp_path, monkeypatch)
+    # Primeira vez: tudo roda e tudo fica anotado, inclusive a segunda ocorrência de a.py com chave própria.
+    assert ran == ['migrations/a.py', 'migrations/run.py x.sql', 'migrations/b.py', 'migrations/a.py']
+    assert set(ledger.recorded) == {'migrations/a.py', 'migrations/run.py x.sql', 'migrations/b.py', 'migrations/a.py #2'}
+    applied = dict(ledger.recorded)
+    # Segunda vez, nada mudou: nada roda.
+    (root / 'ORDER.txt').unlink()
+    import shutil
+    shutil.rmtree(root / 'migrations')
+    _r, ran, _l, root = _ledger_case(tmp_path, monkeypatch, applied_from=applied)
+    assert ran == []
+
+
+def test_a_changed_sql_reruns_only_its_step(tmp_path, monkeypatch):
+    _r, _ran, ledger, root = _ledger_case(tmp_path, monkeypatch)
+    applied = dict(ledger.recorded)
+    import shutil
+    (root / 'ORDER.txt').unlink()
+    shutil.rmtree(root / 'migrations')
+    # Recria o cenário e finge que o .sql anotado era outro.
+    _r, ran, _l, root = _ledger_case(tmp_path, monkeypatch, applied_from={**applied, 'migrations/run.py x.sql': 'outro'})
+    assert ran == ['migrations/run.py x.sql']
+
+
+def test_force_migrations_runs_everything(tmp_path, monkeypatch):
+    _r, _ran, ledger, root = _ledger_case(tmp_path, monkeypatch)
+    applied = dict(ledger.recorded)
+    import shutil
+    (root / 'ORDER.txt').unlink()
+    shutil.rmtree(root / 'migrations')
+    _r, ran, _l, _root = _ledger_case(tmp_path, monkeypatch, applied_from=applied, force=True)
+    assert len(ran) == 4
+
+
+def test_frontend_build_waits_for_each_screen_and_installs_a_changed_lockfile():
+    script = (ROOT / 'build_frontend_fast.sh').read_text()
+    assert 'wait "$pid"' in script and '\nwait\n' not in script
+    assert 'logs/.cache-root.sha256' in script and 'FRONTEND_JOBS' in script

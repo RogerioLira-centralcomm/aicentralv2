@@ -9,7 +9,7 @@ import copy
 import threading
 import time
 
-from flask import current_app
+from flask import current_app, has_app_context
 
 FRESH_SECONDS = 60
 STALE_SECONDS = 15 * 60
@@ -49,7 +49,7 @@ def _refresh_later(key, compute):
 
 def remembered(key, compute, fresh=FRESH_SECONDS, stale=STALE_SECONDS):
     """compute() through the cache; ``compute`` must not read the request (it may run in a background thread)."""
-    if current_app.testing:
+    if not has_app_context() or current_app.testing:
         return compute()   # tests stub queries per case: a reading kept from another case would leak into this one
     with _lock:
         hit = _cache.get(key)

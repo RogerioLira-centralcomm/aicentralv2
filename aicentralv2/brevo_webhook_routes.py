@@ -74,7 +74,35 @@ def receive_brevo_webhook():
         except Exception:
             logger.warning("Webhook Brevo: evento não aplicado ao lead.", exc_info=True)
             _rollback()
+        try:
+            _registrar_optout_brevo(event)
+        except Exception:
+            logger.warning("Webhook Brevo: descadastro não registrado no opt-out.", exc_info=True)
+            _rollback()
     return jsonify({"success": True, "received": len(events)}), 200
+
+
+_EVENTOS_OPTOUT_BREVO = {"unsubscribed": "descadastro", "spam": "marcou como spam"}
+
+
+def _registrar_optout_brevo(event):
+    """Descadastro ou spam vindo da Brevo entra no opt-out, mesmo quando não veio de uma campanha nossa."""
+    nome = str(event.get("event") or "").strip().lower()
+    email = str(event.get("email") or "").strip().lower()
+    if nome not in _EVENTOS_OPTOUT_BREVO or "@" not in email:
+        return
+    from .db import get_db
+
+    conn = get_db()
+    with conn.cursor() as cursor:
+        cursor.execute(
+            """
+            INSERT INTO cadu_lead_optout (canal, valor, motivo, origem) VALUES ('email', %s, %s, 'brevo')
+            ON CONFLICT (canal, valor) DO NOTHING
+            """,
+            [email, _EVENTOS_OPTOUT_BREVO[nome]],
+        )
+    conn.commit()
 
 
 def _rollback():

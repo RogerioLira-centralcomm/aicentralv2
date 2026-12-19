@@ -27,7 +27,7 @@ def main():
     args = parser.parse_args()
 
     from aicentralv2 import create_app, db as db_mod
-    from aicentralv2.services.brevo_contatos_sync import LISTAS_EXECUTIVO, sincronizar, tamanhos_das_listas
+    from aicentralv2.services.brevo_contatos_sync import LISTAS_EXECUTIVO, coletar_desejado, sincronizar, tamanhos_das_listas
     from aicentralv2.services.brevo_service import LISTA_USUARIOS_ATIVOS, BrevoService
 
     app = create_app()
@@ -35,10 +35,12 @@ def main():
         service = BrevoService()
         listas = sorted(LISTAS_EXECUTIVO | {LISTA_USUARIOS_ATIVOS})
         antes = tamanhos_das_listas(service, listas)
+        # Lê o banco e fecha a conexão antes das chamadas à Brevo, que podem demorar e deixariam a conexão ociosa.
         with psycopg.connect(**db_mod.get_db_config()) as conn:
             conn.read_only = True
             with conn.cursor() as cur:
-                resultado = sincronizar(cur, service, aplicar=args.apply)
+                coletado = coletar_desejado(cur)
+        resultado = sincronizar(None, service, aplicar=args.apply, coletado=coletado)
         saida = {"listas_antes": antes, **resultado}
         if args.apply:
             saida["listas_depois"] = tamanhos_das_listas(service, listas)

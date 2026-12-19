@@ -28,6 +28,7 @@ import threading
 import time
 from dataclasses import dataclass, field
 from typing import Any, Callable, Dict, Iterable, List, Optional, Set
+from urllib.parse import quote
 
 import requests
 
@@ -46,6 +47,8 @@ STATUS_LEAD_FORA = ("nao_qualificado", "fechado_ganho")
 INTERVALO_MINIMO = 120  # segundos entre duas sincronias automáticas
 CONFERENCIA_BREVO = 1800  # mesmo sem mudança no banco, confere a Brevo a cada 30 min
 LIMITE_SAIDAS_AUTOMATICAS = 40  # acima disso a sincronia automática não tira ninguém; use o script
+BLOQUEIO_TTL = 24 * 3600  # o status de bloqueio na Brevo é reconsultado no máximo uma vez por dia
+_bloqueio_cache: Dict[str, tuple] = {}  # e-mail -> (bloqueado?, quando consultou)
 
 LISTAS_EXECUTIVO: Set[int] = {
     lid for listas in BREVO_LISTAS_CONTATOS_VENDEDOR.values() for lid in listas.values()
@@ -250,6 +253,37 @@ def _incluir(service: BrevoService, d: Desejado, listas: List[int]) -> Optional[
     return f"{resp.status_code} {resp.text[:200]}"
 
 
+def bloqueados_na_brevo(service: BrevoService, emails: Iterable[str]) -> Set[str]:
+    """E-mails bloqueados na Brevo COM motivo registrado (bounce, descadastro ou spam).
+
+    Bloqueio sem nenhum evento registrado na Brevo não conta: esses contatos seguem aptos.
+    Consulta cada contato na Brevo, com cache de BLOQUEIO_TTL segundos. Se uma consulta falhar,
+    levanta erro em vez de adivinhar: a sincronia não tira nem inclui ninguém nessa rodada.
+    """
+    agora = time.time()
+    bloqueados: Set[str] = set()
+    for email in emails:
+        cache = _bloqueio_cache.get(email)
+        if cache and agora - cache[1] < BLOQUEIO_TTL:
+            if cache[0]:
+                bloqueados.add(email)
+            continue
+        resp = requests.get(f"{BREVO_API_URL}/contacts/{quote(email, safe='')}", headers=service._headers, timeout=30)
+        if resp.status_code == 404:
+            _bloqueio_cache[email] = (False, agora)
+            continue
+        if not resp.ok:
+            raise RuntimeError(f"Brevo: consulta de bloqueio falhou ({resp.status_code})")
+        corpo = resp.json()
+        tem_motivo = any(v for v in (corpo.get("statistics") or {}).values())
+        bloqueado = bool(corpo.get("emailBlacklisted")) and tem_motivo
+        _bloqueio_cache[email] = (bloqueado, agora)
+        if bloqueado:
+            bloqueados.add(email)
+        time.sleep(0.05)
+    return bloqueados
+
+
 def tamanhos_das_listas(service: BrevoService, listas: Iterable[int]) -> Dict[int, int]:
     out = {}
     for lid in listas:
@@ -265,10 +299,16 @@ def sincronizar(cursor, service: Optional[BrevoService] = None, *, aplicar: bool
     if not service._api_key:
         return {"pulado": "sem chave da Brevo"}
     desejado, optout = coletado or coletar_desejado(cursor)
+    desejado = dict(desejado)  # não mexe no retrato que quem chamou ainda usa
+    # Bloqueado na Brevo (bounce, descadastro, spam) não recebe campanha: não entra nem fica nas listas.
+    bloqueados = bloqueados_na_brevo(service, list(desejado))
+    for email in bloqueados:
+        desejado.pop(email, None)
     listas = sorted(LISTAS_EXECUTIVO | {LISTA_USUARIOS_ATIVOS})
     membros = {lid: membros_da_lista(service, lid) for lid in listas}
     plano = montar_plano(desejado, membros, optout)
-    resultado: Dict[str, Any] = {"contatos_no_banco": len(desejado), "plano": plano.resumo()}
+    resultado: Dict[str, Any] = {"contatos_no_banco": len(desejado), "bloqueados_na_brevo": len(bloqueados),
+                                 "plano": plano.resumo()}
     saidas = sum(len(v) for v in plano.remover.values())
     if limite_saidas is not None and saidas > limite_saidas:
         # Trava contra leitura incompleta do banco esvaziar as listas: só inclui, não tira.

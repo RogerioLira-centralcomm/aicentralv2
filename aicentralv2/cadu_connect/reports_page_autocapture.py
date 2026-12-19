@@ -1,5 +1,9 @@
 """Automatic phone captures for the pages people look at: the base flow's pages and the heatmap's.
 
+OFF unless REPORTS_AUTO_CAPTURE=1. The screens use the captures that already exist (Página 360, flow cards, manual
+"Capturar"); new ones are taken only when someone asks. Decided 2026-12-18: the pages are already monitored, so
+paying for screenshots nobody asked for makes no sense. The rules below apply only when the variable turns it on.
+
 The same capture serves the heatmap, Página 360, the base flow and Ao vivo (see reports_page_captures). Rules:
 
 * a page without a capture is captured once, in the background, paid by the signed-in person's client (viewers and
@@ -181,11 +185,10 @@ def _work(app, store, site_id, host, todo, actor, device=DEVICE, run=None):
 
 
 def enabled():
-    """On in production (gunicorn). Off in tests and on a `flask run` dev server, whose captures would be paid by a real
-    client but kept only on the developer's disk; REPORTS_AUTO_CAPTURE=1/0 forces either way."""
-    forced = os.environ.get('REPORTS_AUTO_CAPTURE')
-    if forced in ('0', '1'):
-        return forced == '1'
+    """Only with REPORTS_AUTO_CAPTURE=1, and never in tests or on a `flask run` dev server (whose captures would be paid
+    by a real client but kept only on the developer's disk). By default the screens reuse existing captures only."""
+    if os.environ.get('REPORTS_AUTO_CAPTURE') != '1':
+        return False
     return not current_app.testing and os.environ.get('FLASK_RUN_FROM_CLI') != 'true'
 
 

@@ -66,3 +66,16 @@ def test_one_run_per_site_across_workers(tmp_path):
     again = auto._claim_run(store, 'site:mobile')
     assert again is not None
     again.close()
+
+
+def test_automatic_captures_are_off_unless_asked_for(monkeypatch):
+    """Screens reuse the captures that exist; nothing new is paid for unless REPORTS_AUTO_CAPTURE=1."""
+    from flask import Flask
+    from aicentralv2.cadu_connect import reports_page_autocapture as auto
+    app = Flask(__name__)
+    monkeypatch.delenv('REPORTS_AUTO_CAPTURE', raising=False)
+    monkeypatch.delenv('FLASK_RUN_FROM_CLI', raising=False)
+    with app.app_context():
+        assert auto.enabled() is False
+        monkeypatch.setenv('REPORTS_AUTO_CAPTURE', '1')
+        assert auto.enabled() is True

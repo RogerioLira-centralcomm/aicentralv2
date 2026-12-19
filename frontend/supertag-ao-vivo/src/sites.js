@@ -15,7 +15,9 @@ const DAY_REFRESH_MS = 60000;
 // The screen's clock: second 12 is the moment the page opened, as in the prototype; real events sit around it.
 // The board runs LAG seconds behind the site, so a step read up to 10 s late still walks on screen.
 export const LAG = 15;
-export const T0 = Date.now() / 1000 - 12 - LAG;
+// Live binding: the first reading moves it by the difference between this computer's clock and the server's.
+export let T0 = Date.now() / 1000 - 12 - LAG;
+let synced = false;
 
 const info = page.sites.find((s) => s.id === page.siteId) || { id: page.siteId };
 const empty = {
@@ -47,6 +49,11 @@ async function read(path) {
 async function refresh() {
   try {
     const data = await read("live?window=60");
+    if (!synced && data.generated_at) {
+      // Steps are stamped by the server: a clock minutes off would hide the newest ones or show them late.
+      T0 += Date.parse(data.generated_at) / 1000 - Date.now() / 1000;
+      synced = true;
+    }
     const model = buildModel(data, { t0: T0, index, site: info });
     Object.assign(sites[0], model.site);
     sources.splice(0, sources.length, ...model.sources);

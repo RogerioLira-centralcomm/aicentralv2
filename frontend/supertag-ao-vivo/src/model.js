@@ -53,8 +53,16 @@ export function pageName(path, title) {
 }
 
 export function originOf(session) {
-  const [badge, color] = ORIGINS[session.origin] || ["O", "#7f56d9"];
-  return { badge, color, name: session.origin_label || "Outra origem" };
+  const known = ORIGINS[session.origin];
+  const label = session.origin_label || "Outra origem";
+  // `badge` names the origin (it keys map nodes and alerts): the icon letter for the known ones, the origin itself for
+  // the others, so two unlisted origins never share a node. `letter` is what a circle shows.
+  return {
+    badge: known ? known[0] : `o:${session.origin || label}`,
+    letter: known ? known[0] : label.slice(0, 2),
+    color: known ? known[1] : "#7f56d9",
+    name: label,
+  };
 }
 
 /** Stable small number per visit: picks the avatar's look and keys it in the 3D scene. */
@@ -206,13 +214,13 @@ export function buildModel(data, { t0, index, site: info = {} }) {
       outcomes,
     },
     sessions: visits,
-    sources: dedupe(visits.map(({ badge, name, color }) => ({ badge, name, color }))),
+    sources: dedupe(visits.map(({ badge, letter, name, color }) => ({ badge, letter, name, color }))),
   };
 }
 
 function dedupe(items) {
   const seen = new Map();
-  for (const item of items) if (!seen.has(item.name)) seen.set(item.name, item);
+  for (const item of items) if (!seen.has(item.badge)) seen.set(item.badge, item);
   return [...seen.values()].sort((a, b) => a.name.localeCompare(b.name));
 }
 

@@ -271,7 +271,7 @@ onUnmounted(() => {
       v-if="fallback"
       class="backup"
       :style="{ left: actors[0].x + '%', top: actors[0].y + '%' }"
-      >{{ session.badge }}</span
+      >{{ session.letter }}</span
     >
   </div>
 </template>

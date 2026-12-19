@@ -115,7 +115,7 @@ onUnmounted(() => dispose?.());
       :title="s.name + ' · ' + s.id"
       @click="$emit(s.leaving ? 'inspect-exit' : 'select', s.id)"
     >
-      <HeadMark :actor="s" /><b v-if="fallback">{{ s.badge }}</b
+      <HeadMark :actor="s" /><b v-if="fallback">{{ s.letter }}</b
       ><span v-if="s.selected && !s.leaving">{{ s.id }}</span>
     </button>
   </div>

@@ -59,6 +59,15 @@ test("beyond the busiest pages, visits share Outras páginas", () => {
   assert.equal(sessions.filter((s) => s.events[0].node.id === "other").length, 2);
 });
 
+test("two origins outside the list keep separate nodes", () => {
+  const a = visit("u1", "chatgpt", [["/cbm", 0]], { origin_label: "ChatGPT" });
+  const b = visit("u2", "bing", [["/cbm", 1]], { origin_label: "Bing" });
+  const { sessions, sources } = buildModel({ sessions: [a, b] }, { t0: T0, index: indexer() });
+  assert.notEqual(sessions[0].badge, sessions[1].badge);
+  assert.equal(sources.length, 2);
+  assert.equal(sessions[0].letter, "Ch");
+});
+
 test("an empty reading draws nothing", () => {
   const { site, sessions } = buildModel({ sessions: [] }, { t0: T0, index: indexer() });
   assert.deepEqual([site.nodes, sessions, site.funnels], [[], [], []]);

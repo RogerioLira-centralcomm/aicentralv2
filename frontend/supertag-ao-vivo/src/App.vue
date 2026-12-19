@@ -28,6 +28,13 @@ import {
 } from "./sites";
 import { ACTIVE_SECONDS } from "./model.js";
 const REPLAY_SECONDS = 3600;
+const STALE_SECONDS = 30;
+const wall = ref(Date.now());
+const stale = computed(() =>
+  feed.loaded && feed.updatedAt && wall.value - feed.updatedAt > STALE_SECONDS * 1000
+    ? Math.round((wall.value - feed.updatedAt) / 1000)
+    : 0,
+);
 start();
 function openSite(event) {
   location.href = "/connect/ao-vivo/" + event.target.value;
@@ -540,6 +547,7 @@ onMounted(() => {
     const stamp = performance.now(),
       delta = (stamp - prev) / 1000;
     prev = stamp;
+    wall.value = Date.now();
     if (live.value) time.value = 12 + (stamp - now) / 1000;
     else if (playing.value) {
       time.value = Math.min(end.value, time.value + speed.value * delta);
@@ -567,11 +575,13 @@ function pause() {
 <template>
   <header>
     <a class="brand" :href="screen.reportsUrl">Super Tag</a
-    ><span class="demo" :class="{ failed: feed.error }">{{
+    ><span class="demo" :class="{ failed: feed.error || stale }">{{
       feed.error ||
-      (feed.loaded
-        ? "Ao vivo · " + LAG + " s de atraso"
-        : "Carregando acessos…")
+      (stale
+        ? "Sem atualizar há " + duration(stale) + " · os dados podem estar velhos"
+        : feed.loaded
+          ? "Ao vivo · " + LAG + " s de atraso"
+          : "Carregando acessos…")
     }}</span>
     <div class="spacer"></div>
     <button

@@ -52,6 +52,14 @@ small {
   display: block;
   line-height: 1.45;
 }
+/* Dados parados ou leitura com erro: precisa chamar a atenção de quem só olha a tela de longe. */
+.demo.failed {
+  color: #b42318;
+  font-weight: 600;
+}
+html.dark .demo.failed {
+  color: #ffb4a8;
+}
 .spacer {
   flex: 1;
 }

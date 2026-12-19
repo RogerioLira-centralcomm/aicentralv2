@@ -371,7 +371,7 @@ onUnmounted(() => {
         :aria-label="'Seguir ' + s.id"
         @click="emit('select', s.id)"
       >
-        <HeadMark :actor="s" /><b v-if="fallback">{{ s.badge }}</b
+        <HeadMark :actor="s" /><b v-if="fallback">{{ s.letter }}</b
         ><span v-if="s.selected">{{ s.id }}</span>
       </button>
     </template>

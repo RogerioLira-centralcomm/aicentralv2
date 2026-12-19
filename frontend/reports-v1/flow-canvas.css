@@ -306,3 +306,9 @@
 .flow-origins-rail__head b,.flow-origins-rail ul li>span{flex-shrink:0}
 .reports-flow-designer .flow-origins-rail ul button{appearance:none;border:0;background:none;box-shadow:none;padding:0;margin:0;min-width:0;min-height:0;height:auto;flex:1 1 auto;text-align:left;font:inherit;border-radius:0}
 .reports-main .reports-flow-designer .flow-origins-rail ul li>button{border:0!important;background:transparent!important;box-shadow:none!important;outline-offset:1px}
+/* Origins rail: the origin's icon before its name, all on one centred line; the bar in the origin's colour. */
+.flow-origins-rail__head{align-items:center}
+.flow-origins-rail__head>span:not(.flow-base-origin-icon){flex:1 1 auto;min-width:0}
+.flow-origins-rail__head>.flow-base-origin-icon{flex:0 0 20px;overflow:visible}
+.flow-origins-rail>ol>li{border-left:3px solid var(--origin,#2554eb)}
+.flow-origins-rail__bar b{background:var(--origin,#2554eb)!important}

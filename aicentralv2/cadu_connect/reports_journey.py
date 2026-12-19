@@ -1032,5 +1032,17 @@ def register(bp):
         scope = {'client': selected['client_id'], 'since': since, 'until': until, 'pages': PAGES_LIMIT, 'site': site, 'customer': customer}
         sql = _HEATMAP_PAGES_SQL.replace('{device}', HEATMAP_DEVICES[device]).replace(
             '{site}', _narrowing(site, customer))
-        return jsonify(window=_window_json(since, until, days), device=device, pages=heatmap_pages(_rows(sql, scope)),
+        pages = heatmap_pages(_rows(sql, scope))
+        # The most clicked pages get their capture by themselves (once, then weekly only if the page changed).
+        from .reports_page_autocapture import auto_capture
+        by_site = {}
+        for page in pages:
+            by_site.setdefault((page['site_id'], page['host']), []).append(page['path'])
+        pending = set()
+        for (site_id, host), paths in by_site.items():
+            pending.update((site_id, path) for path in auto_capture(selected, site_id, host, paths[:10],
+                                                                    device='desktop' if device == 'desktop' else 'mobile'))
+        for page in pages:
+            page['capture_pending'] = (page['site_id'], page['path']) in pending
+        return jsonify(window=_window_json(since, until, days), device=device, pages=pages,
                        cost_tokens=capture_cost_tokens(selected['client_id']))

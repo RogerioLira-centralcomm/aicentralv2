@@ -2,7 +2,8 @@ import React, {useEffect, useLayoutEffect, useMemo, useRef, useState} from 'reac
 import {ArrowLeft, Cursor01, Globe01, Image01, Link01, Mail01, RefreshCw01, Stars01, Users01} from '@untitledui/icons';
 import {FLOW_PLATFORMS, FlowPlatformLogo} from './FlowPlatformLogo.jsx';
 import {SharePublicLink} from './hubs/journey/SharePublicLink.jsx';
-import {json} from './reportsCommon.jsx';
+import {customerParam} from './shell/customerScope.js';
+import {json, reportUrl} from './reportsCommon.jsx';
 import {ReportsActionButton} from './ReportsActionButton.jsx';
 import {ReportsNativeSelect} from './ReportsNativeSelect.jsx';
 import './flow-base.css';
@@ -34,7 +35,7 @@ const reduced = typeof window !== 'undefined' && window.matchMedia?.('(prefers-r
 const baseUrl = (site, days) => `/connect/api/v2/reports/flow/sites/${site}/base?days=${days}`;
 
 export function layout(base, shots = true) {
-  const tall = card => card.type === 'page' && !shots ? SHOTLESS_PAGE : HEIGHT[card.type];
+  const tall = card => card.type === 'page' && (!shots || card.has_screen === false) ? SHOTLESS_PAGE : HEIGHT[card.type];
   const columns = base.columns.map(column => base.nodes.filter(node => node.column === column.key));
   const heights = columns.map(cards => cards.reduce((sum, card) => sum + tall(card) + GAP, -GAP));
   const tallest = Math.max(0, ...heights);
@@ -74,15 +75,18 @@ function Card({card, site, total, shots}) {
     </ol>
     {returning}
   </article>;
-  const shot = card.type === 'page' && shots ? site.screen(card.path) : null;
-  return <article className={`flow-base-card is-${card.type}`}>
+  const shot = card.type === 'page' && shots && card.has_screen !== false ? site.screen(card.path) : null;
+  const analysis = card.type === 'page' && site.page ? site.page(card.path) : null;
+  const Box = analysis ? 'a' : 'article';
+  return <Box className={`flow-base-card is-${card.type}${analysis ? ' is-link' : ''}`} {...(analysis ? {href: analysis, title: `Abrir a análise de ${card.path} (Páginas)`} : {})}>
     {shot && <div className="flow-base-card__shot" data-label={card.title}><img src={shot} alt="" loading="lazy" onError={event => {event.currentTarget.parentElement.classList.add('is-empty'); event.currentTarget.remove();}}/></div>}
     <strong title={card.title}>{card.title}</strong>
-    {card.type === 'page' && <code>{card.path}</code>}
+    {card.type === 'page' && <span className="flow-base-card__path"><code>{card.path}</code>{card.screen_pending && <em className="flow-base-card__pending" title="O print desta página está sendo capturado; aparece na próxima vez que o mapa abrir">capturando print</em>}</span>}
     {card.type === 'section' && <code>{n(card.page_count)} páginas</code>}
     <span className="flow-base-card__num"><b>{n(card.sessions)}</b> visitas{card.exits ? <> · <em className="is-exit">{pct(card.exits, card.sessions)} saíram</em></> : null}</span>
     {returning}
-  </article>;
+    {analysis && <span className="flow-base-card__open" aria-hidden="true">Análise da página →</span>}
+  </Box>;
 }
 
 export function Map({base, site, shots = true}) {
@@ -155,7 +159,9 @@ export function FlowBase({site, onBack, csrf, canEdit}) {
   const [days, setDays] = useState(30);
   const [shots, setShots] = useState(() => {try {return localStorage.getItem(SHOTS_KEY) !== 'off';} catch (_) {return true;}});
   const toggleShots = () => setShots(value => {try {localStorage.setItem(SHOTS_KEY, value ? 'off' : 'on');} catch (_) { /* this visit only */ } return !value;});
-  const screens = useMemo(() => ({screen: path => `/connect/api/v2/reports/supertag/sites/${site.id}/live/screen?path=${encodeURIComponent(path)}`}), [site.id]);
+  const screens = useMemo(() => ({screen: path => `/connect/api/v2/reports/supertag/sites/${site.id}/live/screen?path=${encodeURIComponent(path)}`,
+    // Keep the advertiser in the link: without it the Páginas screen falls back to another client.
+    page: path => reportUrl('pages', {site_id: site.id, path, customer: customerParam(), scope_site: site.id})}), [site.id]);
   const [state, setState] = useState({loading: true, base: null, error: ''});
   const [tick, setTick] = useState(0);
   useEffect(() => {

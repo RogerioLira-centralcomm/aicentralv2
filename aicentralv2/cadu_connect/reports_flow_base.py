@@ -293,6 +293,22 @@ def cached_base(site, days):
         return body
 
 
+def with_screens(body, client_id, site):
+    """Marks the page cards that already have a screenshot (Página 360 or a flow card), so the map draws the others
+    without an empty picture. Looks only at files on disk; never takes a new screenshot."""
+    from .reports_site_live import screen_file
+    nodes = []
+    for card in body.get('nodes', []):
+        if card.get('type') == 'page':
+            try:
+                found = screen_file(client_id, site['allowed_host'], str(site['id']), card['path']) is not None
+            except Exception:
+                found = False
+            card = {**card, 'has_screen': found}
+        nodes.append(card)
+    return {**body, 'nodes': nodes}
+
+
 def register(bp):
     @bp.get('/api/v2/reports/flow/sites/<uuid:site_id>/base')
     @login_required_api
@@ -306,4 +322,16 @@ def register(bp):
             days = int(request.args.get('days', 30))
         except ValueError:
             days = 30
-        return jsonify(cached_base(found[0], days if days in DAYS else 30))
+        body = with_screens(cached_base(found[0], days if days in DAYS else 30), selected['client_id'], found[0])
+        # Pages on the map get their phone capture by themselves (once, then weekly only if the page changed).
+        from .reports_page_autocapture import auto_capture
+        from .reports_page_captures import _safe_path
+        pages = [card['path'] for card in body['nodes'] if card.get('type') == 'page']
+        pending = set(auto_capture(selected, found[0]['id'], found[0]['allowed_host'], pages))
+        for card in body['nodes']:
+            if card.get('type') == 'page' and not card.get('has_screen'):
+                try:
+                    card['screen_pending'] = _safe_path(card['path']) in pending
+                except Exception:
+                    card['screen_pending'] = False
+        return jsonify(body)

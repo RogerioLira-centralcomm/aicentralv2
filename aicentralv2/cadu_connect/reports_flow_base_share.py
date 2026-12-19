@@ -69,7 +69,8 @@ def public_view(base):
 def _view(share):
     site = _site(share['site_id'], share['client_id'])
     days = share['days'] if share['days'] in DAYS else 30
-    return site, cached_base(site, days)
+    from .reports_flow_base import with_screens
+    return site, with_screens(cached_base(site, days), share['client_id'], site)
 
 
 def register(bp):

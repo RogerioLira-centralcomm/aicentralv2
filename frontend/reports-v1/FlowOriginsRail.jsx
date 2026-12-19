@@ -1,4 +1,5 @@
 import React from 'react';
+import {ORIGIN_COLORS, OriginIcon} from './FlowBase.jsx';
 
 /*
  * Origins of a monitored flow, in a fixed column beside the map instead of cards on it. The map then holds only the
@@ -27,7 +28,7 @@ export function originRows(config, journey) {
     return found?.sessions ?? null;
   };
   return nodes.filter(isSourceNode).map(node => ({
-    id: node.id, title: node.title || 'Origem', sessions: metrics[node.id]?.sessions ?? null, synthetic: Boolean(node.synthetic),
+    id: node.id, title: node.title || 'Origem', platform: node.source || node.platform || '', sessions: metrics[node.id]?.sessions ?? null, synthetic: Boolean(node.synthetic),
     landings: (config.edges || []).filter(edge => edge.from === node.id && titles[edge.to])
       .map(edge => ({id: edge.to, title: titles[edge.to], sessions: sessionsOf(edge)}))
       .sort((a, b) => (b.sessions || 0) - (a.sessions || 0)),
@@ -40,8 +41,8 @@ export function FlowOriginsRail({config, journey, loading, onSelectNode}) {
   return <aside className="flow-origins-rail" aria-label="Origens do tráfego">
     <header><strong>Origens</strong><small>{loading && !journey ? 'Lendo a Super Tag…' : `${n(total)} visitas chegaram`}</small></header>
     {rows.length === 0 ? <p className="flow-origins-rail__empty">Nenhuma origem ainda.</p> : <ol>
-      {rows.map(row => <li key={row.id} className={row.synthetic ? 'is-observed' : ''}>
-        <div className="flow-origins-rail__head"><span title={row.title}>{row.title}</span><b>{n(row.sessions)}</b></div>
+      {rows.map(row => <li key={row.id} className={row.synthetic ? 'is-observed' : ''} style={{'--origin': ORIGIN_COLORS[row.platform] || '#2554eb'}}>
+        <div className="flow-origins-rail__head"><OriginIcon platform={row.platform}/><span title={row.title}>{row.title}</span><b>{n(row.sessions)}</b></div>
         <i className="flow-origins-rail__bar"><b style={{width: total && row.sessions ? `${Math.max(2, 100 * row.sessions / total)}%` : 0}}/></i>
         {row.landings.length > 0 && <ul>{row.landings.slice(0, 3).map(item => <li key={item.id}>
           <button type="button" onClick={() => onSelectNode?.(item.id)} title={`Ver ${item.title} no mapa`}>→ {item.title}</button>

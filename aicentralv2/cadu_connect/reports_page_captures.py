@@ -1,7 +1,8 @@
 """Full-page reference captures that give the interaction heatmap a real picture to sit on.
 
 One capture per client, canonical page and device class (mobile, tablet, desktop), because the layouts differ. Captures
-are taken only when a person asks (they cost provider credits), never automatically, and are served through an
+are taken when a person asks or, for the base flow and heatmap pages, automatically (reports_page_autocapture: once, then
+weekly only when the page changed); they cost provider credits and are served through an
 authenticated route; the files are private.
 
 Storage sits behind ``CaptureStore``. Today it is the server's disk (like the flow previews); moving to an external

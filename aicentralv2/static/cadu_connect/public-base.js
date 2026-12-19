@@ -69,7 +69,7 @@
       box.appendChild(returning);
       return box;
     }
-    if (item.type === 'page') {
+    if (item.type === 'page' && item.has_screen !== false) {
       var shot = el('div', 'shot', item.title);
       var img = new Image();
       img.onload = function () { shot.textContent = ''; shot.style.backgroundImage = 'url("' + img.src + '")'; };
@@ -96,8 +96,9 @@
       label.style.left = x + 'px';
       stage.appendChild(label);
       base.nodes.filter(function (node) { return node.column === column.key; }).forEach(function (node) {
-        pos[node.id] = {x: x, y: y, w: CARD_W, h: HEIGHT[node.type]};
-        y += HEIGHT[node.type] + GAP;
+        var h = node.type === 'page' && node.has_screen === false ? HEIGHT.section : HEIGHT[node.type];
+        pos[node.id] = {x: x, y: y, w: CARD_W, h: h};
+        y += h + GAP;
       });
       tallest = Math.max(tallest, y);
     });

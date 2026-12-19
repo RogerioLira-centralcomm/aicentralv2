@@ -10,6 +10,9 @@ export default defineConfig({
   // errors against, and enabling the lookup only produces misleading warnings.
   build: {
     sourcemap: false,
+    // Lazy chunks (the Ao vivo 3D view) load by a relative import; Vite's preload hints would point at /assets/ at the
+    // site root, where nothing is served, and fail with 404.
+    modulePreload: false,
     emptyOutDir: false,
     cssCodeSplit: false,
     outDir: resolve('aicentralv2/static/cadu_connect/react'),

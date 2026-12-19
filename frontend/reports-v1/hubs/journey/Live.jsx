@@ -1,13 +1,17 @@
-import React, {useEffect, useMemo, useRef, useState} from 'react';
+import React, {Suspense, lazy, useEffect, useMemo, useRef, useState} from 'react';
 import {Camera01, CheckCircle, Cursor02, Download01, PauseCircle, RefreshCw01, ChevronDown, Edit05, LinkExternal01, MessageChatCircle, Phone01, PlayCircle, Zap} from '@untitledui/icons';
 import {useReportsContext} from '../../shell/context.js';
 import {apiUrl, useApi} from '../../shell/useApi.js';
 import {EmptyState, ErrorState, LoadingState} from '../../shell/primitives.jsx';
 import {number} from '../shared.jsx';
-import {json} from '../../reportsCommon.jsx';
+import {json, reportUrl} from '../../reportsCommon.jsx';
+import {customerParam} from '../../shell/customerScope.js';
 import {RobotsPanel} from './Robots.jsx';
 import {SharePublicLink} from './SharePublicLink.jsx';
 import './live.css';
+
+// Vista 3D: Three.js only loads when someone opens it.
+const LiveWorld = lazy(() => import('./LiveWorld.jsx'));
 
 /**
  * Ao vivo: people on the site as avatars inside the pages they are on (they glide when they move), and the
@@ -18,6 +22,11 @@ const REFRESH_MS = 10000;
 const STEP_MS = 850;
 const RECENT_SECONDS = 300;
 const FOLLOW_MS = 9000;
+const LONG_REFRESH_MS = 60000;
+// 60 min is the default; the long windows show the period's visits (paged) and replay them in the 3D view.
+const WINDOW_OPTIONS = [['15', '15 min'], ['30', '30 min'], ['60', '60 min'], ['1d', '1 dia'], ['yesterday', 'Ontem'], ['7d', '1 semana'], ['30d', 'Mês']];
+const LONG_WINDOWS = new Set(['1d', 'yesterday', '7d', '30d']);
+const LIST_STEP = 60;
 const MAX_ROOMS = 7;
 const SIGNAL_ICONS = {conversion: CheckCircle, signup: LinkExternal01, whatsapp: MessageChatCircle, form: Edit05, contact: Phone01};
 const SIGNAL_ROOMS = {signup: 'Foi se inscrever', whatsapp: 'No WhatsApp'};
@@ -42,6 +51,15 @@ export const ORIGIN_STYLE = {
   email: ['#ca8504', '@'], whatsapp: ['#15803d', 'W'], sms: ['#ca8504', 'T'], campaign: ['#9e77ed', 'C'],
 };
 const originStyle = session => session.bot ? ['#98a2b3', ''] : ORIGIN_STYLE[session.origin] || ['#7f56d9', 'IA'];
+const colorOf = session => originStyle(session)[0];
+/** Day heading of a visit in the long windows: Hoje, Ontem or the date. */
+const dayOf = (iso, now) => {
+  const day = new Date(iso), today = new Date(now);
+  const key = value => value.toLocaleDateString('pt-BR');
+  if (key(day) === key(today)) return 'Hoje';
+  if (key(day) === key(new Date(now - 86400000))) return 'Ontem';
+  return day.toLocaleDateString('pt-BR', {weekday: 'short', day: '2-digit', month: '2-digit'});
+};
 
 function useNow(ms = 1000) {
   const [now, setNow] = useState(() => Date.now());
@@ -189,6 +207,50 @@ function ScreensBoard({sessions, pages, now, onSelect, pageName, bursts}) {
       })}
     </>}
   </div>;
+}
+
+/**
+ * "Precisa de você": what a supervisor should look at in the window, each with one action. Read from the visits on
+ * screen: where people leave on the first page, who showed a conversion signal, which origin converts best.
+ */
+function SupervisionCards({people, pageName, site, onSignals, onOrigin}) {
+  if (people.length < 5) return null;
+  const landings = new Map();
+  people.forEach(session => {
+    const first = session.steps.find(step => step.kind === 'page_view');
+    if (!first) return;
+    const key = pageKey(first.path);
+    const entry = landings.get(key) || {path: first.path, total: 0, left: 0};
+    entry.total += 1;
+    if (session.pages <= 1 && !session.signals.length) entry.left += 1;
+    landings.set(key, entry);
+  });
+  const leak = [...landings.values()].filter(item => item.total >= 5).sort((a, b) => b.left - a.left)[0];
+  const converted = people.filter(session => session.signals.length);
+  const byOrigin = new Map();
+  people.forEach(session => {
+    const entry = byOrigin.get(session.origin_label) || {label: session.origin_label, total: 0, converted: 0};
+    entry.total += 1;
+    entry.converted += session.signals.length ? 1 : 0;
+    byOrigin.set(session.origin_label, entry);
+  });
+  const best = [...byOrigin.values()].filter(item => item.total >= 5 && item.converted).sort((a, b) => b.converted / b.total - a.converted / a.total)[0];
+  const pct = (part, whole) => `${Math.round(100 * part / Math.max(1, whole))}%`;
+  const cards = [];
+  if (leak && leak.left) cards.push({tone: leak.left / leak.total >= .6 ? 'is-warn' : '', title: 'Saída na primeira página',
+    text: <><b>{leak.left} de {leak.total}</b> pessoas que entraram por {pageName(leak.path)} saíram sem ver outra página ({pct(leak.left, leak.total)}).</>,
+    action: <a href={reportUrl('pages', {site_id: site, path: pageKey(leak.path), customer: customerParam(), scope_site: site})}>Abrir a análise da página →</a>});
+  cards.push({tone: converted.length ? 'is-good' : '', title: 'Sinais de conversão',
+    text: converted.length ? <><b>{converted.length}</b> {converted.length === 1 ? 'pessoa mostrou' : 'pessoas mostraram'} sinal de conversão ({pct(converted.length, people.length)} das visitas).</>
+      : 'Ninguém mostrou sinal de conversão nesta janela.',
+    action: converted.length ? <button type="button" onClick={onSignals}>Ver só essas pessoas</button> : null});
+  if (best) cards.push({tone: '', title: 'Origem que mais converte',
+    text: <><b>{best.label}</b>: {best.converted} de {best.total} visitas com sinal ({pct(best.converted, best.total)}).</>,
+    action: <button type="button" onClick={() => onOrigin(best.label)}>Filtrar a lista por {best.label}</button>});
+  return <section className="live-supervision" aria-label="Precisa de você">
+    <h2>Precisa de você</h2>
+    <ul>{cards.map(card => <li key={card.title} className={card.tone}><strong>{card.title}</strong><p>{card.text}</p>{card.action}</li>)}</ul>
+  </section>;
 }
 
 function OriginLegend({sessions}) {
@@ -361,22 +423,29 @@ function ShareLive({site, csrf, canEdit}) {
 
 export function Live({csrf, canEdit = false}) {
   const {scope} = useReportsContext();
-  const [minutes, setMinutes] = useState(15);
+  const [win, setWin] = useState('60');
+  const [offset, setOffset] = useState(0);
+  const [origin, setOrigin] = useState('');
+  const [limit, setLimit] = useState(LIST_STEP);
+  const [stage, setStage] = useState('screens');
+  const long = LONG_WINDOWS.has(win);
   const [selected, setSelected] = useState('');
   const [onlySignals, setOnlySignals] = useState(false);
   const [robotsOpen, setRobotsOpen] = useState(false);
   const [view, setView] = useState('people');
-  const [state, retry] = useApi(scope.site ? apiUrl(`/supertag/sites/${scope.site}/live`, {minutes}) : '');
+  const [state, retry] = useApi(scope.site ? apiUrl(`/supertag/sites/${scope.site}/live`, long ? {window: win, offset} : {minutes: win, offset}) : '');
   const now = useNow();
-  useEffect(() => {const timer = setInterval(retry, REFRESH_MS); return () => clearInterval(timer);}, [retry]);
-  useEffect(() => {setSelected('');}, [scope.site]);
+  useEffect(() => {const timer = setInterval(retry, long ? LONG_REFRESH_MS : REFRESH_MS); return () => clearInterval(timer);}, [retry, long]);
+  useEffect(() => {setSelected(''); setOffset(0);}, [scope.site]);
+  useEffect(() => {setLimit(LIST_STEP);}, [scope.site, win, offset, origin, onlySignals]);
+  const chooseWindow = value => {setWin(value); setOffset(0); setSelected('');};
   const people = state.body?.sessions || [], robots = state.body?.robots || [];
   const fresh = useFreshSignals(people);
   // Automatic follow: the focus panel walks through the people online (signals first), one every FOLLOW_MS.
   const [auto, setAuto] = useState(true);
   const [tick, setTick] = useState(0);
   const online = people.filter(session => session.active);
-  const rotation = (online.length ? online : people.slice(0, 5));
+  const rotation = long ? [] : (online.length ? online : people.slice(0, 5));
   useEffect(() => {
     if (!auto || rotation.length < 2) return undefined;
     const timer = setInterval(() => setTick(value => value + 1), FOLLOW_MS);
@@ -388,11 +457,29 @@ export function Live({csrf, canEdit = false}) {
   const body = state.body;
   const pages = body.pages || {};
   const pageName = path => nameFrom(path, pages[pageKey(path)]?.title);
-  const listed = onlySignals ? people.filter(session => session.signals.length) : people;
+  const origins = Object.entries(people.reduce((counts, session) => ({...counts, [session.origin_label]: (counts[session.origin_label] || 0) + 1}), {}))
+    .sort((a, b) => b[1] - a[1]);
+  const listed = people.filter(session => (!onlySignals || session.signals.length) && (!origin || session.origin_label === origin));
   const manual = [...people, ...robots].find(item => item.session_id === selected);
   const chosen = manual || (auto && rotation.length ? rotation[tick % rotation.length] : null);
   const pick = id => {setSelected(id); setAuto(false);};
+  // Long windows: the most recent first, under day headings; minute windows keep signals first.
   const gone = listed.filter(session => !session.active);
+  if (long) gone.sort((a, b) => Date.parse(b.last_seen_at) - Date.parse(a.last_seen_at));
+  const shownGone = gone.slice(0, limit);
+  const grouped = items => {
+    if (!long) return rows(items);
+    const days = [];
+    items.forEach(session => {
+      const day = dayOf(session.last_seen_at, now);
+      if (days[days.length - 1]?.day !== day) days.push({day, items: []});
+      days[days.length - 1].items.push(session);
+    });
+    return days.map(group => <React.Fragment key={group.day}><h3 className="live-list__day">{group.day} <span>{group.items.length}</span></h3>{rows(group.items)}</React.Fragment>);
+  };
+  const windowLabel = body.window_label || `${body.window_minutes} min`;
+  const totalPeople = body.window_totals?.people ?? body.totals.people;
+  const morePages = body.truncated, pageFrom = (body.offset || 0) + 1, pageTo = (body.offset || 0) + people.length + robots.length;
   const here = listed.filter(session => session.active);
   const rows = items => <ul>{items.map(session => <SessionRow key={session.session_id} session={session} selected={session.session_id === chosen?.session_id} onSelect={pick} now={now} pageName={pageName}/>)}</ul>;
   const missing = Object.entries(pages).filter(([, card]) => !card.image_url).map(([path]) => path);
@@ -403,43 +490,63 @@ export function Live({csrf, canEdit = false}) {
     </div>
     <ShareLive key={scope.site} site={scope.site} csrf={csrf} canEdit={canEdit}/></div>
     {view === 'people' && <div className="live-summary" role="status">
-      <span><b>{number(body.totals.people_active)}</b> online agora</span>
-      <span><b>{number(body.totals.people)}</b> pessoas em {body.window_minutes} min</span>
+      {!long && <span><b>{number(body.totals.people_active)}</b> online agora</span>}
+      <span><b>{number(totalPeople)}</b> {long ? 'visitas de pessoas' : 'pessoas'} {long ? `· ${windowLabel.toLowerCase()}` : `em ${windowLabel}`}</span>
       <button type="button" className={`live-summary__signal${onlySignals ? ' is-on' : ''}`} aria-pressed={onlySignals} onClick={() => setOnlySignals(value => !value)}>
         <b>{number(body.totals.people_with_signal)}</b> com sinal de conversão</button>
       <span><b>{number(body.totals.people_returning || 0)}</b> voltaram</span>
       <button type="button" className={`live-summary__robots${view === 'robots' ? ' is-on' : ''}`} onClick={() => setView('robots')}><b>{number(body.totals.robots)}</b> robôs agrupados</button>
-      <label>Janela <select value={minutes} onChange={event => setMinutes(Number(event.target.value))}>{[5, 15, 30, 60].map(value => <option key={value} value={value}>{value} min</option>)}</select></label>
-      <small>Atualiza a cada 10 s{state.loading ? ' · atualizando…' : ''}</small>
+      <label>Janela <select value={win} onChange={event => chooseWindow(event.target.value)}>{WINDOW_OPTIONS.map(([value, label]) => <option key={value} value={value}>{label}</option>)}</select></label>
+      <small>{long ? 'Atualiza a cada 1 min' : 'Atualiza a cada 10 s'}{state.loading ? ' · atualizando…' : ''}</small>
     </div>}
-    {view === 'robots' ? <RobotsPanel site={scope.site}/> : <div className="live-columns">
-      <aside className="live-list" aria-label="Pessoas">
-        {!listed.length && <p className="live-note">{onlySignals ? 'Ninguém com sinal de conversão nesta janela.' : 'Ninguém navegou no site nesta janela.'}</p>}
+    {view === 'robots' ? <RobotsPanel site={scope.site}/> : <div className={`live-columns${long || stage === '3d' ? ' is-wide' : ''}`}>
+      <aside className={`live-list${gone.length > 20 ? ' is-dense' : ''}`} aria-label="Pessoas">
+        {origins.length > 1 && <div className="live-list__filter">
+          <select value={origin} onChange={event => setOrigin(event.target.value)} aria-label="Filtrar por origem">
+            <option value="">Todas as origens · {people.length}</option>
+            {origins.map(([label, count]) => <option key={label} value={label}>{label} · {count}</option>)}</select></div>}
+        {!listed.length && <p className="live-note">{onlySignals ? 'Ninguém com sinal de conversão nesta janela.' : origin ? 'Ninguém dessa origem nesta janela.' : 'Ninguém navegou no site nesta janela.'}</p>}
         {here.length > 0 && <><h2 className="is-online"><i/>Online agora <span>{here.length}</span></h2>{rows(here)}</>}
-        {gone.length > 0 && <><h2>Já saíram <span>{gone.length}</span></h2>{rows(gone)}</>}
+        {gone.length > 0 && <><h2>{long ? 'Visitas' : 'Já saíram'} <span>{gone.length}</span></h2>{grouped(shownGone)}</>}
+        {gone.length > shownGone.length && <button type="button" className="live-list__more" onClick={() => setLimit(value => value + LIST_STEP * 2)}>
+          Mostrar mais {Math.min(LIST_STEP * 2, gone.length - shownGone.length)} de {gone.length - shownGone.length}</button>}
+        {(morePages || offset > 0) && <div className="live-list__pages">
+          <span>Sessões {number(pageFrom)}–{number(pageTo)}{body.window_totals ? ` de ${number(body.window_totals.sessions)}` : ''}</span>
+          <div>{offset > 0 && <button type="button" onClick={() => setOffset(value => Math.max(0, value - (body.page_size || 300)))}>← Mais recentes</button>}
+            {morePages && <button type="button" onClick={() => setOffset(value => value + (body.page_size || 300))}>Mais antigas →</button>}</div></div>}
         {robots.length > 0 && !onlySignals && <div className="live-robots">
           <button type="button" className="live-robots__toggle" aria-expanded={robotsOpen} onClick={() => setRobotsOpen(open => !open)}>
             <Zap size={16}/> Robôs <span>{robots.length}</span><ChevronDown size={16} className={robotsOpen ? 'is-open' : ''}/></button>
           {robotsOpen && rows(robots)}
           <small className="live-note">Robôs declarados e navegadores automatizados são marcados na coleta; “sem sinais de pessoa” são sessões com 3 ou mais páginas sem rolagem, clique nem tempo ativo. Acessos ao /admin são da equipe do site e não aparecem.</small>
         </div>}
-        {body.truncated && <small className="live-note">Mostrando as 300 sessões mais recentes.</small>}
       </aside>
       <div className="live-main">
+        <SupervisionCards people={people} pageName={pageName} site={scope.site} onSignals={() => setOnlySignals(true)} onOrigin={setOrigin}/>
         {chosen && <SessionDetail key={chosen.session_id} session={chosen} now={now} pageName={pageName} follow={manual
           ? <button type="button" className="live-button is-primary" onClick={() => {setSelected(''); setAuto(true);}}><PlayCircle size={16}/> Seguir automático</button>
           : <button type="button" className="live-button" onClick={() => setAuto(value => !value)}>{auto ? <><PauseCircle size={16}/> Pausar</> : <><PlayCircle size={16}/> Seguir automático</>}</button>}
           label={manual ? 'Acompanhando' : auto ? `Seguindo ao vivo · ${(tick % Math.max(1, rotation.length)) + 1} de ${rotation.length}` : 'Pausado'}/>}
-        <section className="live-stage" aria-label="Agora no site">
-          <header className="live-stage__head"><div><h2>Agora no site</h2>
-            <p>Cada tela é uma página; as bolinhas são as pessoas nela, na cor da origem. Clique numa pessoa para acompanhar.</p></div>
-            {canEdit && <CaptureScreens site={scope.site} missing={missing} csrf={csrf} onDone={retry}/>}</header>
+        <section className="live-stage" aria-label={long ? 'Replay da janela' : 'Agora no site'}>
+          <header className="live-stage__head"><div><h2>{long ? `Replay · ${windowLabel}` : 'Agora no site'}</h2>
+            <p>{long ? 'As visitas da janela andando pelo site, em velocidade acelerada. Cada ilha é uma página; os bonequinhos são as pessoas, na cor da origem.'
+              : stage === '3d' ? 'Cada ilha é uma página; os bonequinhos são as pessoas nela, na cor da origem. Clique numa pessoa para acompanhar.'
+                : 'Cada tela é uma página; as bolinhas são as pessoas nela, na cor da origem. Clique numa pessoa para acompanhar.'}</p></div>
+            <div className="live-stage__tools">
+              {!long && <div className="live-views is-small" role="tablist" aria-label="Como ver">
+                <button type="button" role="tab" aria-selected={stage === 'screens'} onClick={() => setStage('screens')}>Telas</button>
+                <button type="button" role="tab" aria-selected={stage === '3d'} onClick={() => setStage('3d')}>Vista 3D</button></div>}
+              {canEdit && !long && stage === 'screens' && <CaptureScreens site={scope.site} missing={missing} csrf={csrf} onDone={retry}/>}</div></header>
           <OriginLegend sessions={people}/>
-          <ScreensBoard sessions={people} pages={pages} now={now} onSelect={pick} pageName={pageName} bursts={fresh.bursts}/>
+          {long || stage === '3d'
+            ? <Suspense fallback={<LoadingState rows={3} label="Montando a vista 3D…"/>}>
+              <LiveWorld key={long ? `replay:${win}:${offset}` : 'live'} sessions={people} pages={pages} pageName={pageName} colorOf={colorOf} onSelect={pick}
+                selectedId={chosen?.session_id} live={!long} windowStart={body.window_start} windowEnd={body.window_end}/></Suspense>
+            : <ScreensBoard sessions={people} pages={pages} now={now} onSelect={pick} pageName={pageName} bursts={fresh.bursts}/>}
         </section>
       </div>
       <aside className="live-signals" aria-label="Conversões ao vivo">
-        <h2>Conversões ao vivo <span>{body.totals.people_with_signal}</span></h2>
+        <h2>{long ? 'Conversões da janela' : 'Conversões ao vivo'} <span>{body.totals.people_with_signal}</span></h2>
         <RisingSignals sessions={people} now={now} onSelect={pick} pageName={pageName} fresh={fresh.keys}/>
       </aside>
     </div>}

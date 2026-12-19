@@ -19,6 +19,26 @@ from .reports_v1 import _rows, _selection
 
 ACTIVE_SECONDS = 90          # "on the site now": same window as the flow monitor
 WINDOWS = {5: 5, 15: 15, 30: 30, 60: 60}   # minutes of recent sessions the list can show
+# Longer windows: the sessions of the period, paged, for the list and the replay (presence "online" only means something
+# in the minute windows). 'yesterday' is the São Paulo calendar day before today.
+LONG_WINDOWS = {'1d': 'Último dia', 'yesterday': 'Ontem', '7d': 'Última semana', '30d': 'Último mês'}
+PAGE_SIZE = 300
+
+
+def window_bounds(key, now):
+    """(start, end, label, minutes) of a window key: '60' (minutes) or one of LONG_WINDOWS."""
+    if key in LONG_WINDOWS:
+        if key == 'yesterday':
+            from zoneinfo import ZoneInfo
+            local = now.astimezone(ZoneInfo('America/Sao_Paulo'))
+            end = local.replace(hour=0, minute=0, second=0, microsecond=0)
+            start = end - timedelta(days=1)
+            return start.astimezone(timezone.utc), end.astimezone(timezone.utc), LONG_WINDOWS[key], 1440
+        days = {'1d': 1, '7d': 7, '30d': 30}[key]
+        return now - timedelta(days=days), now, LONG_WINDOWS[key], days * 1440
+    minutes = WINDOWS[int(key)]
+    # A few minutes past now: a browser clock slightly ahead must not hide the latest step.
+    return now - timedelta(minutes=minutes), now + timedelta(minutes=5), f'{minutes} min', minutes
 MAX_SESSIONS = 300
 MAX_STEPS = 40
 # A session that loads several pages for this long with no sign of a person (heartbeat, scroll, click, leave) is suspect.
@@ -311,17 +331,19 @@ def _neg(iso):
     return -datetime.fromisoformat(iso).timestamp()
 
 
-def live_snapshot(site, client_id, minutes, screen_url=None):
+def live_snapshot(site, client_id, minutes, screen_url=None, window=None, offset=0):
     """Who is on the site in the last `minutes`: people and robots with their paths, and the pages they are on.
 
     `screen_url(query)` builds the address of a page's small screenshot; the public view passes its own.
     """
     now = datetime.now(timezone.utc)
+    start, end, label, minutes = window_bounds(window or str(minutes), now)
+    offset = max(0, int(offset or 0))
     # Sessions seen in the window, read whole (up to 12 hours back) so each path starts at the landing page.
     events = _rows('''WITH recent AS (
             SELECT session_id,MAX(occurred_at) AS last_at FROM cadu_reports_supertag_events
-            WHERE site_id=%s AND occurred_at>=%s AND expires_at>NOW()
-            GROUP BY session_id ORDER BY last_at DESC LIMIT %s
+            WHERE site_id=%s AND occurred_at>=%s AND occurred_at<%s AND expires_at>NOW()
+            GROUP BY session_id ORDER BY last_at DESC LIMIT %s OFFSET %s
         )
         SELECT e.id,e.session_id,e.visitor_id,e.event_kind,e.event_name,e.page_path,e.referrer_host,e.occurred_at,
             e.viewport_width,e.attribution->>'utm_source' AS utm_source,e.attribution->>'utm_campaign' AS utm_campaign,
@@ -330,9 +352,10 @@ def live_snapshot(site, client_id, minutes, screen_url=None):
             e.event_data->>'channel' AS channel,e.event_data->>'title' AS title,NULLIF(e.event_data->>'duration_ms','')::int AS duration_ms,
             e.event_data->>'depth' AS depth,e.event_data->>'el_label' AS el_label,e.event_data->>'file_ext' AS file_ext
         FROM cadu_reports_supertag_events e JOIN recent r USING (session_id)
-        WHERE e.site_id=%s AND e.occurred_at>=%s AND e.expires_at>NOW()
+        WHERE e.site_id=%s AND e.occurred_at>=%s AND e.occurred_at<%s AND e.expires_at>NOW()
         ORDER BY e.session_id,e.occurred_at,e.id''',
-        (str(site['id']), now - timedelta(minutes=minutes), MAX_SESSIONS, str(site['id']), now - timedelta(hours=12)))
+        (str(site['id']), start, end, MAX_SESSIONS, offset, str(site['id']), min(start, now - timedelta(hours=12)) if minutes <= 60
+         else start - timedelta(hours=12), end))
     grouped = {}
     for event in events:
         grouped.setdefault(event['session_id'], []).append(event)
@@ -352,10 +375,26 @@ def live_snapshot(site, client_id, minutes, screen_url=None):
         _returning_cache[row['session_id']] = (now.timestamp(), row['returning'])
     for row in people:
         row['returning'] = _returning_cache[row['session_id']][1]
-    pages = page_cards(events, [row['current_path'] for row in people], client_id, site['allowed_host'], str(site['id']),
-                     screen_url)
+    # Screens for where people are now and for the most visited pages (the rooms of the 3D view).
+    visited = {}
+    for row in people:
+        for step in row['steps']:
+            if step['kind'] == 'page_view':
+                visited[page_key(step['path'])] = visited.get(page_key(step['path']), 0) + 1
+    busiest = sorted(visited, key=lambda path: -visited[path])[:14]
+    pages = page_cards(events, [row['current_path'] for row in people] + busiest, client_id, site['allowed_host'],
+                       str(site['id']), screen_url)
+    long_window = minutes > 60
+    # The whole window, beyond the page of sessions listed: how many visits (people and robots) it had.
+    all_sessions = _rows('''SELECT COUNT(DISTINCT session_id) AS sessions,
+            COUNT(DISTINCT session_id) FILTER (WHERE COALESCE(event_data->>'bot','')='') AS people
+        FROM cadu_reports_supertag_events WHERE site_id=%s AND occurred_at>=%s AND occurred_at<%s AND expires_at>NOW()''',
+        (str(site['id']), start, end))[0] if long_window or len(grouped) >= MAX_SESSIONS or offset else None
     return dict(
-        generated_at=now.isoformat(), window_minutes=minutes, active_seconds=ACTIVE_SECONDS,
+        generated_at=now.isoformat(), window_minutes=minutes, window_label=label, window_start=start.isoformat(),
+        window_end=end.isoformat(), long_window=long_window, offset=offset, page_size=MAX_SESSIONS,
+        window_totals={'sessions': int(all_sessions['sessions']), 'people': int(all_sessions['people'])} if all_sessions else None,
+        active_seconds=ACTIVE_SECONDS,
         site={'id': str(site['id']), 'host': site['allowed_host']},
         totals={'people': len(people), 'people_active': sum(row['active'] for row in people),
                 'people_with_signal': sum(bool(row['signals']) for row in people),
@@ -386,8 +425,20 @@ def register(bp):
         if not site:
             abort(404)
         site = site[0]
+        window = request.args.get('window', '').strip()
         try:
-            minutes = WINDOWS[int(request.args.get('minutes', 15))]
+            offset = max(0, min(int(request.args.get('offset', 0)), 30000))
+        except ValueError:
+            offset = 0
+        if window in LONG_WINDOWS:
+            # Long windows read a lot and change slowly: one reading per site, window and page for a minute.
+            from .reports_swr import remembered
+            client_id = selected['client_id']
+            return jsonify(remembered(('live', str(site['id']), window, offset),
+                                      lambda: live_snapshot(site, client_id, 1440, window=window, offset=offset),
+                                      fresh=60, stale=300))
+        try:
+            minutes = WINDOWS[int(window or request.args.get('minutes', 60))]
         except (TypeError, ValueError, KeyError):
-            abort(400, description='Use uma janela de 5, 15, 30 ou 60 minutos.')
-        return jsonify(live_snapshot(site, selected['client_id'], minutes))
+            abort(400, description='Use uma janela de 5, 15, 30 ou 60 minutos, 1 dia, ontem, 1 semana ou 1 mês.')
+        return jsonify(live_snapshot(site, selected['client_id'], minutes, offset=offset))

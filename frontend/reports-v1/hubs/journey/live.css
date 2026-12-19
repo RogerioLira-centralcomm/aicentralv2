@@ -281,3 +281,33 @@
 .live-server-setup__code pre,.live-server-setup__code pre code{white-space:pre!important;display:block}
 .live-server-setup__code pre{width:100%;box-sizing:border-box}
 .live-bots__hint{overflow-wrap:anywhere}
+/* Many visits: an origin filter, day headings, denser rows, "show more" and pages of 300 sessions. */
+.live-list__filter{position:sticky;top:-10px;z-index:2;background:#fff;padding:6px 0 8px}
+.live-list__filter select{width:100%;border:1px solid #d0d5dd;border-radius:8px;padding:6px 8px;background:#fff;font:inherit;font-size:13px}
+.live-list__day{display:flex;gap:6px;align-items:baseline;margin:10px 6px 4px;font-size:12px;font-weight:600;color:#344054;text-transform:capitalize}
+.live-list__day span{color:#98a2b3;font-weight:500}
+.live-list.is-dense .live-session{padding-top:6px;padding-bottom:6px}
+.live-list.is-dense .live-session small+small{display:none}
+.live-list.is-dense ul{gap:2px}
+.live-list.is-dense li{animation:none}
+.live-list__more{width:100%;margin-top:8px;border:1px dashed #d0d5dd;border-radius:8px;background:#fff;padding:8px;font:inherit;font-size:13px;color:#175cd3;cursor:pointer}
+.live-list__pages{display:grid;gap:6px;margin-top:10px;padding:8px;border-radius:8px;background:#f9fafb;font-size:12px;color:#667085}
+.live-list__pages div{display:flex;gap:6px;justify-content:space-between}
+.live-list__pages button{border:1px solid #d0d5dd;border-radius:8px;background:#fff;padding:4px 10px;font:inherit;font-size:12px;cursor:pointer}
+.live-stage__tools{display:flex;gap:8px;align-items:center;flex-wrap:wrap;justify-content:flex-end}
+.live-views.is-small button{padding:4px 10px;font-size:13px}
+/* "Precisa de você": the supervisor's cards, one action each. */
+.live-supervision{display:grid;gap:8px}
+.live-supervision h2{margin:0;font-size:12px;font-weight:600;text-transform:uppercase;letter-spacing:.04em;color:#475467}
+.live-supervision ul{list-style:none;margin:0;padding:0;display:grid;grid-template-columns:repeat(auto-fit,minmax(200px,1fr));gap:10px}
+.live-supervision li{display:grid;gap:6px;align-content:start;padding:12px 14px;border:1px solid #eaecf0;border-left:4px solid #84adff;border-radius:12px;background:#fff}
+.live-supervision li.is-warn{border-left-color:#f79009;background:#fffcf5}
+.live-supervision li.is-good{border-left-color:#12b76a;background:#f6fef9}
+.live-supervision strong{font-size:13px;color:#101828}
+.live-supervision p{margin:0;font-size:13px;color:#475467;line-height:1.4}
+.live-supervision a,.live-supervision button{justify-self:start;border:0;background:none;padding:0;font:inherit;font-size:13px;font-weight:600;color:#175cd3;cursor:pointer;text-decoration:none}
+.live-supervision a:hover,.live-supervision button:hover{text-decoration:underline}
+/* 3D and replay: the stage takes the width; the conversions go under it. */
+.live-columns.is-wide{grid-template-columns:minmax(250px,300px) minmax(0,1fr)}
+.live-columns.is-wide .live-signals{grid-column:2;position:static;max-height:none}
+.live-columns.is-wide .live-signals>ul,.live-columns.is-wide .live-signals>ol{display:grid;grid-template-columns:repeat(auto-fill,minmax(220px,1fr));gap:8px}

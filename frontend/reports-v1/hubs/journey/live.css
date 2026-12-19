@@ -311,3 +311,4 @@
 .live-columns.is-wide{grid-template-columns:minmax(250px,300px) minmax(0,1fr)}
 .live-columns.is-wide .live-signals{grid-column:2;position:static;max-height:none}
 .live-columns.is-wide .live-signals>ul,.live-columns.is-wide .live-signals>ol{display:grid;grid-template-columns:repeat(auto-fill,minmax(220px,1fr));gap:8px}
+.live-summary__partial{flex-basis:100%;order:9;margin-top:-4px}

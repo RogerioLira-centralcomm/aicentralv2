@@ -213,7 +213,7 @@ function ScreensBoard({sessions, pages, now, onSelect, pageName, bursts}) {
  * "Precisa de você": what a supervisor should look at in the window, each with one action. Read from the visits on
  * screen: where people leave on the first page, who showed a conversion signal, which origin converts best.
  */
-function SupervisionCards({people, pageName, site, onSignals, onOrigin}) {
+function SupervisionCards({people, pageName, site, onSignals, onOrigin, partial}) {
   if (people.length < 5) return null;
   const landings = new Map();
   people.forEach(session => {
@@ -241,7 +241,7 @@ function SupervisionCards({people, pageName, site, onSignals, onOrigin}) {
     text: <><b>{leak.left} de {leak.total}</b> pessoas que entraram por {pageName(leak.path)} saíram sem ver outra página ({pct(leak.left, leak.total)}).</>,
     action: <a href={reportUrl('pages', {site_id: site, path: pageKey(leak.path), customer: customerParam(), scope_site: site})}>Abrir a análise da página →</a>});
   cards.push({tone: converted.length ? 'is-good' : '', title: 'Sinais de conversão',
-    text: converted.length ? <><b>{converted.length}</b> {converted.length === 1 ? 'pessoa mostrou' : 'pessoas mostraram'} sinal de conversão ({pct(converted.length, people.length)} das visitas).</>
+    text: converted.length ? <><b>{converted.length}</b> {converted.length === 1 ? 'pessoa mostrou' : 'pessoas mostraram'} sinal de conversão ({pct(converted.length, people.length)} das {partial ? `${people.length} visitas carregadas` : 'visitas'}).</>
       : 'Ninguém mostrou sinal de conversão nesta janela.',
     action: converted.length ? <button type="button" onClick={onSignals}>Ver só essas pessoas</button> : null});
   if (best) cards.push({tone: '', title: 'Origem que mais converte',
@@ -478,6 +478,8 @@ export function Live({csrf, canEdit = false}) {
     return days.map(group => <React.Fragment key={group.day}><h3 className="live-list__day">{group.day} <span>{group.items.length}</span></h3>{rows(group.items)}</React.Fragment>);
   };
   const windowLabel = body.window_label || `${body.window_minutes} min`;
+  // The window has more visits than the page loaded: signals, returns and the cards count only the loaded ones.
+  const partial = Boolean(body.window_totals && (body.truncated || (body.offset || 0) > 0));
   const totalPeople = body.window_totals?.people ?? body.totals.people;
   const morePages = body.truncated, pageFrom = (body.offset || 0) + 1, pageTo = (body.offset || 0) + people.length + robots.length;
   const here = listed.filter(session => session.active);
@@ -495,6 +497,7 @@ export function Live({csrf, canEdit = false}) {
       <button type="button" className={`live-summary__signal${onlySignals ? ' is-on' : ''}`} aria-pressed={onlySignals} onClick={() => setOnlySignals(value => !value)}>
         <b>{number(body.totals.people_with_signal)}</b> com sinal de conversão</button>
       <span><b>{number(body.totals.people_returning || 0)}</b> voltaram</span>
+      {partial && <small className="live-summary__partial">sinais e retornos entre as {number(people.length)} visitas carregadas ({number(pageFrom)}–{number(pageTo)})</small>}
       <button type="button" className={`live-summary__robots${view === 'robots' ? ' is-on' : ''}`} onClick={() => setView('robots')}><b>{number(body.totals.robots)}</b> robôs agrupados</button>
       <label>Janela <select value={win} onChange={event => chooseWindow(event.target.value)}>{WINDOW_OPTIONS.map(([value, label]) => <option key={value} value={value}>{label}</option>)}</select></label>
       <small>{long ? 'Atualiza a cada 1 min' : 'Atualiza a cada 10 s'}{state.loading ? ' · atualizando…' : ''}</small>
@@ -522,7 +525,7 @@ export function Live({csrf, canEdit = false}) {
         </div>}
       </aside>
       <div className="live-main">
-        <SupervisionCards people={people} pageName={pageName} site={scope.site} onSignals={() => setOnlySignals(true)} onOrigin={setOrigin}/>
+        <SupervisionCards people={people} pageName={pageName} site={scope.site} partial={partial} onSignals={() => setOnlySignals(true)} onOrigin={setOrigin}/>
         {chosen && <SessionDetail key={chosen.session_id} session={chosen} now={now} pageName={pageName} follow={manual
           ? <button type="button" className="live-button is-primary" onClick={() => {setSelected(''); setAuto(true);}}><PlayCircle size={16}/> Seguir automático</button>
           : <button type="button" className="live-button" onClick={() => setAuto(value => !value)}>{auto ? <><PauseCircle size={16}/> Pausar</> : <><PlayCircle size={16}/> Seguir automático</>}</button>}

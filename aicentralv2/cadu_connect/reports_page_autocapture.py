@@ -8,6 +8,7 @@ The same capture serves the heatmap, Página 360, the base flow and Ao vivo (see
   read at the last capture: only a page that changed is captured again;
 * a failed capture is not retried for a day, and a site gets at most DAILY_LIMIT automatic captures a day.
 """
+import fcntl
 import hashlib
 import os
 import re
@@ -27,7 +28,7 @@ REFRESH_SECONDS = 7 * 86400
 RETRY_SECONDS = 86400
 DAILY_LIMIT = 25
 MAX_PATHS = 40
-_running, _lock, _spent = set(), threading.Lock(), {}
+_lock = threading.Lock()
 
 
 def fingerprint(html):
@@ -77,33 +78,69 @@ def plan(store, client_id, host, paths, now=None, device=DEVICE):
 
 
 def _take(store, key, url, host, actor, app, device=DEVICE):
-    """One capture, waiting for a free slot; returns once it is written."""
+    """One capture, waiting for a free slot; returns once it is written: True when ready, False when it failed, None
+    when another capture held the page (nothing was attempted)."""
     _slots.acquire()
     lock = store.try_lock(key)
     if lock is None:
         _slots.release()
-        return False
+        return None
     state = current_state(store, key)
     store.write_state(key, {**state, 'status': 'capturing', 'updated': time.time(), 'device': device, 'auto': True})
     _run_capture(app, store, key, url, host, device, lock, actor)   # releases the lock and the slot
     return current_state(store, key).get('status') == 'ready'
 
 
-def _allowance(site_id):
-    today = date.today().isoformat()
-    with _lock:
-        for stale in [item for item in _spent if item[1] != today]:
-            _spent.pop(stale, None)
-        return DAILY_LIMIT - _spent.get((site_id, today), 0)
+# The daily count and the "one run per site" guard live next to the captures on disk, so every gunicorn worker shares
+# them: a site gets DAILY_LIMIT automatic captures a day in all, not per process.
+def _auto_dir(store):
+    folder = store.root / '_auto'
+    folder.mkdir(parents=True, exist_ok=True, mode=0o700)
+    return folder
 
 
-def _spend(site_id):
-    today = date.today().isoformat()
-    with _lock:
-        _spent[(site_id, today)] = _spent.get((site_id, today), 0) + 1
+def _count_file(store, site_id):
+    return _auto_dir(store) / f'{site_id}-{date.today().isoformat()}.count'
 
 
-def _work(app, store, site_id, host, todo, actor, device=DEVICE):
+def _read_count(path):
+    try:
+        return int(path.read_text() or 0)
+    except (OSError, ValueError):
+        return 0
+
+
+def _allowance(store, site_id):
+    return DAILY_LIMIT - _read_count(_count_file(store, site_id))
+
+
+def _reserve(store, site_id, amount=1):
+    """Takes (amount=1) or gives back (amount=-1) one capture of today's allowance; False when it is used up."""
+    path = _count_file(store, site_id)
+    with _lock, open(_auto_dir(store) / f'{site_id}.lock', 'a') as guard:
+        fcntl.flock(guard, fcntl.LOCK_EX)
+        try:
+            used = _read_count(path)
+            if amount > 0 and used >= DAILY_LIMIT:
+                return False
+            path.write_text(str(max(0, used + amount)))
+            return True
+        finally:
+            fcntl.flock(guard, fcntl.LOCK_UN)
+
+
+def _claim_run(store, run_key):
+    """An open file holding an exclusive lock while this site's run goes on, or None when another worker has it."""
+    handle = open(_auto_dir(store) / f'{run_key.replace(":", "-")}.run', 'a')
+    try:
+        fcntl.flock(handle, fcntl.LOCK_EX | fcntl.LOCK_NB)
+    except OSError:
+        handle.close()
+        return None
+    return handle
+
+
+def _work(app, store, site_id, host, todo, actor, device=DEVICE, run=None):
     try:
         for action, key, safe in todo:
             url = f'https://{host}{safe}'
@@ -120,14 +157,16 @@ def _work(app, store, site_id, host, todo, actor, device=DEVICE):
                         # Unchanged (or a capture taken before fingerprints): keep it, note the look.
                         store.write_state(key, {**state, 'checked_at': time.time(), 'content_hash': now_print})
                         continue
-                if _allowance(site_id) <= 0:
-                    return
                 try:
                     ensure_balance(actor)
                 except HTTPException:
                     return   # no tokens: stop for this site
-                _spend(site_id)
-                if _take(store, key, url, host, actor, app, device):
+                if not _reserve(store, site_id):
+                    return   # today's automatic captures for this site are used up
+                taken = _take(store, key, url, host, actor, app, device)
+                if taken is None:
+                    _reserve(store, site_id, -1)   # someone else held the page: nothing was captured here
+                if taken:
                     try:
                         printed = _read_fingerprint(url, host)
                     except Exception:
@@ -137,8 +176,8 @@ def _work(app, store, site_id, host, todo, actor, device=DEVICE):
     except Exception:
         app.logger.warning('Captura automática interrompida no site %s', site_id, exc_info=True)
     finally:
-        with _lock:
-            _running.discard(f'{site_id}:{device}')
+        if run is not None:
+            run.close()   # closing the file releases the run lock
 
 
 def enabled():
@@ -167,14 +206,18 @@ def auto_capture(selected, site_id, host, paths, device=DEVICE):
             return []
         site_id = str(site_id)
         run_key = f'{site_id}:{device}'
-        with _lock:
-            if run_key in _running:
-                return [safe for action, _key, safe in todo if action == 'capture']
-            _running.add(run_key)
+        left = max(0, _allowance(store, site_id))
+        run = _claim_run(store, f'{site_id}:{device}')
+        if run is None:   # another request or worker is already on it
+            return [safe for action, _key, safe in todo if action == 'capture'][:left]
         app = current_app._get_current_object()
-        threading.Thread(target=_work, args=(app, store, site_id, host, todo, actor, device), name='reports-autocapture',
-                         daemon=True).start()
-        return [safe for action, _key, safe in todo if action == 'capture'][:max(0, _allowance(site_id))]
+        try:
+            threading.Thread(target=_work, args=(app, store, site_id, host, todo, actor, device, run),
+                             name='reports-autocapture', daemon=True).start()
+        except Exception:
+            run.close()
+            raise
+        return [safe for action, _key, safe in todo if action == 'capture'][:left]
     except Exception:
         current_app.logger.info('Captura automática indisponível', exc_info=True)
         return []

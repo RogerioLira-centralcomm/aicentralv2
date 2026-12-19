@@ -41,3 +41,28 @@ def test_fingerprint_ignores_scripts_tags_and_numbers():
     assert auto.fingerprint(one) == auto.fingerprint(two)
     assert auto.fingerprint(one) != auto.fingerprint('<h1>Matrículas encerradas</h1>')
     assert auto.fingerprint('<script>x</script>') is None
+
+
+def test_daily_allowance_is_shared_through_the_store(tmp_path, monkeypatch):
+    """Two workers see the same count: it lives on disk next to the captures."""
+    from types import SimpleNamespace
+    from aicentralv2.cadu_connect import reports_page_autocapture as auto
+    monkeypatch.setattr(auto, 'DAILY_LIMIT', 2)
+    store = SimpleNamespace(root=tmp_path)
+    assert auto._reserve(store, 'site') and auto._reserve(store, 'site')
+    assert not auto._reserve(store, 'site')
+    assert auto._allowance(SimpleNamespace(root=tmp_path), 'site') == 0
+    auto._reserve(store, 'site', -1)
+    assert auto._allowance(store, 'site') == 1
+
+
+def test_one_run_per_site_across_workers(tmp_path):
+    from types import SimpleNamespace
+    from aicentralv2.cadu_connect import reports_page_autocapture as auto
+    store = SimpleNamespace(root=tmp_path)
+    first = auto._claim_run(store, 'site:mobile')
+    assert first is not None and auto._claim_run(store, 'site:mobile') is None
+    first.close()
+    again = auto._claim_run(store, 'site:mobile')
+    assert again is not None
+    again.close()

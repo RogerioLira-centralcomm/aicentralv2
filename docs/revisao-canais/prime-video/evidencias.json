@@ -1,0 +1,31 @@
+{
+  "canal": "prime-video",
+  "pesquisado_em": "2026-11-25",
+  "observacao": "Trechos curtos. tipo: oficial (Amazon) | terceiro. Nenhuma página oficial traz número de alcance do Brasil.",
+  "evidencias": [
+    {"id": "E1", "url": "https://advertising.amazon.com/pt-br/products/prime-video-ads", "tipo": "oficial", "pais": "global", "data": "2026-02",
+     "afirma": "Mais de 315 milhões de alcance mensal com anúncios no mundo (atualizado em fev/2026). O dado do Brasil cobre mai-dez/2025, sem número separado. Compra por pacotes gerenciados ou autoatendimento. Pre-roll e mid-roll. Segmentação demográfica e de estilo de vida.", "trecho": "+ 315 milhões"},
+    {"id": "E2", "url": "https://advertising.amazon.com/library/news/prime-video-advertising-2026", "tipo": "oficial", "pais": "global", "data": "2026-03-17",
+     "afirma": "Brasil entre os mercados com anúncios disponíveis; opção sem anúncios em todas as regiões; sinais first-party de streaming, compras e navegação.", "trecho": "currently available"},
+    {"id": "E3", "url": "https://www.aboutamazon.com.br/noticias/entretenimento/agora-voce-pode-interagir-com-marcas-enquanto-assiste-streaming-sem-perder-nenhuma-cena", "tipo": "oficial", "pais": "BR", "data": "2026-05-28",
+     "afirma": "No Brasil: Anúncios de Vídeo Interativos (adicionar ao carrinho, notificação, ir à página), First Impression Takeover e Pause Ads; ofertas e preços regionais por estado; interativos também em esportes ao vivo (Copa do Brasil, Brasileirão, NBA); medição da impressão à ação.", "trecho": "já estão disponíveis para anunciantes no Brasil"},
+    {"id": "E4", "url": "https://www.aboutamazon.com.br/noticias/entretenimento/uma-atualizacao-sobre-o-prime-video", "tipo": "oficial", "pais": "BR", "data": "2024-10-15",
+     "afirma": "Anúncios limitados no Brasil a partir de 2025, com significativamente menos anúncios que a TV; eventos ao vivo seguem com publicidade.", "trecho": "anúncios limitados"},
+    {"id": "E5", "url": "https://advertising.amazon.com/pt-br/library/news/prime-video-ads-benefits-advertisers", "tipo": "oficial", "pais": "global", "data": "2025-03-12",
+     "afirma": "Espectadores assistem em média 14 horas por mês (uso do serviço, global). Medição: Amazon Brand Lift, Amazon Marketing Cloud e parceiros Nielsen, Lucid, Innovid e Kantar. 115M de alcance mensal é número dos EUA.", "trecho": "14 horas por mês"},
+    {"id": "E6", "url": "https://www.marketingweek.com/prime-video-ad-tier-viewers-315-million/", "tipo": "terceiro", "pais": "global", "data": "2025-11",
+     "afirma": "315M espectadores mensais com anúncios em 16 países, incluindo o Brasil; antes eram 200M (abr/2024).", "trecho": "315 million"}
+  ],
+  "sem_evidencia_encontrada": [
+    "+12M assinantes BR (e qualquer número de alcance do Brasil)",
+    "tempo médio 1.3h/dia",
+    "viewability 97%, completion 94%, engajamento 88%",
+    "demografia (sexo, faixas, classes)",
+    "Amazon Brand Safety como selo; parceiros de brand safety no Brasil",
+    "Amazon Attribution como medição de Prime Video",
+    "Thursday Night Football, NFL e UFC no Brasil",
+    "Cross-device com Fire TV; segmentação contextual por gênero",
+    "Brand Sponsorship / patrocínio esportivo como formato",
+    "200M+ assinantes globais, 115M viewers e 93% completion da LP (115M é EUA)"
+  ]
+}

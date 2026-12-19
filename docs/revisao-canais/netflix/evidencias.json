@@ -1,0 +1,42 @@
+{
+  "canal": "netflix",
+  "pesquisado_em": "2026-11-25",
+  "observacao": "Trechos curtos. tipo: oficial (Netflix) | terceiro (imprensa/parceiro citando a Netflix) | terceiro-guia (agência/blog). Páginas não foram arquivadas em fontes/ ainda.",
+  "evidencias": [
+    {"id": "E1", "url": "https://about.netflix.com/pt_br/news/netflix-upfront-2026-get-closer", "tipo": "oficial", "pais": "BR", "data": "2026-05-13",
+     "afirma": "Plano com anúncios: mais de 35 milhões de pessoas ativas mensais no Brasil, ~20% acima de 2025. Métrica = pessoas, não assinaturas.", "trecho": "mais de 35 milhões de pessoas ativas mensais"},
+    {"id": "E2", "url": "https://about.netflix.com/pt_br/news/netflix-upfront-2026-get-closer", "tipo": "oficial", "pais": "BR", "data": "2026-05-13",
+     "afirma": "A partir de 1º de junho de 2026, Amazon Audiences para compra programática no Brasil e no México.", "trecho": "Amazon Audiences"},
+    {"id": "E3", "url": "https://about.netflix.com/pt_br/news/netflix-third-season-of-ads-and-a-look-ahead-at-whats-next-brazil", "tipo": "oficial", "pais": "BR", "data": "2025-11-05",
+     "afirma": "29,2M de pessoas ativas por mês (MAV) no Brasil em nov/2025 — o número antigo era de 2025, não de 2023.", "trecho": "29.2 milhões de pessoas ativas por mês"},
+    {"id": "E4", "url": "https://about.netflix.com/pt_br/news/netflix-third-season-of-ads-and-a-look-ahead-at-whats-next-brazil", "tipo": "oficial", "pais": "global", "data": "2025-11-05",
+     "afirma": "Netflix Ads Suite (ad tech própria) nos 12 países. DSPs: Amazon, AJA, Google DV360, The Trade Desk, Yahoo DSP.", "trecho": "Amazon, AJA, Google Display & Video 360, The Trade Desk e Yahoo DSP"},
+    {"id": "E5", "url": "https://about.netflix.com/pt_br/news/netflix-third-season-of-ads-and-a-look-ahead-at-whats-next-brazil", "tipo": "oficial", "pais": "BR", "data": "2025-11-05",
+     "afirma": "LiveRamp disponível no Brasil; atenção medida com Amplified Intelligence (BR e MX) e Alter Agents (só BR). Interativos: meta global até o 2º tri de 2026, sem menção ao Brasil. Segmentação demográfica avançada: EUA, global em 2026.", "trecho": "Alter Agents"},
+    {"id": "E6", "url": "https://forbes.com.br/forbes-mkt/2026/05/netflix-ads-lanca-metrica-inedita-no-brasil-para-validar-engajamento-em-publicidade/", "tipo": "terceiro", "pais": "BR", "data": "2026-05",
+     "afirma": "Estudo de atenção da Netflix com a Amplified no Brasil: 84% da exposição a vídeo recebe atenção (número da própria Netflix).", "trecho": "84%"},
+    {"id": "E7", "url": "https://timesbrasil.com.br/empresas-e-negocios/netflix-tem-35-milhoes-no-plano-com-anuncios-no-brasil-e-preve-publicidade-em-10-da-receita/", "tipo": "terceiro", "pais": "BR", "data": "2026-05",
+     "afirma": "Repercute os 35M (pessoas, não assinaturas). Outras matérias do mesmo evento citam 52% de acesso diário e 54h de conteúdo/mês — não li a fonte primária desses dois números.", "trecho": "pessoas ativas mensalmente"},
+    {"id": "E8", "url": "http://about.netflix.com/en/news/netflix-celebrates-two-years-of-advertising", "tipo": "oficial", "pais": "BR", "data": "2024-11",
+     "afirma": "Parceria com Kantar Ibope CAV para alcance e frequência cross-publisher no Brasil, prevista para início de 2025. Não confirmei se está ativa.", "trecho": "Kantar Ibope"},
+    {"id": "E9", "url": "https://www.marketingdive.com/news/netflix-doubleverify-ias-fraud-protection-ad-supported-tier/645411/", "tipo": "terceiro", "pais": "global", "data": "2023",
+     "afirma": "DoubleVerify e IAS para verificação (viewability/fraude) no plano com anúncios. Global, dado antigo.", "trecho": "DoubleVerify, IAS"},
+    {"id": "E10", "url": "http://about.netflix.com/en/news/netflix-gets-closer-closes-2026-us-upfront", "tipo": "oficial", "pais": "US", "data": "2026",
+     "afirma": "Pause Ads compráveis programaticamente em todas as DSPs; interativos com Send to Phone; Frame Ads. Recorte EUA; outros mercados até fim de 2026 segundo imprensa.", "trecho": "Pause Ads"},
+    {"id": "E11", "url": "https://alladspecs.com/specs/netflix-ads/pause-ad", "tipo": "terceiro-guia", "pais": "global", "data": "s/d",
+     "afirma": "Pause Ad: imagem 16:9, 1920x1080, JPG/PNG. Não é a central de specs da Netflix.", "trecho": "1920×1080"},
+    {"id": "E12", "url": "https://www.meioemensagem.com.br/midia/netflix-areas-pacotes-comerciais", "tipo": "terceiro", "pais": "BR", "data": "2024-10-24",
+     "afirma": "Áreas de projetos integrados e criatividade; pacotes para datas comerciais; ao vivo com patrocínio. Projetos com marca existem, mas não como formato 'Title Sponsorship'.", "trecho": "projetos integrados"}
+  ],
+  "sem_evidencia_encontrada": [
+    "viewability 99%, completion 97%, engajamento 92/95%",
+    "tempo médio 2h/dia",
+    "demografia (sexo, faixas, classes)",
+    "Binge Ad como formato vendável",
+    "Title Sponsorship como formato",
+    "Primeira impressão do dia, Top 10, +100 interesses, 17 categorias",
+    "Nielsen Streaming e Comscore no Brasil",
+    "'Netflix Content Guidelines' como selo de brand safety",
+    "specs de vídeo (100MB / 50MB, MP4 1080p) na central oficial"
+  ]
+}

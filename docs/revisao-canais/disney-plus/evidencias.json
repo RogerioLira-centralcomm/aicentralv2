@@ -1,0 +1,52 @@
+{
+  "canal": "disney-plus",
+  "pesquisado_em": "2026-11-25",
+  "observacao": "Gerado a partir de specs/disney-plus.json. tipo: oficial | terceiro.",
+  "evidencias": [
+    {
+      "id": "E1",
+      "url": "https://www.meioemensagem.com.br/midia/disney-e-amazon-ads-fazem-acordo-de-programatica-no-brasil",
+      "tipo": "terceiro",
+      "pais": "BR",
+      "ano": 2025,
+      "sustenta": [
+        "integracao"
+      ],
+      "afirma": "Compra programática do Disney+ no Brasil via Amazon Ads (PG e PMP), incluindo ESPN. Dez/2025."
+    },
+    {
+      "id": "E2",
+      "url": "https://tecnoblog.net/noticias/agora-oficial-plano-com-anuncios-chega-ao-site-do-disney-no-brasil/",
+      "tipo": "terceiro",
+      "pais": "BR",
+      "ano": 2026,
+      "sustenta": [
+        "diferenciais",
+        "perfil"
+      ],
+      "afirma": "Plano Padrão com Anúncios vendido no site do Disney+ no Brasil desde 07/03/2025."
+    },
+    {
+      "id": "E3",
+      "url": "https://forbes.com.br/forbes-money/2026/11/globoplay-disney-parceria-publicidade-streaming/",
+      "tipo": "terceiro",
+      "pais": "BR",
+      "ano": 2026,
+      "sustenta": [
+        "diferenciais"
+      ],
+      "afirma": "Venda integrada Globoplay + Disney+ desde 11/11/2026; cobertura incremental de pelo menos 23% (dado das empresas)."
+    },
+    {
+      "id": "E4",
+      "url": "https://www.omelete.com.br/series-tv/disney-plus-atualiza-termos-servico-anuncios-todos-planos",
+      "tipo": "terceiro",
+      "pais": "BR",
+      "ano": 2026,
+      "sustenta": [
+        "perfil"
+      ],
+      "afirma": "Termos de serviço: esportes ao vivo têm anúncios em qualquer plano."
+    }
+  ]
+}

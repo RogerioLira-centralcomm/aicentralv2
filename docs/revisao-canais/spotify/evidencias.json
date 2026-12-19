@@ -1,0 +1,44 @@
+{
+  "canal": "spotify",
+  "pesquisado_em": "2026-11-25",
+  "observacao": "Gerado a partir de specs/spotify.json. tipo: oficial | terceiro.",
+  "evidencias": [
+    {
+      "id": "E1",
+      "url": "https://ads.spotify.com/pt-BR/noticias-insights/spotify-musica-ao-vivo-brasil/",
+      "tipo": "oficial",
+      "pais": "BR",
+      "ano": 2024,
+      "sustenta": [
+        "alcance",
+        "diferenciais"
+      ],
+      "afirma": "56M usuários ativos/mês no Brasil, 28M com anúncios; 77% Gen Z e Millennials (Comscore nov/2024). Exame (jan/2025) cita 54M e 35M gratuitos: diverge."
+    },
+    {
+      "id": "E2",
+      "url": "https://ads.spotify.com/pt-BR/noticias-insights/ad-studio-e-lancado-no-brasil/",
+      "tipo": "oficial",
+      "pais": "BR",
+      "ano": 2023,
+      "sustenta": [
+        "tempo_medio",
+        "integracao",
+        "diferenciais"
+      ],
+      "afirma": "Ad Studio no Brasil (28/03/2023), a partir de R$ 1.000. Usuários com anúncios consomem +2h/dia de áudio digital (não é tempo no Spotify)."
+    },
+    {
+      "id": "E3",
+      "url": "https://ads.spotify.com/pt-BR/experiencias-publicitarias/",
+      "tipo": "oficial",
+      "pais": "BR",
+      "ano": 2025,
+      "sustenta": [
+        "integracao",
+        "diferenciais"
+      ],
+      "afirma": "Formatos oficiais: Audio Everywhere, Sponsored Session, Video Takeover, Playlist Patrocinada, Overlays, Homepage Takeover, Leaderboard. Sem parceiros de medição ou brand safety nomeados."
+    }
+  ]
+}

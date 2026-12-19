@@ -1,0 +1,67 @@
+{
+  "canal": "globoplay",
+  "pesquisado_em": "2026-11-25",
+  "observacao": "Gerado a partir de specs/globoplay.json. tipo: oficial | terceiro.",
+  "evidencias": [
+    {
+      "id": "E1",
+      "url": "https://www.bloomberglinea.com.br/negocios/globoplay-completa-10-anos-e-quer-rejuvenescer-audiencia-e-atrair-publico-masculino/",
+      "tipo": "terceiro",
+      "pais": "BR",
+      "ano": 2026,
+      "sustenta": [
+        "alcance",
+        "tempo_medio"
+      ],
+      "afirma": "Cerca de 30M de usuários/mês (inclui usuários logados no gratuito); 2h09/dia por usuário (Kantar Ibope); 65% mulheres 35+."
+    },
+    {
+      "id": "E2",
+      "url": "https://telaviva.com.br/26/10/2026/globoplay-amplia-acesso-a-conteudo-ao-vivo-e-de-esporte-e-passa-a-diferenciar-planos-pelas-funcionalidades-de-uso/",
+      "tipo": "terceiro",
+      "pais": "BR",
+      "ano": 2026,
+      "sustenta": [
+        "alcance",
+        "medicao",
+        "diferenciais",
+        "formatos"
+      ],
+      "afirma": "75% de atenção ativa (Amplified); DAI em todos os planos; 2.500+ eventos ao vivo e 20+ canais ao vivo. Out/2026."
+    },
+    {
+      "id": "E3",
+      "url": "https://www.meioemensagem.com.br/midia/globoplay-quer-unir-conteudo-original-e-ao-vivo-para-crescer-no-streaming",
+      "tipo": "terceiro",
+      "pais": "BR",
+      "ano": 2026,
+      "sustenta": [
+        "medicao",
+        "formatos"
+      ],
+      "afirma": "Formatos citados: Pause Ads, Binge Ads (só o nome), medição de audiência."
+    },
+    {
+      "id": "E4",
+      "url": "https://forbes.com.br/forbes-money/2026/11/globoplay-disney-parceria-publicidade-streaming/",
+      "tipo": "terceiro",
+      "pais": "BR",
+      "ano": 2026,
+      "sustenta": [
+        "diferenciais"
+      ],
+      "afirma": "Venda integrada Globoplay + Disney+ desde 11/11/2026."
+    },
+    {
+      "id": "E5",
+      "url": "https://tecnoblog.net/noticias/globoplay-vai-exibir-anuncios-na-tela-de-login/",
+      "tipo": "terceiro",
+      "pais": "BR",
+      "ano": 2026,
+      "sustenta": [
+        "formatos"
+      ],
+      "afirma": "Welcome Ads na tela de login e perfis na TV. Out/2026."
+    }
+  ]
+}

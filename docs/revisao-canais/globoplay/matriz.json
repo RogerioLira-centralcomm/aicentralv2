@@ -1,0 +1,252 @@
+[
+ {
+  "campo": "alcance",
+  "classe": "fato verificavel",
+  "valor_site": "\"+25M assinantes\"",
+  "valor_base": "\"+25M assinantes\"",
+  "valor_verificado": "~30M usuários/mês (BR, assinantes e usuários logados no conteúdo gratuito)",
+  "fonte": "E1, E2",
+  "status": "verificado",
+  "acao": "atualizar base e site"
+ },
+ {
+  "campo": "alcance_numero",
+  "classe": "fato verificavel",
+  "valor_site": "25000000",
+  "valor_base": "25000000",
+  "valor_verificado": "30000000",
+  "fonte": "",
+  "status": "editorial",
+  "acao": "atualizar (redação sem número)"
+ },
+ {
+  "campo": "brand_safety",
+  "classe": "fato verificavel",
+  "valor_site": "[\"Globo Content Guidelines\"]",
+  "valor_base": "[\"Globo Content Guidelines\"]",
+  "valor_verificado": "[]",
+  "fonte": "",
+  "status": "sem fonte",
+  "acao": "remover / sob consulta"
+ },
+ {
+  "campo": "completion_rate",
+  "classe": "fato verificavel",
+  "valor_site": "94",
+  "valor_base": "94",
+  "valor_verificado": null,
+  "fonte": "",
+  "status": "sem fonte",
+  "acao": "remover / sob consulta"
+ },
+ {
+  "campo": "demografia",
+  "classe": "fato verificavel",
+  "valor_site": "{\"classes\": {\"ab\": 58, \"c\": 35, \"de\": 7}, \"faixas\": {\"18_24\": 18, \"25_34\": 28, \"35_44\": 26, \"45_54\": 17, \"55_plus\": 11}, \"homens\": 42, \"mulheres\": 58}",
+  "valor_base": "{\"classes\": {\"ab\": 58, \"c\": 35, \"de\": 7}, \"faixas\": {\"18_24\": 18, \"25_34\": 28, \"35_44\": 26, \"45_54\": 17, \"55_plus\": 11}, \"homens\": 42, \"mulheres\": 58}",
+  "valor_verificado": "{}",
+  "fonte": "",
+  "status": "sem fonte",
+  "acao": "remover / sob consulta"
+ },
+ {
+  "campo": "descricao",
+  "classe": "editorial",
+  "valor_site": "\"Vídeo em um contexto de conteúdo e programação da Globo.\"",
+  "valor_base": "\"Principal plataforma de streaming brasileira com conteúdo exclusivo Globo, novelas, séries e jornalismo.\"",
+  "valor_verificado": "",
+  "fonte": "",
+  "status": "não conferido",
+  "acao": "manter; revisar na próxima rodada"
+ },
+ {
+  "campo": "diferenciais",
+  "classe": "fato verificavel",
+  "valor_site": "[\"Conteúdo exclusivo brasileiro (novelas, BBB, séries)\", \"Transmissão ao vivo de eventos\", \"Integração com TV Globo\", \"Audiência feminina forte (58%)\"]",
+  "valor_base": "[\"Conteúdo exclusivo brasileiro (novelas, BBB, séries)\", \"Transmissão ao vivo de eventos\", \"Integração com TV Globo\", \"Audiência feminina forte (58%)\"]",
+  "valor_verificado": "[\"Conteúdo brasileiro: novelas, realities, jornalismo e originais\", \"Mais de 2.500 jogos e eventos ao vivo por ano e mais de 20 canais ao vivo\", \"75% de atenção ativa nos anúncios (estudo Amplified)\", \"Inserção dinâmica (DAI) nos intervalos dos canais ao vivo, em todos os planos\", \"Compra integrada com o Disney+ desde nov/2026\"]",
+  "fonte": "E2, E4",
+  "status": "verificado",
+  "acao": "atualizar base e site"
+ },
+ {
+  "campo": "especificacoes",
+  "classe": "fato verificavel",
+  "valor_site": "[{\"duracao\": \"15s ou 30s\", \"formato\": \"MP4 H.264\", \"nome\": \"Video Ad\", \"peso\": \"até 80MB\"}, {\"dimensao\": \"1920x1080\", \"formato\": \"JPG/PNG\", \"nome\": \"Pause Ad\", \"peso\": \"até 500KB\"}]",
+  "valor_base": "[{\"duracao\": \"15s ou 30s\", \"formato\": \"MP4 H.264\", \"nome\": \"Video Ad\", \"peso\": \"até 80MB\"}, {\"dimensao\": \"1920x1080\", \"formato\": \"JPG/PNG\", \"nome\": \"Pause Ad\", \"peso\": \"até 500KB\"}]",
+  "valor_verificado": "",
+  "fonte": "",
+  "status": "não conferido",
+  "acao": "manter; revisar na próxima rodada"
+ },
+ {
+  "campo": "fontes_metricas",
+  "classe": "fato verificavel",
+  "valor_site": "{\"perfil\": {\"fontes\": [\"https://globoads.globo.com/para-o-seu-negocio/anunciar-no-globoplay\", \"https://globoads.globo.com/para-o-seu-negocio/anunciar-no-globoplay/intervalo-globoplay\", \"https://globoads.globo.com/upfront/2026/globoplay\", \"https://ajuda.globoads.globo.com/s/article/Perguntas-frequentes-sobre-an%C3%BAncios-digitais\"], \"pesquisado_em\": \"2026-10-06\"}}",
+  "valor_base": "{\"perfil\": {\"fontes\": [\"https://globoads.globo.com/para-o-seu-negocio/anunciar-no-globoplay\", \"https://globoads.globo.com/para-o-seu-negocio/anunciar-no-globoplay/intervalo-globoplay\", \"https://globoads.globo.com/upfront/2026/globoplay\", \"https://ajuda.globoads.globo.com/s/article/Perguntas-frequentes-sobre-an%C3%BAncios-digitais\"], \"pesquisado_em\": \"2026-10-06\"}}",
+  "valor_verificado": "",
+  "fonte": "",
+  "status": "não conferido",
+  "acao": "manter; revisar na próxima rodada"
+ },
+ {
+  "campo": "formatos_detalhados",
+  "classe": "relacao",
+  "valor_site": "[{\"chave\": \"ctv-16x9\", \"dispositivos\": [\"ctv\", \"mobile\"], \"exemplo_visual\": {\"caption\": \"Unimed · Vídeo antes do conteúdo\", \"format\": \"Pre-roll · CTV\", \"image\": \"/imagens/canais/formatos/globoplay-pre-roll.jpg\"}, \"guia_publico\": {\"explicacao\": \"O filme publicitário aparece nos espaços de vídeo elegíveis da contratação.\", \"nome\": \"Anúncio em vídeo\", \"objetivo\": \"Demonstrar um produto ou desenvolver uma mensagem audiovisual.\"}, \"h\": 1080, \"label\": \"16:9\", \"melhor_para\": \"novela e jornal\", \"nome\": \"Video Ads\", \"w\": 1920}, {\"chave\": \"ctv-16x9\", \"dispositivos\": [\"ctv\", \"mobile\"], \"exemplo_visual\": {\"caption\": \"Unimed · Vídeo antes do conteúdo\", \"format\": \"Pre-roll · CTV\", \"image\": \"/imagens/canais/formatos/globoplay-pre-roll.jpg\"}, \"guia_publico\": {\"explicacao\": \"O anúncio é exibido antes do vídeo que a pessoa escolheu assistir.\", \"nome\": \"Vídeo antes do conteúdo\", \"objetivo\": \"Apresentar a mensagem antes do conteúdo principal.\"}, \"h\": 1080, \"label\": \"Pre-roll\", \"melhor_para\": \"abertura de capítulo\", \"nome\": \"Pre-roll\", \"w\": 1920}, {\"chave\": \"ctv-16x9\", \"dispositivos\": [\"ctv\"], \"exemplo_visual\": {\"caption\": \"Coca-Cola · Intervalo comercial\", \"format\": \"Mid-roll\", \"image\": \"/imagens/canais/formatos/globoplay-mid-roll.jpg\"}, \"guia_publico\": {\"explicacao\": \"O anúncio aparece em um intervalo do conteúdo em vídeo.\", \"nome\": \"Vídeo durante o conteúdo\", \"objetivo\": \"Inserir a mensagem durante a experiência de assistir.\"}, \"h\": 1080, \"label\": \"Mid-roll\", \"melhor_para\": \"intervalo de jornal\", \"nome\": \"Mid-roll\", \"w\": 1920}]",
+  "valor_base": "[{\"chave\": \"ctv-16x9\", \"dispositivos\": [\"ctv\", \"mobile\"], \"h\": 1080, \"label\": \"16:9\", \"melhor_para\": \"novela e jornal\", \"nome\": \"Video Ads\", \"w\": 1920}, {\"chave\": \"ctv-16x9\", \"dispositivos\": [\"ctv\", \"mobile\"], \"h\": 1080, \"label\": \"Pre-roll\", \"melhor_para\": \"abertura de capítulo\", \"nome\": \"Pre-roll\", \"w\": 1920}, {\"chave\": \"ctv-16x9\", \"dispositivos\": [\"ctv\"], \"h\": 1080, \"label\": \"Mid-roll\", \"melhor_para\": \"intervalo de jornal\", \"nome\": \"Mid-roll\", \"w\": 1920}]",
+  "valor_verificado": "",
+  "fonte": "",
+  "status": "não conferido",
+  "acao": "manter; revisar na próxima rodada"
+ },
+ {
+  "campo": "integracao",
+  "classe": "fato verificavel",
+  "valor_site": "\"Globo Ads / DV360\"",
+  "valor_base": "\"Globo Ads / DV360\"",
+  "valor_verificado": "Venda direta Globo; inserção dinâmica (DAI) nos canais ao vivo",
+  "fonte": "",
+  "status": "editorial",
+  "acao": "atualizar (redação sem número)"
+ },
+ {
+  "campo": "investimento_minimo",
+  "classe": "comercial interno",
+  "valor_site": "\"Sob consulta\"",
+  "valor_base": "\"R$ 30.000\"",
+  "valor_verificado": "",
+  "fonte": "",
+  "status": "não conferido",
+  "acao": "manter; revisar na próxima rodada"
+ },
+ {
+  "campo": "medicao",
+  "classe": "fato verificavel",
+  "valor_site": "[\"Kantar IBOPE\", \"Nielsen\"]",
+  "valor_base": "[\"Kantar IBOPE\", \"Nielsen\"]",
+  "valor_verificado": "[\"Kantar Ibope Media (audiência)\", \"Amplified (atenção)\"]",
+  "fonte": "E3, E2",
+  "status": "verificado",
+  "acao": "atualizar base e site"
+ },
+ {
+  "campo": "melhor_uso",
+  "classe": "editorial",
+  "valor_site": "\"Conectar uma mensagem em vídeo a contextos de conteúdo relevantes para a marca.\"",
+  "valor_base": "\"Bom para alcance premium com segmentação por dados próprios da Globo, especialmente em campanhas com vídeo, cobertura regional e ativações em conteúdo ao vivo.\"",
+  "valor_verificado": "",
+  "fonte": "",
+  "status": "não conferido",
+  "acao": "manter; revisar na próxima rodada"
+ },
+ {
+  "campo": "metricas_atualizadas_em",
+  "classe": "controle",
+  "valor_site": "null",
+  "valor_base": "\"2026-10-07 00:25:47.875188+00\"",
+  "valor_verificado": "",
+  "fonte": "",
+  "status": "não conferido",
+  "acao": "manter; revisar na próxima rodada"
+ },
+ {
+  "campo": "modelo_compra",
+  "classe": "comercial interno",
+  "valor_site": "[\"CPM\", \"CPV\"]",
+  "valor_base": "[\"CPM\", \"CPV\"]",
+  "valor_verificado": "",
+  "fonte": "",
+  "status": "não conferido",
+  "acao": "manter; revisar na próxima rodada"
+ },
+ {
+  "campo": "perfil_audiencia",
+  "classe": "editorial",
+  "valor_site": "\"O interesse deve ser avaliado pelo conteúdo e pela ocasião de consumo. Uma campanha pode ter necessidades diferentes em conteúdo sob demanda e transmissões ao vivo.\"",
+  "valor_base": "\"A audiência publicitária do Globoplay é formada por usuários com dados de perfil ligados ao Globo ID, incluindo idade, gênero, interesses e até renda/poder de compra em ativações ao vivo.\"",
+  "valor_verificado": "O Globoplay reúne cerca de 30 milhões de usuários por mês no Brasil, somando assinantes e usuários logados no conteúdo gratuito, com 2h09 de consumo diário por usuário (Kantar Ibope). 65% do público são mulheres acima de 35 anos. A Globo não divulga o número de assinantes pagantes nem do plano com anúncios.",
+  "fonte": "",
+  "status": "editorial",
+  "acao": "atualizar (redação sem número)"
+ },
+ {
+  "campo": "prazo_entrega",
+  "classe": "comercial interno",
+  "valor_site": "\"7 dias úteis\"",
+  "valor_base": "\"7 dias úteis\"",
+  "valor_verificado": "",
+  "fonte": "",
+  "status": "não conferido",
+  "acao": "manter; revisar na próxima rodada"
+ },
+ {
+  "campo": "produtos",
+  "classe": "relacao",
+  "valor_site": "[]",
+  "valor_base": "[]",
+  "valor_verificado": "",
+  "fonte": "",
+  "status": "não conferido",
+  "acao": "manter; revisar na próxima rodada"
+ },
+ {
+  "campo": "segmentacao",
+  "classe": "relacao",
+  "valor_site": "[{\"nome\": \"Comportamental\", \"opcoes\": [\"Frequência de uso (diário, semanal, esporádico)\", \"Assinante vs usuário free\", \"Perfil de consumo (novelas, séries, esportes, notícias)\", \"Heavy viewers vs light viewers\"]}, {\"nome\": \"Contextual / Conteúdo\", \"opcoes\": [\"Por programa/novela específica (BBB, novela das 9, Fantástico)\", \"Gênero de conteúdo (novela, série, jornalismo, reality, esportes, humor)\", \"Ao vivo vs VOD\", \"Conteúdo exclusivo Globoplay vs simulcast TV Globo\", \"Canais ao vivo (Globo, GloboNews, Multishow, etc.)\"]}, {\"nome\": \"Dados Exclusivos Globoplay\", \"opcoes\": [\"Dados Kantar IBOPE\", \"Integração com ecossistema Globo (TV + digital)\", \"Histórico de visualização\", \"Dados de Globo ID\"]}, {\"nome\": \"Demográfica\", \"opcoes\": [\"Idade (18-65+)\", \"Gênero\", \"Classe social (via Kantar/IBOPE)\"]}, {\"nome\": \"Dispositivo / Plataforma\", \"opcoes\": [\"Smart TV\", \"Mobile (iOS/Android)\", \"Desktop/Web\", \"Tablet\", \"Chromecast\", \"Apple TV\", \"Fire TV\"]}, {\"nome\": \"Geográfica\", \"opcoes\": [\"País\", \"Estado/UF\", \"Cidade\", \"Região (Sul, Sudeste, Nordeste, etc.)\"]}, {\"nome\": \"Temporal\", \"opcoes\": [\"Horário nobre (20h-23h)\", \"Transmissões ao vivo de eventos (BBB, futebol, F1)\", \"Dayparting\", \"Dia da semana\"]}]",
+  "valor_base": "[{\"nome\": \"Comportamental\", \"opcoes\": [\"Frequência de uso (diário, semanal, esporádico)\", \"Assinante vs usuário free\", \"Perfil de consumo (novelas, séries, esportes, notícias)\", \"Heavy viewers vs light viewers\"]}, {\"nome\": \"Contextual / Conteúdo\", \"opcoes\": [\"Por programa/novela específica (BBB, novela das 9, Fantástico)\", \"Gênero de conteúdo (novela, série, jornalismo, reality, esportes, humor)\", \"Ao vivo vs VOD\", \"Conteúdo exclusivo Globoplay vs simulcast TV Globo\", \"Canais ao vivo (Globo, GloboNews, Multishow, etc.)\"]}, {\"nome\": \"Dados Exclusivos Globoplay\", \"opcoes\": [\"Dados Kantar IBOPE\", \"Integração com ecossistema Globo (TV + digital)\", \"Histórico de visualização\", \"Dados de Globo ID\"]}, {\"nome\": \"Demográfica\", \"opcoes\": [\"Idade (18-65+)\", \"Gênero\", \"Classe social (via Kantar/IBOPE)\"]}, {\"nome\": \"Dispositivo / Plataforma\", \"opcoes\": [\"Smart TV\", \"Mobile (iOS/Android)\", \"Desktop/Web\", \"Tablet\", \"Chromecast\", \"Apple TV\", \"Fire TV\"]}, {\"nome\": \"Geográfica\", \"opcoes\": [\"País\", \"Estado/UF\", \"Cidade\", \"Região (Sul, Sudeste, Nordeste, etc.)\"]}, {\"nome\": \"Temporal\", \"opcoes\": [\"Horário nobre (20h-23h)\", \"Transmissões ao vivo de eventos (BBB, futebol, F1)\", \"Dayparting\", \"Dia da semana\"]}]",
+  "valor_verificado": "",
+  "fonte": "",
+  "status": "não conferido",
+  "acao": "manter; revisar na próxima rodada"
+ },
+ {
+  "campo": "segmentacoes_detalhadas",
+  "classe": "relacao",
+  "valor_site": "[{\"exemplo\": \"Veicular Video Ads ou Pre-roll alinhados à estreia de capítulos ou temporadas de novelas presentes na plataforma\", \"nome\": \"Novelas\", \"quando\": \"Lançamento de capítulos e episódios com alta retenção\"}, {\"exemplo\": \"Inserir Mid-roll ou Video Ads de curta duração durante intervalos de telejornais ou reportagens relevantes\", \"nome\": \"Jornalismo e telejornais\", \"quando\": \"Blocos de notícias e coberturas jornalísticas de maior alcance\"}, {\"exemplo\": \"Campanhas com Pre-roll e Pause Ads para aproveitar picos de audiência em episódios e conteúdos complementares\", \"nome\": \"Reality shows (ex.: BBB)\", \"quando\": \"Exibições semanais, recaps e conteúdos ao vivo relacionados ao reality\"}, {\"exemplo\": \"Utilizar Pre-roll e anúncios durante a transmissão ao vivo para alcance em tempo real e engajamento imediato\", \"nome\": \"Eventos ao vivo\", \"quando\": \"Transmissões ao vivo (esportes, shows, eventos especiais)\"}, {\"exemplo\": \"Segmentação para público feminino (plataforma indica ~58% feminino) com criativos e mensagens otimizadas para esse perfil\", \"nome\": \"Audiência feminina\", \"quando\": \"Lançamentos de produtos/serviços com apelo principal ao público feminino\"}, {\"exemplo\": \"Utilizar Video Ads 16:9 otimizados para CTV para maior impacto visual e recall de marca\", \"nome\": \"CTV-first / tela grande\", \"quando\": \"Campanhas que priorizam experiência imersiva e storytelling em sala de estar\"}]",
+  "valor_base": "[{\"exemplo\": \"Veicular Video Ads ou Pre-roll alinhados à estreia de capítulos ou temporadas de novelas presentes na plataforma\", \"nome\": \"Novelas\", \"quando\": \"Lançamento de capítulos e episódios com alta retenção\"}, {\"exemplo\": \"Inserir Mid-roll ou Video Ads de curta duração durante intervalos de telejornais ou reportagens relevantes\", \"nome\": \"Jornalismo e telejornais\", \"quando\": \"Blocos de notícias e coberturas jornalísticas de maior alcance\"}, {\"exemplo\": \"Campanhas com Pre-roll e Pause Ads para aproveitar picos de audiência em episódios e conteúdos complementares\", \"nome\": \"Reality shows (ex.: BBB)\", \"quando\": \"Exibições semanais, recaps e conteúdos ao vivo relacionados ao reality\"}, {\"exemplo\": \"Utilizar Pre-roll e anúncios durante a transmissão ao vivo para alcance em tempo real e engajamento imediato\", \"nome\": \"Eventos ao vivo\", \"quando\": \"Transmissões ao vivo (esportes, shows, eventos especiais)\"}, {\"exemplo\": \"Segmentação para público feminino (plataforma indica ~58% feminino) com criativos e mensagens otimizadas para esse perfil\", \"nome\": \"Audiência feminina\", \"quando\": \"Lançamentos de produtos/serviços com apelo principal ao público feminino\"}, {\"exemplo\": \"Utilizar Video Ads 16:9 otimizados para CTV para maior impacto visual e recall de marca\", \"nome\": \"CTV-first / tela grande\", \"quando\": \"Campanhas que priorizam experiência imersiva e storytelling em sala de estar\"}]",
+  "valor_verificado": "",
+  "fonte": "",
+  "status": "não conferido",
+  "acao": "manter; revisar na próxima rodada"
+ },
+ {
+  "campo": "taxa_engajamento",
+  "classe": "fato verificavel",
+  "valor_site": "91",
+  "valor_base": "91",
+  "valor_verificado": null,
+  "fonte": "",
+  "status": "sem fonte",
+  "acao": "remover / sob consulta"
+ },
+ {
+  "campo": "tempo_medio",
+  "classe": "fato verificavel",
+  "valor_site": "\"1.5h/dia\"",
+  "valor_base": "\"1.5h/dia\"",
+  "valor_verificado": "2h09/dia por usuário (Kantar Ibope)",
+  "fonte": "E1",
+  "status": "verificado",
+  "acao": "atualizar base e site"
+ },
+ {
+  "campo": "usuarios_unicos",
+  "classe": "fato verificavel",
+  "valor_site": "\"25M\"",
+  "valor_base": "\"25M\"",
+  "valor_verificado": "30M",
+  "fonte": "",
+  "status": "editorial",
+  "acao": "atualizar (redação sem número)"
+ },
+ {
+  "campo": "viewability",
+  "classe": "fato verificavel",
+  "valor_site": "98",
+  "valor_base": "98",
+  "valor_verificado": null,
+  "fonte": "",
+  "status": "sem fonte",
+  "acao": "remover / sob consulta"
+ }
+]

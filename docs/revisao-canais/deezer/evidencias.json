@@ -1,0 +1,42 @@
+{
+  "canal": "deezer",
+  "pesquisado_em": "2026-11-25",
+  "observacao": "Gerado a partir de specs/deezer.json. tipo: oficial | terceiro.",
+  "evidencias": [
+    {
+      "id": "E1",
+      "url": "https://newsroom-deezer.com/2025/07/deezer-azerion-deal-in-brazil/",
+      "tipo": "oficial",
+      "pais": "BR",
+      "ano": 2025,
+      "sustenta": [
+        "integracao",
+        "diferenciais",
+        "perfil"
+      ],
+      "afirma": "Azerion parceira exclusiva de áudio e vídeo no Brasil (dateline 24/06/2025), via DSP Hawk. Sem número de usuários do Brasil."
+    },
+    {
+      "id": "E2",
+      "url": "https://propmark.com.br/digital/deezer-fecha-acordo-com-azerion-para-venda-de-publicidade-no-brasil/",
+      "tipo": "oficial",
+      "pais": "BR",
+      "ano": 2025,
+      "sustenta": [
+        "diferenciais"
+      ],
+      "afirma": "Mesma parceria, cobertura da imprensa brasileira."
+    },
+    {
+      "id": "E3",
+      "url": "https://newsroom-deezer.com/br/2026/03/deezer-for-business-deezer-anuncia-plataforma-de-parcerias-reformulada-para-acelerar-nova-fase-de-crescimento/",
+      "tipo": "oficial",
+      "pais": "BR",
+      "ano": 2026,
+      "sustenta": [
+        "perfil"
+      ],
+      "afirma": "Plataforma de parcerias reformulada (mar/2026); Brasil citado como mercado principal, sem números."
+    }
+  ]
+}

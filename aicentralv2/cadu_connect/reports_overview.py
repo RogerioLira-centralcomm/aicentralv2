@@ -201,12 +201,14 @@ def register(bp):
                     site_params[f'{key}_since'], site_params[f'{key}_until'] = _bounds(first, last)
                 site_params['since'] = min(site_params[f'{key}_since'] for key in live)
                 site_params['until'] = max(site_params[f'{key}_until'] for key in live)
-                row = (_rows(_site_sql(live, customer), site_params) or [{}])[0]
+                # Event readings through a one-minute cache (key = query + client + windows).
+                from .reports_swr import remembered_rows
+                row = (remembered_rows(_rows, _site_sql(live, customer), site_params) or [{}])[0]
                 site = {key: ({field: int(row.get(f'{key}_{field}') or 0) for field in SITE_FIELDS} if key in live else None)
                         for key in WINDOW_KEYS}
                 if 'period_previous' in live:
                     since, until = _bounds(previous_first, previous_last)
-                    site_daily = _rows(_SITE_DAILY_SQL.format(customer_filter=' AND s.customer_id=%(customer)s' if customer else ''),
+                    site_daily = remembered_rows(_rows, _SITE_DAILY_SQL.format(customer_filter=' AND s.customer_id=%(customer)s' if customer else ''),
                                        {'client': selected['client_id'], 'since': since, 'until': until, **({'customer': customer} if customer else {})})
         previous_days = [previous_first + timedelta(days=offset) for offset in range((previous_last - previous_first).days + 1)]
         return jsonify(

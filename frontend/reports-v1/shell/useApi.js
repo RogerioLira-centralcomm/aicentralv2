@@ -2,6 +2,14 @@ import {useCallback, useEffect, useRef, useState} from 'react';
 import {json} from '../reportsCommon.jsx';
 
 /** GET with independent loading/error, a retry function, and stale responses dropped when the URL changes. */
+// The same GET already on its way is shared, not sent again: a screen that remounts (or two parts of it asking the same
+// thing) used to make the server compute the answer twice.
+const inflight = new Map();
+const shared = url => {
+  if (!inflight.has(url)) inflight.set(url, json(url).finally(() => inflight.delete(url)));
+  return inflight.get(url);
+};
+
 export function useApi(url) {
   const [state, setState] = useState({loading: Boolean(url), error: '', body: null});
   const [revision, setRevision] = useState(0);
@@ -10,7 +18,7 @@ export function useApi(url) {
     if (!url) {setState({loading: false, error: '', body: null}); return undefined;}
     const current = ++request.current;
     setState(previous => ({...previous, loading: true, error: ''}));
-    json(url).then(body => {if (current === request.current) setState({loading: false, error: '', body});})
+    (revision ? json(url) : shared(url)).then(body => {if (current === request.current) setState({loading: false, error: '', body});})
       .catch(failure => {if (current === request.current) setState({loading: false, error: failure.message, body: null});});
     return () => {request.current += 1;};
   }, [url, revision]);

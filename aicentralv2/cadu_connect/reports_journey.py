@@ -15,7 +15,15 @@ from .reports_flow_metrics import (AI_AGENTS, NOT_SEARCH, PLATFORM_ALIASES, PLAT
                                    search_engine_for_host, search_engine_label)
 from .reports_page_identity import sql_normalized_path
 from .reports_pages import EVENT_TABLE, _window
+from .reports_swr import remembered_rows
 from .reports_v1 import _customer_scope, _column_exists, _rows, _selection
+
+
+def _read(sql, params=()):
+    """An event-table reading through a one-minute cache (served stale while it refreshes): the same screen opened again,
+    or two screens asking the same thing, do not scan the events twice. Key = query text + parameters (client, site,
+    period), so nothing crosses clients. Only for readings of past events, never for registries people edit."""
+    return remembered_rows(_rows, sql, params)
 
 NAVIGATION_LIMIT = 25
 PAGES_LIMIT = 100
@@ -861,9 +869,9 @@ def register(bp):
         site = _site_param()
         customer = _customer_scope(selected)
         scope = {'client': selected['client_id'], 'since': since, 'until': until, 'site': site, 'customer': customer}
-        sections = _rows(_one_site(_CONTENT_SQL, site, customer), scope)
+        sections = _read(_one_site(_CONTENT_SQL, site, customer), scope)
         paid_ready = _rows("SELECT to_regclass('public.cadu_reports_gads_landing_page_daily') IS NOT NULL AS ready")[0]['ready']
-        paid = {(_bare_host(row['host']), row['section'] or '/'): row for row in (_rows(_CONTENT_PAID_SQL, scope) if paid_ready else [])}
+        paid = {(_bare_host(row['host']), row['section'] or '/'): row for row in (_read(_CONTENT_PAID_SQL, scope) if paid_ready else [])}
         for row in sections:
             row['site_id'] = str(row['site_id'])
             match = paid.get((_bare_host(row['host']), row['section']))
@@ -883,27 +891,40 @@ def register(bp):
             abort(400, description='Origem inválida.')
         site = _site_param()
         customer = _customer_scope(selected)
-        scope = {'client': selected['client_id'], 'since': since, 'until': until, 'limit': NAVIGATION_LIMIT,
-                 'pages': PAGES_LIMIT, 'depth': SEQUENCE_DEPTH, 'sequences': SEQUENCES_LIMIT, 'origin': origin, 'site': site, 'customer': customer}
-        narrow = (lambda sql: sql.replace('{site}', _narrowing(site, customer)))
-        summary = _rows(narrow(_NAV_SUMMARY_SQL), scope)
-        totals = navigation_totals(summary, origin)
-        previous_since, previous_until = previous_window(since, until)
-        previous = None
-        if previous_since >= datetime.now(since.tzinfo) - timedelta(days=RETENTION_DAYS):
-            previous = navigation_totals(_rows(narrow(_NAV_SUMMARY_SQL), {**scope, 'since': previous_since, 'until': previous_until}), origin)
-        pages = attach_page_origins(navigation_pages(_rows(narrow(_NAV_PAGES_SQL), scope), totals),
-                                    _rows(narrow(_NAV_PAGE_ORIGINS_SQL), scope))
-        groups = origin_groups(summary)
-        return jsonify(window=_window_json(since, until, days),
-                       previous_window=_window_json(previous_since, previous_until, days) if previous else None,
-                       origin=origin, origin_groups=groups,
-                       origins=[{**item, 'platform': item['origin']} for item in sorted(groups, key=lambda item: -item['sessions']) if item['sessions']],
-                       totals=totals, previous=previous, changes=navigation_changes(totals, previous),
-                       quality={'min_sessions': MIN_SESSIONS, 'rate_min_base': RATE_MIN_BASE, 'low_sample': totals['sessions'] < MIN_SESSIONS},
-                       pages=pages, paths=_rows(narrow(_NAV_PATHS_SQL), scope),
-                       daily=[{**row, 'day': row['day'].isoformat()} for row in _rows(narrow(_NAV_DAILY_SQL), scope)],
-                       sequences=path_sequences(_rows(narrow(_NAV_SEQUENCES_SQL), scope), totals['sessions']))
+        # view=pages: the Páginas list reads only pages, origins and days; the previous period, paths and full visits
+        # (3 of the 7 queries) are left out.
+        light = request.args.get('view') == 'pages'
+        client_id = selected['client_id']
+
+        def compute():
+            scope = {'client': client_id, 'since': since, 'until': until, 'limit': NAVIGATION_LIMIT,
+                     'pages': PAGES_LIMIT, 'depth': SEQUENCE_DEPTH, 'sequences': SEQUENCES_LIMIT, 'origin': origin, 'site': site,
+                     'customer': customer}
+            narrow = (lambda sql: sql.replace('{site}', _narrowing(site, customer)))
+            summary = _rows(narrow(_NAV_SUMMARY_SQL), scope)
+            totals = navigation_totals(summary, origin)
+            previous_since, previous_until = previous_window(since, until)
+            previous = None
+            if not light and previous_since >= datetime.now(since.tzinfo) - timedelta(days=RETENTION_DAYS):
+                previous = navigation_totals(_rows(narrow(_NAV_SUMMARY_SQL), {**scope, 'since': previous_since, 'until': previous_until}), origin)
+            pages = attach_page_origins(navigation_pages(_rows(narrow(_NAV_PAGES_SQL), scope), totals),
+                                        _rows(narrow(_NAV_PAGE_ORIGINS_SQL), scope))
+            groups = origin_groups(summary)
+            return dict(window=_window_json(since, until, days),
+                        previous_window=_window_json(previous_since, previous_until, days) if previous else None,
+                        origin=origin, origin_groups=groups,
+                        origins=[{**item, 'platform': item['origin']} for item in sorted(groups, key=lambda item: -item['sessions']) if item['sessions']],
+                        totals=totals, previous=previous, changes=navigation_changes(totals, previous),
+                        quality={'min_sessions': MIN_SESSIONS, 'rate_min_base': RATE_MIN_BASE, 'low_sample': totals['sessions'] < MIN_SESSIONS},
+                        pages=pages, paths=[] if light else _rows(narrow(_NAV_PATHS_SQL), scope),
+                        daily=[{**row, 'day': row['day'].isoformat()} for row in _rows(narrow(_NAV_DAILY_SQL), scope)],
+                        sequences=[] if light else path_sequences(_rows(narrow(_NAV_SEQUENCES_SQL), scope), totals['sessions']))
+
+        # A minute of reuse (then served stale while it refreshes): the same period opened again, by this screen or
+        # another tab, does not read the events again.
+        from .reports_swr import remembered
+        return jsonify(remembered(('journey-navigation', client_id, since.isoformat(), until.isoformat(), origin, site, customer,
+                                   light), compute))
 
     @bp.get('/api/v2/reports/journey/channels')
     @login_required_api
@@ -915,16 +936,16 @@ def register(bp):
         customer = _customer_scope(selected)
         scope = {'client': selected['client_id'], 'since': since, 'until': until, 'site': site, 'customer': customer}
         narrow = (lambda sql: sql.replace('{site}', _narrowing(site, customer)))
-        summary = _rows(narrow(_CHANNELS_SUMMARY_SQL), scope)
-        channels = channel_rows(summary, _rows(narrow(_CHANNELS_DEVICES_SQL), scope),
-                                _rows(narrow(_CHANNELS_CAMPAIGNS_SQL), scope), _rows(narrow(_CHANNELS_LANDINGS_SQL), scope))
+        summary = _read(narrow(_CHANNELS_SUMMARY_SQL), scope)
+        channels = channel_rows(summary, _read(narrow(_CHANNELS_DEVICES_SQL), scope),
+                                _read(narrow(_CHANNELS_CAMPAIGNS_SQL), scope), _read(narrow(_CHANNELS_LANDINGS_SQL), scope))
         sessions = sum(item['sessions'] for item in channels)
         converted = sum(item['converted_sessions'] for item in channels)
-        tech = tech_rows(_rows(narrow(_CHANNELS_TECH_SQL), scope), sessions)
+        tech = tech_rows(_read(narrow(_CHANNELS_TECH_SQL), scope), sessions)
         previous_since, previous_until = previous_window(since, until)
         previous = previous_since >= datetime.now(since.tzinfo) - timedelta(days=RETENTION_DAYS)
         if previous:
-            channel_changes(channels, _rows(narrow(_CHANNELS_SUMMARY_SQL), {**scope, 'since': previous_since, 'until': previous_until}))
+            channel_changes(channels, _read(narrow(_CHANNELS_SUMMARY_SQL), {**scope, 'since': previous_since, 'until': previous_until}))
         return jsonify(window=_window_json(since, until, days), channels=channels, tech=tech,
                        previous_window=_window_json(previous_since, previous_until, days) if previous else None,
                        totals={'sessions': sessions, 'converted_sessions': converted, 'conversion_rate': _rate(converted, sessions)},
@@ -941,8 +962,8 @@ def register(bp):
         scope = {'client': selected['client_id'], 'since': since, 'until': until, 'site': site, 'customer': customer}
         name = ("COALESCE(NULLIF(e.event_name,''),e.event_kind)" if _column_exists(EVENT_TABLE, 'event_name') else 'e.event_kind')
         narrow = (lambda sql: sql.replace('{site}', _narrowing(site, customer)).replace('@NAME@', name))
-        groups = conversion_groups(_rows(narrow(_CONV_GROUPS_TOTAL_SQL), scope), _rows(narrow(_CONV_GROUPS_ORIGINS_SQL), scope),
-                                   _rows(narrow(_CONV_GROUPS_PREVIOUS_SQL), scope))
+        groups = conversion_groups(_read(narrow(_CONV_GROUPS_TOTAL_SQL), scope), _read(narrow(_CONV_GROUPS_ORIGINS_SQL), scope),
+                                   _read(narrow(_CONV_GROUPS_PREVIOUS_SQL), scope))
         return jsonify(window=_window_json(since, until, days), groups=groups,
                        totals={'conversions': sum(item['conversions'] for item in groups), 'groups': len(groups),
                                'merged': sum(1 for item in groups if item['grouped'])})
@@ -957,7 +978,7 @@ def register(bp):
         customer = _customer_scope(selected)
         scope = {'client': selected['client_id'], 'since': since, 'until': until, 'site': site, 'customer': customer}
         narrow = (lambda sql: sql.replace('{site}', _narrowing(site, customer)))
-        attribution = attribution_rows(_rows(narrow(_ATTRIBUTION_SQL), scope))
+        attribution = attribution_rows(_read(narrow(_ATTRIBUTION_SQL), scope))
         cost = None
         if _rows("SELECT to_regclass('public.cadu_reports_campaign_daily_metrics') IS NOT NULL AS ready")[0]['ready']:
             if site and not customer:
@@ -965,8 +986,8 @@ def register(bp):
                 customer = found[0]['customer_id'] if found else None
             # Spend belongs to the client, so its sessions are those of every site of that client, not only the chosen one.
             sessions_sql = (_CHANNELS_SUMMARY_SQL.replace('{site}', 'AND s.customer_id=%(customer)s') if customer else narrow(_CHANNELS_SUMMARY_SQL))
-            google = next((row for row in _rows(sessions_sql, {**scope, 'customer': customer}) if row['origin'] == 'google_ads'), {})
-            cost = ads_cost((_rows(_ADS_COST_SQL.replace('{customer}', ' AND c.customer_id=%(customer)s' if customer else ''),
+            google = next((row for row in _read(sessions_sql, {**scope, 'customer': customer}) if row['origin'] == 'google_ads'), {})
+            cost = ads_cost((_read(_ADS_COST_SQL.replace('{customer}', ' AND c.customer_id=%(customer)s' if customer else ''),
                                    {**scope, 'customer': customer}) or [{}])[0],
                             int(google.get('sessions') or 0), int(google.get('converted_sessions') or 0))
             cost['scope'] = 'customer' if customer else 'account'
@@ -984,12 +1005,12 @@ def register(bp):
         scope = {'client': selected['client_id'], 'since': since, 'until': until, 'site': site, 'customer': customer}
         name = ("COALESCE(NULLIF(e.event_name,''),e.event_kind)" if _column_exists(EVENT_TABLE, 'event_name')
                 else 'e.event_kind')
-        groups = _rows(_one_site(_CONV_GROUPS_SQL.format(name=name), site, customer), scope)
-        daily = [{**row, 'day': row['day'].isoformat()} for row in _rows(_one_site(_CONV_DAILY_SQL, site, customer), scope)]
+        groups = _read(_one_site(_CONV_GROUPS_SQL.format(name=name), site, customer), scope)
+        daily = [{**row, 'day': row['day'].isoformat()} for row in _read(_one_site(_CONV_DAILY_SQL, site, customer), scope)]
         totals = {kind: sum(int(row['total']) for row in groups if row['kind'] == kind) for kind in _CONVERSION_KINDS}
         crm_ready = _rows("SELECT to_regclass('public.cadu_reports_external_conversions') IS NOT NULL AS ready")[0]['ready']
         return jsonify(window=_window_json(since, until, days), totals=totals, groups=groups, daily=daily,
-                       origins=_by_platform(_rows(_one_site(_CONV_ORIGINS_SQL, site, customer), scope), 'sessions', 'converted'),
+                       origins=_by_platform(_read(_one_site(_CONV_ORIGINS_SQL, site, customer), scope), 'sessions', 'converted'),
                        confirmed=_rows(_CRM_SQL, scope) if crm_ready else [])
 
     @bp.get('/api/v2/reports/journey/heatmap-detail')
@@ -1010,12 +1031,12 @@ def register(bp):
             abort(400, description='Informe o site e o caminho da página.')
         scope = {'client': selected['client_id'], 'since': since, 'until': until, 'site': site, 'path': path}
         on_device = HEATMAP_DEVICES[device]
-        summary = heat_summary((_rows(_HEAT_SUMMARY_SQL.replace('{device}', on_device), scope) or [{}])[0])
-        grid = heat_grid(_rows(_HEAT_GRID_SQL.replace('{device}', on_device), scope))
-        elements = heat_elements(_rows(_HEAT_ELEMENTS_SQL.replace('{device}', on_device), scope), summary['clicks'])
+        summary = heat_summary((_read(_HEAT_SUMMARY_SQL.replace('{device}', on_device), scope) or [{}])[0])
+        grid = heat_grid(_read(_HEAT_GRID_SQL.replace('{device}', on_device), scope))
+        elements = heat_elements(_read(_HEAT_ELEMENTS_SQL.replace('{device}', on_device), scope), summary['clicks'])
         return jsonify(window=_window_json(since, until, days), device=device, page={'site_id': site, 'path': path},
                        summary=summary, heat=grid, positioned_share=pct(grid['total'], summary['clicks']), zones=heat_zones(grid),
-                       elements=elements, devices=heat_devices(_rows(_HEAT_DEVICES_SQL, scope)))
+                       elements=elements, devices=heat_devices(_read(_HEAT_DEVICES_SQL, scope)))
 
     @bp.get('/api/v2/reports/journey/heatmap-pages')
     @login_required_api
@@ -1032,7 +1053,7 @@ def register(bp):
         scope = {'client': selected['client_id'], 'since': since, 'until': until, 'pages': PAGES_LIMIT, 'site': site, 'customer': customer}
         sql = _HEATMAP_PAGES_SQL.replace('{device}', HEATMAP_DEVICES[device]).replace(
             '{site}', _narrowing(site, customer))
-        pages = heatmap_pages(_rows(sql, scope))
+        pages = heatmap_pages(_read(sql, scope))
         # The most clicked pages get their capture by themselves (once, then weekly only if the page changed).
         from .reports_page_autocapture import auto_capture
         by_site = {}

@@ -444,14 +444,17 @@ def register(bp):
         sites = _rows('''SELECT id,label,allowed_host,enabled FROM cadu_reports_supertag_sites
             WHERE client_id=%s AND revoked_at IS NULL AND (%s::bigint IS NULL OR customer_id=%s)
             ORDER BY allowed_host''', (client, customer, customer))
-        current = {str(row['site_id']): row for row in _rows(_DOMAIN_TOTALS_SQL, scope)}
-        previous = {str(row['site_id']): row for row in _rows(_DOMAIN_TOTALS_SQL, previous_scope)} if has_previous else {}
+        # Event readings through a one-minute cache (key = query + client + period): reopening the screen does not rescan.
+        from .reports_swr import remembered_rows
+        read = (lambda sql, params: remembered_rows(_rows, sql, params))
+        current = {str(row['site_id']): row for row in read(_DOMAIN_TOTALS_SQL, scope)}
+        previous = {str(row['site_id']): row for row in read(_DOMAIN_TOTALS_SQL, previous_scope)} if has_previous else {}
         daily, pages, origins, devices = {}, {}, {}, {}
-        for row in _rows(_DOMAIN_DAILY_SQL, scope):
+        for row in read(_DOMAIN_DAILY_SQL, scope):
             daily.setdefault(str(row['site_id']), {})[row['day']] = row
-        for row in _rows(_DOMAIN_PAGES_SQL, {**scope, 'limit': DOMAIN_TOP_PAGES}):
+        for row in read(_DOMAIN_PAGES_SQL, {**scope, 'limit': DOMAIN_TOP_PAGES}):
             pages.setdefault(str(row['site_id']), []).append(row)
-        for row in _rows(_DOMAIN_SESSIONS_SQL, scope):
+        for row in read(_DOMAIN_SESSIONS_SQL, scope):
             key = str(row['site_id'])
             platform = origin_platform(row.get('origin'))
             origins.setdefault(key, {})[platform] = origins.get(key, {}).get(platform, 0) + int(row['sessions'])

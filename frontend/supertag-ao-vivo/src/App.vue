@@ -37,7 +37,10 @@ const REPLAY_SECONDS = 3600;
 const STALE_SECONDS = 30;
 const wall = ref(Date.now());
 const stale = computed(() =>
-  feed.loaded && feed.updatedAt && wall.value - feed.updatedAt > STALE_SECONDS * 1000
+  !replay.active &&
+  feed.loaded &&
+  feed.updatedAt &&
+  wall.value - feed.updatedAt > STALE_SECONDS * 1000
     ? Math.round((wall.value - feed.updatedAt) / 1000)
     : 0,
 );

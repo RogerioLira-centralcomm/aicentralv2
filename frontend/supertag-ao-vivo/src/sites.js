@@ -65,6 +65,7 @@ export const replay = reactive({
 });
 const replayVisits = shallowRef([]);
 let replayT0 = 0;
+let ticket = 0; // each opening or closing of the replay takes one: a reading that finishes late is dropped
 
 const api = (path) =>
   `/connect/api/v2/reports/supertag/sites/${page.siteId}/${path}${path.includes("?") ? "&" : "?"}client_id=${encodeURIComponent(page.clientId)}`;
@@ -200,11 +201,13 @@ async function readPeriod(window) {
 
 /** Opens the replay of a period (the minute windows and the long ones); the funnel and the map follow it. */
 export async function openReplay(window = "60") {
+  const mine = ++ticket;
   replay.loading = true;
   replay.error = "";
   replay.window = window;
   try {
     const data = await readPeriod(window);
+    if (mine !== ticket) return null; // the person went back to live, or chose another period, meanwhile
     const start = Date.parse(data.window_start) / 1000;
     const finish = Date.parse(data.window_end) / 1000;
     // A period too busy to read whole shows its most recent visits: the slider starts where they do.
@@ -225,12 +228,14 @@ export async function openReplay(window = "60") {
     replay.error = error.message;
     return null;
   } finally {
-    replay.loading = false;
+    if (mine === ticket) replay.loading = false;
   }
 }
 
 /** Back to the live board: the next reading redraws it. */
 export function closeReplay() {
+  ticket += 1;
+  replay.loading = false;
   if (!replay.active) return;
   replay.active = false;
   replayVisits.value = [];

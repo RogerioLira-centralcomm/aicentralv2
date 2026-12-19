@@ -49,6 +49,8 @@ def _refresh_later(key, compute):
 
 def remembered(key, compute, fresh=FRESH_SECONDS, stale=STALE_SECONDS):
     """compute() through the cache; ``compute`` must not read the request (it may run in a background thread)."""
+    if current_app.testing:
+        return compute()   # tests stub queries per case: a reading kept from another case would leak into this one
     with _lock:
         hit = _cache.get(key)
     age = time.monotonic() - hit[0] if hit else None

@@ -8,7 +8,7 @@ from datetime import datetime, timedelta, timezone
 
 from flask import abort, jsonify, request, send_file
 
-from ..auth import login_required_api
+from ..auth import login_required, login_required_api
 import re
 
 from .reports_flow_generator import exit_role
@@ -403,7 +403,100 @@ def live_snapshot(site, client_id, minutes, screen_url=None, window=None, offset
         pages=pages, sessions=people, robots=robots, truncated=len(grouped) >= MAX_SESSIONS)
 
 
+# What the Supervisão screen counts as a result: a conversion closes the visit, the other signals show interest.
+CONFIRMED_SIGNALS = ('conversion', 'form')
+INTEREST_SIGNALS = ('signup', 'whatsapp', 'contact')
+
+
+def day_start(now):
+    """Midnight of today in São Paulo, as UTC: the "hoje" of the day totals."""
+    from zoneinfo import ZoneInfo
+    local = now.astimezone(ZoneInfo('America/Sao_Paulo'))
+    return local.replace(hour=0, minute=0, second=0, microsecond=0).astimezone(timezone.utc)
+
+
+def count_day(sessions, actions, site_host):
+    """`sessions`: one row per session of the day with `bot` and `internal`; `actions`: (session_id, event_kind,
+    link_host) of the signal events. Visits of people, visits with an interest signal and confirmed visits."""
+    people = {str(row['session_id']) for row in sessions if not row.get('bot') and not row.get('internal')}
+    found = {}
+    for row in actions:
+        session_id = str(row['session_id'])
+        if session_id not in people:
+            continue
+        step = {'kind': row['event_kind']}
+        if row.get('link_host'):
+            step['target_host'] = normalize_host(row['link_host'])
+        signal = step_signal(step, site_host)
+        if signal:
+            found.setdefault(session_id, set()).add(signal)
+    confirmed = sum(1 for kinds in found.values() if kinds & set(CONFIRMED_SIGNALS))
+    signals = sum(1 for kinds in found.values() if kinds & set(INTEREST_SIGNALS))
+    return {'sessions': len(people), 'signals': signals, 'confirmed': confirmed}
+
+
+def day_totals(site, now=None):
+    """Today's visits (people only), interest signals and confirmed results, São Paulo day. Robots marked by the
+    collector and the site's admin area are left out; a robot without the mark still counts until it is recognised."""
+    now = now or datetime.now(timezone.utc)
+    start = day_start(now)
+    sessions = _rows('''SELECT session_id,BOOL_OR(COALESCE(event_data->>'bot','')<>'') AS bot,
+            BOOL_OR(page_path ~* '^/(wp-admin|wp-login|admin|cpanel)(/|$|\\.)') AS internal
+        FROM cadu_reports_supertag_events WHERE site_id=%s AND occurred_at>=%s AND expires_at>NOW()
+        GROUP BY session_id''', (str(site['id']), start))
+    actions = _rows('''SELECT DISTINCT session_id,event_kind,event_data->>'link_host' AS link_host
+        FROM cadu_reports_supertag_events WHERE site_id=%s AND occurred_at>=%s AND expires_at>NOW()
+          AND event_kind IN ('conversion','form_submit','whatsapp_click','contact_click','outbound_click')''',
+        (str(site['id']), start))
+    return dict(count_day(sessions, actions, normalize_host(site['allowed_host'])), day_start=start.isoformat())
+
+
 def register(bp):
+    @bp.get('/ao-vivo')
+    @bp.get('/ao-vivo/<uuid:site_id>')
+    @login_required
+    def supertag_live_room(site_id=None):
+        """Ao vivo as its own screen (Vue), meant to stay open for monitoring; the rest of Reports is the React app."""
+        from flask import make_response, redirect, render_template, session
+        import secrets
+        from . import reports_access
+        selected = reports_access.resolve(request.args.get('client_id'))
+        if request.args.get('client_id'):
+            session['reports_client_id'] = selected['client_id']
+        sites = _rows('''SELECT id,label,allowed_host FROM cadu_reports_supertag_sites
+            WHERE client_id=%s AND revoked_at IS NULL ORDER BY created_at DESC''', (selected['client_id'],))
+        if site_id is None:
+            if not sites:
+                return redirect('/connect/app/supertag')
+            return redirect(f"/connect/ao-vivo/{sites[0]['id']}")
+        site = next((row for row in sites if str(row['id']) == str(site_id)), None)
+        if not site:
+            abort(404)
+        session.setdefault('family_csrf', secrets.token_urlsafe(32))
+        # Its own build (frontend/supertag-ao-vivo): the bundle's date names the version, so a new deploy is never cached.
+        from pathlib import Path
+        from flask import current_app
+        bundle = Path(current_app.static_folder) / 'cadu_connect' / 'ao_vivo' / 'app.js'
+        version = int(bundle.stat().st_mtime) if bundle.exists() else 0
+        response = make_response(render_template(
+            'cadu_connect/ao_vivo.html', site=site, client_id=selected['client_id'], asset_version=version,
+            sites=[{'id': str(row['id']), 'name': row['label'] or row['allowed_host'], 'domain': row['allowed_host']}
+                   for row in sites]))
+        response.headers['Cache-Control'] = 'no-store'
+        return response
+
+    @bp.get('/api/v2/reports/supertag/sites/<uuid:site_id>/live/day')
+    @login_required_api
+    def supertag_site_live_day(site_id):
+        """Today's totals for the Ao vivo header; one reading per site for a minute."""
+        selected = _selection()
+        site = _rows('SELECT id,allowed_host FROM cadu_reports_supertag_sites WHERE id=%s AND client_id=%s',
+                     (str(site_id), selected['client_id']))
+        if not site:
+            abort(404)
+        from .reports_swr import remembered
+        return jsonify(remembered(('live-day', str(site[0]['id'])), lambda: day_totals(site[0]), fresh=60, stale=300))
+
     @bp.get('/api/v2/reports/supertag/sites/<uuid:site_id>/live/screen')
     @login_required_api
     def supertag_site_live_screen(site_id):

@@ -1,0 +1,16 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="robots" content="noindex,nofollow">
+  <title>{{ site.allowed_host }} · Ao vivo · Super Tag</title>
+  <link rel="stylesheet" href="{{ url_for('static', filename='cadu_connect/ao_vivo/app.css') }}?v={{ asset_version }}">
+</head>
+<body>
+  {# Ao vivo in Vue, its own screen for monitoring; the rest of Reports is the React app. #}
+  <div id="app" data-site-id="{{ site.id }}" data-client-id="{{ client_id }}"
+       data-sites="{{ sites|tojson|forceescape }}" data-reports-url="/connect/app/journey"></div>
+  <script type="module" src="{{ url_for('static', filename='cadu_connect/ao_vivo/app.js') }}?v={{ asset_version }}"></script>
+</body>
+</html>

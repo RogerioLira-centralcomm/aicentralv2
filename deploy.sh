@@ -166,6 +166,7 @@ studio-ui|aicentralv2/static/cadu_studio/ui|$FRONTEND_STUDIO_UI vite.studio-ui.c
 lab|aicentralv2/static/cadu_studio/lab/react|frontend/cadu-studio-lab $FRONTEND_STUDIO_UI vite.studio-lab.config.mjs
 studio-home|aicentralv2/static/cadu_studio/home/react|frontend/cadu-studio-home $FRONTEND_STUDIO_UI vite.studio-home.config.mjs
 video|aicentralv2/static/cadu_studio/video_editor|frontend/cadu-studio-video
+ao-vivo|aicentralv2/static/cadu_connect/ao_vivo|frontend/supertag-ao-vivo
 "
 
 frontend_mudou() {

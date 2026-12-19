@@ -1,0 +1,22 @@
+{
+  "name": "supertag-ao-vivo",
+  "private": true,
+  "version": "1.0.0",
+  "description": "Super Tag · Ao vivo (Supervisão de acessos): tela própria em Vue para monitoramento.",
+  "type": "module",
+  "scripts": {
+    "dev": "vite",
+    "build": "vite build",
+    "test": "node --test tests/model.test.js"
+  },
+  "dependencies": {
+    "@fontsource-variable/geist": "^5.3.1",
+    "lucide-vue-next": "^1.0.0",
+    "three": "^0.187.0",
+    "vue": "^3.5.48"
+  },
+  "devDependencies": {
+    "@vitejs/plugin-vue": "^6.1.2",
+    "vite": "^8.4.4"
+  }
+}

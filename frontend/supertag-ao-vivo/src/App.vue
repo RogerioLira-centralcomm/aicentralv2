@@ -1,0 +1,1275 @@
+<script setup>
+import SessionTrace from "./SessionTrace.vue";
+const trace = ref();
+const sessionDrawer = ref(),
+  sessionList = ref();
+import JourneyMap from "./JourneyMap.vue";
+import FunnelPeople from "./FunnelPeople.vue";
+const subset = ref("cohort");
+
+import Mark from "./Mark.vue";
+import Alerts from "./Alerts.vue";
+const alertsEnabled = ref(localStorage.getItem("supertag-alerts") !== "off");
+watch(alertsEnabled, (value) =>
+  localStorage.setItem("supertag-alerts", value ? "on" : "off"),
+);
+import { ref, computed, onMounted, onUnmounted, watch } from "vue";
+import {
+  sites,
+  sources,
+  snapshot,
+  clock,
+  dailyTotals,
+  allVisits,
+  status as feed,
+  page as screen,
+  start,
+  LAG,
+} from "./sites";
+import { ACTIVE_SECONDS } from "./model.js";
+const REPLAY_SECONDS = 3600;
+start();
+function openSite(event) {
+  location.href = "/connect/ao-vivo/" + event.target.value;
+}
+const confirmedNames = computed(
+  () =>
+    Object.values(site.value.outcomes)
+      .filter((n) => n.type === "Conversão")
+      .map((n) => n.name)
+      .join(" · ") || "Formulário enviado · Converteu",
+);
+
+function loadPreferences() {
+  try {
+    const value = document.cookie
+      .split("; ")
+      .find((item) => item.startsWith("superTagView="))
+      ?.split("=")[1];
+    return value ? JSON.parse(decodeURIComponent(value)) : {};
+  } catch {
+    return {};
+  }
+}
+const saved = loadPreferences() || {};
+const dark = ref(
+  saved.dark ?? matchMedia("(prefers-color-scheme: dark)").matches,
+);
+watch(dark, (on) => document.documentElement.classList.toggle("dark", on), {
+  immediate: true,
+});
+const desktop = matchMedia("(min-width: 1200px)");
+const wide = ref(desktop.matches);
+function resizeLayout() {
+  wide.value = desktop.matches;
+}
+onMounted(() => desktop.addEventListener("change", resizeLayout));
+onUnmounted(() => desktop.removeEventListener("change", resizeLayout));
+const preferWide = ref(saved.wide ?? true);
+const index = ref(0),
+  site = computed(() => sites[index.value]);
+const live = ref(true),
+  playing = ref(true),
+  speed = ref(1),
+  time = ref(12),
+  end = ref(12);
+const query = ref(""),
+  origin = ref(
+    sources.some((s) => s.name === saved.origin) ? saved.origin : "",
+  ),
+  stage = ref(""),
+  selected = ref(""),
+  page = ref(0);
+const full = ref(false),
+  showFunnel = ref(saved.funnel ?? true);
+
+const second = computed(() => Math.floor(time.value));
+const totals = computed(() => dailyTotals(site.value, second.value));
+const indicators = computed(() => {
+  const { total, signals, confirmed } = totals.value;
+  const number = (n) => n.toLocaleString("pt-BR");
+  return [
+    [
+      live.value ? "Online agora" : "Ativas no instante",
+      number(sessions.value.length),
+    ],
+    ["Acessos hoje", number(total)],
+    ["Sinais de interesse hoje", number(signals)],
+    [
+      "Conversões hoje",
+      number(confirmed),
+    ],
+    [
+      "Taxa de conversão hoje",
+      total
+        ? (confirmed / total).toLocaleString("pt-BR", {
+            style: "percent",
+            minimumFractionDigits: 2,
+          })
+        : "—",
+    ],
+  ];
+});
+const sessions = computed(() => snapshot(site.value, second.value));
+const status = ref(
+  ["Sinal", "Conversão"].includes(saved.status) ? saved.status : "",
+);
+const collapsed = ref(window.innerWidth < 700);
+const departed = ref(false);
+const pool = computed(() => snapshot(site.value, second.value, departed.value));
+function hasSignal(s) {
+  return s.outcomes.some((e) => e.node.type === "Sinal");
+}
+function confirmed(s) {
+  return s.outcomes.some((e) => e.node.type === "Conversão");
+}
+function filtered(records, result = status.value) {
+  return records.filter(
+    (s) =>
+      (!result || (result === "Sinal" ? hasSignal(s) : confirmed(s))) &&
+      (!origin.value || origin.value === s.name) &&
+      (s.id + " " + s.name + " " + s.device + " " + s.campaign)
+        .toLowerCase()
+        .includes(query.value.trim().toLowerCase()),
+  );
+}
+const baseSessions = computed(() => filtered(pool.value, ""));
+const signaled = computed(() => baseSessions.value.filter(hasSignal));
+const conversions = computed(() => baseSessions.value.filter(confirmed));
+const matches = computed(() => filtered(pool.value));
+
+const goal = ref(saved.goal || 0);
+watch(
+  [dark, preferWide, index, origin, showFunnel, goal, status],
+  () => {
+    const prefs = {
+      dark: dark.value,
+      status: status.value,
+      wide: preferWide.value,
+      domain: site.value.domain,
+      origin: origin.value,
+      funnel: showFunnel.value,
+      goal: goal.value,
+    };
+    document.cookie =
+      "superTagView=" +
+      encodeURIComponent(JSON.stringify(prefs)) +
+      "; Max-Age=2592000; Path=/; SameSite=Lax";
+  },
+  { flush: "post" },
+);
+const navigation = ref(null);
+const options = computed(() => [
+  ...site.value.funnels,
+  ...site.value.journeys
+    .filter(
+      (steps) =>
+        !site.value.funnels.some((f) => f.steps.join("/") === steps.join("/")),
+    )
+    .map((steps) => ({
+      name: steps
+        .map((id) => {
+          const node = site.value.nodes.find((n) => n.id === id);
+          return node?.name ?? id;
+        })
+        .join(" → "),
+      steps,
+    })),
+]);
+function inspectRoute(nodes) {
+  reached.value = null;
+  stage.value = "";
+  navigation.value = nodes.map((n) => n.id);
+  showFunnel.value = true;
+  flowDialog.value.close();
+}
+function selectGoal(event) {
+  navigation.value = null;
+  reached.value = null;
+  goal.value = Number(event.target.value);
+}
+
+const reached = ref(null);
+const stepFilter = computed({
+  get: () => (reached.value === null ? "" : reached.value + "-" + subset.value),
+  set(value) {
+    if (!value) {
+      reached.value = null;
+      return;
+    }
+    const [index, kind] = value.split("-");
+    if (kind === "exited") departed.value = true;
+    reached.value = Number(index);
+    subset.value = kind;
+    page.value = 0;
+  },
+});
+const segmentNames = {
+  cohort: "Todas",
+  advanced: "Avançaram",
+  waiting: "Nesta etapa",
+  away: "Outra rota",
+  signals: "Com sinal",
+  exited: "Saídas",
+  finished: "Chegaram ao fim",
+};
+
+function buildFunnel(records, closed) {
+  const steps = navigation.value?.every((id) =>
+    site.value.nodes.some((n) => n.id === id),
+  )
+    ? navigation.value
+    : (options.value[goal.value] ?? options.value[0])?.steps;
+  if (!steps) return [];
+  let cohort = records;
+  const levels = steps.map((id, i) => {
+    const previous = cohort.length;
+    const node = site.value.nodes.find((n) => n.id === id);
+    cohort = cohort.filter((s) => {
+      let next = 0;
+      for (const e of s.events) {
+        if (e.node.id === steps[next]) next++;
+        if (next > i) return true;
+      }
+      return false;
+    });
+    return {
+      node,
+      cohort,
+      count: cohort.length,
+      previous,
+      signals: cohort.filter((s) =>
+        s.outcomes.some((e) => e.node.type === "Sinal" && e.node.page === id),
+      ),
+      waiting: [],
+      away: [],
+      exited: [],
+      finished: [],
+      advanced: [],
+    };
+  });
+  levels.forEach((step, i) => {
+    const next = new Set(levels[i + 1]?.cohort);
+    for (const s of step.cohort) {
+      if (!levels[i + 1]) step.finished.push(s);
+      else if (next.has(s)) step.advanced.push(s);
+      else if (s.last.node.id !== step.node.id) step.away.push(s);
+      else if (closed) step.exited.push(s);
+      else step.waiting.push(s);
+    }
+  });
+  return levels;
+}
+const funnel = computed(() => buildFunnel(baseSessions.value, departed.value));
+const exits = computed(() =>
+  departed.value
+    ? funnel.value
+    : buildFunnel(filtered(snapshot(site.value, second.value, true), ""), true),
+);
+function inspectExit(id) {
+  departed.value = true;
+  choose(id);
+  collapsed.value = false;
+}
+
+function duration(value) {
+  const seconds = Math.max(0, Math.round(value));
+  if (seconds < 60) return seconds + " s";
+  const minutes = Math.floor(seconds / 60);
+  return minutes < 60
+    ? minutes + " min " + (seconds % 60) + " s"
+    : Math.floor(minutes / 60) + " h " + (minutes % 60) + " min";
+}
+function percent(value, total) {
+  return total
+    ? (value / total).toLocaleString("pt-BR", {
+        style: "percent",
+        maximumFractionDigits: 1,
+      })
+    : "—";
+}
+const horizontal = computed(
+  () =>
+    wide.value &&
+    preferWide.value &&
+    showFunnel.value &&
+    funnel.value.length > 4,
+);
+function shape(i) {
+  const row = funnel.value[i];
+  const next = funnel.value[i + 1] || row;
+  const total = funnel.value[0].count || 1;
+  const a = 50 * (1 - row.count / total),
+    b = 50 * (1 - next.count / total);
+  if (horizontal.value)
+    return {
+      clipPath: `polygon(0 ${a}%,100% ${b}%,100% ${100 - b}%,0 ${100 - a}%)`,
+    };
+  return {
+    clipPath:
+      "polygon(" +
+      a +
+      "% 0," +
+      (100 - a) +
+      "% 0," +
+      (100 - b) +
+      "% 100%," +
+      b +
+      "% 100%)",
+  };
+}
+watch(
+  [goal, showFunnel],
+  () => {
+    reached.value = null;
+    stage.value = "";
+    page.value = 0;
+  },
+  { flush: "sync" },
+);
+const rows = computed(() =>
+  reached.value !== null
+    ? filtered(funnel.value[reached.value]?.[subset.value] ?? [])
+    : matches.value.filter(
+        (s) => !stage.value || s.last.node.id === stage.value,
+      ),
+);
+
+const pinned = ref(null);
+const focus = computed(() => {
+  if (!selected.value) return null;
+  const match = rows.value.find((s) => s.id === selected.value);
+  if (match) return match;
+  const last = pinned.value;
+  if (
+    !showFunnel.value &&
+    last?.id === selected.value &&
+    second.value >= last.end
+  )
+    return last;
+  return null;
+});
+const ended = computed(
+  () =>
+    departed.value || (focus.value && second.value >= focus.value.end),
+);
+watch(focus, (s) => {
+  if (!s) {
+    selected.value = "";
+    pinned.value = null;
+    return;
+  }
+  if (!showFunnel.value && pinned.value?.id !== s.id) {
+    pinned.value = snapshot(site.value, s.end - ACTIVE_SECONDS).find(
+      (row) => row.id === s.id,
+    );
+  }
+});
+function followAvatar(id) {
+  choose(id);
+  collapsed.value = true;
+}
+const latest = computed(() => {
+  const s = focus.value;
+  const outcome = s?.outcomes.at(-1);
+  return outcome && outcome.at >= s.last.at ? outcome : s?.last;
+});
+const pages = computed(() => Math.ceil(rows.value.length / 8));
+watch(
+  [departed, navigation],
+  () => {
+    reached.value = null;
+  },
+  { flush: "sync" },
+);
+watch([origin, query, stage, status, departed], () => (page.value = 0), {
+  flush: "sync",
+});
+watch(page, () => sessionList.value?.scrollTo(0, 0));
+watch(pages, (n) => (page.value = Math.max(0, Math.min(page.value, n - 1))));
+function clear() {
+  navigation.value = null;
+  reached.value = null;
+  status.value = "";
+  departed.value = false;
+  origin.value = "";
+  stage.value = "";
+  query.value = "";
+  page.value = 0;
+}
+function choose(id) {
+  if (status.value && !matches.value.some((s) => s.id === id))
+    status.value = "";
+  reached.value = null;
+  stage.value = "";
+  selected.value = id;
+  page.value = Math.max(
+    0,
+    Math.floor(rows.value.findIndex((s) => s.id === id) / 8),
+  );
+}
+const now = performance.now();
+function switchMode(isLive) {
+  live.value = isLive;
+  playing.value = true;
+  end.value = 12 + Math.floor((performance.now() - now) / 1000);
+  time.value = end.value - (isLive ? 0 : 600);
+}
+watch(index, () => {
+  navigation.value = null;
+  goal.value = 0;
+  clear();
+  selected.value = "";
+  switchMode(true);
+});
+const historyDialog = ref();
+const historyAt = ref(0);
+const historyType = ref("");
+function openHistory() {
+  historyAt.value = second.value;
+  historyType.value = "";
+  historyDialog.value.showModal();
+  historyDialog.value.scrollTop = 0;
+}
+const historyEvents = computed(() => {
+  const records = [];
+  // Every result of the last hour read from the site, newest first.
+  for (const s of allVisits()) {
+    for (const { node, at } of s.outcomes) {
+      if (at <= historyAt.value && at > historyAt.value - REPLAY_SECONDS)
+        records.push({ s, at, node, type: node.type, name: node.name });
+    }
+  }
+  return records.sort((a, b) => b.at - a.at);
+});
+const visibleEvents = computed(() =>
+  historyEvents.value.filter(
+    (e) => !historyType.value || e.type === historyType.value,
+  ),
+);
+function replayEvent(event) {
+  historyDialog.value.close();
+  clear();
+  live.value = false;
+  playing.value = false;
+  end.value = historyAt.value;
+  time.value = event.at;
+  choose(event.s.id);
+  collapsed.value = false;
+  showFunnel.value = false;
+}
+const detail = computed(() =>
+  site.value.nodes.find((n) => n.id === stage.value),
+);
+const detailPath = computed(() => {
+  const path = site.value.journeys.find((steps) => steps.includes(stage.value));
+  return path
+    ? path
+        .slice(0, path.indexOf(stage.value) + 1)
+        .map((id) => site.value.nodes.find((n) => n.id === id))
+    : [];
+});
+const visited = computed(() =>
+  matches.value.filter((s) => s.events.some((e) => e.node === detail.value)),
+);
+const nextSteps = computed(() =>
+  site.value.nodes
+    .map((node) => ({
+      node,
+      count: visited.value.filter((s) =>
+        s.events.some(
+          (e, i) => e.node === detail.value && s.events[i + 1]?.node === node,
+        ),
+      ).length,
+    }))
+    .filter((step) => step.count),
+);
+const flowDialog = ref();
+const edge = ref(null);
+const sourceFilter = ref("");
+const mapFilter = ref(null);
+function openFlow(a, b, test) {
+  edge.value = a ? [a, b] : null;
+  mapFilter.value = test;
+  sourceFilter.value = "";
+  flowDialog.value.showModal();
+}
+const crossing = computed(() =>
+  baseSessions.value.filter((s) =>
+    mapFilter.value ? mapFilter.value(s) : s.events.length > 1,
+  ),
+);
+function groupRoutes(records, source) {
+  const groups = new Map();
+  for (const s of records) {
+    if (source && source !== s.name) continue;
+    const nodes = s.events.map((e) => e.node);
+    const key = [s.name, ...nodes.map((n) => n.id)].join("/");
+    if (!groups.has(key)) groups.set(key, { key, nodes, first: s, count: 0 });
+    groups.get(key).count++;
+  }
+  return [...groups.values()].sort(
+    (a, b) => b.count - a.count || a.key.localeCompare(b.key),
+  );
+}
+const paths = computed(() => groupRoutes(crossing.value, sourceFilter.value));
+function openRoute(group) {
+  inspectRoute(group.nodes);
+}
+function followPath(group) {
+  choose(group.first.id);
+  showFunnel.value = false;
+  collapsed.value = false;
+  flowDialog.value.close();
+}
+let timer;
+function escape(e) {
+  if (
+    e.key === "Escape" &&
+    !sessionDrawer.value?.open &&
+    !historyDialog.value?.open &&
+    !flowDialog.value?.open
+  ) {
+    if (selected.value && !showFunnel.value) selected.value = "";
+    else full.value = false;
+  }
+}
+onMounted(() => {
+  let prev = performance.now();
+  timer = setInterval(() => {
+    const stamp = performance.now(),
+      delta = (stamp - prev) / 1000;
+    prev = stamp;
+    if (live.value) time.value = 12 + (stamp - now) / 1000;
+    else if (playing.value) {
+      time.value = Math.min(end.value, time.value + speed.value * delta);
+      if (time.value >= end.value) playing.value = false;
+    }
+  }, 40);
+  window.addEventListener("keydown", escape);
+});
+onUnmounted(() => {
+  clearInterval(timer);
+
+  window.removeEventListener("keydown", escape);
+});
+function pause() {
+  if (live.value) {
+    end.value = time.value;
+    live.value = false;
+    playing.value = false;
+    return;
+  }
+  if (time.value >= end.value) time.value = end.value - 600;
+  playing.value = !playing.value;
+}
+</script>
+<template>
+  <header>
+    <a class="brand" :href="screen.reportsUrl">Super Tag</a
+    ><span class="demo" :class="{ failed: feed.error }">{{
+      feed.error ||
+      (feed.loaded
+        ? "Ao vivo · " + LAG + " s de atraso"
+        : "Carregando acessos…")
+    }}</span>
+    <div class="spacer"></div>
+    <button
+      class="alertToggle"
+      :aria-pressed="alertsEnabled"
+      @click="alertsEnabled = !alertsEnabled"
+    >
+      {{ alertsEnabled ? "Silenciar avisos" : "Ativar avisos" }}
+    </button>
+    <select
+      v-if="screen.sites.length > 1"
+      aria-label="Site"
+      :value="screen.siteId"
+      @change="openSite"
+    >
+      <option v-for="s in screen.sites" :value="s.id">{{ s.domain }}</option>
+    </select>
+    <span v-else class="siteName">{{ site.domain }}</span>
+  </header>
+  <main>
+    <div class="bar">
+      <h1>Supervisão de acessos</h1>
+      <div class="tabs">
+        <button :class="{ active: live }" @click="switchMode(true)">
+          Ao vivo</button
+        ><button :class="{ active: !live }" @click="switchMode(false)">
+          Replay
+        </button>
+        <button class="themeSwitch" @click="dark = !dark" :aria-pressed="dark">
+          {{ dark ? "Tema claro" : "Tema escuro" }}
+        </button>
+      </div>
+    </div>
+    <section
+      class="metrics"
+      :class="{ updating: live || playing }"
+      aria-label="Indicadores do dia"
+    >
+      <div v-for="([label, value], i) in indicators" :key="i">
+        <small>{{ label }}</small>
+        <strong :key="value">{{ value }}</strong>
+      </div>
+    </section>
+    <dialog
+      id="sessions"
+      class="list sessionDrawer"
+      ref="sessionDrawer"
+      aria-labelledby="sessionsTitle"
+      @click.self="
+        $event.clientX > sessionDrawer.getBoundingClientRect().right &&
+        sessionDrawer.close()
+      "
+    >
+      <div class="bar">
+        <h2 id="sessionsTitle">
+          Sessões <em>{{ rows.length }}</em>
+        </h2>
+        <button aria-label="Fechar sessões" @click="sessionDrawer.close()">
+          Fechar
+        </button>
+      </div>
+      <button
+        v-if="query || origin || status || stage || reached !== null"
+        @click="
+          query = '';
+          origin = '';
+          status = '';
+          stage = '';
+          reached = null;
+        "
+      >
+        Limpar filtros
+      </button>
+      <label
+        ><input
+          v-model="query"
+          placeholder="Buscar sessão"
+          aria-label="Buscar sessão"
+      /></label>
+      <select v-model="origin" aria-label="Origem">
+        <option value="">Todas as origens</option>
+        <option v-for="s in sources">{{ s.name }}</option>
+      </select>
+      <div class="tabs presence">
+        <button :class="{ active: !departed }" @click="departed = false">
+          Ativas</button
+        ><button :class="{ active: departed }" @click="departed = true">
+          Já saíram
+        </button>
+      </div>
+      <select v-model="status" aria-label="Resultado da sessão">
+        <option value="">Todos os resultados</option>
+        <option>Conversão</option>
+        <option value="Sinal">Com sinal de conversão</option>
+      </select>
+      <select
+        v-if="showFunnel"
+        v-model="stepFilter"
+        aria-label="Etapa do funil"
+      >
+        <option value="">Todas as etapas</option>
+        <optgroup v-for="(step, i) in funnel" :label="step.node.name">
+          <option
+            v-for="kind in Object.keys(segmentNames).filter(
+              (k) =>
+                k === 'cohort' ||
+                (k === 'exited' ? exits[i].exited.length : step[k].length),
+            )"
+            :value="i + '-' + kind"
+          >
+            {{ step.node.name }} · {{ segmentNames[kind] }}
+          </option>
+        </optgroup>
+      </select>
+      <button v-if="stage" @click="stage = ''" class="active">
+        Limpar etapa ×
+      </button>
+      <div class="sessionRows" ref="sessionList">
+        <p v-if="!rows.length">Nenhuma sessão encontrada.</p>
+        <button
+          class="row"
+          v-for="s in rows.slice(page * 8, page * 8 + 8)"
+          :class="{ chosen: focus === s }"
+          @click="
+            selected = s.id;
+            sessionDrawer.close();
+          "
+        >
+          <Mark :type="s.badge" />
+          <div>
+            {{ s.name }} · {{ s.id }}
+            <small>{{ s.device }} · {{ s.visits }} pág.</small>
+            <small class="result" :class="s.last.node.type">{{
+              s.last.node.name
+            }}</small>
+          </div>
+        </button>
+      </div>
+      <div class="bar">
+        <button aria-label="Anterior" :disabled="!page" @click="page--">
+          Anterior</button
+        >{{ page + 1 }} / {{ pages || 1
+        }}<button
+          aria-label="Próxima"
+          :disabled="page + 1 >= pages"
+          @click="page++"
+        >
+          Próxima
+        </button>
+      </div>
+    </dialog>
+    <div class="layout wideFlow">
+      <section class="center" :class="{ full }">
+        <div class="bar">
+          <button
+            class="openSessions"
+            aria-haspopup="dialog"
+            aria-controls="sessions"
+            @click="sessionDrawer.showModal()"
+          >
+            <svg
+              width="17"
+              height="17"
+              viewBox="0 0 20 20"
+              fill="none"
+              stroke="currentColor"
+              aria-hidden="true"
+            >
+              <rect x="2" y="3" width="16" height="14" rx="2" />
+              <path d="M8 3v14" /></svg
+            >{{ status || reached !== null ? "Lista filtrada" : "Sessões" }} ·
+            {{ rows.length }}
+          </button>
+          <h3>
+            {{
+              showFunnel
+                ? "Funil de conversão"
+                : departed
+                  ? "Última etapa das sessões encerradas"
+                  : live
+                    ? "Agora no site"
+                    : "Replay de acessos"
+            }}
+          </h3>
+          <span class="clock">{{ clock(time) }}</span>
+          <div class="spacer"></div>
+          <button class="flowAction" @click="openFlow()">
+            Principais trajetos</button
+          ><button @click="showFunnel = !showFunnel">
+            {{ showFunnel ? "Mapa 3D" : "Funil" }}</button
+          ><button aria-label="Expandir ou reduzir" @click="full = !full">
+            {{ full ? "Reduzir" : "Ampliar" }}
+          </button>
+        </div>
+        <div class="liveResults">
+          <div>
+            <small>{{
+              departed
+                ? "Sessões encerradas"
+                : live
+                  ? "Sessões ativas"
+                  : "Sessões no instante"
+            }}</small><strong>{{ baseSessions.length }}</strong>
+          </div>
+          <div class="signals">
+            <small>Com sinal de conversão</small>
+            <strong>{{ signaled.length }}</strong> ·
+            {{ percent(signaled.length, baseSessions.length) }}
+            <small>{{
+              Object.values(site.outcomes)
+                .filter((n) => n.type === "Sinal")
+                .map((n) => n.name)
+                .join(" · ")
+            }}</small>
+          </div>
+          <div class="confirmed">
+            <small>Conversões confirmadas</small>
+            <strong>{{ conversions.length }}</strong> ·
+            {{ percent(conversions.length, baseSessions.length) }}
+            <small>{{ confirmedNames }}</small>
+          </div>
+        </div>
+        <button class="mobileHistory" @click="openHistory">
+          Conversões e sinais
+        </button>
+        <article v-if="focus" class="session" aria-label="Sessão selecionada">
+          <div class="sessionTop">
+            <div class="who">
+              <Mark :type="focus.badge" />
+              <div>
+                <strong>{{ focus.name }}</strong><small
+                  >{{ focus.id }} ·
+                  {{
+                    ended ? "Encerrada" : live ? "Online" : "Em replay"
+                  }}</small
+                >
+              </div>
+            </div>
+            <div class="lastAction" :class="latest.node.type">
+              <small>{{
+                latest.node.type === "Conversão"
+                  ? "Conversão confirmada"
+                  : latest.node.type === "Sinal"
+                    ? "Sinal de interesse"
+                    : ended
+                      ? "Última página"
+                      : "Página atual"
+              }}</small>
+              <strong
+                ><Mark :type="latest.node.id" />{{ latest.node.name }}</strong
+              >
+            </div>
+            <div class="duration">
+              <small
+                >{{ focus.visits }}
+                {{ focus.visits === 1 ? "página" : "páginas" }} ·
+                {{ duration((ended ? focus.end : second) - focus.start) }} de
+                sessão</small
+              >
+              {{
+                ended
+                  ? "Saiu às " + clock(focus.end)
+                  : second === latest.at
+                    ? "Atividade agora"
+                    : "Atividade há " + duration(second - latest.at)
+              }}
+            </div>
+            <div class="traceActions">
+              <button
+                class="traceOpen"
+                @click="
+                  trace.open(focus, ended ? focus.end : second, ended)
+                "
+              >
+                Ver navegação
+              </button>
+              <button
+                :aria-expanded="!collapsed"
+                @click="collapsed = !collapsed"
+              >
+                {{ collapsed ? "Detalhes" : "Recolher" }}
+              </button>
+              <button
+                aria-label="Parar de acompanhar sessão"
+                title="Parar de acompanhar sessão"
+                @click="selected = ''"
+              >
+                Fechar
+              </button>
+            </div>
+          </div>
+
+          <dl v-if="!collapsed" class="sessionFacts">
+            <div>
+              <dt>Campanha</dt>
+              <dd>{{ focus.campaign }}</dd>
+            </div>
+            <div>
+              <dt>Dispositivo</dt>
+              <dd>
+                <Mark v-if="focus.badge === 'M'" type="instagram" />{{
+                  focus.device
+                }}
+                · {{ focus.width }} px ·
+                {{ focus.width < 800 ? "Celular" : "Computador" }}
+              </dd>
+            </div>
+            <div>
+              <dt>Entrada às {{ clock(focus.start) }}</dt>
+              <dd>
+                {{ focus.returning ? "Visita recorrente" : "Primeira visita" }}
+              </dd>
+            </div>
+            <div>
+              <dt>Última página visitada</dt>
+              <dd>
+                {{
+                  focus.events.filter((e) => e.node.type === "Página").at(-1)
+                    ?.node.path || "—"
+                }}
+              </dd>
+            </div>
+          </dl>
+        </article>
+        <p v-else-if="!rows.length">
+          Nenhuma sessão encontrada com os filtros atuais.
+        </p>
+        <Alerts
+          :enabled="alertsEnabled && live && !departed"
+          :second="second"
+          :sessions="baseSessions"
+          :class="{ inlineAlerts: !showFunnel }"
+          :domain="site.domain"
+          @follow="
+            (id) => {
+              clear();
+              choose(id);
+              collapsed = false;
+              showFunnel = false;
+            }
+          "
+        />
+        <JourneyMap
+          v-if="!showFunnel"
+          :key="site.domain"
+          :site="site"
+          :sessions="baseSessions"
+          :time="time"
+          :departed="departed"
+          :focus="focus"
+          @flow="openFlow"
+          :ended="ended"
+          @close="selected = ''"
+          @select="followAvatar"
+        />
+        <p v-if="showFunnel && !funnel.length" class="emptyBoard">
+          {{
+            feed.loaded
+              ? "Ninguém navegou no site na última hora."
+              : "Carregando acessos…"
+          }}
+        </p>
+        <div v-if="showFunnel && funnel.length" class="funnel">
+          <div class="bar">
+            <label for="routeSelect">Percurso</label>
+            <select
+              aria-label="Percurso do funil"
+              id="routeSelect"
+              class="routePicker"
+              :value="navigation ? -1 : goal"
+              @change="selectGoal"
+            >
+              <option v-if="navigation" :value="-1" disabled>
+                {{
+                  navigation
+                    .map((id) => site.nodes.find((n) => n.id === id)?.name)
+                    .join(" → ")
+                }}
+              </option>
+              <option v-for="(option, i) in options" :value="i">
+                {{ option.name }}
+              </option>
+            </select>
+          </div>
+          <div class="exitKey">
+            <span v-for="item in site.outcomes" :class="item.type"
+              ><Mark :type="item.id" />{{ item.name }}</span
+            >
+            <button
+              v-if="wide && funnel.length > 4"
+              @click="preferWide = !preferWide"
+            >
+              {{ horizontal ? "Ver na vertical" : "Ver na horizontal" }}
+            </button>
+            <span>Saídas do site · última hora</span>
+          </div>
+          <div
+            class="liveFunnel"
+            :class="{ horizontal }"
+            :style="{ '--levels': funnel.length }"
+          >
+            <div
+              class="level"
+              v-for="(step, i) in funnel"
+              :key="step.node.id + i"
+            >
+              <div class="stageData">
+                <b><Mark :type="step.node.id" />{{ step.node.name }}</b>
+                <strong>{{ step.count }}</strong>
+                <small
+                  >{{ percent(step.count, funnel[0].count) }} da entrada</small
+                >
+              </div>
+              <div class="band" :class="step.node.type" :style="shape(i)"></div>
+
+              <div
+                class="decisions"
+                :class="{
+                  hasSignal: Object.values(site.outcomes).some(
+                    (n) => n.type === 'Sinal' && n.page === step.node.id,
+                  ),
+                }"
+              >
+                <div
+                  v-if="
+                    Object.values(site.outcomes).some(
+                      (n) => n.type === 'Sinal' && n.page === step.node.id,
+                    )
+                  "
+                  class="signalCount"
+                  :title="
+                    step.signals.length +
+                    ' de ' +
+                    step.count +
+                    ' sessões nesta etapa com sinal'
+                  "
+                >
+                  <span>Com sinal</span
+                  ><b>{{ percent(step.signals.length, step.count) }}</b>
+                </div>
+                <template v-if="i < funnel.length - 1">
+                  <div
+                    v-for="kind in ['advanced', 'waiting', 'away'].filter(
+                      (k) => step[k].length || k === 'advanced',
+                    )"
+                    :class="kind"
+                  >
+                    <span>{{
+                      {
+                        advanced: "Avançaram",
+                        waiting: "Nesta etapa",
+                        away: "Outra rota",
+                        exited: "Saíram do site",
+                      }[kind]
+                    }}</span><b>{{ step[kind].length }}</b>
+                  </div>
+                  <div
+                    class="exitCount"
+                    :title="
+                      exits[i].exited.length +
+                      ' saídas de ' +
+                      exits[i].count +
+                      ' sessões encerradas que passaram pela etapa'
+                    "
+                  >
+                    <span>Saídas</span
+                    ><b>{{
+                      percent(exits[i].exited.length, exits[i].count)
+                    }}</b>
+                  </div>
+                  <small
+                    >{{ percent(step.advanced.length, step.count) }} de
+                    avanço</small
+                  >
+                </template>
+                <div v-else :class="step.node.type">
+                  {{
+                    step.node.type === "Conversão"
+                      ? "Conversões"
+                      : step.node.type === "Sinal"
+                        ? "Cliques"
+                        : "Chegaram"
+                  }}
+                  <b>{{ step.count }}</b>
+                </div>
+              </div>
+            </div>
+            <FunnelPeople
+              :horizontal="horizontal"
+              :steps="funnel"
+              :exits="exits"
+              @inspect-exit="inspectExit"
+              :time="time"
+              :focus="focus"
+              :departed="departed"
+              @select="choose"
+            />
+          </div>
+          <div class="bar summary">
+            <span
+              >{{
+                funnel.at(-1).node.type === "Sinal"
+                  ? "Taxa de clique"
+                  : funnel.at(-1).node.type === "Conversão"
+                    ? "Conversão do funil"
+                    : "Chegaram à última etapa"
+              }}
+              <b>{{ percent(funnel.at(-1).count, funnel[0].count) }}</b></span
+            >
+          </div>
+          <small>{{
+            reached === null
+              ? "Avatares por amostra. Selecione uma pessoa para acompanhar a sessão."
+              : "Sessões filtradas em " + funnel[reached]?.node.name + "."
+          }}</small>
+        </div>
+        <div class="legend">
+          <span v-for="s in sources">
+            <Mark :type="s.badge" />{{ s.name }} ·
+            {{ baseSessions.filter((p) => p.name === s.name).length }}
+          </span>
+        </div>
+
+        <div class="detail" v-if="detail">
+          <div class="bar">
+            <b>Detalhes da etapa</b
+            ><button aria-label="Fechar detalhes" @click="stage = ''">×</button>
+          </div>
+          <h3>{{ detail.name }}</h3>
+          <small>{{ detail.path }}</small>
+          <button
+            v-if="detailPath.length > 1"
+            @click="inspectRoute(detailPath)"
+          >
+            Funil até esta etapa
+          </button>
+          <p>{{ visited.length }} passaram · {{ rows.length }} aqui</p>
+          <b>Origens nesta etapa</b>
+          <div class="bar" v-for="source in sources">
+            <small><Mark :type="source.badge" />{{ source.name }}</small
+            >{{ rows.filter((s) => s.name === source.name).length }}
+          </div>
+          <p><b>Próximos passos observados</b></p>
+          <button
+            class="row"
+            v-for="step in nextSteps"
+            @click="stage = step.node.id"
+          >
+            {{ step.node.name }} · {{ step.count }}
+          </button>
+          <small v-if="!nextSteps.length">Sem transição posterior</small>
+        </div>
+        <div class="player">
+          <button
+            @click="pause"
+            :aria-label="playing ? 'Pausar' : 'Reproduzir'"
+          >
+            {{ playing ? "Pausar" : "Reproduzir" }}</button><template
+            v-if="!live"
+            ><input
+              aria-label="Linha do tempo"
+              type="range"
+              :min="end - REPLAY_SECONDS"
+              :max="end"
+              step=".05"
+              v-model.number="time"
+              @input="playing = false"
+            /><select aria-label="Velocidade" v-model="speed">
+              <option v-for="v in [1, 2, 4, 8]" :value="v">
+                {{ v }}×
+              </option></select
+            ><button @click="switchMode(true)">Voltar ao vivo</button></template
+          ><small v-else
+            >Atualiza a cada 10 s · mostra o site {{ LAG }} s atrás</small
+          >
+        </div>
+      </section>
+    </div>
+    <button class="historyTrigger" @click="openHistory">
+      Conversões e sinais
+    </button>
+    <dialog
+      class="eventDrawer"
+      ref="historyDialog"
+      aria-labelledby="history-title"
+      @click.self="historyDialog.close()"
+    >
+      <div class="drawerTop">
+        <div class="bar">
+          <h2 id="history-title">Conversões e sinais</h2>
+          <button @click="historyDialog.close()">Fechar</button>
+        </div>
+        <small
+          >{{ site.domain }} · {{ clock(historyAt - REPLAY_SECONDS) }} –
+          {{ clock(historyAt) }}</small
+        >
+        <div class="bar">
+          <select aria-label="Tipo de evento" v-model="historyType">
+            <option value="">Todos os eventos</option>
+            <option value="Conversão">Conversões</option>
+            <option value="Sinal">Sinais</option>
+          </select>
+          <button
+            @click="
+              historyAt = second;
+              historyDialog.scrollTop = 0;
+            "
+          >
+            Atualizar
+          </button>
+        </div>
+        <small
+          >{{ visibleEvents.length }} eventos · Selecione para abrir o
+          replay</small
+        >
+      </div>
+      <div class="eventRows">
+        <button
+          v-for="e in visibleEvents"
+          :key="e.s.id + e.node.id"
+          class="eventLine"
+          @click="replayEvent(e)"
+        >
+          <span
+            ><b :class="e.type"><Mark :type="e.node.id" />{{ e.name }}</b
+            ><small
+              ><Mark :type="e.s.badge" />{{ e.s.name }} · {{ e.s.id }}</small
+            ></span
+          >
+          <span
+            >{{ clock(e.at) }}<small>{{ e.type }}</small></span
+          >
+        </button>
+        <p v-if="!visibleEvents.length">Nenhum evento nesse intervalo.</p>
+      </div>
+    </dialog>
+    <SessionTrace ref="trace" />
+    <dialog ref="flowDialog" aria-labelledby="flows-title">
+      <div class="bar">
+        <h2 id="flows-title">
+          {{
+            edge
+              ? edge
+                  .filter(Boolean)
+                  .map((n) => n.name)
+                  .join(" → ")
+              : "Principais trajetos"
+          }}
+        </h2>
+        <button @click="flowDialog.close()">Fechar</button>
+      </div>
+      <small
+        >{{ site.domain }} ·
+        {{ departed ? "Sessões encerradas" : live ? "Ao vivo" : "Replay" }} ·
+        {{ clock(time) }} · {{ crossing.length }} sessões no fluxo</small
+      >
+      <div class="sourceList">
+        <button @click="sourceFilter = ''" :aria-pressed="!sourceFilter">
+          Todas as origens
+        </button>
+        <button
+          v-for="source in sources"
+          :aria-pressed="sourceFilter === source.name"
+          @click="sourceFilter = source.name"
+        >
+          <Mark :type="source.badge" />{{ source.name }} ·
+          {{ crossing.filter((s) => s.name === source.name).length }}
+        </button>
+      </div>
+      <button
+        v-if="edge && edge[1] && edge[0].col === 1 && edge[1].col === 2"
+        class="showRoute"
+        @click="inspectRoute(edge)"
+      >
+        Abrir funil deste trecho
+      </button>
+      <div class="journey headerRow">
+        <span>Origem</span><span>Etapas percorridas</span><span>Sessões</span
+        ><span>Detalhe</span>
+      </div>
+      <div class="journey" v-for="group in paths" :key="group.key">
+        <b><Mark :type="group.first.badge" />{{ group.first.name }}</b>
+        <span class="steps"
+          ><span v-for="(node, i) in group.nodes" :class="node.type"
+            >{{ i ? "→ " : "" }}{{ node.name }}</span
+          ></span
+        >
+        <strong>{{ group.count }}</strong><span class="journeyActions"
+          ><button v-if="group.nodes.length > 1" @click="openRoute(group)">
+            Funil</button
+          ><button @click="followPath(group)">
+            Seguir {{ group.first.id }}
+          </button></span
+        >
+      </div>
+      <p v-if="!paths.length">
+        Nenhuma sessão nessa rota com os filtros atuais.
+      </p>
+    </dialog>
+  </main>
+</template>

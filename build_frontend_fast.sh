@@ -2,7 +2,7 @@
 # build_frontend_fast.sh - Versão otimizada com cache agressivo
 #
 # FRONTEND_TARGETS escolhe o que compilar (o deploy.sh calcula pelo que mudou):
-#   all (padrão) | css reports conversations planner auth editor audio studio-ui lab studio-home video
+#   all (padrão) | css reports conversations planner auth editor audio studio-ui lab studio-home video ao-vivo
 # css = Tailwind (vanilla, artifact, studio). Os demais são as telas em Vite.
 
 set -e
@@ -56,6 +56,7 @@ if quer conversations || quer auth || quer reports || quer planner || quer edito
 fi
 if quer planner; then cache_prefix "frontend/planner/untitled-kit"; fi
 if quer video; then cache_prefix "frontend/cadu-studio-video"; fi
+if quer ao-vivo; then cache_prefix "frontend/supertag-ao-vivo"; fi
 
 # Build Tailwind (rápido)
 if quer css; then
@@ -77,6 +78,8 @@ if quer studio-ui; then npm run build:studio-ui & fi
 if quer lab; then npm run build:lab & fi
 if quer studio-home; then npm run build:studio-home & fi
 if quer video; then npm run build --prefix frontend/cadu-studio-video & fi
+# Ao vivo (Supervisão): tela própria em Vue, com o próprio package.json.
+if quer ao-vivo; then npm run build --prefix frontend/supertag-ao-vivo & fi
 wait
 
 echo "[OK] Build concluído com sucesso!"

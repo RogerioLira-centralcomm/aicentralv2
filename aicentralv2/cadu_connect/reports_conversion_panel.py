@@ -187,12 +187,36 @@ def is_restricted_path(path):
     return bool(LOGIN.search(str(path or '')) or JOBS.search(str(path or '')))
 
 
-_SITE_ACTIONS_SQL = f'''SELECT e.session_id,e.event_kind,{_PATH} AS path,s.allowed_host AS site_host,
+_SITE_ACTIONS_SQL = f'''SELECT e.session_id,e.event_kind,{_PATH} AS path,s.allowed_host AS site_host,e.occurred_at,
         e.event_data->>'channel' AS channel,e.event_data->>'link_host' AS link_host
     {_SCOPE} AND e.site_id=%(site)s::uuid
         AND e.event_kind IN ('conversion','form_submit','whatsapp_click','contact_click','outbound_click')
     LIMIT {MAX_ACTIONS}'''
 _site_cache = {}
+
+
+def summarize_site_actions(rows):
+    """Converted visits in total, by type, by day (São Paulo, first action of the visit) and by page of the main action."""
+    sessions = {}
+    for row in rows:
+        found = action_type(row)
+        if not found or found[0] != 'lead':
+            continue
+        visit = sessions.setdefault(str(row['session_id']), {'kinds': set(), 'first_at': row['occurred_at'], 'places': {}})
+        visit['kinds'].add(found[1])
+        visit['places'].setdefault(found[1], page_pattern(row['path']))
+        visit['first_at'] = min(visit['first_at'], row['occurred_at'])
+    types, daily, places = _empty_types(), {}, {}
+    for visit in sessions.values():
+        for kind in visit['kinds']:
+            types[kind] += 1
+        day = visit['first_at'].astimezone(SAO_PAULO).date().isoformat()
+        daily[day] = daily.get(day, 0) + 1
+        main = next(kind for kind in TYPE_ORDER if kind in visit['kinds'])
+        place = visit['places'][main]
+        places[place] = places.get(place, 0) + 1
+    return {'conversions': len(sessions), 'types': types,
+            'daily': [{'day': day, 'conversions': daily[day]} for day in sorted(daily)], 'places': places}
 
 
 def site_conversions(client_id, site_id, since, until):
@@ -203,15 +227,8 @@ def site_conversions(client_id, site_id, since, until):
         hit = _site_cache.get(key)
         if hit and time.monotonic() - hit[0] < PANEL_CACHE_SECONDS:
             return hit[1]
-    sessions, types = {}, _empty_types()
-    for row in _rows(_SITE_ACTIONS_SQL, {'client': client_id, 'site': str(site_id), 'since': since, 'until': until}):
-        found = action_type(row)
-        if found and found[0] == 'lead':
-            sessions.setdefault(str(row['session_id']), set()).add(found[1])
-    for kinds in sessions.values():
-        for kind in kinds:
-            types[kind] += 1
-    body = {'conversions': len(sessions), 'types': types}
+    from .reports_swr import remembered_rows
+    body = summarize_site_actions(remembered_rows(_rows, _SITE_ACTIONS_SQL, {'client': client_id, 'site': str(site_id), 'since': since, 'until': until}))
     with _panel_lock:
         for stale in [item for item, (at, _) in _site_cache.items() if time.monotonic() - at > PANEL_CACHE_SECONDS]:
             _site_cache.pop(stale, None)

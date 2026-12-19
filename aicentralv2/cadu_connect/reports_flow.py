@@ -19,6 +19,7 @@ from flask import abort, current_app, jsonify, request, session
 from ..auth import login_required_api
 from ..db import get_db
 from .reports_v1 import _rows, _selection, _write_guard, _customer_id, _customer_scope, _optional_positive_id
+from .reports_swr import remembered, remembered_rows
 from .reports_flow_versions import expected_revision, lock_flow, save_draft, publish_draft, session_snapshot, match_version_step
 from .reports_flow_schema import DEFAULT_KINDS, to_v3
 from .reports_flow_validation import MAX_FLOW_PAGES, SUGGESTED_FLOW_PAGES, validate_flow_config
@@ -835,6 +836,17 @@ SITE_REQUIRED_ENDPOINTS = frozenset({
 
 
 FLOW_STATS_DAYS = 30
+def _monitor_daily(event_daily, site_leads):
+    """One row per day: page views, average active time and converted visits (site rule when available)."""
+    days = {row['day'].isoformat(): {'day': row['day'].isoformat(), 'views': int(row['views'] or 0),
+                                     'avg_active_seconds': float(row['avg_active_seconds']) if row['avg_active_seconds'] is not None else None,
+                                     'conversions': 0}
+            for row in event_daily}
+    for row in (site_leads or {}).get('daily', []):
+        days.setdefault(row['day'], {'day': row['day'], 'views': 0, 'avg_active_seconds': None, 'conversions': 0})['conversions'] = row['conversions']
+    return [days[day] for day in sorted(days)]
+
+
 EMPTY_FLOW_STATS = {'events': 0, 'sessions': 0, 'entry_sessions': 0, 'converted_sessions': 0, 'conversions': 0,
                     'last_event_at': None, 'days': FLOW_STATS_DAYS}
 
@@ -844,7 +856,7 @@ def _with_flow_stats(flows, params):
     tag_ids = [str(item['tag_id']) for item in flows if item.get('tag_id')]
     found = {}
     if tag_ids:
-        for row in _rows('''SELECT e.tag_id::text AS tag_id,
+        for row in _history_rows('''SELECT e.tag_id::text AS tag_id,
                 COUNT(*)::bigint AS events,
                 COUNT(DISTINCT e.session_id) FILTER (WHERE e.event_kind IN ('page_view','conversion'))::bigint AS sessions,
                 -- Every arrival, as the monitor counts it: the step frozen at ingestion forgets older drawings' visits.
@@ -860,26 +872,21 @@ def _with_flow_stats(flows, params):
     return [{**item, 'stats': found.get(str(item.get('tag_id')), EMPTY_FLOW_STATS)} for item in flows]
 
 
-JOURNEY_CACHE_SECONDS = 120
-_journey_cache, _journey_cache_lock, _journey_locks = {}, threading.Lock(), {}
+def _history_rows(sql, params=()):
+    """Past-period queries of the monitor and the journey: shared and refreshed in the background (reports_swr)."""
+    return remembered_rows(_rows, sql, params)
+
+
 
 
 def cached_journey(flow, client_id, days, args):
-    """The journey takes seconds to read: readers of the same flow, publication and filters share one reading for
-    JOURNEY_CACHE_SECONDS, and a reader arriving while it runs waits for it instead of starting another."""
-    key = (str(flow['id']), client_id, flow.get('published_revision'), days, tuple(sorted((args or {}).items())))
-    with _journey_cache_lock:
-        for stale in [item for item, (at, _) in _journey_cache.items() if time.monotonic() - at > JOURNEY_CACHE_SECONDS]:
-            _journey_cache.pop(stale, None)
-            _journey_locks.pop(stale, None)
-        lock = _journey_locks.setdefault(key, threading.Lock())
-    with lock:
-        hit = _journey_cache.get(key)
-        if hit and time.monotonic() - hit[0] < JOURNEY_CACHE_SECONDS:
-            return hit[1]
-        body = flow_journey(flow, client_id, days, args)
-        _journey_cache[key] = (time.monotonic(), body)
-        return body
+    """The journey takes seconds to read: readers of the same flow, publication and filters share one reading, and
+    once it is a minute old the next reader still gets it at once while a new one is read in the background."""
+    from werkzeug.datastructures import MultiDict
+    frozen = MultiDict(args or {})
+    key = ('journey', str(flow['id']), client_id, flow.get('published_revision'), days, tuple(sorted(frozen.items(multi=True))))
+    flow_copy = dict(flow)
+    return remembered(key, lambda: flow_journey(flow_copy, client_id, days, frozen))
 
 
 def site_tags(flow, client_id):
@@ -985,10 +992,10 @@ def flow_journey(flow, client_id, days, args=None, site_wide=False):
         WHERE node_id IS NOT NULL GROUP BY node_id,session_id
     ) """
     hits_cte=visits_cte
-    node_rows = _rows(hits_cte + """SELECT node_id,COUNT(*)::bigint AS sessions,
+    node_rows = _history_rows(hits_cte + """SELECT node_id,COUNT(*)::bigint AS sessions,
         SUM(events)::bigint AS events FROM hits GROUP BY node_id""", scope)
     node_totals = {str(row['node_id']): row for row in node_rows}
-    collection = _rows(visits_cte + """SELECT COUNT(*)::bigint AS event_count,
+    collection = _history_rows(visits_cte + """SELECT COUNT(*)::bigint AS event_count,
         COUNT(*) FILTER (WHERE node_id IS NOT NULL)::bigint AS mapped_event_count,
         MAX(occurred_at) AS last_event_at FROM visits""", scope)[0]
     has_events = bool(collection['event_count'])
@@ -1002,7 +1009,7 @@ def flow_journey(flow, client_id, days, args=None, site_wide=False):
     if not entry_ids and measured_nodes:
         entry_ids = [measured_nodes[0]['id']]
     conversion_ids = [node['id'] for node in measured_nodes if node.get('type') == 'conversion']
-    funnel = _rows(visits_cte + """, entered AS (
+    funnel = _history_rows(visits_cte + """, entered AS (
         SELECT DISTINCT ON (session_id) session_id,occurred_at,id FROM visits
         WHERE node_id=ANY(%s::text[]) ORDER BY session_id,occurred_at,id
     ) SELECT (SELECT COUNT(*) FROM entered)::bigint AS entries,
@@ -1422,7 +1429,7 @@ def register(bp):
             (*params, _customer_scope(selected), _customer_scope(selected)))
         flows = [{**item, 'config': to_v3(item['config'])} for item in flows]
         flows = _with_flow_stats(flows, params)
-        activity = _rows(scoped_events + '''SELECT e.tag_id,e.page_path,
+        activity = _history_rows(scoped_events + '''SELECT e.tag_id,e.page_path,
             COUNT(*) FILTER (WHERE e.event_kind IN ('page_view','conversion','error_view')) AS views,
             COUNT(*) FILTER (WHERE e.event_kind='form_submit') AS form_submissions,
             COUNT(*) FILTER (WHERE e.event_kind IN ('click','whatsapp_click')) AS clicks,
@@ -1432,7 +1439,7 @@ def register(bp):
             COUNT(*) FILTER (WHERE e.event_kind='conversion') AS conversions
             FROM selected_events e
             GROUP BY e.tag_id,e.page_path ORDER BY views DESC LIMIT 100''', tuple(scope_params))
-        site_pages = _rows(event_scoped_events + ''', page_events AS (
+        site_pages = _history_rows(event_scoped_events + ''', page_events AS (
             SELECT e.*,COALESCE(s.step_kind,'') AS mapped_kind,
                 ROW_NUMBER() OVER (PARTITION BY e.session_id ORDER BY e.occurred_at,e.id) AS page_order
             FROM selected_events e LEFT JOIN cadu_reports_flow_steps s ON s.id=e.step_id
@@ -1470,7 +1477,7 @@ def register(bp):
         LEFT JOIN form_actions f ON f.page_host=p.page_host AND f.page_path=p.page_path
         GROUP BY p.page_host,p.page_path,d.avg_seconds,d.measured_visits,f.submissions
         ORDER BY views DESC LIMIT 200''', tuple(event_scope_params))
-        page_transitions = _rows(event_scoped_events + ''', ordered_pages AS (
+        page_transitions = _history_rows(event_scoped_events + ''', ordered_pages AS (
             SELECT e.session_id,e.page_host,e.page_path,e.occurred_at,
                 LEAD(e.page_host) OVER (PARTITION BY e.session_id ORDER BY e.occurred_at,e.id) AS next_host,
                 LEAD(e.page_path) OVER (PARTITION BY e.session_id ORDER BY e.occurred_at,e.id) AS next_path
@@ -1492,8 +1499,8 @@ def register(bp):
             FROM selected_events
             GROUP BY event_kind,{event_name_expr},page_path,COALESCE(utm_source,referrer_host,'Website')
             ORDER BY last_occurred_at DESC LIMIT 300'''
-        event_inventory = _rows(event_inventory_query, tuple(event_scope_params))
-        event_summary = _rows(event_scoped_events + '''SELECT COUNT(*)::bigint AS total,
+        event_inventory = _history_rows(event_inventory_query, tuple(event_scope_params))
+        event_summary = _history_rows(event_scoped_events + '''SELECT COUNT(*)::bigint AS total,
             COUNT(*) FILTER (WHERE event_kind='form_submit')::bigint AS form_submissions,
             COUNT(*) FILTER (WHERE event_kind='conversion')::bigint AS conversions,
             COUNT(*) FILTER (WHERE event_kind='error_view')::bigint AS error_views,
@@ -1501,6 +1508,11 @@ def register(bp):
             ROUND((AVG(duration_ms) FILTER (WHERE event_kind='page_leave'))/1000,1) AS avg_active_seconds,
             COUNT(*) FILTER (WHERE utm_source IS NOT NULL OR referrer_host IS NOT NULL)::bigint AS attributed
             FROM selected_events''', tuple(event_scope_params))[0]
+        # Per day, for the trend lines of the monitor's indicators (São Paulo days, same events as the totals).
+        event_daily = _history_rows(event_scoped_events + '''SELECT (occurred_at AT TIME ZONE 'America/Sao_Paulo')::date AS day,
+            COUNT(*) FILTER (WHERE event_kind='page_view')::bigint AS views,
+            ROUND((AVG(duration_ms) FILTER (WHERE event_kind='page_leave'))/1000,1) AS avg_active_seconds
+            FROM selected_events GROUP BY 1 ORDER BY 1''', tuple(event_scope_params))
         if selected_flow:
             # Steps of the publication on screen, read over every publication of the period with its drawing:
             # an event counts on the step whose page it matches now, not on the step frozen at ingestion.
@@ -1509,7 +1521,7 @@ def register(bp):
             order_json = json.dumps([{'step_id': step['id'], 'node_id': str(step['node_id']),
                                       'previous_id': str(ordered_steps[index - 1]['node_id']) if index else None}
                                      for index, step in enumerate(ordered_steps)])
-            progression = _rows(scoped_events + f''', {CONFIGURED_NODES_SQL}, matched AS (
+            progression = _history_rows(scoped_events + f''', {CONFIGURED_NODES_SQL}, matched AS (
                 SELECT e.session_id,n.node_id,e.occurred_at FROM selected_events e
                 JOIN configured_nodes n ON {node_match_condition(canvas_event_name_expr)}
                 WHERE e.event_kind IN ('page_view','conversion','error_view')
@@ -1525,7 +1537,7 @@ def register(bp):
             LEFT JOIN first_step p ON p.node_id=o.previous_id AND p.session_id=f.session_id
             GROUP BY o.step_id''', tuple(scope_params) + (node_match_json(selected_flow.get('active_config') or {}), order_json))
         else:
-            progression = _rows(scoped_events + ''' , first_step AS (
+            progression = _history_rows(scoped_events + ''' , first_step AS (
             SELECT session_id,step_id,MIN(occurred_at) AS first_at
             FROM selected_events WHERE step_id IS NOT NULL
                 AND event_kind IN ('page_view','conversion','error_view')
@@ -1559,7 +1571,7 @@ def register(bp):
                 node_json = node_match_json({'nodes': configured_nodes})
                 edge_json = json.dumps([{'source_id': edge['from'], 'target_id': edge['to']}
                     for edge in configured_edges if edge['from'] != edge['to']])
-                canvas_nodes = _rows(event_scoped_events + f''', {CONFIGURED_NODES_SQL}, matched AS (
+                canvas_nodes = _history_rows(event_scoped_events + f''', {CONFIGURED_NODES_SQL}, matched AS (
                     -- By the rule the journey uses, across the publications read. Each node counts its own sessions,
                     -- so a visit to an address drawn as a page and as a conversion counts on both.
                     SELECT e.session_id,n.node_id,e.occurred_at FROM selected_events e
@@ -1716,7 +1728,9 @@ def register(bp):
                        event_summary=event_summary,
                        tag_urls=_client_tag_urls(selected['client_id'],), activity=activity,
                        online=live['active_sessions'], conversions=site_leads['conversions'] if site_leads else totals['conversions'],
-                       conversion_types=site_leads['types'] if site_leads else None, live=live,
+                       conversion_types=site_leads['types'] if site_leads else None,
+                       conversion_places=site_leads['places'] if site_leads else None,
+                       daily=_monitor_daily(event_daily, site_leads), live=live,
                        site_pages=site_pages,page_transitions=page_transitions,
                        confirmed=confirmed, period_days=days,
                        supertag_sites=supertag_sites,

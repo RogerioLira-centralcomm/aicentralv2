@@ -1,6 +1,7 @@
 import {AlertTriangle, CheckCircle, RefreshCw01, XCircle} from '@untitledui/icons';
 import React, {useState} from 'react';
 import './flow-url-monitor.css';
+import {CheckHistory, PageStrip, pageHistories} from './FlowMonitorCharts.jsx';
 
 const STATES = {
   online: {icon: CheckCircle, label: 'No ar'},
@@ -15,8 +16,9 @@ const ms = value => value == null ? '—' : `${Number(value).toLocaleString('pt-
  * Availability of the flow's pages, summed up first: how many are up, the response times and a bar per page; then
  * the pages with a problem in full, and the ones up as an even list (folded when there are many).
  */
-export function FlowUrlMonitor({pages = [], busy = false, alertNote = ''}) {
+export function FlowUrlMonitor({pages = [], busy = false, alertNote = '', checks = [], alertsUrl = ''}) {
   const [all, setAll] = useState(false);
+  const histories = pageHistories(checks);
   const list = pages.map(page => ({...page, state: busy ? 'checking' : page.status}));
   const problems = list.filter(page => page.state === 'offline' || page.state === 'degraded');
   const up = list.filter(page => page.state === 'online' || page.state === 'checking');
@@ -36,6 +38,7 @@ export function FlowUrlMonitor({pages = [], busy = false, alertNote = ''}) {
         <div><dt>Resposta média</dt><dd>{ms(average)}</dd></div>
         <div><dt>Mais lenta</dt><dd title={slowest ? `${slowest.label} · ${slowest.path}` : ''}>{slowest ? ms(slowest.duration_ms) : '—'}</dd></div>
       </dl>
+      <div className="flow-url-monitor__history"><CheckHistory checks={checks}/></div>
     </div>
     {problems.length > 0 && <ul className="flow-url-monitor__problems">
       {problems.map((page, index) => {
@@ -43,8 +46,18 @@ export function FlowUrlMonitor({pages = [], busy = false, alertNote = ''}) {
         return <li key={`${page.host}:${page.path}:${index}`} className={`flow-url-monitor__tile is-${page.state}`}>
           <Icon size={20} aria-hidden="true"/>
           <span className="flow-url-monitor__text"><strong title={page.label}>{page.label}</strong><small title={`${page.host}${page.path}`}>{page.host}{page.path}</small></span>
+          <PageStrip history={histories[`${page.host}${page.path}`]}/>
           <span className="flow-url-monitor__meta"><b>{label}</b><small>{page.http_status ? `HTTP ${page.http_status}` : 'Sem resposta'} · {ms(page.duration_ms)}</small></span>
-          {page.detail && !/^HTTP \d+$/.test(String(page.detail).trim()) && <em>{page.detail}</em>}
+          <em className="flow-url-monitor__since">{(() => {
+            const history = histories[`${page.host}${page.path}`] || [];
+            let streak = 0;
+            for (let index = history.length - 1; index >= 0 && history[index].status !== 'online'; index -= 1) streak += 1;
+            const up = history.filter(item => item.status === 'online').length;
+            const parts = [streak > 1 ? `${streak} falhas seguidas${streak >= history.length && history.length > 1 ? ' (todas as verificações recentes)' : ` · desde ${history[history.length - streak]?.when}`}` : 'Falhou na última verificação',
+              history.length > 1 ? `${Math.round(up * 100 / history.length)}% no ar` : null,
+              page.detail && !/^HTTP \d+$/.test(String(page.detail).trim()) ? page.detail : null].filter(Boolean);
+            return parts.join(' · ');
+          })()}{alertsUrl && <a href={alertsUrl}>Ver alertas</a>}</em>
         </li>;
       })}
     </ul>}
@@ -55,6 +68,7 @@ export function FlowUrlMonitor({pages = [], busy = false, alertNote = ''}) {
           return <li key={`${page.host}:${page.path}:${index}`} className={`flow-url-monitor__row is-${page.state}`}>
             <Icon size={14} aria-label={label}/>
             <span className="flow-url-monitor__text"><strong title={page.label}>{page.label}</strong><small title={`${page.host}${page.path}`}>{page.path}</small></span>
+            <PageStrip history={histories[`${page.host}${page.path}`]}/>
             <small className="flow-url-monitor__time">{page.http_status ? `${page.http_status} · ` : ''}{ms(page.duration_ms)}</small>
           </li>;
         })}

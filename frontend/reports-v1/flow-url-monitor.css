@@ -1,7 +1,7 @@
 .flow-url-monitor{display:grid;gap:12px}
 .flow-url-monitor small{font-size:11px;color:var(--color-text-tertiary)}
 /* Summary: headline, one bar segment per page and three numbers, on one line when there is room. */
-.flow-url-monitor__summary{display:grid;grid-template-columns:minmax(0,1fr) auto;grid-template-areas:"head stats" "bar bar";gap:10px 24px;align-items:center;
+.flow-url-monitor__summary{display:grid;grid-template-columns:minmax(0,1fr) auto;grid-template-areas:"head stats" "bar bar" "history history";gap:10px 24px;align-items:center;
   padding:12px 14px;border:1px solid var(--color-border-secondary);border-radius:10px;background:var(--color-bg-secondary,#f9fafb)}
 .flow-url-monitor__headline{grid-area:head;display:grid;gap:2px;min-width:0}
 .flow-url-monitor__headline strong{font-size:14px;color:var(--color-text-success-primary,#067647)}
@@ -17,7 +17,7 @@
 .flow-url-monitor__stats dd{margin:0;font-size:14px;font-weight:600;font-variant-numeric:tabular-nums;color:var(--color-text-primary)}
 /* Pages with a problem: full tiles, first. */
 .flow-url-monitor__problems{display:grid;gap:8px;margin:0;padding:0;list-style:none}
-.flow-url-monitor__tile{display:grid;grid-template-columns:auto minmax(0,1fr) auto;align-items:center;gap:4px 12px;padding:10px 14px;border:1px solid var(--color-border-secondary);border-radius:10px;background:var(--color-bg-primary)}
+.flow-url-monitor__tile{display:grid;grid-template-columns:auto minmax(0,1fr) auto auto;align-items:center;gap:4px 12px;padding:10px 14px;border:1px solid var(--color-border-secondary);border-radius:10px;background:var(--color-bg-primary)}
 .flow-url-monitor__tile.is-degraded{border-color:var(--color-border-warning,#fec84b)}
 .flow-url-monitor__tile.is-degraded>svg{color:var(--color-fg-warning-primary,#f79009)}
 .flow-url-monitor__tile.is-offline{border-color:var(--color-border-error,#fda29b);background:var(--color-bg-error-primary,#fef3f2)}
@@ -25,8 +25,8 @@
 .flow-url-monitor__tile em{grid-column:2/-1;font-size:11px;font-style:normal;color:var(--color-text-error-primary,#b42318)}
 .flow-url-monitor__meta{display:grid;text-align:right}.flow-url-monitor__meta b{font-size:12px}
 /* Pages up: an even list in columns, one line each. */
-.flow-url-monitor__grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(250px,1fr));gap:0 20px;margin:0;padding:0;list-style:none}
-.flow-url-monitor__row{display:grid;grid-template-columns:14px minmax(0,1fr) auto;align-items:center;gap:10px;padding:8px 2px;border-bottom:1px solid var(--color-border-secondary)}
+.flow-url-monitor__grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(330px,1fr));gap:0 24px;margin:0;padding:0;list-style:none}
+.flow-url-monitor__row{display:grid;grid-template-columns:14px minmax(0,1fr) auto auto;align-items:center;gap:10px;padding:8px 2px;border-bottom:1px solid var(--color-border-secondary)}
 .flow-url-monitor__row>svg{color:var(--color-fg-success-primary,#17b26a)}
 .flow-url-monitor__row.is-checking>svg{color:var(--color-fg-quaternary);animation:flow-url-spin 1s linear infinite}
 .flow-url-monitor__text{display:grid;min-width:0}
@@ -36,4 +36,9 @@
 .flow-url-monitor__more{justify-self:start;padding:4px 0;border:0;background:none;color:var(--color-text-brand-secondary,#2554eb);font-size:13px;font-weight:600;cursor:pointer}
 @keyframes flow-url-spin{to{transform:rotate(360deg)}}
 @media (prefers-reduced-motion:reduce){.flow-url-monitor__row.is-checking>svg{animation:none}}
-@media (max-width:760px){.flow-url-monitor__summary{grid-template-columns:1fr;grid-template-areas:"head" "bar" "stats"}.flow-url-monitor__stats div{text-align:left}}
+@media (max-width:760px){.flow-url-monitor__summary{grid-template-columns:1fr;grid-template-areas:"head" "bar" "stats" "history"}.flow-url-monitor__stats div{text-align:left}}
+.flow-url-monitor__history{grid-area:history;padding-top:4px;border-top:1px solid var(--color-border-secondary)}
+.flow-url-monitor__history:empty{display:none}
+.flow-url-monitor__row .flow-page-strip i{width:3px;height:12px}
+.flow-url-monitor__tile em.flow-url-monitor__since{display:flex;flex-wrap:wrap;gap:4px 12px;align-items:baseline}
+.flow-url-monitor__since a{color:inherit;font-weight:600;text-decoration:underline}

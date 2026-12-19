@@ -1,10 +1,12 @@
 import React, {useEffect, useRef, useState} from 'react';
 
-export function FlowLiveValue({value, decimals = false}) {
+/** A number that eases to each new value; with introMs it first counts up from 0 when it appears. */
+export function FlowLiveValue({value, decimals = false, introMs = 0}) {
   const available = value !== null && value !== undefined && Number.isFinite(Number(value));
   const target = Number.isFinite(Number(value)) ? Number(value) : 0;
-  const previous = useRef(target);
-  const [display, setDisplay] = useState(target);
+  const previous = useRef(introMs ? 0 : target);
+  const intro = useRef(introMs);
+  const [display, setDisplay] = useState(introMs ? 0 : target);
   const [changed, setChanged] = useState(false);
   useEffect(() => {
     const from = previous.current;
@@ -14,11 +16,14 @@ export function FlowLiveValue({value, decimals = false}) {
       setDisplay(target);
       return;
     }
-    setChanged(true);
+    const duration = intro.current || 650;
+    const first = Boolean(intro.current);
+    intro.current = 0;
+    if (!first) setChanged(true);
     let frame;
     const started = performance.now();
     const tick = now => {
-      const progress = Math.min(1, (now - started) / 650);
+      const progress = Math.min(1, (now - started) / duration);
       setDisplay(from + (target - from) * (1 - (1 - progress) ** 3));
       if (progress < 1) frame = requestAnimationFrame(tick);
     };

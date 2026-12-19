@@ -421,27 +421,7 @@ function ShareLive({site, csrf, canEdit}) {
     description="Quem abrir vê só o movimento do site: pessoas online, páginas com gente, de onde vêm e conversões. Nenhuma pessoa nem caminho aparece."/>;
 }
 
-/** The address of the Ao vivo screen (Vue, its own page for monitoring) for a site. */
-export const liveRoomUrl = site => {
-  const client = new URLSearchParams(location.search).get('client_id');
-  return `/connect/ao-vivo/${encodeURIComponent(site)}${client ? `?client_id=${encodeURIComponent(client)}` : ''}`;
-};
-
-/**
- * Ao vivo opens the Supervisão screen (Vue, its own page). The list with robots and the public link stays here, at
- * ?classico=1, until the new screen has them.
- */
-export function Live(props) {
-  const {scope} = useReportsContext();
-  const classic = new URLSearchParams(location.search).get('classico') === '1';
-  useEffect(() => {
-    if (!classic && scope.site) location.replace(liveRoomUrl(scope.site));
-  }, [classic, scope.site]);
-  if (classic) return <LiveClassic {...props}/>;
-  return scope.site ? <LoadingState label="Abrindo o Ao vivo…"/> : <LiveClassic {...props}/>;
-}
-
-function LiveClassic({csrf, canEdit = false}) {
+export function Live({csrf, canEdit = false}) {
   const {scope} = useReportsContext();
   const [win, setWin] = useState('60');
   const [offset, setOffset] = useState(0);

@@ -39,7 +39,7 @@ onMounted(() => props.open && load());
       acesso ao Super Tag. Só existe um por vez: gerar outro desativa o
       anterior.
     </p>
-    <p v-if="state.loading" class="muted">Carregando…</p>
+    <p v-if="state.loading" class="muted loading">Carregando…</p>
     <p v-else-if="!state.ready" class="muted">
       O link público fica disponível depois da próxima atualização do servidor.
     </p>

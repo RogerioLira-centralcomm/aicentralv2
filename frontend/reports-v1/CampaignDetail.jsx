@@ -51,7 +51,7 @@ export function CampaignDetail({data, detail, error, tab, setTab, close, filters
 
   const back = <div><Button size="sm" color="link-gray" iconLeading={ArrowLeft} onPress={close}>Campanhas</Button></div>;
   if (error) return <div className="untitled-scope flex flex-col gap-6">{back}<Alert>{error}</Alert></div>;
-  if (!detail) return <div className="untitled-scope flex flex-col gap-6">{back}<Card><p className="text-sm text-tertiary">Carregando a campanha…</p></Card></div>;
+  if (!detail) return <div className="untitled-scope flex flex-col gap-6">{back}<Card><p className="rs-loading text-sm text-tertiary"><i className="rs-spinner" aria-hidden="true"/>Carregando a campanha…</p></Card></div>;
 
   const campaign = detail.campaign;
   const period = `${shortDate(filters.startDate)} – ${shortDate(filters.endDate)}`;

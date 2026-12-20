@@ -624,7 +624,7 @@ function pause() {
 <template>
   <header>
     <a class="brand" :href="screen.reportsUrl">Super Tag</a
-    ><span class="demo" :class="{ failed: feed.error || stale }">{{
+    ><span class="demo" :class="{ failed: feed.error || stale, loading: !feed.loaded && !feed.error }">{{
       feed.error ||
       (stale
         ? "Sem atualizar há " + duration(stale) + " · os dados podem estar velhos"

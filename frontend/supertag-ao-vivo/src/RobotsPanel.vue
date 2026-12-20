@@ -48,7 +48,7 @@ onMounted(() => props.open && load());
         <option :value="30">30 dias</option>
       </select></label
     >
-    <p v-if="loading && !body" class="muted">Juntando robôs e visitas de IA…</p>
+    <p v-if="loading && !body" class="muted loading">Juntando robôs e visitas de IA…</p>
     <p v-if="error" class="bad" role="alert">{{ error }}</p>
     <template v-if="body">
       <h3>Vindos de IA</h3>

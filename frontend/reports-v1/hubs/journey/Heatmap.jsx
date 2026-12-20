@@ -157,7 +157,7 @@ function CaptureStage({page, device, mode, detail, canEdit, client, csrf, costTo
       {ready && canEdit && body.available !== false && body.status !== 'capturing' && captureButton('Atualizar captura')}
     </figcaption>
     {state.error && <div className="reports-error" role="alert">{state.error}</div>}
-    {state.loading && <div className="rs-heatmap__placeholder" role="status">Verificando captura…</div>}
+    {state.loading && <div className="rs-loading rs-heatmap__placeholder" role="status"><i className="rs-spinner" aria-hidden="true"/>Verificando captura…</div>}
     {body && !ready && <div className="rs-heatmap__placeholder">
       <strong>{body.status === 'capturing' || (starting && body.status === 'missing') ? 'Capturando a página…' : body.status === 'failed' ? 'A captura falhou' : 'Sem captura desta página'}</strong>
       <p>{body.status === 'capturing' ? 'Isso leva cerca de um minuto.' : body.status === 'failed' ? (body.message || 'Tente de novo.') : 'Capture a página para ver o calor sobre ela.'}</p>
@@ -186,7 +186,7 @@ function Bar({value}) {
 function SidePanel({detail, error, onRetry, onDevice, detailHref}) {
   const [panel, setPanel] = useState('elements');
   if (!detail && error) return <aside className="rs-heatmap__side"><ErrorState message={error} onRetry={onRetry}/></aside>;
-  if (!detail) return <aside className="rs-heatmap__side" aria-busy="true"><div className="reports-loading" role="status">Carregando os números da página…</div></aside>;
+  if (!detail) return <aside className="rs-heatmap__side" aria-busy="true"><div className="rs-loading reports-loading" role="status"><i className="rs-spinner" aria-hidden="true"/>Carregando os números da página…</div></aside>;
   const {elements, zones, devices, summary} = detail;
   return <aside className="rs-heatmap__side" aria-label="Resumo da página">
     <dl className="rs-heatmap__kpis">

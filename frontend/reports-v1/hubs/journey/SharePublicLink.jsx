@@ -31,7 +31,7 @@ export function SharePublicLink({url, title, description, csrf, canEdit, align =
     {open && <div className={`live-share__panel${align === 'left' ? ' is-left' : ''}`} role="dialog" aria-label={title}>
       <strong>{title}</strong>
       <p>{description}</p>
-      {state.loading ? <p className="live-note">Carregando…</p>
+      {state.loading ? <p className="rs-loading live-note"><i className="rs-spinner" aria-hidden="true"/>Carregando…</p>
         : !state.ready ? <p className="live-note">O link público fica disponível depois da próxima atualização do servidor.</p>
         : state.share ? <>
           <div className="live-share__url"><input readOnly value={state.share.url} onFocus={event => event.target.select()} aria-label="Endereço do link"/>

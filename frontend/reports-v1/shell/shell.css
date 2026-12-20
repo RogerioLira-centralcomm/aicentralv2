@@ -453,3 +453,12 @@ div.rs-asset-type{cursor:default}
 .reports-shell>.cadu-solution-sidebar.is-collapsed .cadu-solution-sidebar__footer-extra{display:grid;justify-items:center;width:48px}
 .reports-shell>.cadu-solution-sidebar.is-collapsed .rs-sidebar-help{width:40px;height:40px;padding:0;justify-content:center}
 .reports-shell>.cadu-solution-sidebar.is-collapsed .rs-sidebar-help span{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap}
+
+/* Carregando: um círculo girando, igual em todas as telas da Super Tag. */
+.rs-spinner{display:inline-block;flex:none;width:18px;height:18px;border:2.5px solid var(--color-bg-quaternary,#e4e7ec);border-top-color:var(--color-fg-brand-primary,#2e6bff);border-radius:50%;animation:rs-spin .8s linear infinite}
+.rs-spinner.is-large{width:32px;height:32px;border-width:3px}
+.rs-loading{display:flex;align-items:center;gap:10px}
+.rs-loading-block{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:12px;min-height:30vh;padding:20px;color:var(--color-text-tertiary);font-size:14px}
+.reports-loading.rs-loading{flex-direction:column;justify-content:center;gap:12px}
+@keyframes rs-spin{to{transform:rotate(360deg)}}
+@media (prefers-reduced-motion:reduce){.rs-spinner{animation-duration:2.4s}}

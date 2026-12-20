@@ -30,7 +30,7 @@ function Origin({origin,labels}){
 
 function Conversions({state}){
   const {data,error,loading}=state;
-  if(loading)return <p>Carregando conversões…</p>;
+  if(loading)return <p className="rs-loading"><i className="rs-spinner" aria-hidden="true"/>Carregando conversões…</p>;
   if(error)return <p role="alert">{error}</p>;
   if(!data)return null;
   if(data.status==='no_goal')return <p>Este fluxo não tem um nó de conversão com endereço. Adicione um para ver o caminho de cada conversão.</p>;
@@ -52,7 +52,7 @@ function Conversions({state}){
 
 function Pages({state,onAddPage}){
   const {data,error,loading}=state;
-  if(loading)return <p>Carregando páginas…</p>;
+  if(loading)return <p className="rs-loading"><i className="rs-spinner" aria-hidden="true"/>Carregando páginas…</p>;
   if(error)return <p role="alert">{error}</p>;
   if(!data)return null;
   if(data.status==='no_goal')return <p>Este fluxo não tem um nó de conversão com endereço.</p>;
@@ -77,7 +77,7 @@ export function FlowJourneyPanel({flowId,journey,days,onDaysChange,onAddSuggesti
     <div className="flow-journey-panel__filters">{[7,30,90].map(period=><Button key={period} size="sm" color={period===days?'secondary':'tertiary'} onPress={()=>onDaysChange(period)}>{period} dias</Button>)}</div>
     {flowId&&<div className="flow-journey-panel__tabs" role="group" aria-label="Seções da jornada">{TABS.map(([id,label])=><Button key={id} aria-pressed={tab===id} size="sm" color={tab===id?'secondary':'tertiary'} onPress={()=>setTab(id)}>{label}</Button>)}</div>}
     {tab==='conversions'?<Conversions state={conversions}/>:tab==='pages'?<Pages state={pages} onAddPage={onAddPage}/>:
-    loading?<p>Carregando eventos da Super Tag…</p>:error?<p role="alert">{error}</p>:journey?.status!=='ready'?<p>Publique o fluxo e mantenha a instalação ativa para acompanhar a jornada.</p>:journey.collection?.status==='no_data'?<p>Sem eventos recebidos neste período. Confira a Super Tag antes de interpretar taxas e volumes.</p>:<>
+    loading?<p className="rs-loading"><i className="rs-spinner" aria-hidden="true"/>Carregando eventos da Super Tag…</p>:error?<p role="alert">{error}</p>:journey?.status!=='ready'?<p>Publique o fluxo e mantenha a instalação ativa para acompanhar a jornada.</p>:journey.collection?.status==='no_data'?<p>Sem eventos recebidos neste período. Confira a Super Tag antes de interpretar taxas e volumes.</p>:<>
       <p><strong>{outcome?.rate==null?'—':`${outcome.rate}%`}</strong> de conversão · {count(outcome?.converted)} de {count(outcome?.sessions)} sessões que chegaram ao fluxo. A partir da entrada: {funnel?.rate==null?'—':`${funnel.rate}%`} ({count(funnel?.conversions)} de {count(funnel?.entries)} que entraram por uma etapa de entrada).</p>
       <p>Cada nó mostra sessões únicas; cada seta mostra passagem direta entre etapas.{journey.scope?.metrics!=='publication'&&(journey.scope?.publications?.length||0)>1&&` Inclui ${journey.scope.publications.length} publicações, lidas com o desenho atual.`}{flowId&&outcome?.converted>0&&<> <Button size="xs" color="link-color" onPress={()=>setTab('conversions')}>Ver o caminho das {count(outcome.converted)} conversões</Button></>}</p>
       <div className="flow-journey-panel__suggestions"><strong>Caminhos observados fora do desenho</strong>{suggestions.length?<ul>{suggestions.slice(0,5).map(item=><li key={`${item.from}:${item.to}`}><span>{byId[item.from]||item.from} → {byId[item.to]||item.to} · {item.sessions.toLocaleString('pt-BR')} sessões</span><Button size="xs" color="secondary" onPress={()=>onAddSuggestion(item)}>Adicionar ao rascunho</Button></li>)}</ul>:<small>Nenhum caminho adicional entre etapas desenhadas.</small>}{flowId&&<Button size="xs" color="link-color" onPress={()=>setTab('pages')}>Páginas fora do desenho nas conversões</Button>}</div></>}

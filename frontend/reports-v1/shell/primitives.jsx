@@ -83,8 +83,8 @@ export function DataTable({columns, rows, rowKey = (row, index) => index, empty,
   </div>;
 }
 
-export function LoadingState({rows = 3, label = 'Carregando…'}) {
-  return <div className="rs-skeleton" role="status" aria-label={label}>{Array.from({length: rows}, (_, index) => <span key={index}/>)}</div>;
+export function LoadingState({label = 'Carregando…'}) {
+  return <div className="rs-loading-block" role="status" aria-label={label}><i className="rs-spinner is-large" aria-hidden="true"/><span>{label}</span></div>;
 }
 
 /** Says what would be here, why it is empty and what to do next. */

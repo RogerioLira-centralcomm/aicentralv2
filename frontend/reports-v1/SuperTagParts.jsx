@@ -49,7 +49,7 @@ export function SiteSidebar({sites, loading, query, onQuery, selectedId, onAdd, 
     <header><div><h2>Sites</h2><p>{sites.length} {sites.length === 1 ? 'site conectado' : 'sites conectados'}</p></div></header>
     <label className="st-search"><ReportsFieldInput leading={<SearchLg size={16} aria-hidden="true" className="ml-3 shrink-0 text-fg-quaternary"/>} aria-label="Buscar site" placeholder="Buscar site…" value={query} onChange={event => onQuery(event.target.value)}/></label>
     <nav aria-label="Lista de sites">
-      {loading && <p className="st-muted" role="status">Carregando sites…</p>}
+      {loading && <p className="rs-loading st-muted" role="status"><i className="rs-spinner" aria-hidden="true"/>Carregando sites…</p>}
       {!loading && groups.map(group => <div className="st-group" key={group.id}>
         {showLabels && <h3>{group.label}</h3>}
         {group.items.map(site => {

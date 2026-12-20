@@ -45,7 +45,7 @@ export function LinkTestDetail({id, data, save, busy, onAssociate}) {
 
   const back = <a href={listHref()} onClick={event => navigateOnClick(event, listHref())} className="inline-flex items-center gap-1.5 text-sm font-medium text-tertiary no-underline hover:text-secondary"><ArrowLeft size={16}/>Todas as análises</a>;
   if (error) return <div className="untitled-scope flex flex-col gap-4">{back}<EmptyNote title="Análise indisponível">{error}</EmptyNote></div>;
-  if (!run) return <div className="untitled-scope flex flex-col gap-4">{back}<p className="text-sm text-tertiary">Carregando a análise…</p></div>;
+  if (!run) return <div className="untitled-scope flex flex-col gap-4">{back}<p className="rs-loading text-sm text-tertiary"><i className="rs-spinner" aria-hidden="true"/>Carregando a análise…</p></div>;
 
   const legacy = run.source === 'cadu_php';
   const result = run.result || {};

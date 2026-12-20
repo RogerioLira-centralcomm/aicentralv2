@@ -190,7 +190,7 @@ export function SuperTagPage({data}) {
       {selected && <>
         <SiteHeader site={selected} hasEvents={hasEvents} flowsCount={detailLoading ? null : linked.length} onAdd={canEdit ? () => setInstallOpen(true) : null} onWizard={canEdit ? () => setWizardOpen(true) : null}/>
         <ReportsTabs label="Áreas do site" value={current} onChange={setTab} items={tabs}/>
-        {detailLoading && <p role="status" className="text-sm text-tertiary">Carregando dados do site…</p>}
+        {detailLoading && <p role="status" className="rs-loading text-sm text-tertiary"><i className="rs-spinner" aria-hidden="true"/>Carregando dados do site…</p>}
         {current === 'overview' && <>
           <InstallStatus site={selected} hasEvents={hasEvents} verify={verify} verifying={verifying} onVerify={verifyInstall} onCopy={() => copy(code(selected))} onGuide={() => setTab('install')}/>
           {hasEvents && detail && <Audience detail={detail}/>}
@@ -566,7 +566,7 @@ function ConversionRules({site, disabled, onUpdate}) {
   const needsValue = kind !== 'valid_form';
   return <Card title="O que conta como conversão" description="Vale para os eventos que chegarem a partir de agora; o que já foi recebido não é recontado.">
     {error && <Alert>{error}</Alert>}
-    {!state && !error && <p role="status" className="text-sm text-tertiary">Carregando regras…</p>}
+    {!state && !error && <p role="status" className="rs-loading text-sm text-tertiary"><i className="rs-spinner" aria-hidden="true"/>Carregando regras…</p>}
     {state && <div className="flex flex-col gap-4">
       {!rules.length && <label className="flex cursor-pointer items-start gap-3 rounded-lg p-4 ring-1 ring-secondary ring-inset">
         <input type="checkbox" className="mt-0.5 size-4 accent-brand-600" disabled={disabled} checked={state.conversion_defaults} onChange={event => onUpdate({conversion_defaults: event.target.checked})}/>

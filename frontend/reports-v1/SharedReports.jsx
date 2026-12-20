@@ -48,7 +48,7 @@ export function SharedReports({data}) {
   return <div data-cadu-skin="reports" className="reports-shared-page">
     <ReportsPageHeader clients={data.clients} client={data.client} titleOverride="Compartilhados com você" descriptionOverride={data.client.client_name}/>
     <main className="reports-content" aria-busy={loading}>
-      {loading && <p role="status">Carregando recursos compartilhados…</p>}
+      {loading && <p role="status" className="rs-loading"><i className="rs-spinner" aria-hidden="true"/>Carregando recursos compartilhados…</p>}
       {error && <div role="alert"><p>{error}</p><Button onClick={() => setAttempt(value => value + 1)}>Tentar novamente</Button></div>}
       {!loading && !error && <>
         {sites.length > 0 && <section aria-label="Sites compartilhados"><h2>Sites</h2>{sites.map(site => <p key={site.id}><strong>{site.label}</strong> · {site.allowed_host} · {site.events_30d} eventos nos últimos 30 dias</p>)}</section>}

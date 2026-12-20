@@ -91,7 +91,7 @@ function History({alertId, client}) {
     json(`/connect/api/v2/reports/alerts/${alertId}/events`).then(body => { if (active) setEvents(body.events); }).catch(() => { if (active) setEvents([]); });
     return () => { active = false; };
   }, [alertId, client]);
-  if (!events) return <p className="alerts-note" role="status">Carregando histórico…</p>;
+  if (!events) return <p className="rs-loading alerts-note" role="status"><i className="rs-spinner" aria-hidden="true"/>Carregando histórico…</p>;
   return <ol className="alerts-history" aria-label="Histórico do alerta">{events.map((item, index) => <li key={index}>
     <b>{EVENT_LABEL[item.kind] || item.kind}</b>{item.kind === 'resolved' ? ` · ${item.detail?.resolution === 'manual' ? 'manualmente' : 'automaticamente'}` : ''}
     {item.kind === 'notification_skipped' && item.detail?.reason ? ` · ${SKIP_REASON[item.detail.reason] || item.detail.reason}` : ''}
@@ -193,7 +193,7 @@ function AiTab({alert, client, csrf, runKey}) {
     <ReportsActionButton color={state.text ? 'secondary' : 'primary'} size="sm" disabled={state.running} onClick={run}><Stars01 width={16} height={16} aria-hidden="true"/> {state.running ? 'Analisando…' : state.text ? 'Investigar de novo' : 'Investigar com IA'}</ReportsActionButton>
     {state.error && <div className="reports-error" role="alert">{state.error}</div>}
     {state.running && <p className="alerts-note" role="status">A análise pode levar alguns segundos…</p>}
-    {state.loading && !state.text && <p className="alerts-note" role="status">Carregando…</p>}
+    {state.loading && !state.text && <p className="rs-loading alerts-note" role="status"><i className="rs-spinner" aria-hidden="true"/>Carregando…</p>}
     {state.text && <article className="al-ai__text"><RichText text={state.text}/><small>Gerada {ago(state.at)}</small></article>}
   </div>;
 }
@@ -337,7 +337,7 @@ function AlertsList({kind, data, onChanged}) {
         <ReportsActionButton color="primary" size="sm" disabled={busy} onClick={() => act([...selected], 'resolve', {}, true)}>Marcar como resolvido</ReportsActionButton></div>}
       {notice && <p className="alerts-note" role="status">{notice}</p>}
       {state.error && <div className="reports-error" role="alert">{state.error}</div>}
-      {state.loading && !body && <div className="reports-loading" role="status">Carregando alertas…</div>}
+      {state.loading && !body && <div className="rs-loading reports-loading" role="status"><i className="rs-spinner" aria-hidden="true"/>Carregando alertas…</div>}
       {body && !rows.length && <Empty message={filters.q || filters.channel || filters.severity || filters.status !== 'active'
         ? `Nenhuma ${noun} com estes filtros.` : kind === 'opportunity' ? 'Nenhuma oportunidade no momento.' : 'Nenhuma ocorrência ativa. O monitor confirma cada problema antes de avisar.'}/>}
       {rows.length > 0 && <div className="al-table-wrap">
@@ -428,7 +428,7 @@ function MonitorsList({client}) {
     && (!search.trim() || `${item.label} ${item.host}${item.path} ${item.flow_name}`.toLowerCase().includes(search.trim().toLowerCase())));
   return <div className="al-monitors">
     {state.error && <div className="reports-error" role="alert">{state.error}</div>}
-    {state.loading && !body && <div className="reports-loading" role="status">Carregando monitores…</div>}
+    {state.loading && !body && <div className="rs-loading reports-loading" role="status"><i className="rs-spinner" aria-hidden="true"/>Carregando monitores…</div>}
     {body && !body.urls.length && <Empty message="Nenhuma URL monitorada. Publique um fluxo com monitoramento de páginas para acompanhar a saúde de cada URL."/>}
     {body?.urls.length > 0 && <section className="al-list-wrap" aria-label="UTI das URLs">
       <div className="al-toolbar">
@@ -515,7 +515,7 @@ function SettingsDrawer({open, onOpenChange, data, onSaved}) {
       <ReportsActionButton color="primary" type="submit" form="al-settings-form" disabled={busy || !body}>Salvar configuração</ReportsActionButton></div> : null}>
     <form id="al-settings-form" className="al-settings" onSubmit={save}>
       {state.error && <div className="reports-error" role="alert">{state.error}</div>}
-      {state.loading && <p className="alerts-note" role="status">Carregando configuração…</p>}
+      {state.loading && <p className="rs-loading alerts-note" role="status"><i className="rs-spinner" aria-hidden="true"/>Carregando configuração…</p>}
       {body && !can && <p className="alerts-note" role="note">Só administradores alteram a configuração. Você pode consultar o que está ativo.</p>}
       {body && !body.emails_enabled && <p className="alerts-note" role="note">O envio de e-mail está desligado neste ambiente: as opções de e-mail valem quando ele for ligado.</p>}
       {body && <section className="al-settings__value"><h3 className="al-section">Valor de uma conversão</h3>

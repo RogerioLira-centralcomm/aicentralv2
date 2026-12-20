@@ -101,7 +101,7 @@ export function GoalDrawer({campaign, data, money, onClose, onSaved}) {
           {!viewer && <div className="rs-actions"><ReportsActionButton type="submit" color="primary" disabled={state.saving}>{state.saving ? 'Salvando…' : 'Salvar meta'}</ReportsActionButton><ReportsActionButton color="secondary" onClick={onClose}>Cancelar</ReportsActionButton></div>}
         </form>}
       <Section title="Histórico no Google Ads" description="Mudanças de status, lance, orçamento e metas observadas pelo script">
-        {!history.body ? <p className="rs-muted">Carregando…</p> : !history.body.history.length ? <p className="rs-muted">{history.body.ready ? 'Nenhuma mudança registrada ainda; o histórico começa na primeira coleta com o script 2.1.' : 'Aplique a migração de histórico para registrar mudanças.'}</p>
+        {!history.body ? <p className="rs-loading rs-muted"><i className="rs-spinner" aria-hidden="true"/>Carregando…</p> : !history.body.history.length ? <p className="rs-muted">{history.body.ready ? 'Nenhuma mudança registrada ainda; o histórico começa na primeira coleta com o script 2.1.' : 'Aplique a migração de histórico para registrar mudanças.'}</p>
           : <ol className="ga-history">{history.body.history.map((row, index) => <li key={index}><time>{friendlyDateTime(row.observed_at)}</time>
             <span>{[row.status && `status ${row.status.toLowerCase()}`, row.budget != null && `orçamento ${money(row.budget)}/dia`, row.bidding_strategy_type && (BIDDING[row.bidding_strategy_type] || row.bidding_strategy_type), row.target_cpa && `CPA desejado ${money(row.target_cpa)}`, row.target_roas && `ROAS desejado ${row.target_roas}`].filter(Boolean).join(' · ')}</span></li>)}</ol>}
       </Section>

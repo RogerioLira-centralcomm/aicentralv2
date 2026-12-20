@@ -45,6 +45,32 @@ function Bars({rows}) {
   </li>)}</ul> : <Empty message="Sem sessões no período."/>;
 }
 
+/** The behavior numbers in plain words, each marked good, bad or neutral, so the block says what to think of them. */
+function readings(m, change) {
+  const out = [];
+  const add = (tone, text) => out.push({tone, text});
+  const moved = key => change?.[key]?.absolute ? ` (${change[key].absolute > 0 ? 'subiu' : 'caiu'} ${Math.abs(change[key].absolute).toLocaleString('pt-BR', {maximumFractionDigits: 1})} p.p. frente ao período anterior)` : '';
+  if (m.exit_rate != null) add(m.exit_rate >= 70 ? 'bad' : m.exit_rate >= 45 ? 'neutral' : 'good',
+    m.exit_rate >= 70 ? `${percent(m.exit_rate)} das sessões terminam nesta página${moved('exit_rate')}: quase ninguém segue para outra.`
+      : m.exit_rate >= 45 ? `${percent(m.exit_rate)} das sessões terminam aqui${moved('exit_rate')}.`
+      : `Só ${percent(m.exit_rate)} das sessões terminam aqui${moved('exit_rate')}: a maioria segue para outra página.`);
+  if (m.single_page_rate != null && m.single_page_rate >= 70) add('bad', `${percent(m.single_page_rate)} das sessões veem só esta página e nada mais do site.`);
+  if (m.scroll_50 != null) add(m.scroll_50 < 30 ? 'bad' : m.scroll_50 >= 60 ? 'good' : 'neutral',
+    m.scroll_50 < 30 ? `Só ${percent(m.scroll_50)} das sessões chegam à metade da página: o que está abaixo quase não é lido.`
+      : `${percent(m.scroll_50)} das sessões chegam à metade da página e ${percent(m.scroll_100)} ao fim.`);
+  if (m.median_active_seconds != null) add(m.median_active_seconds < 10 ? 'bad' : m.median_active_seconds >= 30 ? 'good' : 'neutral',
+    m.median_active_seconds < 10 ? `A metade das pessoas fica menos de ${seconds(m.median_active_seconds + 1)} com a página aberta e ativa: decidem sair quase de imediato.`
+      : `A metade das pessoas fica pelo menos ${seconds(m.median_active_seconds)} ativa na página.`);
+  if (m.clicks_per_session != null) add(m.clicks_per_session < 1 ? 'neutral' : 'good',
+    m.clicks_per_session < 1 ? `${m.clicks_per_session.toLocaleString('pt-BR')} clique por sessão: boa parte não clica em nada. Veja onde clicam no Mapa de interação.`
+      : `${m.clicks_per_session.toLocaleString('pt-BR')} cliques por sessão.`);
+  const results = (m.form_submits || 0) + (m.conversions_on_page || 0);
+  add(results ? 'good' : 'bad', results ? `${number(m.form_submits)} envios de formulário e ${number(m.conversions_on_page)} conversões aconteceram nesta página.`
+    : 'Nenhum envio de formulário nem conversão aconteceu nesta página: o resultado, se existe, está em outra etapa ou não está sendo medido.');
+  if (m.views && m.entrances != null) add('neutral', `${percent(100 * m.entrances / m.views)} das visualizações são a primeira página da sessão: ${m.entrances / m.views >= 0.8 ? 'a maioria chega direto aqui, por anúncio ou link.' : 'boa parte chega vindo de outras páginas do site.'}`);
+  return out;
+}
+
 function Scroll({metrics}) {
   const steps = [['scroll_25', '25%'], ['scroll_50', '50%'], ['scroll_75', '75%'], ['scroll_100', 'Fim da página']];
   return <ul className="page-detail-bars">{steps.map(([key, label]) => <li key={key}>
@@ -109,11 +135,15 @@ function Suggestions({siteId, path, days, client}) {
     return () => { active = false; };
   }, [siteId, path, days, client]);
   const body = state.body;
+  // Nothing to suggest is not news worth a panel: one quiet line, with the rules one click away.
+  if (body && !body.suggestions.length && !body.skipped.length) return <details className="page-detail-slim" id="acoes">
+    <summary>Ações sugeridas · nenhuma neste período</summary>
+    <p>Nada ultrapassou os limites com os dados deste período. As sugestões olham a saída sem rolagem, páginas com tráfego e sem resultado, quedas de conversão e, quando há dados do Google Ads, campanhas e termos de pesquisa.</p>
+    <ul>{body.rules.map(rule => <li key={rule.rule}><b>{rule.title}.</b> {rule.when}</li>)}</ul></details>;
   return <article className="reports-panel" id="acoes"><div className="reports-panel-head"><h2>Ações sugeridas</h2><span>Só sugestões: nada é alterado no Google Ads</span></div>
     {state.error && <div className="reports-error" role="alert">{state.error}</div>}
-    {state.loading && <div className="reports-loading" role="status">Analisando a página…</div>}
-    {body && !body.suggestions.length && <Empty message="Nenhuma ação sugerida: nada ultrapassou os limites com os dados deste período."/>}
-    {body?.suggestions.length > 0 && <ol className="page-suggestions">{body.suggestions.map(item => <li key={item.id} className={`page-suggestion is-${item.severity}`}>
+    {state.loading && <div className="rs-loading reports-loading" role="status"><i className="rs-spinner" aria-hidden="true"/>Analisando a página…</div>}
+        {body?.suggestions.length > 0 && <ol className="page-suggestions">{body.suggestions.map(item => <li key={item.id} className={`page-suggestion is-${item.severity}`}>
       <header><span className="page-suggestion-badge">{SEVERITY[item.severity]}</span><h3>{item.title}</h3></header>
       <p>{item.summary}</p>
       <dl className="page-suggestion-evidence">{item.evidence.map((entry, index) => <div key={index}><dt>{entry.label}</dt><dd>{evidenceValue(entry)}</dd></div>)}</dl>
@@ -166,7 +196,7 @@ function ConversionMap({siteId, path, days, client}) {
   const body = state.body;
   return <article className="reports-panel"><div className="reports-panel-head"><h2>Mapa de conversão</h2><span>Sessões que viram esta página</span></div>
     {state.error && <div className="reports-error" role="alert">{state.error}</div>}
-    {state.loading && <div className="reports-loading" role="status">Carregando mapa de conversão…</div>}
+    {state.loading && <div className="rs-loading reports-loading" role="status"><i className="rs-spinner" aria-hidden="true"/>Carregando mapa de conversão…</div>}
     {body && !body.has_data && <Empty message="Nenhuma sessão viu esta página no período."/>}
     {body?.has_data && <>
       {!body.reliable && <p className="page-detail-warning" role="note">Amostra pequena ({number(body.total)} sessões): os caminhos variam muito com poucas visitas.</p>}
@@ -251,7 +281,7 @@ function CaptureHeat({siteId, path, device, document: doc, metrics, canEdit, cli
   const body = state.body;
   return <div className="page-detail-capture">
     {state.error && <div className="reports-error" role="alert">{state.error}</div>}
-    {state.loading && <div className="reports-loading" role="status">Verificando captura…</div>}
+    {state.loading && <div className="rs-loading reports-loading" role="status"><i className="rs-spinner" aria-hidden="true"/>Verificando captura…</div>}
     {body && !ready && <div className="page-detail-capture-empty">
       <p>{body.status === 'capturing' ? 'Capturando a página… isso leva cerca de um minuto.' : body.status === 'failed' ? (body.message || 'A captura falhou.') : 'Ainda não há captura desta página neste dispositivo.'}</p>
       {body.status !== 'capturing' && (!body.available ? <p className="page-detail-note">A captura depende da integração Firecrawl, que não está configurada neste ambiente.</p>
@@ -298,7 +328,7 @@ function Interactions({siteId, path, days, client, metrics, canEdit, csrf}) {
     <label className="page-detail-inline">Dispositivo<ReportsNativeSelect value={device} onChange={event => setDevice(event.target.value)} aria-label="Dispositivo do mapa de interação">
       {DEVICE_OPTIONS.map(([value, text]) => <option key={value} value={value}>{text}</option>)}</ReportsNativeSelect></label></div>
     {state.error && <div className="reports-error" role="alert">{state.error}</div>}
-    {state.loading && !body && <div className="reports-loading" role="status">Carregando interações…</div>}
+    {state.loading && !body && <div className="rs-loading reports-loading" role="status"><i className="rs-spinner" aria-hidden="true"/>Carregando interações…</div>}
     {body && !body.has_data && <Empty message="Nenhum clique registrado nesta página para o dispositivo e o período escolhidos."/>}
     {body?.has_data && <>
       {body.mixed_layouts && <p className="page-detail-warning" role="note">Esta página tem cliques de mais de um tipo de dispositivo. Os layouts são diferentes: escolha um dispositivo para ler o mapa com segurança.</p>}
@@ -356,13 +386,13 @@ function PagePicker({data}) {
     return () => { active = false; };
   }, [siteId, client]);
   if (error) return <div className="reports-error" role="alert">{error}</div>;
-  if (!sites) return <div className="reports-loading" role="status">Carregando sites…</div>;
+  if (!sites) return <div className="rs-loading reports-loading" role="status"><i className="rs-spinner" aria-hidden="true"/>Carregando sites…</div>;
   if (!sites.length) return <Empty message="Instale a Super Tag em um site para ver os detalhes das páginas."/>;
   return <article className="reports-panel">
     <div className="reports-panel-head"><h2>Escolha uma página</h2><span>Últimos 30 dias</span></div>
     <label className="page-detail-picker">Site<ReportsNativeSelect value={siteId} onChange={event => setSiteId(event.target.value)} aria-label="Site">
       <option value="">Selecione…</option>{sites.map(site => <option key={site.id} value={site.id}>{site.label} · {site.allowed_host}</option>)}</ReportsNativeSelect></label>
-    {siteId && (pages == null ? <div className="reports-loading" role="status">Carregando páginas…</div> :
+    {siteId && (pages == null ? <div className="rs-loading reports-loading" role="status"><i className="rs-spinner" aria-hidden="true"/>Carregando páginas…</div> :
       <Table head={['Página', 'Visualizações', 'Conversões']} empty="Nenhuma página recebeu visitas no período."
         rows={pages.map(page => [<a href={reportUrl('pages', {site_id: siteId, path: page.page_path})}>{page.page_path}</a>, number(page.views), number(page.conversions)])}/>)}
   </article>;
@@ -397,7 +427,7 @@ export function PageDetail({data}) {
   const sources = useMemo(() => (body?.sources || []).map(item => ({key: item.platform, label: item.label, sessions: item.sessions, converted: item.converted_sessions})), [body]);
   const devices = useMemo(() => (body?.devices || []).map(item => ({key: item.device, label: item.label, sessions: item.sessions, converted: item.converted_sessions})), [body]);
   if (!siteId || !path) return <PagesList/>;
-  if (state.loading) return <div className="reports-loading" role="status">Carregando página…</div>;
+  if (state.loading) return <div className="rs-loading reports-loading" role="status"><i className="rs-spinner" aria-hidden="true"/>Carregando página…</div>;
   if (state.error) return <div className="reports-error" role="alert">{state.error} <a className="reports-inline-link" href={reportUrl('pages')}>Escolher outra página</a></div>;
   const m = body.metrics;
   const change = body.change || {};
@@ -414,7 +444,6 @@ export function PageDetail({data}) {
     {!body.has_data && <Empty message="Nenhuma visita registrada para esta página no período. Confira o caminho, o período e se a Super Tag está instalada."/>}
     {body.has_data && !m.reliable && <p className="page-detail-warning" role="note">Amostra pequena ({number(m.sessions)} sessões): percentuais variam muito com poucas visitas.</p>}
     {body.has_data && <>
-      <Suggestions siteId={siteId} path={path} days={days} client={client}/>
       <section className="page-detail-kpis" id="numeros" aria-label="Números da página">
         <Metric label="Sessões" value={number(m.sessions)} change={change.sessions} hint="Sessões com ao menos uma visualização desta página"/>
         <Metric label="Visitantes únicos" value={number(m.visitors)} change={change.visitors}/>
@@ -422,12 +451,14 @@ export function PageDetail({data}) {
         <Metric label="Taxa de saída" value={percent(m.exit_rate)} change={change.exit_rate} unit="percent"/>
         <Metric label="Tempo ativo médio" value={seconds(m.avg_active_seconds)} change={change.avg_active_seconds}/>
       </section>
+      <Suggestions siteId={siteId} path={path} days={days} client={client}/>
       <div className="page-detail-grid">
         <article className="reports-panel"><div className="reports-panel-head"><h2>Origem do tráfego</h2><span>Sessões</span></div><Bars rows={sources}/></article>
         <article className="reports-panel"><div className="reports-panel-head"><h2>Dispositivos</h2><span>Sessões</span></div><Bars rows={devices}/></article>
         <article className="reports-panel"><div className="reports-panel-head"><h2>Rolagem</h2><span>% das sessões</span></div><Scroll metrics={m}/></article>
-        <article className="reports-panel" id="comportamento"><div className="reports-panel-head"><h2>Comportamento</h2><span>No período</span></div>
-          <dl className="page-detail-facts">
+        <article className="reports-panel" id="comportamento"><div className="reports-panel-head"><h2>Comportamento</h2><span>O que os números dizem</span></div>
+          <ul className="page-detail-readings">{readings(m, change).map((item, index) => <li key={index} className={`is-${item.tone}`}>{item.text}</li>)}</ul>
+          <details className="page-detail-slim"><summary>Números completos</summary><dl className="page-detail-facts">
             <div><dt>Visualizações</dt><dd>{number(m.views)}</dd></div>
             <div><dt>Entradas</dt><dd>{number(m.entrances)}</dd></div>
             <div><dt>Saídas</dt><dd>{number(m.exits)}</dd></div>
@@ -436,7 +467,7 @@ export function PageDetail({data}) {
             <div><dt>Cliques por sessão</dt><dd>{m.clicks_per_session == null ? dash : m.clicks_per_session.toLocaleString('pt-BR')}</dd></div>
             <div><dt>Envios de formulário</dt><dd>{number(m.form_submits)}</dd></div>
             <div><dt>Conversões na página</dt><dd>{number(m.conversions_on_page)}</dd></div>
-          </dl></article>
+          </dl></details></article>
       </div>
     </>}
     <ConversionMap siteId={siteId} path={path} days={days} client={client}/>

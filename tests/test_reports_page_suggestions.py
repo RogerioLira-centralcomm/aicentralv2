@@ -179,3 +179,24 @@ def test_endpoint_wires_paid_origin_negatives_and_health_into_the_rules(client):
     terms = [item['evidence'][0]['value'] for item in body['suggestions'] if item['rule'] == 'negative_candidate']
     assert terms == ['tênis grátis'], 'o termo já coberto pela negativa "barato" não é sugerido'
     assert body['page']['path'] == '/lp/verao' and len(body['rules']) == len(RULES)
+
+
+def test_a_busy_page_with_high_exit_gets_suggestions_without_google_ads():
+    weak = metrics(sessions=9461, exit_rate=91.4, scroll_50=15.3, single_page_rate=88.9, session_conversion_rate=0,
+                   form_submits=0, conversions_on_page=0)
+    result = rules(build_suggestions(ctx(metrics=weak, paid={'available': False})))
+    assert result == ['no_result', 'shallow_visits'] or sorted(result) == ['no_result', 'shallow_visits']
+
+
+def test_shallow_visits_does_not_repeat_weak_engagement_and_needs_a_sample():
+    weak = metrics(exit_rate=80.0, scroll_50=10.0)
+    assert 'shallow_visits' not in rules(build_suggestions(ctx(metrics=weak)))   # paid rule already says it
+    few = metrics(sessions=10, exit_rate=95.0, scroll_50=5.0)
+    assert 'shallow_visits' not in rules(build_suggestions(ctx(metrics=few, paid={'available': False})))
+
+
+def test_no_result_needs_traffic_and_zero_results():
+    quiet = metrics(sessions=150, session_conversion_rate=0, form_submits=0, conversions_on_page=0)
+    assert 'no_result' in rules(build_suggestions(ctx(metrics=quiet)))
+    assert 'no_result' not in rules(build_suggestions(ctx(metrics={**quiet, 'form_submits': 2})))
+    assert 'no_result' not in rules(build_suggestions(ctx(metrics={**quiet, 'sessions': 99})))

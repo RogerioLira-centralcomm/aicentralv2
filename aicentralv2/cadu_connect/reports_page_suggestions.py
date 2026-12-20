@@ -16,6 +16,8 @@ LOW_QUALITY_SCORE = 4
 CONVERSION_DROP_PERCENT = 30.0
 SLOW_RESPONSE_MS = 1500
 MAX_PER_RULE = 5
+MIN_PAGE_SESSIONS = 30
+MIN_SESSIONS_WITHOUT_RESULT = 100
 
 RULES = [
     {'rule': 'paid_page_down', 'severity': 'high', 'title': 'Página fora do ar com anúncio gastando',
@@ -26,6 +28,10 @@ RULES = [
      'when': f'Campanha com ao menos {MIN_CAMPAIGN_CLICKS} cliques e custo, sem nenhuma conversão registrada no Google Ads.'},
     {'rule': 'weak_engagement', 'severity': 'medium', 'title': 'Muito clique pago e pouca interação na página',
      'when': f'Taxa de saída de {HIGH_EXIT_RATE:.0f}% ou mais e menos de {LOW_SCROLL_50:.0f}% das sessões passando de 50% da página, com ao menos {MIN_CAMPAIGN_CLICKS} sessões e campanhas pagas ativas.'},
+    {'rule': 'shallow_visits', 'severity': 'medium', 'title': 'Muita saída sem rolar a página',
+     'when': f'Taxa de saída de {HIGH_EXIT_RATE:.0f}% ou mais e menos de {LOW_SCROLL_50:.0f}% das sessões passando de 50% da página, com ao menos {MIN_PAGE_SESSIONS} sessões, de qualquer origem. Vale mesmo sem campanha do Google Ads.'},
+    {'rule': 'no_result', 'severity': 'medium', 'title': 'Página com tráfego e nenhum resultado',
+     'when': f'Ao menos {MIN_SESSIONS_WITHOUT_RESULT} sessões e nenhuma conversão, envio de formulário ou clique de resultado registrado nesta página no período.'},
     {'rule': 'tracking_gap', 'severity': 'medium', 'title': 'Cliques do Google Ads muito acima das sessões medidas',
      'when': f'Ao menos {MIN_TRACKING_GAP_CLICKS} cliques no Google Ads e menos de {int(TRACKING_GAP_RATIO * 100)}% disso em sessões vindas do Google na Super Tag.'},
     {'rule': 'low_quality_unstable_page', 'severity': 'medium', 'title': 'Índice de Qualidade baixo e página instável',
@@ -149,6 +155,26 @@ def build_suggestions(ctx):
              _count('Sessões', metrics['sessions']), _count('Cliques pagos', paid_clicks), _money('Custo no período', paid_cost, currency)],
             'Compare a mensagem do anúncio com o topo da página, o tempo de carregamento e o que aparece antes da primeira rolagem.',
             anchor='comportamento'))
+
+    sessions = metrics.get('sessions') or 0
+    already = any(i['rule'] == 'weak_engagement' for i in items)
+    if (not already and metrics['reliable'] and sessions >= MIN_PAGE_SESSIONS and (metrics.get('exit_rate') or 0) >= HIGH_EXIT_RATE
+            and metrics.get('scroll_50') is not None and metrics['scroll_50'] < LOW_SCROLL_50):
+        items.append(_item('shallow_visits', 'page',
+            'A maior parte das visitas sai sem rolar a página: o que aparece antes da primeira rolagem não está levando as pessoas adiante.',
+            [_percent('Taxa de saída', metrics['exit_rate']), _percent('Rolaram 50%', metrics['scroll_50']),
+             _percent('Visita de uma página', metrics.get('single_page_rate')), _count('Sessões', sessions)],
+            'Compare a mensagem de quem chega (anúncio, link) com o topo da página, o tempo de carregamento no celular e o que aparece antes da primeira rolagem.',
+            anchor='comportamento'))
+
+    if (sessions >= MIN_SESSIONS_WITHOUT_RESULT and not (metrics.get('session_conversion_rate') or 0)
+            and not (metrics.get('form_submits') or 0) and not (metrics.get('conversions_on_page') or 0)):
+        items.append(_item('no_result', 'page',
+            'A página recebeu bastante tráfego e não registrou nenhuma conversão nem envio de formulário.',
+            [_count('Sessões', sessions), _count('Conversões na página', metrics.get('conversions_on_page') or 0),
+             _count('Envios de formulário', metrics.get('form_submits') or 0), _percent('Conversão da sessão', metrics.get('session_conversion_rate') or 0)],
+            'Se a ação acontece em outra página ou em outro site, ligue esta página a ela no fluxo; se deveria acontecer aqui, confira se a conversão está marcada e se o botão leva à próxima etapa.',
+            anchor='numeros'))
 
     google_sessions = ctx.get('google_sessions') or 0
     if paid_clicks >= MIN_TRACKING_GAP_CLICKS and google_sessions < paid_clicks * TRACKING_GAP_RATIO:

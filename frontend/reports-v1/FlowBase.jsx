@@ -4,9 +4,12 @@ import {FLOW_PLATFORMS, FlowPlatformLogo} from './FlowPlatformLogo.jsx';
 import {SharePublicLink} from './hubs/journey/SharePublicLink.jsx';
 import {customerParam} from './shell/customerScope.js';
 import {json, reportUrl} from './reportsCommon.jsx';
+import {StepLoader} from './shell/primitives.jsx';
 import {ReportsActionButton} from './ReportsActionButton.jsx';
 import {ReportsNativeSelect} from './ReportsNativeSelect.jsx';
 import './flow-base.css';
+
+const BASE_STEPS = ['Lendo as visitas do site', 'Ligando origens e páginas', 'Contando os caminhos entre elas', 'Desenhando o mapa'];
 
 /*
  * The site's base flow: every visit, from where it came to its 1st, 2nd and 3rd page and to the conversion signals,
@@ -194,7 +197,8 @@ export function FlowBase({site, onBack, csrf, canEdit}) {
         <u className="is-nav"/> navegação entre páginas <u className="is-signal"/> chega a uma conversão</span>
     </div>}
     {state.error && <p className="reports-error" role="alert">{state.error}</p>}
-    {state.loading && !base ? <p className="flow-base__status">Lendo as visitas do site…</p>
+    {state.loading && !base ? <StepLoader title="Montando o mapa do site" steps={BASE_STEPS}
+        hint="O primeiro acesso do dia lê o período inteiro; os próximos abrem na hora."/>
       : base && !totals.sessions ? <p className="flow-base__status">A Super Tag ainda não recebeu visitas neste período.</p>
       : base && <Map base={base} site={screens} shots={shots}/>}
     {base && <footer className="flow-base__foot">Robôs e acessos internos ficam de fora ({n(base.robots)} neste período). Só números agregados: nenhuma pessoa é identificada.</footer>}

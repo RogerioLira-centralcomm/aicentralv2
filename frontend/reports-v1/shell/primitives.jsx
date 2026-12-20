@@ -1,4 +1,4 @@
-import React, {useMemo, useState} from 'react';
+import React, {useEffect, useMemo, useState} from 'react';
 import {AlertCircle, ArrowDown, ArrowUp, RefreshCw01} from '@untitledui/icons';
 import {Table} from '../../cadu-design-system/untitled-kit/table.tsx';
 import {cx} from '../../cadu-design-system/untitled-kit/utils/cx';
@@ -80,6 +80,23 @@ export function DataTable({columns, rows, rowKey = (row, index) => index, empty,
       </Table.Row>;
       }))(new Set())}</Table.Body>
     </Table>
+  </div>;
+}
+
+/** A slow reading made watchable: the circle, what is being read right now and, after a while, why it takes long. */
+export function StepLoader({title, steps, hint, hintAfter = 8}) {
+  const [elapsed, setElapsed] = useState(0);
+  useEffect(() => {
+    const started = Date.now();
+    const timer = window.setInterval(() => setElapsed((Date.now() - started) / 1000), 250);
+    return () => window.clearInterval(timer);
+  }, []);
+  const step = Math.min(steps.length - 1, Math.floor(elapsed / 1.6));
+  return <div className="rs-steploader" role="status" aria-live="polite">
+    <i className="rs-spinner is-large" aria-hidden="true"/>
+    <strong>{title}</strong>
+    <ol>{steps.map((label, index) => <li key={label} className={index < step ? 'is-done' : index === step ? 'is-now' : ''}>{label}</li>)}</ol>
+    {hint && elapsed >= hintAfter && <small>{hint}</small>}
   </div>;
 }
 

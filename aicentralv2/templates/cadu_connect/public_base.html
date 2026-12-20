@@ -51,6 +51,11 @@
     .card ol li span:first-child{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
     .card ol i{height:6px;background:#dcfae6;border-radius:3px;overflow:hidden}.card ol i b{display:block;height:100%}
     .status{padding:60px 20px;text-align:center;color:var(--muted)}.status[hidden]{display:none}
+    .loader{display:flex;flex-direction:column;align-items:center;gap:10px}.loader strong{color:#101828;font-size:15px}
+    .spin{width:32px;height:32px;border:3px solid #d1e0ff;border-top-color:#2e90fa;border-radius:50%;animation:spin .8s linear infinite}
+    .loader ol{display:grid;gap:4px;margin:0;padding:0;list-style:none;font-size:13px}.loader li{opacity:.45}.loader li::before{content:"○ "}
+    .loader li.done{opacity:.8}.loader li.done::before{content:"✓ ";color:#12b76a}.loader li.now{opacity:1;font-weight:600}.loader li.now::before{content:"● ";color:#2e90fa}
+    @keyframes spin{to{transform:rotate(360deg)}}
     footer{padding:0 max(20px,calc((100vw - 1500px)/2)) 24px;color:var(--muted);font-size:12px}
   </style>
 </head>
@@ -62,7 +67,17 @@
   </header>
   <div class="kpis" id="kpis" role="status"></div>
   <div id="board" aria-label="Mapa do fluxo base">
-    <div class="status" id="status">Lendo as visitas do site…</div>
+    <div class="status" id="status" role="status"><div class="loader"><i class="spin" aria-hidden="true"></i><strong>Montando o mapa do site</strong>
+      <ol id="loader-steps"><li class="now">Lendo as visitas do site</li><li>Ligando origens e páginas</li><li>Contando os caminhos entre elas</li><li>Desenhando o mapa</li></ol></div></div>
+    <script>
+      (function () {
+        var items = document.querySelectorAll('#loader-steps li'), at = 0;
+        var timer = setInterval(function () {
+          if (!document.querySelector('#loader-steps')) return clearInterval(timer);
+          if (at < items.length - 1) { items[at].className = 'done'; items[++at].className = 'now'; }
+        }, 1600);
+      })();
+    </script>
     <div id="stage"></div>
   </div>
   <footer>Toda visita do site, da origem à 1ª, 2ª e 3ª página e à conversão, nos últimos 30 dias. Cada bolinha representa visitas passando por aquele caminho; laranja são as de quem já tinha vindo antes. Só números agregados: nenhuma pessoa é identificada. Super Tag · Centralcomm</footer>

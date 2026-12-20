@@ -25,7 +25,14 @@ def test_only_the_observed_flow_is_still_a_flow():
 
 
 def test_no_published_flow():
-    assert flow_payload([]) == {'flow': None, 'nodes': [], 'edges': []}
+    assert flow_payload([]) == {'flows': [], 'flow': None, 'nodes': [], 'edges': []}
+
+
+def test_every_flow_of_the_site_is_offered_built_ones_first():
+    body = flow_payload([row('Jornada observada · site.com', [PAGE]), row('Matrículas', [PAGE]), row('Rematrícula', [GOAL])])
+    assert [(item['name'], item['observed']) for item in body['flows']] == [
+        ('Matrículas', False), ('Rematrícula', False), ('Jornada observada · site.com', True)]
+    assert body['flows'][1]['nodes'][0]['id'] == 'b'
 
 
 def test_edges_to_missing_nodes_are_dropped():

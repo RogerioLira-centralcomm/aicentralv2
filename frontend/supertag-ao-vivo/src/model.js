@@ -1,7 +1,7 @@
 // Turns the Ao vivo API (/live) into the model the Supervisão screens draw: pages and results as nodes, origins as
 // sources, each visit as events on a clock in seconds. Pure functions: no fetch, no Vue, so it runs in node tests.
 
-import { flowPlan, followed } from "./flow.js";
+import { flowPlan, followed, stageSteps } from "./flow.js";
 
 export const ACTIVE_SECONDS = 90; // "on the site now", same as the server
 export const MAX_PAGES = 8; // pages of their own on the map and the funnel; the rest are "Outras páginas"
@@ -148,6 +148,7 @@ export function buildModel(data, { t0, index, site: info = {}, flow = null }) {
       } else if (step.signal && OUTCOMES[step.signal]) {
         const base = { ...OUTCOMES[step.signal] };
         base.name = plan?.goals.get(base.id)?.name ?? base.name;
+        if (plan?.goals.has(base.id)) base.stage = plan.goals.get(base.id).stage;
         const node = { ...base, page: page.id };
         const counts = outcomeCounts.get(base.id) || new Map();
         counts.set(page.id, (counts.get(page.id) || 0) + 1);
@@ -190,7 +191,7 @@ export function buildModel(data, { t0, index, site: info = {}, flow = null }) {
   for (const [id, goal] of plan?.goals ?? []) {
     const base = Object.values(OUTCOMES).find((item) => item.id === id);
     if (!base) continue;
-    outcomes[id] = { ...base, ...outcomes[id], name: goal.name };
+    outcomes[id] = { ...base, ...outcomes[id], name: goal.name, stage: goal.stage };
   }
   const nodes = [
     ...pages.values(),
@@ -231,6 +232,10 @@ export function buildModel(data, { t0, index, site: info = {}, flow = null }) {
       name: path.steps.map(nameOf).join(" → "),
       steps: path.steps,
     }));
+    // First the whole flow, stage by stage; then each path of it, page by page.
+    const stages = stageSteps(plan);
+    if (stages.length > 1)
+      funnels.unshift({ name: `${plan.name || "Fluxo"} · todas as etapas`, steps: stages.map((s) => s.id) });
   }
   if (!journeys.length && !funnels.length && nodes.length)
     funnels.push({ name: "Entrada", steps: [nodes[0].id] });
@@ -246,6 +251,7 @@ export function buildModel(data, { t0, index, site: info = {}, flow = null }) {
       funnels,
       outcomes,
       flow: plan ? { name: plan.name, entry: plan.entry, next: plan.next } : null,
+      stages: stageSteps(plan),
     },
     sessions: visits,
     sources: dedupe(visits.map(({ badge, letter, name, color }) => ({ badge, letter, name, color }))),

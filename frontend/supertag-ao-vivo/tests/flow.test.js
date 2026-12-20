@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { flowPlan } from "../src/flow.js";
+import { flowPlan, followed, reaches } from "../src/flow.js";
 import { at, buildModel, indexer } from "../src/model.js";
 
 const T0 = Date.parse("2026-12-19T14:00:00Z") / 1000;
@@ -65,11 +65,15 @@ test("the model draws the flow's pages, even unvisited ones, and ranks its paths
   assert.equal(site.outcomes.registration.name, "Processo seletivo");
   assert.equal(site.outcomes.conversion.name, "Inscrição no processo seletivo");
   // Two visits reached "Processo seletivo" from the entry page, one of them through Ensino Infantil.
+  // First the whole flow by stage, then its paths page by page.
   assert.deepEqual(site.funnels.map((f) => f.steps), [
+    ["stage:entry", "stage:exploration", "stage:intent", "stage:conversion"],
     ["cbm", "registration"],
     ["cbm", "inf", "registration"],
   ]);
-  assert.equal(site.funnels[1].name, "Colégio Batista Mineiro → CBM · Ensino Infantil → Processo seletivo");
+  assert.equal(site.funnels[0].name, "Matrículas 2027 · todas as etapas");
+  assert.equal(site.funnels[2].name, "Colégio Batista Mineiro → CBM · Ensino Infantil → Processo seletivo");
+  assert.deepEqual(site.stages.map((s) => s.name), ["Entrada · 2 etapas", "Exploração · 1 etapa", "Intenção · 1 etapa", "Conversão · 1 etapa"]);
   assert.deepEqual(site.flow.entry.sort(), ["cbm", "home"]);
   // A visit's events point at the flow's pages and carry the flow's name for the goal.
   assert.deepEqual(at(sessions, 30)[0].events.map((e) => e.node.id), ["cbm", "inf", "registration"]);
@@ -81,4 +85,17 @@ test("without a flow the pages seen are still drawn", () => {
   const { site } = buildModel(data, { t0: T0, index: indexer(), flow: { flow: null, nodes: [], edges: [] }, site: { domain: "redebatista.com" } });
   assert.deepEqual(site.nodes.map((n) => n.id), ["/cbm", "/unidades"]);
   assert.equal(site.flow, null);
+});
+
+test("a stage step is reached by its stage or a later one, so a visit can jump straight to the form", () => {
+  const entry = { id: "cbm", stage: "entry" };
+  const form = { id: "registration", stage: "intent" };
+  assert.equal(reaches(entry, "stage:entry"), true);
+  assert.equal(reaches(entry, "stage:exploration"), false);
+  assert.equal(reaches(form, "stage:exploration"), true);
+  assert.equal(reaches({ id: "other" }, "stage:entry"), false);
+  assert.equal(reaches(entry, "cbm"), true);
+  const visit = { events: [{ node: entry }, { node: form }] };
+  assert.equal(followed([visit], ["stage:entry", "stage:exploration", "stage:intent"]), 1);
+  assert.equal(followed([visit], ["stage:entry", "stage:intent", "stage:conversion"]), 0);
 });

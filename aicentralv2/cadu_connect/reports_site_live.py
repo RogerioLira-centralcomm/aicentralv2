@@ -412,20 +412,29 @@ def live_snapshot(site, client_id, minutes, screen_url=None, window=None, offset
 FLOW_NODE_FIELDS = ('id', 'type', 'kind', 'stage', 'title', 'path', 'host', 'x', 'y', 'isEntry', 'status', 'event_name')
 
 
-def flow_payload(rows):
-    """The published flow of a site as the Supervisão screen draws it: its pages, goals and the paths between them.
-    `rows` come newest first; the flow someone built wins over the automatic "Jornada observada" one."""
-    chosen = next((row for row in rows if not str(row['name']).startswith('Jornada observada')), rows[0] if rows else None)
-    if not chosen:
-        return {'flow': None, 'nodes': [], 'edges': []}
-    config = chosen.get('config') or {}
+def _flow_body(row):
+    config = row.get('config') or {}
     nodes = [{key: node[key] for key in FLOW_NODE_FIELDS if key in node} for node in config.get('nodes', [])
              if node.get('id') and node.get('type')]
     known = {node['id'] for node in nodes}
     edges = [{'from': edge['from'], 'to': edge['to']} for edge in config.get('edges', [])
              if edge.get('from') in known and edge.get('to') in known]
-    return {'flow': {'id': str(chosen['id']), 'name': chosen['name'], 'revision': chosen['published_revision']},
+    observed = str(row['name']).startswith('Jornada observada')
+    return {'id': str(row['id']), 'name': row['name'], 'revision': row['published_revision'], 'observed': observed,
             'nodes': nodes, 'edges': edges}
+
+
+def flow_payload(rows):
+    """Every published flow of a site, as the Supervisão screen draws them: pages, goals and the paths between them.
+    `rows` come newest first; the default is the newest flow someone built, before the automatic "Jornada observada".
+    `flow`, `nodes` and `edges` repeat the default one."""
+    flows = [_flow_body(row) for row in rows]
+    flows.sort(key=lambda item: item['observed'])   # stable: newest first inside each group
+    chosen = flows[0] if flows else None
+    if not chosen:
+        return {'flows': [], 'flow': None, 'nodes': [], 'edges': []}
+    return {'flows': flows, 'flow': {key: chosen[key] for key in ('id', 'name', 'revision')},
+            'nodes': chosen['nodes'], 'edges': chosen['edges']}
 
 
 def site_flow(site_id, client_id):

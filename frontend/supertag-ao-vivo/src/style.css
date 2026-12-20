@@ -38,9 +38,20 @@ header {
   gap: 18px;
 }
 .brand {
-  font-size: 23px;
-  letter-spacing: -1.3px;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 19px;
+  letter-spacing: -0.6px;
   font-weight: 700;
+  white-space: nowrap;
+  text-decoration: none;
+  color: inherit;
+}
+.brand img {
+  width: 26px;
+  height: 26px;
+  border-radius: 6px;
 }
 .demo,
 small,
@@ -1806,5 +1817,90 @@ dialog.sessionDrawer[open] {
 @keyframes spin {
   to {
     transform: rotate(360deg);
+  }
+}
+
+.flowPicker {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 13px;
+  color: var(--muted, #667085);
+}
+.flowPicker select {
+  max-width: 280px;
+}
+
+.topnav {
+  display: flex;
+  align-items: center;
+  gap: 2px;
+  flex-wrap: wrap;
+  font-size: 13px;
+}
+.topnav > a,
+.topnav summary {
+  display: block;
+  padding: 7px 10px;
+  border-radius: 8px;
+  color: inherit;
+  text-decoration: none;
+  cursor: pointer;
+  list-style: none;
+  white-space: nowrap;
+}
+.topnav summary::-webkit-details-marker {
+  display: none;
+}
+.topnav summary::after {
+  content: " ▾";
+  font-size: 10px;
+  opacity: 0.6;
+}
+.topnav > a:hover,
+.topnav summary:hover,
+.topnav details[open] summary {
+  background: var(--line);
+}
+.topnav details {
+  position: relative;
+}
+.topnav details.current summary {
+  font-weight: 650;
+}
+.topnav .menu {
+  position: absolute;
+  top: calc(100% + 4px);
+  left: 0;
+  z-index: 40;
+  display: grid;
+  min-width: 200px;
+  padding: 6px;
+  background: var(--ground, white);
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  box-shadow: 0 12px 28px rgb(16 24 40 / 14%);
+}
+.topnav .menu a {
+  padding: 8px 10px;
+  border-radius: 6px;
+  color: inherit;
+  text-decoration: none;
+  white-space: nowrap;
+}
+.topnav .menu a:hover {
+  background: var(--line);
+}
+.topnav .menu a[aria-current="page"] {
+  font-weight: 650;
+  background: var(--line);
+}
+@media (max-width: 760px) {
+  .topnav {
+    order: 3;
+    width: 100%;
+  }
+  header {
+    flex-wrap: wrap;
   }
 }

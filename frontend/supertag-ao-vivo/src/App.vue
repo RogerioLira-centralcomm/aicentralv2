@@ -10,6 +10,9 @@ const subset = ref("cohort");
 import Mark from "./Mark.vue";
 import Alerts from "./Alerts.vue";
 import RobotsPanel from "./RobotsPanel.vue";
+import { NAV, navHref } from "./nav.js";
+// Served by Flask, not bundled: the same mark as the Reports sidebar.
+const LOGO = "/static/images/cadu/products/connect-icon.png";
 import ShareLink from "./ShareLink.vue";
 const alertsEnabled = ref(localStorage.getItem("supertag-alerts") !== "off");
 watch(alertsEnabled, (value) =>
@@ -31,8 +34,11 @@ import {
   replay,
   openReplay,
   closeReplay,
+  flows,
+  selectFlow,
 } from "./sites";
 import { ACTIVE_SECONDS } from "./model.js";
+import { reaches } from "./flow.js";
 const REPLAY_SECONDS = 3600;
 const STALE_SECONDS = 30;
 const wall = ref(Date.now());
@@ -175,6 +181,14 @@ watch(
   { flush: "post" },
 );
 const navigation = ref(null);
+// A funnel step is a node of the board or a stage of the chosen flow ("stage:entry"…).
+const nodeOf = (id) =>
+  site.value.nodes.find((n) => n.id === id) ||
+  site.value.stages?.find((n) => n.id === id);
+// Whether a page (where a signal happened) belongs to a funnel step.
+const onStep = (pageId, stepId) =>
+  pageId === stepId ||
+  reaches(site.value.nodes.find((n) => n.id === pageId), stepId);
 const options = computed(() => [
   ...site.value.funnels,
   ...site.value.journeys
@@ -231,20 +245,18 @@ const segmentNames = {
 };
 
 function buildFunnel(records, closed) {
-  const steps = navigation.value?.every((id) =>
-    site.value.nodes.some((n) => n.id === id),
-  )
+  const steps = navigation.value?.every((id) => nodeOf(id))
     ? navigation.value
     : (options.value[goal.value] ?? options.value[0])?.steps;
   if (!steps) return [];
   let cohort = records;
   const levels = steps.map((id, i) => {
     const previous = cohort.length;
-    const node = site.value.nodes.find((n) => n.id === id);
+    const node = nodeOf(id);
     cohort = cohort.filter((s) => {
       let next = 0;
       for (const e of s.events) {
-        if (e.node.id === steps[next]) next++;
+        while (next < steps.length && reaches(e.node, steps[next])) next++;
         if (next > i) return true;
       }
       return false;
@@ -255,7 +267,7 @@ function buildFunnel(records, closed) {
       count: cohort.length,
       previous,
       signals: cohort.filter((s) =>
-        s.outcomes.some((e) => e.node.type === "Sinal" && e.node.page === id),
+        s.outcomes.some((e) => e.node.type === "Sinal" && onStep(e.node.page, id)),
       ),
       waiting: [],
       away: [],
@@ -269,14 +281,29 @@ function buildFunnel(records, closed) {
     for (const s of step.cohort) {
       if (!levels[i + 1]) step.finished.push(s);
       else if (next.has(s)) step.advanced.push(s);
-      else if (s.last.node.id !== step.node.id) step.away.push(s);
-      else if (closed) step.exited.push(s);
+      else if (!reaches(s.last.node, step.node.id)) step.away.push(s);
+      else if (closed || s.end <= second.value) step.exited.push(s);
       else step.waiting.push(s);
     }
   });
   return levels;
 }
-const funnel = computed(() => buildFunnel(baseSessions.value, departed.value));
+// In the replay of a period the funnel adds up every visit seen so far, so it grows as the period plays; live, it
+// shows the people on the site now.
+const seenSoFar = computed(() =>
+  replay.active && !departed.value
+    ? filtered(
+        [
+          ...snapshot(site.value, second.value, false),
+          ...snapshot(site.value, second.value, true),
+        ],
+        "",
+      )
+    : null,
+);
+const funnel = computed(() =>
+  buildFunnel(seenSoFar.value ?? baseSessions.value, departed.value),
+);
 const exits = computed(() =>
   departed.value
     ? funnel.value
@@ -534,6 +561,13 @@ const nextSteps = computed(() =>
     .filter((step) => step.count),
 );
 const panel = ref("");
+// One menu of the top bar open at a time; a click anywhere else closes it.
+const openMenu = ref("");
+function closeMenu(event) {
+  if (!event.target.closest?.(".topnav")) openMenu.value = "";
+}
+onMounted(() => document.addEventListener("click", closeMenu));
+onUnmounted(() => document.removeEventListener("click", closeMenu));
 const panelDialog = ref();
 function openPanel(name) {
   panel.value = name;
@@ -623,15 +657,40 @@ function pause() {
 </script>
 <template>
   <header>
-    <a class="brand" :href="screen.reportsUrl">Super Tag</a
-    ><span class="demo" :class="{ failed: feed.error || stale, loading: !feed.loaded && !feed.error }">{{
-      feed.error ||
-      (stale
-        ? "Sem atualizar há " + duration(stale) + " · os dados podem estar velhos"
-        : feed.loaded
-          ? "Ao vivo · " + LAG + " s de atraso"
-          : "Carregando acessos…")
-    }}</span>
+    <a class="brand" :href="navHref('overview', screen.siteId)"
+      ><img :src="LOGO" alt="" />Super
+      Tag</a
+    >
+    <nav class="topnav" aria-label="Seções do Super Tag">
+      <template v-for="[group, items] in NAV" :key="group + items[0][0]">
+        <a
+          v-if="!group"
+          :href="navHref(items[0][1], screen.siteId)"
+          >{{ items[0][0] }}</a
+        >
+        <details
+          v-else
+          :open="openMenu === group"
+          :class="{ current: items.some((item) => item[1] === null) }"
+          @toggle="
+            $event.target.open
+              ? (openMenu = group)
+              : openMenu === group && (openMenu = '')
+          "
+        >
+          <summary>{{ group }}</summary>
+          <div class="menu">
+            <a
+              v-for="[label, path] in items"
+              :key="label"
+              :href="navHref(path, screen.siteId)"
+              :aria-current="path === null ? 'page' : undefined"
+              >{{ label }}</a
+            >
+          </div>
+        </details>
+      </template>
+    </nav>
     <div class="spacer"></div>
     <button
       class="alertToggle"
@@ -653,6 +712,14 @@ function pause() {
   <main>
     <div class="bar">
       <h1>Supervisão de acessos</h1>
+      <span class="demo" :class="{ failed: feed.error || stale, loading: !feed.loaded && !feed.error }">{{
+        feed.error ||
+        (stale
+          ? "Sem atualizar há " + duration(stale) + " · os dados podem estar velhos"
+          : feed.loaded
+            ? "Ao vivo · " + LAG + " s de atraso"
+            : "Carregando acessos…")
+      }}</span>
       <div class="tools">
         <button @click="openPanel('robots')">Robôs</button>
         <button @click="openPanel('share')">Compartilhar</button>
@@ -820,6 +887,24 @@ function pause() {
             }}
           </h3>
           <span class="clock">{{ clock(time) }}</span>
+          <label v-if="flows.list.length" class="flowPicker"
+            >Fluxo
+            <select
+              aria-label="Fluxo monitorado"
+              :value="flows.id"
+              @change="
+                navigation = null;
+                goal = 0;
+                clear();
+                selectFlow($event.target.value);
+              "
+            >
+              <option v-for="f in flows.list" :key="f.id" :value="f.id">
+                {{ f.observed ? "Jornada observada (automática)" : f.name }}
+              </option>
+              <option value="">Páginas mais vistas (sem fluxo)</option>
+            </select></label
+          >
           <div class="spacer"></div>
           <button class="flowAction" @click="openFlow()">
             Principais trajetos</button
@@ -1029,7 +1114,11 @@ function pause() {
             >
               {{ horizontal ? "Ver na vertical" : "Ver na horizontal" }}
             </button>
-            <span>Saídas do site · última hora</span>
+            <span>{{
+              replay.active
+                ? "Saídas do site · no período até " + clock(time)
+                : "Saídas do site · última hora"
+            }}</span>
           </div>
           <div
             class="liveFunnel"
@@ -1054,14 +1143,14 @@ function pause() {
                 class="decisions"
                 :class="{
                   hasSignal: Object.values(site.outcomes).some(
-                    (n) => n.type === 'Sinal' && n.page === step.node.id,
+                    (n) => n.type === 'Sinal' && onStep(n.page, step.node.id),
                   ),
                 }"
               >
                 <div
                   v-if="
                     Object.values(site.outcomes).some(
-                      (n) => n.type === 'Sinal' && n.page === step.node.id,
+                      (n) => n.type === 'Sinal' && onStep(n.page, step.node.id),
                     )
                   "
                   class="signalCount"

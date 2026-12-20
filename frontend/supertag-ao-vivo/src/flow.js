@@ -5,6 +5,39 @@ const pathKey = (path) =>
   (String(path || "/").split("?")[0].replace(/\/+$/, "") || "/").toLowerCase();
 
 const MAX_PATH_LENGTH = 7;
+
+// The columns of a flow, in the order people move through them; a stage step of the funnel is reached by any node of
+// that stage or of a later one (a visit can jump from an entry page straight to the form).
+export const STAGES = [
+  ["entry", "Entrada", "Página"],
+  ["exploration", "Exploração", "Página"],
+  ["intent", "Intenção", "Sinal"],
+  ["conversion", "Conversão", "Conversão"],
+];
+export const STAGE_PREFIX = "stage:";
+const RANK = Object.fromEntries(STAGES.map(([id], i) => [id, i]));
+
+/** Whether an event's node counts for a step of the funnel: the same node, or a stage step it reaches. */
+export function reaches(node, step) {
+  if (!node) return false;
+  if (!String(step).startsWith(STAGE_PREFIX)) return node.id === step;
+  const rank = RANK[node.stage];
+  return rank !== undefined && rank >= RANK[step.slice(STAGE_PREFIX.length)];
+}
+
+/** The stage steps of a plan: the stages its pages and goals use, each named with how many steps it holds. */
+export function stageSteps(plan) {
+  if (!plan) return [];
+  const count = new Map();
+  for (const node of plan.pageByKey.values()) count.set(node.stage, (count.get(node.stage) || 0) + 1);
+  for (const goal of plan.goals.values()) count.set(goal.stage, (count.get(goal.stage) || 0) + 1);
+  return STAGES.filter(([id]) => count.get(id)).map(([id, name, type]) => ({
+    id: STAGE_PREFIX + id,
+    stage: id,
+    name: `${name} · ${count.get(id)} ${count.get(id) === 1 ? "etapa" : "etapas"}`,
+    type,
+  }));
+}
 const MAX_PATHS = 24;
 
 /** Which result of the screen a flow goal stands for: the other side of the `signal` kinds the server names. */
@@ -50,7 +83,7 @@ export function flowPlan(flow, siteHost) {
     const outcome = goalOf(node, own);
     if (!outcome) continue;
     goalById.set(node.id, outcome);
-    if (!goals.has(outcome)) goals.set(outcome, { name: node.title || outcome });
+    if (!goals.has(outcome)) goals.set(outcome, { name: node.title || outcome, stage: node.stage || "conversion" });
   }
 
   const next = new Map();
@@ -105,7 +138,7 @@ export function flowPlan(flow, siteHost) {
     paths: paths.map((list) => ({
       steps: outcomeIds(list).filter((id, i, all) => id !== all[i - 1]),
     })),
-    name: flow.flow?.name || "",
+    name: flow.name || flow.flow?.name || "",
   };
 }
 
@@ -115,7 +148,7 @@ export function followed(visits, steps) {
   for (const visit of visits) {
     let at = 0;
     for (const event of visit.events) {
-      if (event.node.id === steps[at]) at += 1;
+      while (at < steps.length && reaches(event.node, steps[at])) at += 1;
       if (at === steps.length) break;
     }
     if (at === steps.length) reached += 1;

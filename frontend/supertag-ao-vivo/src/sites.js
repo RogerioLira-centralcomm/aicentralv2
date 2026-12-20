@@ -37,7 +37,12 @@ export const sources = reactive([]);
 export const status = reactive({ loaded: false, error: "", updatedAt: null, day: null });
 const visits = shallowRef([]);
 const index = indexer();
-let flow = null; // the site's published flow, read once: what the funnel and the map are drawn from
+// The site's published flows, read once. The one chosen draws the funnel and the map; the choice is kept per site.
+export const flows = reactive({ list: [], id: "" });
+const FLOW_KEY = `superTagFlow:${page.siteId}`;
+const chosenFlow = () => flows.list.find((item) => item.id === flows.id) || null;
+let liveData = null;
+let replayData = null;
 
 // Replay of a past period: its own visits and its own clock (second 0 is the start of the period).
 export const PERIODS = [
@@ -99,10 +104,42 @@ export async function send(method, path, body) {
 
 async function loadFlow() {
   try {
-    flow = await read("live/flow");
+    const body = await read("live/flow");
+    flows.list = body.flows || [];
+    const saved = localStorage.getItem(FLOW_KEY);
+    flows.id = flows.list.some((item) => item.id === saved) ? saved : flows.list[0]?.id || "";
   } catch {
-    flow = null; // without it the screen draws the pages people were seen on
+    flows.list = []; // without a flow the screen draws the pages people were seen on
+    flows.id = "";
   }
+}
+
+/** Draws the board again from the last reading, with the flow chosen. */
+function draw() {
+  const data = replay.active ? replayData : liveData;
+  if (!data) return null;
+  const model = buildModel(data, {
+    t0: replay.active ? replayT0 : T0,
+    index,
+    site: info,
+    flow: chosenFlow(),
+  });
+  Object.assign(sites[0], model.site);
+  sources.splice(0, sources.length, ...model.sources);
+  if (replay.active) {
+    replayVisits.value = model.sessions;
+    replay.count = model.sessions.length;
+    replay.buckets = activity(model.sessions, replay.duration);
+  } else visits.value = model.sessions;
+  return model;
+}
+
+/** Another flow of the site: the same visits, read against its pages and goals ("" = the pages people saw). */
+export function selectFlow(id) {
+  flows.id = id;
+  if (id) localStorage.setItem(FLOW_KEY, id);
+  else localStorage.removeItem(FLOW_KEY);
+  draw();
 }
 
 async function refresh() {
@@ -114,10 +151,8 @@ async function refresh() {
       T0 += Date.parse(data.generated_at) / 1000 - Date.now() / 1000;
       synced = true;
     }
-    const model = buildModel(data, { t0: T0, index, site: info, flow });
-    Object.assign(sites[0], model.site);
-    sources.splice(0, sources.length, ...model.sources);
-    visits.value = model.sessions;
+    liveData = data;
+    draw();
     status.loaded = true;
     status.error = "";
     status.updatedAt = Date.now();
@@ -213,16 +248,12 @@ export async function openReplay(window = "60") {
     // A period too busy to read whole shows its most recent visits: the slider starts where they do.
     const firstSeen = Math.min(...data.sessions.map((s) => Date.parse(s.started_at) / 1000));
     replayT0 = Math.floor(data.truncated && Number.isFinite(firstSeen) ? Math.max(start, firstSeen) : start);
-    const model = buildModel(data, { t0: replayT0, index, site: info, flow });
-    replayVisits.value = model.sessions;
-    Object.assign(sites[0], model.site);
-    sources.splice(0, sources.length, ...model.sources);
+    replayData = data;
     replay.label = data.window_label || "";
     replay.duration = Math.max(60, Math.floor(finish - replayT0));
-    replay.count = model.sessions.length;
     replay.truncated = data.truncated;
-    replay.buckets = activity(model.sessions, replay.duration);
     replay.active = true;
+    draw();
     return replay.duration;
   } catch (error) {
     replay.error = error.message;
@@ -239,6 +270,7 @@ export function closeReplay() {
   if (!replay.active) return;
   replay.active = false;
   replayVisits.value = [];
+  replayData = null;
   refresh();
 }
 

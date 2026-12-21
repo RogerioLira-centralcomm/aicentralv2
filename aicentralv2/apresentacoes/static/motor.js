@@ -14,7 +14,6 @@
   var topo = document.querySelector('.topo');
   var barra = document.querySelector('.progresso');
   var indice = document.querySelector('.indice');
-  window.__motor = true;
 
   // Teclas seguidas durante a rolagem suave continuam do último destino, não do meio do caminho.
   var ultimoDestino = null, ultimoTempo = 0;
@@ -289,4 +288,6 @@
   window.addEventListener('load', medir);
   if (document.fonts && document.fonts.ready) document.fonts.ready.then(medir);
   medir();
+  // Só no fim: se algo acima falhar, o aviso do <head> tira .anima em 4 s e o conteúdo aparece parado.
+  window.__motor = true;
 })();

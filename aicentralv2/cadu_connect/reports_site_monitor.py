@@ -24,6 +24,7 @@ from .reports_flow import _host_allowed, _safe_path
 ALERT_TZ = ZoneInfo("America/Sao_Paulo")  # the day of a check is the Brasília day, as in the flow monitor
 MAX_MONITORED_PAGES = 201
 HISTORY_LIMIT = 200
+REDACTED_SEGMENTS = {":id", ":redacted"}  # what _safe_path writes in place of an identifier or contact detail
 logger = logging.getLogger(__name__)
 
 
@@ -41,8 +42,9 @@ def ensure_monitor(cursor, site_id, client_id):
 def sync_auto_pages(cursor, site_id, client_id, allowed_host, pages):
     """Make the automatic pages of the site match `pages` ([{host, path, label}], base order).
 
-    Only hosts inside the site's domain are kept (the checker must never request another host), and paths go through
-    the same redaction as the flow monitor. New pages are inserted as active; automatic pages that left the base are
+    Only hosts inside the site's domain are kept (the checker must never request another host). Paths go through the
+    same redaction as the flow monitor, and a redacted one is left out: '/curso/:id' is not a real address, so checking
+    it would always report the page as down. New pages are inserted as active; automatic pages that left the base are
     deactivated, not deleted, so their history stays readable. Manual pages are never touched here.
     """
     ensure_monitor(cursor, site_id, client_id)
@@ -52,7 +54,7 @@ def sync_auto_pages(cursor, site_id, client_id, allowed_host, pages):
         if not host or not _host_allowed(host, allowed_host):
             continue
         path = _safe_path(str(page.get("path") or "/"))[:500]
-        if not path.startswith("/"):
+        if not path.startswith("/") or REDACTED_SEGMENTS.intersection(path.split("/")):
             continue
         if (host, path) in [(h, p) for h, p, _ in wanted]:
             continue
@@ -151,7 +153,8 @@ def process_due_site(connection, check_page=None):
     """Claim one due site, check its pages and store the result. Returns a summary, or None when nothing is due.
 
     Two short transactions: the claim (locks the row, so two workers never check the same site) and the result, so the
-    HTTP checks never hold a database transaction open. A check that crashes is stored as 'unknown' and retried in 5 minutes.
+    HTTP checks never hold a database transaction open. A check that crashes, or cannot be stored, leaves the site
+    'unknown' and is retried in 5 minutes.
     """
     with connection.transaction(), _reader(connection) as cursor:
         cursor.execute(_CLAIM_SQL)
@@ -169,14 +172,14 @@ def process_due_site(connection, check_page=None):
         return {"site_id": str(site_id), "status": "unknown", "pages": 0}
     try:
         status, pages, duration = run_site_check(targets, allowed_host, check_page)
+        with connection.transaction(), connection.cursor() as cursor:
+            check_id, checked_at = record_check(cursor, site_id, client_id, status, pages, duration, True, interval)
     except Exception:
         logger.exception("Checagem do site %s falhou", site_id)
         with connection.transaction(), connection.cursor() as cursor:
             cursor.execute("""UPDATE cadu_reports_site_monitor SET status = 'unknown', updated_at = NOW(),
                 next_check_at = NOW() + INTERVAL '5 minutes' WHERE site_id = %s""", (site_id,))
         return {"site_id": str(site_id), "status": "unknown", "pages": 0}
-    with connection.transaction(), connection.cursor() as cursor:
-        check_id, checked_at = record_check(cursor, site_id, client_id, status, pages, duration, True, interval)
     return {"site_id": str(site_id), "status": status, "pages": len(pages), "check_id": check_id, "checked_at": checked_at,
             "duration_ms": duration}
 

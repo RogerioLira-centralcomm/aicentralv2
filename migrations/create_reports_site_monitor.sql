@@ -45,7 +45,8 @@ CREATE TABLE IF NOT EXISTS cadu_reports_site_monitor_checks (
     checked_at  TIMESTAMPTZ NOT NULL DEFAULT NOW(),
     duration_ms INTEGER NOT NULL DEFAULT 0 CHECK (duration_ms >= 0),
     pages       JSONB NOT NULL DEFAULT '[]'::jsonb CHECK (jsonb_typeof(pages) = 'array'),
-    CONSTRAINT cadu_reports_site_monitor_check_payload_size CHECK (pg_column_size(pages) <= 65536)
+    -- Cabe a checagem de 201 páginas (MAX_MONITORED_PAGES) com endereços no tamanho máximo.
+    CONSTRAINT cadu_reports_site_monitor_check_payload_size CHECK (pg_column_size(pages) <= 1048576)
 );
 
 CREATE INDEX IF NOT EXISTS cadu_reports_site_monitor_history_idx

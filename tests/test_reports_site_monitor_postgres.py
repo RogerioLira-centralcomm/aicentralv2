@@ -106,12 +106,13 @@ def test_hosts_outside_the_site_domain_are_never_monitored(db):
         assert sorted((t["host"], t["path"]) for t in monitor.active_targets(cur, site)) == [("loja.com", "/"), ("www.loja.com", "/sub")]
 
 
-def test_paths_are_redacted_like_the_flow_monitor(db):
+def test_redacted_paths_are_not_monitored(db):
+    """'/curso/:id' is not a real address: requesting it would report a working page as down. No contact detail is stored."""
     site = _site(db)
     with db.cursor() as cur:
-        monitor.sync_auto_pages(cur, site, CLIENT, 'loja.com', [{"host": "loja.com", "path": "/contato/ana@exemplo.com"}])
-        paths = [t["path"] for t in monitor.active_targets(cur, site)]
-        assert len(paths) == 1 and "@" not in paths[0] and paths[0].startswith("/contato/")
+        monitor.sync_auto_pages(cur, site, CLIENT, 'loja.com', [{"host": "loja.com", "path": path} for path in
+            ("/contato/ana@exemplo.com", "/curso/1234567", "/curso/:id", "/curso/direito")])
+        assert [t["path"] for t in monitor.active_targets(cur, site)] == ["/curso/direito"]
 
 
 def test_cap_applies_after_discarding_invalid_pages(db):
@@ -280,3 +281,30 @@ def test_works_with_the_dict_rows_of_the_app_connection(db):
     assert result["site_id"] == site and result["status"] == "online" and result["pages"] == 2
     saved = db.execute("SELECT client_id, status, pages FROM cadu_reports_site_monitor_checks WHERE id=%s", (result["check_id"],)).fetchone()
     assert saved["client_id"] == CLIENT and [page["path"] for page in saved["pages"]] == ["/", "/cursos"]
+
+
+def test_check_of_the_largest_site_fits_the_history(db):
+    """Incompressible paths at the maximum length: the real worst case for the payload limit of the history table."""
+    site = _site(db)
+    pages = [{"host": "loja.com", "path": "/" + "".join(uuid.uuid4().hex for _ in range(16))[:499]} for _ in range(monitor.MAX_MONITORED_PAGES)]
+    with db.cursor() as cur:
+        monitor.sync_auto_pages(cur, site, CLIENT, "loja.com", pages)
+
+    def check(target, allowed_host):
+        return {**_ok(target, allowed_host), "detail": "Página respondendo", "checked_url": f"https://{target['host']}{target['path']}"}
+
+    result = monitor.process_due_site(db, check_page=check)
+    assert result["status"] == "online" and result["pages"] == monitor.MAX_MONITORED_PAGES
+
+
+def test_check_that_cannot_be_stored_leaves_the_site_unknown_and_retried(db, monkeypatch):
+    site = _site(db)
+    _with_pages(db, site)
+
+    def refuse(cursor, *args):
+        cursor.execute("SELECT 1/0")
+
+    monkeypatch.setattr(monitor, "record_check", refuse)
+    assert monitor.process_due_site(db, check_page=_ok)["status"] == "unknown"
+    status, retried = db.execute("SELECT status, next_check_at <= NOW() + INTERVAL '5 minutes' FROM cadu_reports_site_monitor WHERE site_id=%s", (site,)).fetchone()
+    assert status == "unknown" and retried

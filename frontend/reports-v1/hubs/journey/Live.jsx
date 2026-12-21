@@ -7,7 +7,7 @@ import {number} from '../shared.jsx';
 import {json, reportUrl} from '../../reportsCommon.jsx';
 import {customerParam} from '../../shell/customerScope.js';
 import {ChannelMark} from './ChannelMark.jsx';
-import {firstPageOutcome, signalKey, visitSummary} from './liveSignals.js';
+import {firstPageOutcome, signalSteps, visitSummary} from './liveSignals.js';
 import {RobotsPanel} from './Robots.jsx';
 import {SharePublicLink} from './SharePublicLink.jsx';
 import './live.css';
@@ -251,12 +251,11 @@ const MAX_RESULTS = 14;
 
 /** Conversion signals, newest first. A new one opens its own space at the top, so the others slide down instead of jumping. */
 function RisingSignals({sessions, now, onSelect, pageName, fresh}) {
-  const items = sessions.flatMap(session => session.steps.filter(step => step.signal).map(step => ({session, step})))
+  const items = sessions.flatMap(session => signalSteps(session).map(({step, key}) => ({session, step, key})))
     .sort((a, b) => new Date(b.step.at) - new Date(a.step.at)).slice(0, MAX_RESULTS);
   if (!items.length) return <p className="live-note">Nenhum sinal nesta janela. WhatsApp, formulário, contato e ida para a inscrição aparecem aqui assim que acontecem.</p>;
-  return <ol className="live-results">{items.map(({session, step}) => {
+  return <ol className="live-results">{items.map(({session, step, key}) => {
     const Icon = SIGNAL_ICONS[step.signal];
-    const key = signalKey(session, step);
     const order = fresh.indexOf(key);
     return <li key={key} className={order >= 0 ? 'is-fresh' : ''} style={order >= 0 ? {'--order': Math.min(order, 4)} : undefined}><div><button type="button" onClick={() => onSelect(session.session_id)}>
       <span className="live-results__icon"><Icon size={16}/></span>
@@ -277,8 +276,8 @@ function useFreshSignals(sessions, readAt, scope) {
   const [fresh, setFresh] = useState([]);
   useEffect(() => {
     if (!sessions || !readAt) return;
-    const current = sessions.flatMap(session => session.steps.filter(step => step.signal)
-      .map(step => ({id: signalKey(session, step), kind: step.signal, room: roomOf(session), at: step.at})));
+    const current = sessions.flatMap(session => signalSteps(session)
+      .map(({step, key}) => ({id: key, kind: step.signal, room: roomOf(session), at: step.at})));
     const first = seen.current.scope !== scope;
     if (first) seen.current = {scope, keys: new Set()};
     const added = first ? [] : current.filter(item => !seen.current.keys.has(item.id) && Date.parse(readAt) - Date.parse(item.at) <= FRESH_SECONDS * 1000);
@@ -446,9 +445,10 @@ export function Live({csrf, canEdit = false}) {
   const chooseWindow = value => {setWin(value); setOffset(0); setSelected('');};
   // A refresh that fails keeps the last reading on screen; another site or window starts clean.
   const reading = `${scope.site}:${win}:${offset}`;
+  // Right after a switch the hook still holds the previous answer: only a new one belongs to the current choice.
   const kept = useRef({reading: '', body: null});
-  if (state.body && !state.loading) kept.current = {reading, body: state.body};
-  const body = kept.current.reading === reading ? kept.current.body : state.error ? null : state.body;
+  if (state.body && state.body !== kept.current.body) kept.current = {reading, body: state.body};
+  const body = kept.current.reading === reading ? kept.current.body : null;
   const people = body?.sessions || NOBODY, robots = body?.robots || NOBODY;
   const fresh = useFreshSignals(body?.sessions, body?.generated_at, reading);
   // Automatic follow: the focus panel walks through the people online (signals first), one every FOLLOW_MS.

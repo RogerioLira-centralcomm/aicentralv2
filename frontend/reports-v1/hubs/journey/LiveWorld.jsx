@@ -23,6 +23,7 @@ const PERSON_SCALE = 1.9;         // people big enough to see and click with the
 const HOLD_SECONDS = 4;           // in a replay at 1×, a visit stays on screen at least this long (real seconds)
 const SIGNAL_ROOMS = {signup: 'Foi se inscrever', whatsapp: 'No WhatsApp', contact: 'Contato'};
 const COLUMN_MAX = 7;             // height of the busiest room's column, in scene units
+const COLUMN_WIDTH = ROOM * .34;
 const FLOW_MIN = .3, FLOW_MAX = 4.5;   // width of the thinnest and the busiest path between two rooms
 
 const pageKey = path => (String(path || '/').split('?')[0].replace(/\/+$/, '') || '/').toLowerCase();
@@ -104,7 +105,11 @@ export function placeAt(person, at, live, hold = 0) {
 
 const hash = text => { let value = 2166136261; for (const char of String(text)) value = Math.imul(value ^ char.charCodeAt(0), 16777619); return (value >>> 0) / 4294967295; };
 const spot = (room, seed) => {
-  const angle = seed * Math.PI * 2, radius = .6 + ((seed * 7.233) % 1) * (ROOM / 2 - 1.6);
+  const share = (seed * 7.233) % 1, entrance = room.kind === 'entrance';
+  // Beside the volume column: inside or behind it nobody is seen, and in front the island's name covers them.
+  const inner = entrance ? .6 : COLUMN_WIDTH * Math.SQRT1_2 + .4, outer = entrance ? 2 : ROOM / 2 - .4;
+  const angle = entrance ? seed * Math.PI * 2 : (seed < .5 ? 0 : Math.PI) + (seed < .5 ? 1 : -1) * (((seed * 2) % 1) * 1.3 - .9);
+  const radius = inner + share * (outer - inner);
   return new THREE.Vector3(room.x + Math.cos(angle) * radius, .4, room.z + Math.sin(angle) * radius);
 };
 
@@ -263,8 +268,10 @@ export default function LiveWorld({sessions, pages = {}, pageName, colorOf, onSe
     const controls = new OrbitControls(camera, labels.domElement);
     controls.target.copy(center);
     controls.enableDamping = true;
-    let moved = false;   // once someone turns or zooms the view, a resize must not undo it
-    controls.addEventListener('start', () => {moved = true;});
+    let moved = false, holding = false;   // once someone turns or zooms the view (a plain click does not), a resize must not undo it
+    controls.addEventListener('start', () => {holding = true;});
+    controls.addEventListener('end', () => {holding = false;});
+    controls.addEventListener('change', () => {if (holding) moved = true;});
     controls.minPolarAngle = Math.PI / 7;
     controls.maxPolarAngle = Math.PI / 2.6;
     controls.screenSpacePanning = true;
@@ -307,7 +314,7 @@ export default function LiveWorld({sessions, pages = {}, pageName, colorOf, onSe
       if (room.kind !== 'entrance') {
         // The room's volume: a column whose height follows its visits (or conversions, in the green places).
         const tint = {signal: '#12b76a', other: '#98a2b3', page: '#2e90fa'}[room.kind];
-        const column = new THREE.Mesh(new THREE.BoxGeometry(ROOM * .34, 1, ROOM * .34), flat(tint, {transparent: true, opacity: .92}));
+        const column = new THREE.Mesh(new THREE.BoxGeometry(COLUMN_WIDTH, 1, COLUMN_WIDTH), flat(tint, {transparent: true, opacity: .92}));
         column.position.set(room.x, 0, room.z);
         column.visible = false;
         scene.add(column);

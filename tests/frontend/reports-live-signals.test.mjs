@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import {firstPageOutcome, signalKey, visitSummary} from '../../frontend/reports-v1/hubs/journey/liveSignals.js';
+import {firstPageOutcome, signalSteps, visitSummary} from '../../frontend/reports-v1/hubs/journey/liveSignals.js';
 
 const view = path => ({kind: 'page_view', path});
 const visit = (steps, extra = {}) => ({session_id: 's', active: false, pages: steps.filter(step => step.kind === 'page_view').length, steps, ...extra});
@@ -24,7 +24,19 @@ test('people still online and small bases are left out', () => {
 
 test('a result keeps its key when older steps are dropped from the visit', () => {
   const step = {signal: 'form', at: '2026-12-21T10:00:00Z'};
-  assert.equal(signalKey({session_id: 'a', steps: [view('/'), step]}, step), signalKey({session_id: 'a', steps: [step]}, step));
+  assert.equal(signalSteps({session_id: 'a', steps: [view('/'), step]})[0].key, signalSteps({session_id: 'a', steps: [step]})[0].key);
+});
+
+test('results of the same instant have different keys', () => {
+  const at = '2026-12-21T10:00:00Z', step = {signal: 'conversion', event_name: 'lead', at};
+  const keys = signalSteps({session_id: 'a', steps: [step, {...step, event_name: 'matricula'}, {...step}]}).map(item => item.key);
+  assert.equal(new Set(keys).size, 3);
+});
+
+test('the same page loaded again is not another page', () => {
+  const back = () => visit([view('/cbm'), {kind: 'whatsapp_click', signal: 'whatsapp'}, view('/cbm/')]);
+  const outcome = firstPageOutcome([back(), back(), back(), back(), visit([view('/cbm')])], key);
+  assert.deepEqual([outcome.inside, outcome.outside, outcome.stopped], [0, 4, 1]);
 });
 
 test('the summary skips what was not measured', () => {

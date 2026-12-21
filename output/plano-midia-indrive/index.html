@@ -1,0 +1,1275 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Plano de mídia pDOOH · InDrive · Centralcomm</title>
+<link rel="icon" type="image/png" sizes="48x48" href="data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAADAAAAAwCAYAAABXAvmHAAAD+klEQVR4AeyXP0wUQRTGv70TBRRBOhoTlYZETgrImUgCFxspsDEU5DqtLLRExIKFRDhCJRYkGo0FFDY2FJBYcAlHAv5JBEtM1AQDmKCCcoAK47w9NrC3c7szuwvE5Db7dnZn3/ve+828PUII//mRBzjsDczvQH4HfK6AYwutjUJfGwPzY+kxjJOOzzpzhucEoMTQ0JkzUvIFAxpJx1gEviAI+BAC0IoZiQNORiA/R9GIAA8bABVPiQLMYZEKaRi3TIge9A4dnXfHQaPe7ghsAxDpBT1ntKe7aCMY6wTTMiAQH3aAAPpenMrHLIHQbggkLABB96cgnzHF6MM27hQuBoS9nSwACnIW11BpFEdO30JBpS5l5MsYi1pEZB6YZvtV9AUQLm9AYTSFwotTOFo1gIJznVJGvrzeKQ6R4tbA72VP2wftGeBIRRzH6pIIlV2STS7yo+Akh4iLXgrnsn6VPAGESiI4GhkS6nucHOIQES+xngAKzrR7yeUW40lUHSBchHBFq1sxSE2/MczVcdehle9C0e6j3J0yQOhEtZRyc/w6yPoGBqX8d5zkxHecaVAGQLiY4hyNVt90SHCAU5URSIK4i5vCO6MCQCbi3nztRuZO7UogzfEbjiDXXjzoVVMFlAD6Fs5vzqyXb6kmMf1T069BILl2Y2UjXY2euNLHrATQvRDxtPomgDkSRO62Yu3Q1upNX7dRGoBW301M9T2BiGPCl8Xz9llpAHuo/5n22zcFIqFChDYF8+KpQwOg4u9kATCwMC/zGDfpUxqgquhHSlrVwbE+WofvH2aRXTyFbDMU0ohteQZpgKul874AqPCR4acYGX5i1Oh42Q+ATEItsbz+i/8/knmSvVK7UOH10VrHEK4NbJU6+mS/lN4BI7BjOPHu6+f7q5vrjhBUKBVdz9uFVl3ULobensvKZhrvF1eBvyf3zLrfqgGQHoeY/DI3QbdORkXLrLqp8ejtK+XiKVYdgEc1nY008WGOWyDn3Ldl6ONJT1oWgJImSKlompYG0MLNNwQV3/J8GOk/v7mc+mkBoHANkIWYAVADoJ/bCjelc2VjA/2TE6gZfIiZpUWl2L3ONoAthq69Dk73tBPc2riVXRgcQOzZYykj37JEN9pejnpeebMuG4DRRgoQptDs0mIy+ekjZIz7mmHqo56wdIgNgBSPN0EHk98JHNShabbuEAJQPQTB/7THCETqu+jqjVHcQVtOACqE2olAiq8gRiPNOZrG9g+CVl/v0bPzOwJkO7s+U39SIldHZYckBMWTSrAApEiJuno1ZEAsHxy9VjbScWjP4AGoQrIMSAwE48dIh/Ry2P4B5EgY9HQeIOgVVdXL74DqigXt/w8AAP//g6YDAwAAAAZJREFUAwABuJRwgLudgQAAAABJRU5ErkJggg==">
+<link rel="apple-touch-icon" sizes="180x180" href="data:image/png;base64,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">
+<style>
+/* required styles */
+
+.leaflet-pane,
+.leaflet-tile,
+.leaflet-marker-icon,
+.leaflet-marker-shadow,
+.leaflet-tile-container,
+.leaflet-pane > svg,
+.leaflet-pane > canvas,
+.leaflet-zoom-box,
+.leaflet-image-layer,
+.leaflet-layer {
+	position: absolute;
+	left: 0;
+	top: 0;
+	}
+.leaflet-container {
+	overflow: hidden;
+	}
+.leaflet-tile,
+.leaflet-marker-icon,
+.leaflet-marker-shadow {
+	-webkit-user-select: none;
+	   -moz-user-select: none;
+	        user-select: none;
+	  -webkit-user-drag: none;
+	}
+/* Prevents IE11 from highlighting tiles in blue */
+.leaflet-tile::selection {
+	background: transparent;
+}
+/* Safari renders non-retina tile on retina better with this, but Chrome is worse */
+.leaflet-safari .leaflet-tile {
+	image-rendering: -webkit-optimize-contrast;
+	}
+/* hack that prevents hw layers "stretching" when loading new tiles */
+.leaflet-safari .leaflet-tile-container {
+	width: 1600px;
+	height: 1600px;
+	-webkit-transform-origin: 0 0;
+	}
+.leaflet-marker-icon,
+.leaflet-marker-shadow {
+	display: block;
+	}
+/* .leaflet-container svg: reset svg max-width decleration shipped in Joomla! (joomla.org) 3.x */
+/* .leaflet-container img: map is broken in FF if you have max-width: 100% on tiles */
+.leaflet-container .leaflet-overlay-pane svg {
+	max-width: none !important;
+	max-height: none !important;
+	}
+.leaflet-container .leaflet-marker-pane img,
+.leaflet-container .leaflet-shadow-pane img,
+.leaflet-container .leaflet-tile-pane img,
+.leaflet-container img.leaflet-image-layer,
+.leaflet-container .leaflet-tile {
+	max-width: none !important;
+	max-height: none !important;
+	width: auto;
+	padding: 0;
+	}
+
+.leaflet-container img.leaflet-tile {
+	/* See: https://bugs.chromium.org/p/chromium/issues/detail?id=600120 */
+	mix-blend-mode: plus-lighter;
+}
+
+.leaflet-container.leaflet-touch-zoom {
+	-ms-touch-action: pan-x pan-y;
+	touch-action: pan-x pan-y;
+	}
+.leaflet-container.leaflet-touch-drag {
+	-ms-touch-action: pinch-zoom;
+	/* Fallback for FF which doesn't support pinch-zoom */
+	touch-action: none;
+	touch-action: pinch-zoom;
+}
+.leaflet-container.leaflet-touch-drag.leaflet-touch-zoom {
+	-ms-touch-action: none;
+	touch-action: none;
+}
+.leaflet-container {
+	-webkit-tap-highlight-color: transparent;
+}
+.leaflet-container a {
+	-webkit-tap-highlight-color: rgba(51, 181, 229, 0.4);
+}
+.leaflet-tile {
+	filter: inherit;
+	visibility: hidden;
+	}
+.leaflet-tile-loaded {
+	visibility: inherit;
+	}
+.leaflet-zoom-box {
+	width: 0;
+	height: 0;
+	-moz-box-sizing: border-box;
+	     box-sizing: border-box;
+	z-index: 800;
+	}
+/* workaround for https://bugzilla.mozilla.org/show_bug.cgi?id=888319 */
+.leaflet-overlay-pane svg {
+	-moz-user-select: none;
+	}
+
+.leaflet-pane         { z-index: 400; }
+
+.leaflet-tile-pane    { z-index: 200; }
+.leaflet-overlay-pane { z-index: 400; }
+.leaflet-shadow-pane  { z-index: 500; }
+.leaflet-marker-pane  { z-index: 600; }
+.leaflet-tooltip-pane   { z-index: 650; }
+.leaflet-popup-pane   { z-index: 700; }
+
+.leaflet-map-pane canvas { z-index: 100; }
+.leaflet-map-pane svg    { z-index: 200; }
+
+.leaflet-vml-shape {
+	width: 1px;
+	height: 1px;
+	}
+.lvml {
+	behavior: url(#default#VML);
+	display: inline-block;
+	position: absolute;
+	}
+
+
+/* control positioning */
+
+.leaflet-control {
+	position: relative;
+	z-index: 800;
+	pointer-events: visiblePainted; /* IE 9-10 doesn't have auto */
+	pointer-events: auto;
+	}
+.leaflet-top,
+.leaflet-bottom {
+	position: absolute;
+	z-index: 1000;
+	pointer-events: none;
+	}
+.leaflet-top {
+	top: 0;
+	}
+.leaflet-right {
+	right: 0;
+	}
+.leaflet-bottom {
+	bottom: 0;
+	}
+.leaflet-left {
+	left: 0;
+	}
+.leaflet-control {
+	float: left;
+	clear: both;
+	}
+.leaflet-right .leaflet-control {
+	float: right;
+	}
+.leaflet-top .leaflet-control {
+	margin-top: 10px;
+	}
+.leaflet-bottom .leaflet-control {
+	margin-bottom: 10px;
+	}
+.leaflet-left .leaflet-control {
+	margin-left: 10px;
+	}
+.leaflet-right .leaflet-control {
+	margin-right: 10px;
+	}
+
+
+/* zoom and fade animations */
+
+.leaflet-fade-anim .leaflet-popup {
+	opacity: 0;
+	-webkit-transition: opacity 0.2s linear;
+	   -moz-transition: opacity 0.2s linear;
+	        transition: opacity 0.2s linear;
+	}
+.leaflet-fade-anim .leaflet-map-pane .leaflet-popup {
+	opacity: 1;
+	}
+.leaflet-zoom-animated {
+	-webkit-transform-origin: 0 0;
+	    -ms-transform-origin: 0 0;
+	        transform-origin: 0 0;
+	}
+svg.leaflet-zoom-animated {
+	will-change: transform;
+}
+
+.leaflet-zoom-anim .leaflet-zoom-animated {
+	-webkit-transition: -webkit-transform 0.25s cubic-bezier(0,0,0.25,1);
+	   -moz-transition:    -moz-transform 0.25s cubic-bezier(0,0,0.25,1);
+	        transition:         transform 0.25s cubic-bezier(0,0,0.25,1);
+	}
+.leaflet-zoom-anim .leaflet-tile,
+.leaflet-pan-anim .leaflet-tile {
+	-webkit-transition: none;
+	   -moz-transition: none;
+	        transition: none;
+	}
+
+.leaflet-zoom-anim .leaflet-zoom-hide {
+	visibility: hidden;
+	}
+
+
+/* cursors */
+
+.leaflet-interactive {
+	cursor: pointer;
+	}
+.leaflet-grab {
+	cursor: -webkit-grab;
+	cursor:    -moz-grab;
+	cursor:         grab;
+	}
+.leaflet-crosshair,
+.leaflet-crosshair .leaflet-interactive {
+	cursor: crosshair;
+	}
+.leaflet-popup-pane,
+.leaflet-control {
+	cursor: auto;
+	}
+.leaflet-dragging .leaflet-grab,
+.leaflet-dragging .leaflet-grab .leaflet-interactive,
+.leaflet-dragging .leaflet-marker-draggable {
+	cursor: move;
+	cursor: -webkit-grabbing;
+	cursor:    -moz-grabbing;
+	cursor:         grabbing;
+	}
+
+/* marker & overlays interactivity */
+.leaflet-marker-icon,
+.leaflet-marker-shadow,
+.leaflet-image-layer,
+.leaflet-pane > svg path,
+.leaflet-tile-container {
+	pointer-events: none;
+	}
+
+.leaflet-marker-icon.leaflet-interactive,
+.leaflet-image-layer.leaflet-interactive,
+.leaflet-pane > svg path.leaflet-interactive,
+svg.leaflet-image-layer.leaflet-interactive path {
+	pointer-events: visiblePainted; /* IE 9-10 doesn't have auto */
+	pointer-events: auto;
+	}
+
+/* visual tweaks */
+
+.leaflet-container {
+	background: #ddd;
+	outline-offset: 1px;
+	}
+.leaflet-container a {
+	color: #0078A8;
+	}
+.leaflet-zoom-box {
+	border: 2px dotted #38f;
+	background: rgba(255,255,255,0.5);
+	}
+
+
+/* general typography */
+.leaflet-container {
+	font-family: "Helvetica Neue", Arial, Helvetica, sans-serif;
+	font-size: 12px;
+	font-size: 0.75rem;
+	line-height: 1.5;
+	}
+
+
+/* general toolbar styles */
+
+.leaflet-bar {
+	box-shadow: 0 1px 5px rgba(0,0,0,0.65);
+	border-radius: 4px;
+	}
+.leaflet-bar a {
+	background-color: #fff;
+	border-bottom: 1px solid #ccc;
+	width: 26px;
+	height: 26px;
+	line-height: 26px;
+	display: block;
+	text-align: center;
+	text-decoration: none;
+	color: black;
+	}
+.leaflet-bar a,
+.leaflet-control-layers-toggle {
+	background-position: 50% 50%;
+	background-repeat: no-repeat;
+	display: block;
+	}
+.leaflet-bar a:hover,
+.leaflet-bar a:focus {
+	background-color: #f4f4f4;
+	}
+.leaflet-bar a:first-child {
+	border-top-left-radius: 4px;
+	border-top-right-radius: 4px;
+	}
+.leaflet-bar a:last-child {
+	border-bottom-left-radius: 4px;
+	border-bottom-right-radius: 4px;
+	border-bottom: none;
+	}
+.leaflet-bar a.leaflet-disabled {
+	cursor: default;
+	background-color: #f4f4f4;
+	color: #bbb;
+	}
+
+.leaflet-touch .leaflet-bar a {
+	width: 30px;
+	height: 30px;
+	line-height: 30px;
+	}
+.leaflet-touch .leaflet-bar a:first-child {
+	border-top-left-radius: 2px;
+	border-top-right-radius: 2px;
+	}
+.leaflet-touch .leaflet-bar a:last-child {
+	border-bottom-left-radius: 2px;
+	border-bottom-right-radius: 2px;
+	}
+
+/* zoom control */
+
+.leaflet-control-zoom-in,
+.leaflet-control-zoom-out {
+	font: bold 18px 'Lucida Console', Monaco, monospace;
+	text-indent: 1px;
+	}
+
+.leaflet-touch .leaflet-control-zoom-in, .leaflet-touch .leaflet-control-zoom-out  {
+	font-size: 22px;
+	}
+
+
+/* layers control */
+
+.leaflet-control-layers {
+	box-shadow: 0 1px 5px rgba(0,0,0,0.4);
+	background: #fff;
+	border-radius: 5px;
+	}
+.leaflet-control-layers-toggle {
+	background-image: url(images/layers.png);
+	width: 36px;
+	height: 36px;
+	}
+.leaflet-retina .leaflet-control-layers-toggle {
+	background-image: url(images/layers-2x.png);
+	background-size: 26px 26px;
+	}
+.leaflet-touch .leaflet-control-layers-toggle {
+	width: 44px;
+	height: 44px;
+	}
+.leaflet-control-layers .leaflet-control-layers-list,
+.leaflet-control-layers-expanded .leaflet-control-layers-toggle {
+	display: none;
+	}
+.leaflet-control-layers-expanded .leaflet-control-layers-list {
+	display: block;
+	position: relative;
+	}
+.leaflet-control-layers-expanded {
+	padding: 6px 10px 6px 6px;
+	color: #333;
+	background: #fff;
+	}
+.leaflet-control-layers-scrollbar {
+	overflow-y: scroll;
+	overflow-x: hidden;
+	padding-right: 5px;
+	}
+.leaflet-control-layers-selector {
+	margin-top: 2px;
+	position: relative;
+	top: 1px;
+	}
+.leaflet-control-layers label {
+	display: block;
+	font-size: 13px;
+	font-size: 1.08333em;
+	}
+.leaflet-control-layers-separator {
+	height: 0;
+	border-top: 1px solid #ddd;
+	margin: 5px -10px 5px -6px;
+	}
+
+/* Default icon URLs */
+.leaflet-default-icon-path { /* used only in path-guessing heuristic, see L.Icon.Default */
+	background-image: url(images/marker-icon.png);
+	}
+
+
+/* attribution and scale controls */
+
+.leaflet-container .leaflet-control-attribution {
+	background: #fff;
+	background: rgba(255, 255, 255, 0.8);
+	margin: 0;
+	}
+.leaflet-control-attribution,
+.leaflet-control-scale-line {
+	padding: 0 5px;
+	color: #333;
+	line-height: 1.4;
+	}
+.leaflet-control-attribution a {
+	text-decoration: none;
+	}
+.leaflet-control-attribution a:hover,
+.leaflet-control-attribution a:focus {
+	text-decoration: underline;
+	}
+.leaflet-attribution-flag {
+	display: inline !important;
+	vertical-align: baseline !important;
+	width: 1em;
+	height: 0.6669em;
+	}
+.leaflet-left .leaflet-control-scale {
+	margin-left: 5px;
+	}
+.leaflet-bottom .leaflet-control-scale {
+	margin-bottom: 5px;
+	}
+.leaflet-control-scale-line {
+	border: 2px solid #777;
+	border-top: none;
+	line-height: 1.1;
+	padding: 2px 5px 1px;
+	white-space: nowrap;
+	-moz-box-sizing: border-box;
+	     box-sizing: border-box;
+	background: rgba(255, 255, 255, 0.8);
+	text-shadow: 1px 1px #fff;
+	}
+.leaflet-control-scale-line:not(:first-child) {
+	border-top: 2px solid #777;
+	border-bottom: none;
+	margin-top: -2px;
+	}
+.leaflet-control-scale-line:not(:first-child):not(:last-child) {
+	border-bottom: 2px solid #777;
+	}
+
+.leaflet-touch .leaflet-control-attribution,
+.leaflet-touch .leaflet-control-layers,
+.leaflet-touch .leaflet-bar {
+	box-shadow: none;
+	}
+.leaflet-touch .leaflet-control-layers,
+.leaflet-touch .leaflet-bar {
+	border: 2px solid rgba(0,0,0,0.2);
+	background-clip: padding-box;
+	}
+
+
+/* popup */
+
+.leaflet-popup {
+	position: absolute;
+	text-align: center;
+	margin-bottom: 20px;
+	}
+.leaflet-popup-content-wrapper {
+	padding: 1px;
+	text-align: left;
+	border-radius: 12px;
+	}
+.leaflet-popup-content {
+	margin: 13px 24px 13px 20px;
+	line-height: 1.3;
+	font-size: 13px;
+	font-size: 1.08333em;
+	min-height: 1px;
+	}
+.leaflet-popup-content p {
+	margin: 17px 0;
+	margin: 1.3em 0;
+	}
+.leaflet-popup-tip-container {
+	width: 40px;
+	height: 20px;
+	position: absolute;
+	left: 50%;
+	margin-top: -1px;
+	margin-left: -20px;
+	overflow: hidden;
+	pointer-events: none;
+	}
+.leaflet-popup-tip {
+	width: 17px;
+	height: 17px;
+	padding: 1px;
+
+	margin: -10px auto 0;
+	pointer-events: auto;
+
+	-webkit-transform: rotate(45deg);
+	   -moz-transform: rotate(45deg);
+	    -ms-transform: rotate(45deg);
+	        transform: rotate(45deg);
+	}
+.leaflet-popup-content-wrapper,
+.leaflet-popup-tip {
+	background: white;
+	color: #333;
+	box-shadow: 0 3px 14px rgba(0,0,0,0.4);
+	}
+.leaflet-container a.leaflet-popup-close-button {
+	position: absolute;
+	top: 0;
+	right: 0;
+	border: none;
+	text-align: center;
+	width: 24px;
+	height: 24px;
+	font: 16px/24px Tahoma, Verdana, sans-serif;
+	color: #757575;
+	text-decoration: none;
+	background: transparent;
+	}
+.leaflet-container a.leaflet-popup-close-button:hover,
+.leaflet-container a.leaflet-popup-close-button:focus {
+	color: #585858;
+	}
+.leaflet-popup-scrolled {
+	overflow: auto;
+	}
+
+.leaflet-oldie .leaflet-popup-content-wrapper {
+	-ms-zoom: 1;
+	}
+.leaflet-oldie .leaflet-popup-tip {
+	width: 24px;
+	margin: 0 auto;
+
+	-ms-filter: "progid:DXImageTransform.Microsoft.Matrix(M11=0.70710678, M12=0.70710678, M21=-0.70710678, M22=0.70710678)";
+	filter: progid:DXImageTransform.Microsoft.Matrix(M11=0.70710678, M12=0.70710678, M21=-0.70710678, M22=0.70710678);
+	}
+
+.leaflet-oldie .leaflet-control-zoom,
+.leaflet-oldie .leaflet-control-layers,
+.leaflet-oldie .leaflet-popup-content-wrapper,
+.leaflet-oldie .leaflet-popup-tip {
+	border: 1px solid #999;
+	}
+
+
+/* div icon */
+
+.leaflet-div-icon {
+	background: #fff;
+	border: 1px solid #666;
+	}
+
+
+/* Tooltip */
+/* Base styles for the element that has a tooltip */
+.leaflet-tooltip {
+	position: absolute;
+	padding: 6px;
+	background-color: #fff;
+	border: 1px solid #fff;
+	border-radius: 3px;
+	color: #222;
+	white-space: nowrap;
+	-webkit-user-select: none;
+	-moz-user-select: none;
+	-ms-user-select: none;
+	user-select: none;
+	pointer-events: none;
+	box-shadow: 0 1px 3px rgba(0,0,0,0.4);
+	}
+.leaflet-tooltip.leaflet-interactive {
+	cursor: pointer;
+	pointer-events: auto;
+	}
+.leaflet-tooltip-top:before,
+.leaflet-tooltip-bottom:before,
+.leaflet-tooltip-left:before,
+.leaflet-tooltip-right:before {
+	position: absolute;
+	pointer-events: none;
+	border: 6px solid transparent;
+	background: transparent;
+	content: "";
+	}
+
+/* Directions */
+
+.leaflet-tooltip-bottom {
+	margin-top: 6px;
+}
+.leaflet-tooltip-top {
+	margin-top: -6px;
+}
+.leaflet-tooltip-bottom:before,
+.leaflet-tooltip-top:before {
+	left: 50%;
+	margin-left: -6px;
+	}
+.leaflet-tooltip-top:before {
+	bottom: 0;
+	margin-bottom: -12px;
+	border-top-color: #fff;
+	}
+.leaflet-tooltip-bottom:before {
+	top: 0;
+	margin-top: -12px;
+	margin-left: -6px;
+	border-bottom-color: #fff;
+	}
+.leaflet-tooltip-left {
+	margin-left: -6px;
+}
+.leaflet-tooltip-right {
+	margin-left: 6px;
+}
+.leaflet-tooltip-left:before,
+.leaflet-tooltip-right:before {
+	top: 50%;
+	margin-top: -6px;
+	}
+.leaflet-tooltip-left:before {
+	right: 0;
+	margin-right: -12px;
+	border-left-color: #fff;
+	}
+.leaflet-tooltip-right:before {
+	left: 0;
+	margin-left: -12px;
+	border-right-color: #fff;
+	}
+
+/* Printing */
+
+@media print {
+	/* Prevent printers from removing background-images of controls. */
+	.leaflet-control {
+		-webkit-print-color-adjust: exact;
+		print-color-adjust: exact;
+		}
+	}
+
+  #mapa{background:#E9EFEE}
+</style>
+<style>
+  :root{
+    --petroleo:#1E4D4F;
+    --petroleo-escuro:#133435;
+    --verde:#2BC77A;
+    --verde-claro:#E7F8EF;
+    --ambar:#F5B82E;
+    --ambar-claro:#FDF4DC;
+    --texto:#0F172A;
+    --texto-2:#334155;
+    --muted:#64748B;
+    --borda:#E2E8F0;
+    --fundo:#F5F8F7;
+    --branco:#FFFFFF;
+  }
+  *{box-sizing:border-box}
+  body{margin:0;font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,Helvetica,Arial,sans-serif;background:var(--fundo);color:var(--texto);line-height:1.45}
+  header.topo{background:var(--petroleo-escuro);color:#fff;padding:14px 28px;display:flex;align-items:center;justify-content:space-between;gap:16px;flex-wrap:wrap}
+  header.topo .marca{display:flex;align-items:center;gap:14px}
+  header.topo img{height:46px;width:auto;display:block}
+  header.topo .titulo small{display:block;color:#A7D9BF;font-size:12px;letter-spacing:.08em;text-transform:uppercase}
+  header.topo .titulo strong{font-size:16px}
+  .pill{display:inline-block;background:rgba(43,199,122,.15);color:#A7F0C8;border:1px solid rgba(43,199,122,.4);padding:4px 10px;border-radius:999px;font-size:12px}
+  nav.abas{background:#fff;border-bottom:1px solid var(--borda);padding:0 28px;display:flex;gap:4px;overflow-x:auto}
+  nav.abas button{border:0;background:none;padding:14px 16px;font-size:15px;color:var(--muted);cursor:pointer;border-bottom:3px solid transparent;white-space:nowrap}
+  nav.abas button.ativa{color:var(--petroleo);border-bottom-color:var(--verde);font-weight:600}
+  main{max-width:1180px;margin:0 auto;padding:24px 20px 60px}
+  section.painel{display:none}
+  section.painel.ativo{display:block}
+  .hero{background:var(--branco);border:1px solid var(--borda);border-radius:16px;padding:26px 28px;margin-bottom:18px}
+  .hero h1{margin:8px 0 6px;font-size:28px;color:var(--petroleo-escuro)}
+  .hero p.sub{margin:0 0 14px;color:var(--muted)}
+  .meta{display:flex;flex-wrap:wrap;gap:8px 18px;font-size:14px;color:var(--texto-2)}
+  .meta b{color:var(--texto)}
+  .proposta{margin-top:18px;background:var(--verde-claro);border:1px solid #BDE9D2;border-radius:12px;padding:14px 18px;display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap}
+  .proposta small{color:var(--petroleo);font-weight:700;font-size:11px;letter-spacing:.08em;text-transform:uppercase}
+  .proposta strong{display:block;font-size:16px;color:var(--texto)}
+  .grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(170px,1fr));gap:12px;margin:0 0 18px}
+  .kpi{background:var(--branco);border:1px solid var(--borda);border-radius:12px;padding:14px 16px}
+  .kpi small{display:block;color:var(--muted);font-size:11px;letter-spacing:.06em;text-transform:uppercase}
+  .kpi strong{display:block;font-size:22px;color:var(--petroleo-escuro);margin-top:4px;font-variant-numeric:tabular-nums}
+  .kpi span{display:block;font-size:12px;color:var(--muted);margin-top:4px}
+  .destaque{border-color:var(--verde);background:linear-gradient(180deg,#fff,var(--verde-claro))}
+  .cartao{background:var(--branco);border:1px solid var(--borda);border-radius:16px;padding:22px 24px;margin-bottom:18px}
+  .cartao h2{margin:0 0 4px;font-size:19px;color:var(--petroleo-escuro)}
+  .cartao > p.desc{margin:0 0 16px;color:var(--muted);font-size:14px}
+  table{width:100%;border-collapse:collapse;font-size:14px}
+  th,td{text-align:left;padding:9px 10px;border-bottom:1px solid var(--borda)}
+  th{font-size:12px;text-transform:uppercase;letter-spacing:.05em;color:var(--muted);background:#F8FAF9}
+  td.num,th.num{text-align:right;font-variant-numeric:tabular-nums}
+  tr.total td{font-weight:700;background:var(--verde-claro)}
+  .barra{height:8px;background:#EEF2F1;border-radius:999px;overflow:hidden;min-width:120px}
+  .barra i{display:block;height:100%;background:linear-gradient(90deg,var(--verde),var(--petroleo));border-radius:999px}
+  .barra.ambar i{background:var(--ambar)}
+  .duas{display:grid;grid-template-columns:1fr 1fr;gap:18px}
+  @media (max-width:820px){.duas{grid-template-columns:1fr}}
+  #mapa{height:440px;border-radius:12px;border:1px solid var(--borda);z-index:0}
+  .legenda{display:flex;gap:16px;flex-wrap:wrap;font-size:13px;color:var(--muted);margin-top:10px}
+  .legenda span::before{content:"";display:inline-block;width:10px;height:10px;border-radius:50%;margin-right:6px;vertical-align:middle;background:var(--verde)}
+  .legenda span.sp::before{background:var(--petroleo)}
+  .legenda span.zero::before{background:#CBD5E1}
+  .leaflet-marker-icon .pino{display:inline-block;transform:translate(-50%,-50%);white-space:nowrap;line-height:1.2}
+  .pino{background:var(--petroleo);color:#fff;border-radius:999px;font-size:12px;font-weight:700;padding:3px 8px;border:2px solid #fff;box-shadow:0 1px 4px rgba(0,0,0,.25);white-space:nowrap}
+  .pino.pequeno{background:var(--verde)}
+  .pino.zero{background:#94A3B8}
+  .tag{display:inline-block;padding:3px 9px;border-radius:999px;background:#EEF2F1;color:var(--texto-2);font-size:12px;margin:2px 4px 2px 0}
+  .tag.verde{background:var(--verde-claro);color:#136B42}
+  .tag.ambar{background:var(--ambar-claro);color:#8A5A00}
+  .aviso{background:var(--ambar-claro);border:1px solid #F3DDA2;border-radius:10px;padding:12px 14px;font-size:13px;color:#6B4A00;margin-top:12px}
+  .cartao-lista{display:grid;grid-template-columns:repeat(auto-fit,minmax(240px,1fr));gap:12px}
+  .item{border:1px solid var(--borda);border-radius:12px;padding:14px 16px;background:#fff}
+  .item h3{margin:0 0 6px;font-size:15px;color:var(--petroleo-escuro)}
+  .item p{margin:0;font-size:13px;color:var(--texto-2)}
+  .deck{background:#fff;border:1px solid var(--borda);border-radius:16px;overflow:hidden}
+  .deck-cabeca{padding:12px 18px;border-bottom:1px solid var(--borda);display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap;font-size:14px;color:var(--muted)}
+  .slide{background:#fff;border:1px solid var(--borda);border-radius:16px;padding:26px 30px;margin-bottom:18px}
+  .slide-topo{display:flex;justify-content:space-between;align-items:center;gap:10px;font-size:13px;color:var(--muted);margin-bottom:8px}
+  .slide .kicker{font-size:12px;letter-spacing:.1em;text-transform:uppercase;color:var(--verde);font-weight:700}
+  .slide h2{font-size:24px;margin:8px 0 12px;color:var(--petroleo-escuro)}
+  .slide p{color:var(--texto-2);font-size:15px}
+  .slide ul{padding-left:18px;color:var(--texto-2);font-size:15px}
+  .slide li{margin-bottom:6px}
+  .slide .copiar{font-size:13px;padding:6px 12px}
+  @media print{.slide .copiar{display:none}}
+  .deck-corpo{padding:34px 36px;min-height:360px}
+  .deck-corpo .kicker{font-size:12px;letter-spacing:.1em;text-transform:uppercase;color:var(--verde);font-weight:700}
+  .deck-corpo h2{font-size:26px;margin:8px 0 12px;color:var(--petroleo-escuro)}
+  .deck-corpo p{color:var(--texto-2);font-size:15px}
+  .deck-corpo ul{padding-left:18px;color:var(--texto-2);font-size:15px}
+  .deck-corpo li{margin-bottom:6px}
+  .deck-nav{padding:12px 18px;border-top:1px solid var(--borda);display:flex;justify-content:space-between;align-items:center;gap:10px}
+  .btn{border:1px solid var(--petroleo);background:#fff;color:var(--petroleo);padding:8px 14px;border-radius:8px;cursor:pointer;font-size:14px}
+  .rotulo-grupo{font-size:12px;letter-spacing:.08em;text-transform:uppercase;color:var(--petroleo);font-weight:700;margin:6px 2px 8px}
+  .kpis{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:12px;margin-bottom:16px}
+  .kpis .kpi{min-width:0}
+  .kpis .kpi strong{font-size:clamp(16px,1.5vw,21px);white-space:nowrap;margin-top:6px}
+  .kpis .kpi small{white-space:normal}
+  @media (max-width:900px){.kpis{grid-template-columns:repeat(2,minmax(0,1fr))}.kpis .kpi strong{font-size:17px}}
+  .barra-acoes{display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap;margin:0 0 16px}
+  .barra-acoes .desc{max-width:640px}
+  @media print{.barra-acoes button{display:none}}
+  .lista-simples{display:flex;flex-direction:column}
+  .lista-simples .item{border:0;border-top:1px solid var(--borda);border-radius:0;padding:12px 0;background:none}
+  .lista-simples .item:first-child{border-top:0;padding-top:4px}
+  .lista-simples .item h3{margin:0 0 4px;font-size:15px}
+  .duas-topo{align-items:start}
+  .duas-topo > .cartao{margin-bottom:0}
+  .btn:disabled{opacity:.4;cursor:default}
+  .btn.cheio{background:var(--petroleo);color:#fff}
+  .numeros{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:12px;margin:18px 0}
+  .numeros div{background:var(--verde-claro);border-radius:12px;padding:14px}
+  .numeros b{display:block;font-size:22px;color:var(--petroleo-escuro);font-variant-numeric:tabular-nums}
+  .numeros span{font-size:12px;color:var(--muted)}
+  footer.rodape{background:var(--petroleo-escuro);color:#CFE7DA;padding:22px 28px;font-size:13px}
+  footer.rodape .linha{display:flex;justify-content:space-between;gap:16px;flex-wrap:wrap;align-items:center;max-width:1180px;margin:0 auto}
+  footer.rodape img{height:30px;background:#fff;border-radius:6px;padding:3px}
+  @media print{nav.abas,.deck-nav,footer.rodape .btn{display:none}section.painel{display:block!important;page-break-after:always}}
+</style>
+</head>
+<body>
+
+<header class="topo">
+  <div class="marca">
+    <img src="data:image/svg+xml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHdpZHRoPSIzOTAiIGhlaWdodD0iMTA4IiB2aWV3Qm94PSIwIDAgMzkwIDEwOCIgcm9sZT0iaW1nIiBhcmlhLWxhYmVsbGVkYnk9ImxvZ28tdGl0bGUiPjx0aXRsZSBpZD0ibG9nby10aXRsZSI+cERPT0ggTWF4IGJ5IGNlbnRyYWxjb21tPC90aXRsZT48ZyB0cmFuc2Zvcm09InRyYW5zbGF0ZSgtNCA1KSBzY2FsZSgxLjYpIj4KICAgICAgICAgICAgICAgIDxwYXRoIGQ9Ik0xMSA4aDIwYTkgOSAwIDAgMSA5IDl2OUgyMmE4IDggMCAwIDAtOCA4djE4YTkgOSAwIDAgMS05LTlWMTlhMTEgMTEgMCAwIDEgNi0xMVoiIGZpbGw9IiNGNUI4MDAiLz4KICAgICAgICAgICAgICAgIDxwYXRoIGQ9Ik01MyA1NkgzM2E5IDkgMCAwIDEtOS05di05aDE4YTggOCAwIDAgMCA4LThWMTJhOSA5IDAgMCAxIDkgOXYyNGExMSAxMSAwIDAgMS02IDExWiIgZmlsbD0iIzAwN0Y3OSIvPgogICAgICAgICAgICAgICAgPHBhdGggZD0iTTIyIDI2aDIwYTggOCAwIDAgMSA4IDh2MWE4IDggMCAwIDEtOCA4SDIyYTggOCAwIDAgMS04LTh2LTFhOCA4IDAgMCAxIDgtOFoiIGZpbGw9IiMwMDg2NUEiIG9wYWNpdHk9Ii45NCIvPgogICAgICAgICAgICAgICAgPHJlY3QgeD0iMTciIHk9IjE4IiB3aWR0aD0iMzAiIGhlaWdodD0iMjkiIHJ4PSI5IiBmaWxsPSIjRkZGRkZGIi8+CiAgICAgICAgICAgICAgICA8cGF0aCBkPSJNMjkgMjYuNWMwLTEuNCAxLjUtMi4yIDIuNy0xLjRsMTAuMSA2LjNhMS44IDEuOCAwIDAgMSAwIDMuMWwtMTAuMSA2LjNjLTEuMi44LTIuNy0uMS0yLjctMS41VjI2LjVaIiBmaWxsPSIjMTAyMzJEIi8+CiAgICAgICAgICAgIDwvZz48cGF0aCBkPSJNNjU4LjY2NTI4MzIwMzEyNSAtMzBRNTAwLjY2NTY0OTQxNDA2MjUgLTMwIDM5My45OTkxNDU1MDc4MTI1IDQ1LjE2NjY4NzAxMTcxODc1UTI4Ny4zMzI2NDE2MDE1NjI1IDEyMC4zMzMzNzQwMjM0Mzc1IDIzMy4xNjYwMTU2MjUgMjQ5LjQxNjcxNzUyOTI5Njg4UTE3OC45OTkzODk2NDg0Mzc1IDM3OC41MDAwNjEwMzUxNTYyNSAxNzguOTk5Mzg5NjQ4NDM3NSA1NDAuMzMzMzc0MDIzNDM3NVExNzguOTk5Mzg5NjQ4NDM3NSA3MDIuNjY2NzQ4MDQ2ODc1IDIzMi44MzI3MDI2MzY3MTg3NSA4MzEuNTgzNDA0NTQxMDE1NlEyODYuNjY2MDE1NjI1IDk2MC41MDAwNjEwMzUxNTYyIDM5MS40MTU5ODUxMDc0MjE5IDEwMzUuMjUwMDMwNTE3NTc4MVE0OTYuMTY1OTU0NTg5ODQzNzUgMTExMCA2NDkuNjY1ODkzNTU0Njg3NSAxMTEwUTgwMi45OTkwMjM0Mzc1IDExMTAgOTE1Ljc0ODc0ODc3OTI5NjkgMTAzNS43NDk5Njk0ODI0MjE5UTEwMjguNDk4NDc0MTIxMDkzOCA5NjEuNDk5OTM4OTY0ODQzOCAxMDkwLjI0ODI2MDQ5ODA0NjkgODMyLjkxNjU5NTQ1ODk4NDRRMTE1MS45OTgwNDY4NzUgNzA0LjMzMzI1MTk1MzEyNSAxMTUxLjk5ODA0Njg3NSA1NDAuMzMzMzc0MDIzNDM3NVExMTUxLjk5ODA0Njg3NSAzNzguMzMzMzc0MDIzNDM3NSAxMDkwLjkxNDg4NjQ3NDYwOTQgMjQ5LjI1MDAzMDUxNzU3ODEyUTEwMjkuODMxNzI2MDc0MjE4OCAxMjAuMTY2Njg3MDExNzE4NzUgOTE5LjA4MTg3ODY2MjEwOTQgNDUuMDgzMzQzNTA1ODU5Mzc1UTgwOC4zMzIwMzEyNSAtMzAgNjU4LjY2NTI4MzIwMzEyNSAtMzBaTTEzOC4zMzMzNzQwMjM0Mzc1IC00ODBWMTA4MEgzNTEuMzMwMDc4MTI1VjMyMS42NjQ0Mjg3MTA5Mzc1SDM4MC42NjI4NDE3OTY4NzVWLTQ4MFpNNjIxLjk5OTUxMTcxODc1IDE4NS42NjM0NTIxNDg0Mzc1UTcxNi4xNjY5MzExNTIzNDM4IDE4NS42NjM0NTIxNDg0Mzc1IDc3Ni45MTc1MTA5ODYzMjgxIDIzMi45OTcxOTIzODI4MTI1UTgzNy42NjgwOTA4MjAzMTI1IDI4MC4zMzA5MzI2MTcxODc1IDg2Ny4zMzUwODMwMDc4MTI1IDM2MC44MzE2NjUwMzkwNjI1UTg5Ny4wMDIwNzUxOTUzMTI1IDQ0MS4zMzIzOTc0NjA5Mzc1IDg5Ny4wMDIwNzUxOTUzMTI1IDU0MC4zMzMzNzQwMjM0Mzc1UTg5Ny4wMDIwNzUxOTUzMTI1IDYzOC4zMzQzNTA1ODU5Mzc1IDg2Ni43NTE4MDA1MzcxMDk0IDcxOC42NjgzOTU5OTYwOTM4UTgzNi41MDE1MjU4Nzg5MDYyIDc5OS4wMDI0NDE0MDYyNSA3NzMuNzUxMDA3MDgwMDc4MSA4NDYuNjY5NDk0NjI4OTA2MlE3MTEuMDAwNDg4MjgxMjUgODk0LjMzNjU0Nzg1MTU2MjUgNjEzLjY2NjM4MTgzNTkzNzUgODk0LjMzNjU0Nzg1MTU2MjVRNTIxLjgzMjIxNDM1NTQ2ODggODk0LjMzNjU0Nzg1MTU2MjUgNDYzLjgzMTU0Mjk2ODc1IDg0OS44MzYxMjA2MDU0Njg4UTQwNS44MzA4NzE1ODIwMzEyNSA4MDUuMzM1NjkzMzU5Mzc1IDM3OC41ODA0NzQ4NTM1MTU2IDcyNS40MTgzMDQ0NDMzNTk0UTM1MS4zMzAwNzgxMjUgNjQ1LjUwMDkxNTUyNzM0MzggMzUxLjMzMDA3ODEyNSA1NDAuMzMzMzc0MDIzNDM3NVEzNTEuMzMwMDc4MTI1IDQzNS40OTkyMDY1NDI5Njg3NSAzNzguNDk3MTMxMzQ3NjU2MjUgMzU1LjQxNTEzMDYxNTIzNDRRNDA1LjY2NDE4NDU3MDMxMjUgMjc1LjMzMTA1NDY4NzUgNDY1LjMzMTQ4MTkzMzU5Mzc1IDIzMC40OTcyNTM0MTc5Njg3NVE1MjQuOTk4Nzc5Mjk2ODc1IDE4NS42NjM0NTIxNDg0Mzc1IDYyMS45OTk1MTE3MTg3NSAxODUuNjYzNDUyMTQ4NDM3NVoiIHRyYW5zZm9ybT0idHJhbnNsYXRlKDEwNS4wMDAgNjIpIHNjYWxlKDAuMDI1NTAwMCAtMC4wMjU1MDAwKSIgZmlsbD0iI0ZGRkZGRiIvPjxwYXRoIGQ9Ik0xNDAgMFYxNDQwSDU5OC42NjU3NzE0ODQzNzVRNjE3LjE2NTk1NDU4OTg0MzggMTQ0MCA2NzAuODMyNzAyNjM2NzE4OCAxNDM5LjBRNzI0LjQ5OTQ1MDY4MzU5MzggMTQzOCA3NzMuOTk5NTExNzE4NzUgMTQzMS42NjY2MjU5NzY1NjI1UTk0NS40OTkyMDY1NDI5Njg4IDE0MTAuMzMzMjUxOTUzMTI1IDEwNjMuNzQ4ODcwODQ5NjA5NCAxMzEwLjQ5OTkzODk2NDg0MzhRMTE4MS45OTg1MzUxNTYyNSAxMjEwLjY2NjYyNTk3NjU2MjUgMTI0Mi45OTgyOTEwMTU2MjUgMTA1Ni45MTY2NTY0OTQxNDA2UTEzMDMuOTk4MDQ2ODc1IDkwMy4xNjY2ODcwMTE3MTg4IDEzMDMuOTk4MDQ2ODc1IDcyMFExMzAzLjk5ODA0Njg3NSA1MzYuNjY2NjI1OTc2NTYyNSAxMjQyLjk5ODI5MTAxNTYyNSAzODIuOTE2NjU2NDk0MTQwNlExMTgxLjk5ODUzNTE1NjI1IDIyOS4xNjY2ODcwMTE3MTg3NSAxMDYzLjc0ODg3MDg0OTYwOTQgMTI5LjQxNjcxNzUyOTI5Njg4UTk0NS40OTkyMDY1NDI5Njg4IDI5LjY2Njc0ODA0Njg3NSA3NzMuOTk5NTExNzE4NzUgOC4zMzMzNzQwMjM0Mzc1UTcyNC42NjYxMzc2OTUzMTI1IDIuMTY2Njg3MDExNzE4NzUgNjcwLjc0OTM1OTEzMDg1OTQgMS4wODMzNDM1MDU4NTkzNzVRNjE2LjgzMjU4MDU2NjQwNjIgMCA1OTguNjY1NzcxNDg0Mzc1IDBaTTM4NC45OTYyMTU4MjAzMTI1IDIyNy4zMjk4MzM5ODQzNzVINTk4LjY2NTc3MTQ4NDM3NVE2MjkuMTY2MTk4NzMwNDY4OCAyMjcuMzI5ODMzOTg0Mzc1IDY3NS41ODI5MTYyNTk3NjU2IDIyOS4wNzk4NjQ1MDE5NTMxMlE3MjEuOTk5NjMzNzg5MDYyNSAyMzAuODI5ODk1MDE5NTMxMjUgNzU4LjMzMjg4NTc0MjE4NzUgMjM3LjY2MzIwODAwNzgxMjVRODYwLjMzMzg2MjMwNDY4NzUgMjU3LjQ5NjY0MzA2NjQwNjI1IDkyNC4zMzQ0MTE2MjEwOTM4IDMyOS4yNDY5Nzg3NTk3NjU2UTk4OC4zMzQ5NjA5Mzc1IDQwMC45OTczMTQ0NTMxMjUgMTAxOC42Njg1MTgwNjY0MDYyIDUwMy45MTQ3MDMzNjkxNDA2UTEwNDkuMDAyMDc1MTk1MzEyNSA2MDYuODMyMDkyMjg1MTU2MiAxMDQ5LjAwMjA3NTE5NTMxMjUgNzIwUTEwNDkuMDAyMDc1MTk1MzEyNSA4MzcuMzM0NDcyNjU2MjUgMTAxNy44MzUyMDUwNzgxMjUgOTQwLjI1MTg2MTU3MjI2NTZROTg2LjY2ODMzNDk2MDkzNzUgMTA0My4xNjkyNTA0ODgyODEyIDkyMi4yNTExMjkxNTAzOTA2IDExMTMuMjUyOTYwMjA1MDc4MVE4NTcuODMzOTIzMzM5ODQzOCAxMTgzLjMzNjY2OTkyMTg3NSA3NTguMzMyODg1NzQyMTg3NSAxMjAyLjMzNjc5MTk5MjE4NzVRNzIxLjk5OTYzMzc4OTA2MjUgMTIxMC4wMDM0MTc5Njg3NSA2NzUuMzMyODg1NzQyMTg3NSAxMjExLjMzNjc5MTk5MjE4NzVRNjI4LjY2NjEzNzY5NTMxMjUgMTIxMi42NzAxNjYwMTU2MjUgNTk4LjY2NTc3MTQ4NDM3NSAxMjEyLjY3MDE2NjAxNTYyNUgzODQuOTk2MjE1ODIwMzEyNVoiIHRyYW5zZm9ybT0idHJhbnNsYXRlKDEzNS4zMTYgNjIpIHNjYWxlKDAuMDI1NTAwMCAtMC4wMjU1MDAwKSIgZmlsbD0iI0ZGRkZGRiIvPjxwYXRoIGQ9Ik03NDkuMzMyMjc1MzkwNjI1IC0zMFE1MzMuNDk4OTYyNDAyMzQzOCAtMzAgMzc5LjE2NTg5MzU1NDY4NzUgNjQuMzMzMzc0MDIzNDM3NVEyMjQuODMyODI0NzA3MDMxMjUgMTU4LjY2Njc0ODA0Njg3NSAxNDIuNDE2NDEyMzUzNTE1NjIgMzI3LjY2Njc0ODA0Njg3NVE2MCA0OTYuNjY2NzQ4MDQ2ODc1IDYwIDcyMFE2MCA5NDMuMzMzMjUxOTUzMTI1IDE0Mi40MTY0MTIzNTM1MTU2MiAxMTEyLjMzMzI1MTk1MzEyNVEyMjQuODMyODI0NzA3MDMxMjUgMTI4MS4zMzMyNTE5NTMxMjUgMzc5LjE2NTg5MzU1NDY4NzUgMTM3NS42NjY2MjU5NzY1NjI1UTUzMy40OTg5NjI0MDIzNDM4IDE0NzAgNzQ5LjMzMjI3NTM5MDYyNSAxNDcwUTk2NS4xNjU1ODgzNzg5MDYyIDE0NzAgMTExOS40OTg2NTcyMjY1NjI1IDEzNzUuNjY2NjI1OTc2NTYyNVExMjczLjgzMTcyNjA3NDIxODggMTI4MS4zMzMyNTE5NTMxMjUgMTM1Ni4yNDgxMzg0Mjc3MzQ0IDExMTIuMzMzMjUxOTUzMTI1UTE0MzguNjY0NTUwNzgxMjUgOTQzLjMzMzI1MTk1MzEyNSAxNDM4LjY2NDU1MDc4MTI1IDcyMFExNDM4LjY2NDU1MDc4MTI1IDQ5Ni42NjY3NDgwNDY4NzUgMTM1Ni4yNDgxMzg0Mjc3MzQ0IDMyNy42NjY3NDgwNDY4NzVRMTI3My44MzE3MjYwNzQyMTg4IDE1OC42NjY3NDgwNDY4NzUgMTExOS40OTg2NTcyMjY1NjI1IDY0LjMzMzM3NDAyMzQzNzVROTY1LjE2NTU4ODM3ODkwNjIgLTMwIDc0OS4zMzIyNzUzOTA2MjUgLTMwWk03NDkuMzMyMjc1MzkwNjI1IDE5Ny4zMjk4MzM5ODQzNzVRODk0LjMzMzI1MTk1MzEyNSAxOTUuNjYzMjA4MDA3ODEyNSA5OTAuNzUwNTc5ODMzOTg0NCAyNjAuNzQ3MDM5Nzk0OTIxOVExMDg3LjE2NzkwNzcxNDg0MzggMzI1LjgzMDg3MTU4MjAzMTI1IDExMzUuNDE4MjQzNDA4MjAzMSA0NDQuMTY0OTc4MDI3MzQzNzVRMTE4My42Njg1NzkxMDE1NjI1IDU2Mi40OTkwODQ0NzI2NTYyIDExODMuNjY4NTc5MTAxNTYyNSA3MjBRMTE4My42Njg1NzkxMDE1NjI1IDg3Ny41MDA5MTU1MjczNDM4IDExMzUuNDE4MjQzNDA4MjAzMSA5OTQuMjUxNzM5NTAxOTUzMVExMDg3LjE2NzkwNzcxNDg0MzggMTExMS4wMDI1NjM0NzY1NjI1IDk5MC43NTA1Nzk4MzM5ODQ0IDExNzYuMDAzMDUxNzU3ODEyNVE4OTQuMzMzMjUxOTUzMTI1IDEyNDEuMDAzNTQwMDM5MDYyNSA3NDkuMzMyMjc1MzkwNjI1IDEyNDIuNjcwMTY2MDE1NjI1UTYwNC4zMzEyOTg4MjgxMjUgMTI0NC4zMzY3OTE5OTIxODc1IDUwOC4wODA2NTc5NTg5ODQ0IDExNzkuMzM2MzAzNzEwOTM3NVE0MTEuODMwMDE3MDg5ODQzNzUgMTExNC4zMzU4MTU0Mjk2ODc1IDM2My41Nzk2ODEzOTY0ODQ0IDk5NS45MTgzNjU0Nzg1MTU2UTMxNS4zMjkzNDU3MDMxMjUgODc3LjUwMDkxNTUyNzM0MzggMzE0Ljk5NTk3MTY3OTY4NzUgNzIwUTMxNC42NjI1OTc2NTYyNSA1NjIuNDk5MDg0NDcyNjU2MiAzNjIuOTEyOTMzMzQ5NjA5NCA0NDUuODMxNjA0MDAzOTA2MjVRNDExLjE2MzI2OTA0Mjk2ODc1IDMyOS4xNjQxMjM1MzUxNTYyNSA1MDcuNzQ3MjgzOTM1NTQ2OSAyNjQuMDgwMjkxNzQ4MDQ2OVE2MDQuMzMxMjk4ODI4MTI1IDE5OC45OTY0NTk5NjA5Mzc1IDc0OS4zMzIyNzUzOTA2MjUgMTk3LjMyOTgzMzk4NDM3NVoiIHRyYW5zZm9ybT0idHJhbnNsYXRlKDE2OS45NDEgNjIpIHNjYWxlKDAuMDI1NTAwMCAtMC4wMjU1MDAwKSIgZmlsbD0iI0ZGRkZGRiIvPjxwYXRoIGQ9Ik03NDkuMzMyMjc1MzkwNjI1IC0zMFE1MzMuNDk4OTYyNDAyMzQzOCAtMzAgMzc5LjE2NTg5MzU1NDY4NzUgNjQuMzMzMzc0MDIzNDM3NVEyMjQuODMyODI0NzA3MDMxMjUgMTU4LjY2Njc0ODA0Njg3NSAxNDIuNDE2NDEyMzUzNTE1NjIgMzI3LjY2Njc0ODA0Njg3NVE2MCA0OTYuNjY2NzQ4MDQ2ODc1IDYwIDcyMFE2MCA5NDMuMzMzMjUxOTUzMTI1IDE0Mi40MTY0MTIzNTM1MTU2MiAxMTEyLjMzMzI1MTk1MzEyNVEyMjQuODMyODI0NzA3MDMxMjUgMTI4MS4zMzMyNTE5NTMxMjUgMzc5LjE2NTg5MzU1NDY4NzUgMTM3NS42NjY2MjU5NzY1NjI1UTUzMy40OTg5NjI0MDIzNDM4IDE0NzAgNzQ5LjMzMjI3NTM5MDYyNSAxNDcwUTk2NS4xNjU1ODgzNzg5MDYyIDE0NzAgMTExOS40OTg2NTcyMjY1NjI1IDEzNzUuNjY2NjI1OTc2NTYyNVExMjczLjgzMTcyNjA3NDIxODggMTI4MS4zMzMyNTE5NTMxMjUgMTM1Ni4yNDgxMzg0Mjc3MzQ0IDExMTIuMzMzMjUxOTUzMTI1UTE0MzguNjY0NTUwNzgxMjUgOTQzLjMzMzI1MTk1MzEyNSAxNDM4LjY2NDU1MDc4MTI1IDcyMFExNDM4LjY2NDU1MDc4MTI1IDQ5Ni42NjY3NDgwNDY4NzUgMTM1Ni4yNDgxMzg0Mjc3MzQ0IDMyNy42NjY3NDgwNDY4NzVRMTI3My44MzE3MjYwNzQyMTg4IDE1OC42NjY3NDgwNDY4NzUgMTExOS40OTg2NTcyMjY1NjI1IDY0LjMzMzM3NDAyMzQzNzVROTY1LjE2NTU4ODM3ODkwNjIgLTMwIDc0OS4zMzIyNzUzOTA2MjUgLTMwWk03NDkuMzMyMjc1MzkwNjI1IDE5Ny4zMjk4MzM5ODQzNzVRODk0LjMzMzI1MTk1MzEyNSAxOTUuNjYzMjA4MDA3ODEyNSA5OTAuNzUwNTc5ODMzOTg0NCAyNjAuNzQ3MDM5Nzk0OTIxOVExMDg3LjE2NzkwNzcxNDg0MzggMzI1LjgzMDg3MTU4MjAzMTI1IDExMzUuNDE4MjQzNDA4MjAzMSA0NDQuMTY0OTc4MDI3MzQzNzVRMTE4My42Njg1NzkxMDE1NjI1IDU2Mi40OTkwODQ0NzI2NTYyIDExODMuNjY4NTc5MTAxNTYyNSA3MjBRMTE4My42Njg1NzkxMDE1NjI1IDg3Ny41MDA5MTU1MjczNDM4IDExMzUuNDE4MjQzNDA4MjAzMSA5OTQuMjUxNzM5NTAxOTUzMVExMDg3LjE2NzkwNzcxNDg0MzggMTExMS4wMDI1NjM0NzY1NjI1IDk5MC43NTA1Nzk4MzM5ODQ0IDExNzYuMDAzMDUxNzU3ODEyNVE4OTQuMzMzMjUxOTUzMTI1IDEyNDEuMDAzNTQwMDM5MDYyNSA3NDkuMzMyMjc1MzkwNjI1IDEyNDIuNjcwMTY2MDE1NjI1UTYwNC4zMzEyOTg4MjgxMjUgMTI0NC4zMzY3OTE5OTIxODc1IDUwOC4wODA2NTc5NTg5ODQ0IDExNzkuMzM2MzAzNzEwOTM3NVE0MTEuODMwMDE3MDg5ODQzNzUgMTExNC4zMzU4MTU0Mjk2ODc1IDM2My41Nzk2ODEzOTY0ODQ0IDk5NS45MTgzNjU0Nzg1MTU2UTMxNS4zMjkzNDU3MDMxMjUgODc3LjUwMDkxNTUyNzM0MzggMzE0Ljk5NTk3MTY3OTY4NzUgNzIwUTMxNC42NjI1OTc2NTYyNSA1NjIuNDk5MDg0NDcyNjU2MiAzNjIuOTEyOTMzMzQ5NjA5NCA0NDUuODMxNjA0MDAzOTA2MjVRNDExLjE2MzI2OTA0Mjk2ODc1IDMyOS4xNjQxMjM1MzUxNTYyNSA1MDcuNzQ3MjgzOTM1NTQ2OSAyNjQuMDgwMjkxNzQ4MDQ2OVE2MDQuMzMxMjk4ODI4MTI1IDE5OC45OTY0NTk5NjA5Mzc1IDc0OS4zMzIyNzUzOTA2MjUgMTk3LjMyOTgzMzk4NDM3NVoiIHRyYW5zZm9ybT0idHJhbnNsYXRlKDIwNy4wNjYgNjIpIHNjYWxlKDAuMDI1NTAwMCAtMC4wMjU1MDAwKSIgZmlsbD0iI0ZGRkZGRiIvPjxwYXRoIGQ9Ik0xNDAgMFYxNDQwSDM4MC42NjI4NDE3OTY4NzVWODMzLjY2NDkxNjk5MjE4NzVIMTA2Mi42Njc0ODA0Njg3NVYxNDQwSDEzMDMuMzMwMzIyMjY1NjI1VjBIMTA2Mi42Njc0ODA0Njg3NVY2MDguMDAxNzA4OTg0Mzc1SDM4MC42NjI4NDE3OTY4NzVWMFoiIHRyYW5zZm9ybT0idHJhbnNsYXRlKDI0NC4xOTAgNjIpIHNjYWxlKDAuMDI1NTAwMCAtMC4wMjU1MDAwKSIgZmlsbD0iI0ZGRkZGRiIvPjxwYXRoIGQ9Ik0xNDAgMFYxNDQwSDM1Ni42NjMzMzAwNzgxMjVMODU1LjMzMjc2MzY3MTg3NSA0MjAuMzI1NTYxNTIzNDM3NUwxMzUzLjAwMjA3NTE5NTMxMjUgMTQ0MEgxNTcwLjMzMjE1MzMyMDMxMjVWMC4zMzMzNzQwMjM0Mzc1SDEzNDQuNjY4OTQ1MzEyNVY5MjMuMDA3NjkwNDI5Njg3NUw5MDIuOTk5Mzg5NjQ4NDM3NSAwSDgwNy4zMzI3NjM2NzE4NzVMMzY1LjY2MzIwODAwNzgxMjUgOTIzLjAwNzY5MDQyOTY4NzVWMFoiIHRyYW5zZm9ybT0idHJhbnNsYXRlKDI4Mi44ODcgNjIpIHNjYWxlKDAuMDI1NTAwMCAtMC4wMjU1MDAwKSIgZmlsbD0iI0ZGRkZGRiIvPjxwYXRoIGQ9Ik00NDIuMzMzNjE4MTY0MDYyNSAtMzBRMzI0LjY2Njc0ODA0Njg3NSAtMzAgMjQzLjc1MDAzMDUxNzU3ODEyIDE0LjQxNjY1NjQ5NDE0MDYyNVExNjIuODMzMzEyOTg4MjgxMjUgNTguODMzMzEyOTg4MjgxMjUgMTIxLjQxNjY1NjQ5NDE0MDYyIDEzMi45MTY1OTU0NTg5ODQzOFE4MCAyMDYuOTk5ODc3OTI5Njg3NSA4MCAyOTUuOTk5NzU1ODU5Mzc1UTgwIDM3NC4zMzM0OTYwOTM3NSAxMDYuMDgzNzA5NzE2Nzk2ODggNDM2LjQxNjgzOTU5OTYwOTRRMTMyLjE2NzQxOTQzMzU5Mzc1IDQ5OC41MDAxODMxMDU0Njg3NSAxODYuMjUxMDY4MTE1MjM0MzggNTQ0LjA4MzI4MjQ3MDcwMzFRMjQwLjMzNDcxNjc5Njg3NSA1ODkuNjY2MzgxODM1OTM3NSAzMjUuNjY3ODQ2Njc5Njg3NSA2MTguOTk5Mzg5NjQ4NDM3NVEzOTEuMzM1MjA1MDc4MTI1IDY0MC40OTkzMjg2MTMyODEyIDQ3OC40MTkwMzY4NjUyMzQ0IDY1Ny4wODI2MTEwODM5ODQ0UTU2NS41MDI4Njg2NTIzNDM4IDY3My42NjU4OTM1NTQ2ODc1IDY2OC4xNjkyNTA0ODgyODEyIDY4OC4yNDkxMTQ5OTAyMzQ0UTc3MC44MzU2MzIzMjQyMTg4IDcwMi44MzIzMzY0MjU3ODEyIDg4My4zMzM5ODQzNzUgNzE5LjY2NTQwNTI3MzQzNzVMNzk2LjY2ODcwMTE3MTg3NSA2NzEuMzMyNzYzNjcxODc1UTc5Ny41MDIxMzYyMzA0Njg4IDc4My4xNjgwMjk3ODUxNTYyIDc0Ni43NTE1NTYzOTY0ODQ0IDgzNi4yNTIzNDk4NTM1MTU2UTY5Ni4wMDA5NzY1NjI1IDg4OS4zMzY2Njk5MjE4NzUgNTc0LjY2NjAxNTYyNSA4ODkuMzM2NjY5OTIxODc1UTUwMS45OTc4MDI3MzQzNzUgODg5LjMzNjY2OTkyMTg3NSA0MzQuMDgwNzgwMDI5Mjk2OSA4NTUuMDg2MDI5MDUyNzM0NFEzNjYuMTYzNzU3MzI0MjE4NzUgODIwLjgzNTM4ODE4MzU5MzggMzM4Ljk5Njk0ODI0MjE4NzUgNzM4LjMzNDM1MDU4NTkzNzVMMTE4LjY2Njc0ODA0Njg3NSA4MDcuMzMzMjUxOTUzMTI1UTE1OC44MzMzMTI5ODgyODEyNSA5NDQuMDAwMjQ0MTQwNjI1IDI3MS41ODMyODI0NzA3MDMxIDEwMjcuMDAwMTIyMDcwMzEyNVEzODQuMzMzMjUxOTUzMTI1IDExMTAgNTc1LjMzMjc2MzY3MTg3NSAxMTEwUTcxOS40OTk1NzI3NTM5MDYyIDExMTAgODI4LjY2NjAxNTYyNSAxMDYzLjE2NjMyMDgwMDc4MTJROTM3LjgzMjQ1ODQ5NjA5MzggMTAxNi4zMzI2NDE2MDE1NjI1IDk5MS4zMzIwMzEyNSA5MDguOTk5Mzg5NjQ4NDM3NVExMDIwLjMzMTY2NTAzOTA2MjUgODUyLjMzMzEyOTg4MjgxMjUgMTAyNi4zMzE2NjUwMzkwNjI1IDc5Mi44MzMxOTA5MTc5Njg4UTEwMzIuMzMxNjY1MDM5MDYyNSA3MzMuMzMzMjUxOTUzMTI1IDEwMzIuMzMxNjY1MDM5MDYyNSA2NjIuNjY2OTkyMTg3NVYwSDgyMS4wMDE1ODY5MTQwNjI1VjIzNC4zMzQ4Mzg4NjcxODc1TDg1Ni4wMDE3MDg5ODQzNzUgMTk1LjY2OTA2NzM4MjgxMjVRNzgzLjAwMjQ0MTQwNjI1IDc5LjE2ODE1MTg1NTQ2ODc1IDY4NS40MTgzNjU0Nzg1MTU2IDI0LjU4NDA3NTkyNzczNDM3NVE1ODcuODM0Mjg5NTUwNzgxMiAtMzAgNDQyLjMzMzYxODE2NDA2MjUgLTMwWk00ODkuOTk5MDIzNDM3NSAxNjIuMzMwNjg4NDc2NTYyNVE1NzEuOTk5ODc3OTI5Njg3NSAxNjIuMzMwNjg4NDc2NTYyNSA2MjkuODMzOTg0Mzc1IDE5MS40MTQzMzcxNTgyMDMxMlE2ODcuNjY4MDkwODIwMzEyNSAyMjAuNDk3OTg1ODM5ODQzNzUgNzIyLjMzNTI2NjExMzI4MTIgMjYyLjA4MjI0NDg3MzA0NjlRNzU3LjAwMjQ0MTQwNjI1IDMwMy42NjY1MDM5MDYyNSA3NjguNjY5MTg5NDUzMTI1IDM0MS4zMzQ5NjA5Mzc1UTc4Ny41MDIyNTgzMDA3ODEyIDM4Ny4zMzUyMDUwNzgxMjUgNzkwLjQxODg1Mzc1OTc2NTYgNDQ2Ljc1MTk4MzY0MjU3ODFRNzkzLjMzNTQ0OTIxODc1IDUwNi4xNjg3NjIyMDcwMzEyNSA3OTMuMzM1NDQ5MjE4NzUgNTQzLjMzNTIwNTA3ODEyNUw4NjcuMzM0NzE2Nzk2ODc1IDUyMS4wMDE1ODY5MTQwNjI1UTc1Ny42Njk0MzM1OTM3NSA1MDMuNTAxODkyMDg5ODQzNzUgNjc5LjU4NTcyMzg3Njk1MzEgNDkwLjgzNTMyNzE0ODQzNzVRNjAxLjUwMjAxNDE2MDE1NjIgNDc4LjE2ODc2MjIwNzAzMTI1IDU0NS44MzQxNjc0ODA0Njg4IDQ2Ni43NTIwNDQ2Nzc3MzQ0UTQ5MC4xNjYzMjA4MDA3ODEyNSA0NTUuMzM1MzI3MTQ4NDM3NSA0NDYuOTk4NjU3MjI2NTYyNSA0NDEuMDAxODMxMDU0Njg3NVE0MDUuNDk4NDc0MTIxMDkzNzUgNDI1LjY2ODU3OTEwMTU2MjUgMzc2LjQxNDU4MTI5ODgyODEgNDA1LjkxODQyNjUxMzY3MTlRMzQ3LjMzMDY4ODQ3NjU2MjUgMzg2LjE2ODI3MzkyNTc4MTI1IDMzMS44MzAyMDAxOTUzMTI1IDM2MC4wMDEwOTg2MzI4MTI1UTMxNi4zMjk3MTE5MTQwNjI1IDMzMy44MzM5MjMzMzk4NDM3NSAzMTYuMzI5NzExOTE0MDYyNSAyOTguOTk5NjMzNzg5MDYyNVEzMTYuMzI5NzExOTE0MDYyNSAyNTkuNDk5MzI4NjEzMjgxMjUgMzM2LjA3OTg2NDUwMTk1MzEgMjI4LjU4MjEyMjgwMjczNDM4UTM1NS44MzAwMTcwODk4NDM3NSAxOTcuNjY0OTE2OTkyMTg3NSAzOTQuNDEzOTA5OTEyMTA5NCAxNzkuOTk3ODAyNzM0Mzc1UTQzMi45OTc4MDI3MzQzNzUgMTYyLjMzMDY4ODQ3NjU2MjUgNDg5Ljk5OTAyMzQzNzUgMTYyLjMzMDY4ODQ3NjU2MjVaIiB0cmFuc2Zvcm09InRyYW5zbGF0ZSgzMjUuMzkyIDYyKSBzY2FsZSgwLjAyNTUwMDAgLTAuMDI1NTAwMCkiIGZpbGw9IiNGRkZGRkYiLz48cGF0aCBkPSJNMjAgMCA0MTUuMDAxMDk4NjMyODEyNSA1NDYgMjguMzMzMzc0MDIzNDM3NSAxMDgwSDMxMi4zMjg5Nzk0OTIxODc1TDU1NC45OTg5MDEzNjcxODc1IDczNC42NjM1NzQyMTg3NUw3OTQuMDAyMTk3MjY1NjI1IDEwODBIMTA3Ny45OTc4MDI3MzQzNzVMNjkxLjMzMDA3ODEyNSA1NDZMMTA4Ny45OTc4MDI3MzQzNzUgMEg4MDMuNjY4ODIzMjQyMTg3NUw1NTQuOTk4OTAxMzY3MTg3NSAzNTcuMzM2NDI1NzgxMjVMMzA0LjMyODk3OTQ5MjE4NzUgMFoiIHRyYW5zZm9ybT0idHJhbnNsYXRlKDM1My42NjggNjIpIHNjYWxlKDAuMDI1NTAwMCAtMC4wMjU1MDAwKSIgZmlsbD0iI0ZGRkZGRiIvPjxwYXRoIGQ9Ik02MzYgLTMwUTQ4NCAtMzAgMzgwLjAgNDUuNVEyNzYgMTIxIDIyMi41IDI1MC4yNVExNjkgMzc5LjUgMTY5IDU0MVExNjkgNzA0IDIyMi41IDgzMi43NVEyNzYgOTYxLjUgMzgwLjI1IDEwMzUuNzVRNDg0LjUgMTExMCA2MzcgMTExMFE3ODcgMTExMCA4OTUuMjUgMTAzNS4yNVExMDAzLjUgOTYwLjUgMTA2MS43NSA4MzEuNzVRMTEyMCA3MDMgMTEyMCA1NDFRMTEyMCAzNzkgMTA2MS43NSAyNDkuNzVRMTAwMy41IDEyMC41IDg5NS4yNSA0NS4yNVE3ODcgLTMwIDYzNiAtMzBaTTEzOSAwVjE0NDBIMzE4Vjc5NUgyOThWMFpNNjE0IDEzM1E3MjAuNSAxMzMgNzkwLjc1IDE4Ny4wUTg2MSAyNDEgODk2LjAgMzMzLjVROTMxIDQyNiA5MzEgNTQxUTkzMSA2NTUgODk2LjI1IDc0Ny4wUTg2MS41IDgzOSA3OTAuMjUgODkzLjBRNzE5IDk0NyA2MDkgOTQ3UTUwMy41IDk0NyA0MzQuNSA4OTUuNVEzNjUuNSA4NDQgMzMxLjc1IDc1Mi4yNVEyOTggNjYwLjUgMjk4IDU0MVEyOTggNDIyLjUgMzMxLjUgMzMwLjI1UTM2NSAyMzggNDM1LjAgMTg1LjVRNTA1IDEzMyA2MTQgMTMzWiIgdHJhbnNmb3JtPSJ0cmFuc2xhdGUoMTA3LjAwMCA5MSkgc2NhbGUoMC4wMDk1MDAwIC0wLjAwOTUwMDApIiBmaWxsPSIjRDRFN0RFIi8+PHBhdGggZD0iTTI5MCAtNDgwIDQ5OSA4OCA1MDIgLTgwIDMwIDEwODBIMjE3TDU4NyAxNDdINTIzTDg3MCAxMDgwSDEwNTFMNDYzIC00ODBaIiB0cmFuc2Zvcm09InRyYW5zbGF0ZSgxMTguNjUwIDkxKSBzY2FsZSgwLjAwOTUwMDAgLTAuMDA5NTAwMCkiIGZpbGw9IiNENEU3REUiLz48cGF0aCBkPSJNNTk1IC0zMFE0MzAuNSAtMzAgMzE2LjAgNDMuNVEyMDEuNSAxMTcgMTQxLjUgMjQ1Ljc1UTgxLjUgMzc0LjUgODAgNTQwUTgxLjUgNzA4LjUgMTQzLjAgODM3LjBRMjA0LjUgOTY1LjUgMzE5LjUgMTAzNy43NVE0MzQuNSAxMTEwIDU5NyAxMTEwUTc2Ny41IDExMTAgODkxLjAgMTAyNi4wUTEwMTQuNSA5NDIgMTA1NyA3OTZMODgxIDc0M1E4NDYuNSA4MzcgNzcwLjAgODg5LjBRNjkzLjUgOTQxIDU5NSA5NDFRNDg0IDk0MSA0MTIuMCA4ODkuNVEzNDAgODM4IDMwNS4wIDc0Ny41UTI3MCA2NTcgMjY5IDU0MFEyNzAuNSAzNTkuNSAzNTIuMjUgMjQ5LjI1UTQzNCAxMzkgNTk1IDEzOVE3MDAuNSAxMzkgNzcwLjUgMTg3LjVRODQwLjUgMjM2IDg3NyAzMjhMMTA1NyAyODFRMTAwMC41IDEzMCA4ODEuNSA1MC4wUTc2Mi41IC0zMCA1OTUgLTMwWiIgdHJhbnNmb3JtPSJ0cmFuc2xhdGUoMTMzLjE3MiA5MSkgc2NhbGUoMC4wMDk1MDAwIC0wLjAwOTUwMDApIiBmaWxsPSIjRDRFN0RFIi8+PHBhdGggZD0iTTYwOCAtMzBRNDQ4LjUgLTMwIDMzMC4wIDQwLjI1UTIxMS41IDExMC41IDE0NS43NSAyMzcuMjVRODAgMzY0IDgwIDUzM1E4MCA3MTAgMTQ0Ljc1IDgzOS41UTIwOS41IDk2OSAzMjYuMjUgMTAzOS41UTQ0MyAxMTEwIDYwMCAxMTEwUTc2Mi41IDExMTAgODc3LjAgMTAzNS4wUTk5MS41IDk2MCAxMDQ5LjI1IDgyMS4wUTExMDcgNjgyIDEwOTguNSA0OTBIOTE5VjU1NFE5MTYgNzUzIDgzOC4wIDg1MS41UTc2MCA5NTAgNjA2IDk1MFE0NDAuNSA5NTAgMzU0Ljc1IDg0NC4wUTI2OSA3MzggMjY5IDU0MFEyNjkgMzQ5IDM1NC43NSAyNDQuMFE0NDAuNSAxMzkgNjAwIDEzOVE3MDcgMTM5IDc4Ni4wIDE4OC4wUTg2NSAyMzcgOTEwIDMyOUwxMDgxIDI3MFExMDE3LjUgMTI3IDg5MS4yNSA0OC41UTc2NSAtMzAgNjA4IC0zMFpNMjA5IDQ5MFY2MzNIMTAwN1Y0OTBaIiB0cmFuc2Zvcm09InRyYW5zbGF0ZSgxNDQuMDgxIDkxKSBzY2FsZSgwLjAwOTUwMDAgLTAuMDA5NTAwMCkiIGZpbGw9IiNENEU3REUiLz48cGF0aCBkPSJNOTA5IDBWNTQxUTkwOSA2MTcuNSA4OTUuMjUgNjg4LjVRODgxLjUgNzU5LjUgODQ4LjAgODE2LjI1UTgxNC41IDg3MyA3NTguMCA5MDYuMFE3MDEuNSA5MzkgNjE2IDkzOVE1NDkgOTM5IDQ5NC4yNSA5MTYuMjVRNDM5LjUgODkzLjUgNDAwLjUgODQ3Ljc1UTM2MS41IDgwMiAzNDAuMjUgNzMyLjVRMzE5IDY2MyAzMTkgNTY5TDIwMiA2MDVRMjAyIDc2MS41IDI1OC41IDg3NC4yNVEzMTUgOTg3IDQxNy41IDEwNDcuNVE1MjAgMTEwOCA2NTkgMTEwOFE3NjMuNSAxMTA4IDgzNy43NSAxMDc1LjBROTEyIDEwNDIgOTYxLjAgOTg3LjI1UTEwMTAgOTMyLjUgMTAzOC4wIDg2NS4yNVExMDY2IDc5OCAxMDc3LjUgNzI4LjI1UTEwODkgNjU4LjUgMTA4OSA1OTdWMFpNMTM5IDBWMTA4MEgyOTlWNzkxSDMxOVYwWiIgdHJhbnNmb3JtPSJ0cmFuc2xhdGUoMTU1LjU1MSA5MSkgc2NhbGUoMC4wMDk1MDAwIC0wLjAwOTUwMDApIiBmaWxsPSIjRDRFN0RFIi8+PHBhdGggZD0iTTc0MyAwUTY0Ni41IC0xOS41IDU1My4yNSAtMTYuMFE0NjAgLTEyLjUgMzg2Ljc1IDIyLjBRMzEzLjUgNTYuNSAyNzYgMTMwUTI0NCAxOTMuNSAyNDEuNSAyNTkuMFEyMzkgMzI0LjUgMjM5IDQwOFYxMzgwSDQxN1Y0MTZRNDE3IDM0OS41IDQxOC41IDMwMi43NVE0MjAgMjU2IDQzOSAyMjJRNDc1IDE1Ny41IDU1My41IDE0Ni43NVE2MzIgMTM2IDc0MyAxNTNaTTIwIDkzM1YxMDgwSDc0M1Y5MzNaIiB0cmFuc2Zvcm09InRyYW5zbGF0ZSgxNjcuMjg2IDkxKSBzY2FsZSgwLjAwOTUwMDAgLTAuMDA5NTAwMCkiIGZpbGw9IiNENEU3REUiLz48cGF0aCBkPSJNMTQwIDBWMTA4MEgyOTlWODE5TDI3MyA4NTNRMjkyIDkwMyAzMjIuNSA5NDUuMFEzNTMgOTg3IDM5MSAxMDE0UTQzMi41IDEwNDcuNSA0ODUuNzUgMTA2NS41UTUzOSAxMDgzLjUgNTk0LjAgMTA4Ny4wUTY0OSAxMDkwLjUgNjk3IDEwODBWOTEzUTY0MSA5MjcuNSA1NzMuNzUgOTIwLjVRNTA2LjUgOTEzLjUgNDUwIDg3MlEzOTcuNSA4MzQuNSAzNjkuMjUgNzgxLjc1UTM0MSA3MjkgMzMwLjAgNjY3LjVRMzE5IDYwNiAzMTkgNTQyVjBaIiB0cmFuc2Zvcm09InRyYW5zbGF0ZSgxNzUuMzU1IDkxKSBzY2FsZSgwLjAwOTUwMDAgLTAuMDA5NTAwMCkiIGZpbGw9IiNENEU3REUiLz48cGF0aCBkPSJNNDQ3IC0zMFEzMjYgLTMwIDI0NC4yNSAxNC4yNVExNjIuNSA1OC41IDEyMS4yNSAxMzEuNzVRODAgMjA1IDgwIDI5MlE4MCAzNzcgMTEyLjI1IDQzOS4yNVExNDQuNSA1MDEuNSAyMDMuNzUgNTQzLjI1UTI2MyA1ODUgMzQ1IDYwOVE0MjIgNjI5LjUgNTE3LjI1IDY0NS4yNVE2MTIuNSA2NjEgNzEwLjUgNjczLjc1UTgwOC41IDY4Ni41IDg5NCA2OTlMODMwIDY2MlE4MzIuNSA4MDUuNSA3NzIuMjUgODc0Ljc1UTcxMiA5NDQgNTY0IDk0NFE0NjYgOTQ0IDM5Mi4yNSA4OTkuMjVRMzE4LjUgODU0LjUgMjg5IDc1NUwxMjAgODA2UTE1OC41IDk0OCAyNzAuNzUgMTAyOS4wUTM4MyAxMTEwIDU2NiAxMTEwUTcxMi41IDExMTAgODE4LjAgMTA1Ny41UTkyMy41IDEwMDUgOTcwIDg5OVE5OTMgODQ5IDk5OS4wIDc5MC41UTEwMDUgNzMyIDEwMDUgNjY4VjBIODQ3VjI1OUw4ODQgMjM1UTgyMyAxMDMuNSA3MTMuMjUgMzYuNzVRNjAzLjUgLTMwIDQ0NyAtMzBaTTQ3NCAxMTlRNTcwIDExOSA2NDAuNSAxNTMuMjVRNzExIDE4Ny41IDc1NC4wIDI0NC4yNVE3OTcgMzAxIDgxMCAzNjhRODI0LjUgNDE4IDgyNi4yNSA0NzkuMjVRODI4IDU0MC41IDgyOCA1NzRMODkwIDU0N1E4MDMgNTM0LjUgNzE4Ljc1IDUyMy41UTYzNC41IDUxMi41IDU1OS41IDUwMC4yNVE0ODQuNSA0ODggNDI1IDQ3MVEzODAuNSA0NTcgMzQyLjI1IDQzNC43NVEzMDQgNDEyLjUgMjgwLjUgMzc4LjBRMjU3IDM0My41IDI1NyAyOTNRMjU3IDI0OC41IDI3OS4yNSAyMDguNzVRMzAxLjUgMTY5IDM0OS4yNSAxNDQuMFEzOTcgMTE5IDQ3NCAxMTlaIiB0cmFuc2Zvcm09InRyYW5zbGF0ZSgxODIuNzAxIDkxKSBzY2FsZSgwLjAwOTUwMDAgLTAuMDA5NTAwMCkiIGZpbGw9IiNENEU3REUiLz48cGF0aCBkPSJNMTYwIDBWMTQ3MEgzMzhWMFoiIHRyYW5zZm9ybT0idHJhbnNsYXRlKDE5My42MzkgOTEpIHNjYWxlKDAuMDA5NTAwMCAtMC4wMDk1MDAwKSIgZmlsbD0iI0Q0RTdERSIvPjxwYXRoIGQ9Ik01OTUgLTMwUTQzMC41IC0zMCAzMTYuMCA0My41UTIwMS41IDExNyAxNDEuNSAyNDUuNzVRODEuNSAzNzQuNSA4MCA1NDBRODEuNSA3MDguNSAxNDMuMCA4MzcuMFEyMDQuNSA5NjUuNSAzMTkuNSAxMDM3Ljc1UTQzNC41IDExMTAgNTk3IDExMTBRNzY3LjUgMTExMCA4OTEuMCAxMDI2LjBRMTAxNC41IDk0MiAxMDU3IDc5Nkw4ODEgNzQzUTg0Ni41IDgzNyA3NzAuMCA4ODkuMFE2OTMuNSA5NDEgNTk1IDk0MVE0ODQgOTQxIDQxMi4wIDg4OS41UTM0MCA4MzggMzA1LjAgNzQ3LjVRMjcwIDY1NyAyNjkgNTQwUTI3MC41IDM1OS41IDM1Mi4yNSAyNDkuMjVRNDM0IDEzOSA1OTUgMTM5UTcwMC41IDEzOSA3NzAuNSAxODcuNVE4NDAuNSAyMzYgODc3IDMyOEwxMDU3IDI4MVExMDAwLjUgMTMwIDg4MS41IDUwLjBRNzYyLjUgLTMwIDU5NSAtMzBaIiB0cmFuc2Zvcm09InRyYW5zbGF0ZSgxOTguNjIwIDkxKSBzY2FsZSgwLjAwOTUwMDAgLTAuMDA5NTAwMCkiIGZpbGw9IiNENEU3REUiLz48cGF0aCBkPSJNNjAwIC0zMFE0MzguNSAtMzAgMzIyLjAgNDMuMFEyMDUuNSAxMTYgMTQyLjc1IDI0NC43NVE4MCAzNzMuNSA4MCA1NDFRODAgNzEwLjUgMTQ0LjAgODM4Ljc1UTIwOCA5NjcgMzI0Ljc1IDEwMzguNVE0NDEuNSAxMTEwIDYwMCAxMTEwUTc2MiAxMTEwIDg3OC43NSAxMDM3LjI1UTk5NS41IDk2NC41IDEwNTguMjUgODM2LjI1UTExMjEgNzA4IDExMjEgNTQxUTExMjEgMzcxLjUgMTA1Ny43NSAyNDMuMFE5OTQuNSAxMTQuNSA4NzcuNSA0Mi4yNVE3NjAuNSAtMzAgNjAwIC0zMFpNNjAwIDEzOVE3NjcuNSAxMzkgODQ5Ljc1IDI1MS4wUTkzMiAzNjMgOTMyIDU0MVE5MzIgNzIzLjUgODQ5LjAgODMyLjI1UTc2NiA5NDEgNjAwIDk0MVE0ODcgOTQxIDQxMy43NSA4OTAuMFEzNDAuNSA4MzkgMzA0Ljc1IDc0OS4wUTI2OSA2NTkgMjY5IDU0MVEyNjkgMzU4LjUgMzUzLjAgMjQ4Ljc1UTQzNyAxMzkgNjAwIDEzOVoiIHRyYW5zZm9ybT0idHJhbnNsYXRlKDIwOS41MjkgOTEpIHNjYWxlKDAuMDA5NTAwMCAtMC4wMDk1MDAwKSIgZmlsbD0iI0Q0RTdERSIvPjxwYXRoIGQ9Ik0xNDMxIDAgMTQzMiA2OTFRMTQzMiA4MTIgMTM2Ny4yNSA4ODAuNVExMzAyLjUgOTQ5IDEyMDAgOTQ5UTExMzkuNSA5NDkgMTA4NS43NSA5MjEuMjVRMTAzMiA4OTMuNSA5OTguMCA4MzUuMjVROTY0IDc3NyA5NjQgNjg2TDg3MCA3MjRRODY3LjUgODM5IDkxNy4wIDkyNS41UTk2Ni41IDEwMTIgMTA1Mi43NSAxMDYwLjBRMTEzOSAxMTA4IDEyNDcgMTEwOFExNDE2IDExMDggMTUxMy4wIDEwMDUuMjVRMTYxMCA5MDIuNSAxNjEwIDczMEwxNjA5IDBaTTEzOSAwVjEwODBIMjk4Vjc5MUgzMThWMFpNNzg2IDAgNzg3IDY4NFE3ODcgODA3LjUgNzIzLjAgODc4LjI1UTY1OSA5NDkgNTUzIDk0OVE0NDcuNSA5NDkgMzgyLjc1IDg3Ni43NVEzMTggODA0LjUgMzE4IDY4NkwyMjQgNzQyUTIyNCA4NDcgMjc0LjAgOTI5Ljc1UTMyNCAxMDEyLjUgNDEwLjAgMTA2MC4yNVE0OTYgMTEwOCA2MDUgMTEwOFE3MTQgMTEwOCA3OTQuNzUgMTA2MS43NVE4NzUuNSAxMDE1LjUgOTE5Ljc1IDkzMC4wUTk2NCA4NDQuNSA5NjQgNzI3TDk2MyAwWiIgdHJhbnNmb3JtPSJ0cmFuc2xhdGUoMjIxLjE4OCA5MSkgc2NhbGUoMC4wMDk1MDAwIC0wLjAwOTUwMDApIiBmaWxsPSIjRDRFN0RFIi8+PHBhdGggZD0iTTE0MzEgMCAxNDMyIDY5MVExNDMyIDgxMiAxMzY3LjI1IDg4MC41UTEzMDIuNSA5NDkgMTIwMCA5NDlRMTEzOS41IDk0OSAxMDg1Ljc1IDkyMS4yNVExMDMyIDg5My41IDk5OC4wIDgzNS4yNVE5NjQgNzc3IDk2NCA2ODZMODcwIDcyNFE4NjcuNSA4MzkgOTE3LjAgOTI1LjVROTY2LjUgMTAxMiAxMDUyLjc1IDEwNjAuMFExMTM5IDExMDggMTI0NyAxMTA4UTE0MTYgMTEwOCAxNTEzLjAgMTAwNS4yNVExNjEwIDkwMi41IDE2MTAgNzMwTDE2MDkgMFpNMTM5IDBWMTA4MEgyOThWNzkxSDMxOFYwWk03ODYgMCA3ODcgNjg0UTc4NyA4MDcuNSA3MjMuMCA4NzguMjVRNjU5IDk0OSA1NTMgOTQ5UTQ0Ny41IDk0OSAzODIuNzUgODc2Ljc1UTMxOCA4MDQuNSAzMTggNjg2TDIyNCA3NDJRMjI0IDg0NyAyNzQuMCA5MjkuNzVRMzI0IDEwMTIuNSA0MTAuMCAxMDYwLjI1UTQ5NiAxMTA4IDYwNSAxMTA4UTcxNCAxMTA4IDc5NC43NSAxMDYxLjc1UTg3NS41IDEwMTUuNSA5MTkuNzUgOTMwLjBROTY0IDg0NC41IDk2NCA3MjdMOTYzIDBaIiB0cmFuc2Zvcm09InRyYW5zbGF0ZSgyMzcuODczIDkxKSBzY2FsZSgwLjAwOTUwMDAgLTAuMDA5NTAwMCkiIGZpbGw9IiNENEU3REUiLz48L3N2Zz4=" alt="pDOOH Max by Centralcomm">
+    <div class="titulo">
+      <small>Plano de mídia · pDOOH</small>
+      <strong>InDrive · Dezembro 2026</strong>
+    </div>
+  </div>
+  <span class="pill">Plano 20261201-indrive-fevereiro · Versão 1</span>
+</header>
+
+<nav class="abas" role="tablist">
+  <button class="ativa" data-aba="plano" role="tab">Plano Operacional</button>
+  <button data-aba="deck" role="tab">Apresentação Comercial</button>
+</nav>
+
+<main>
+
+<!-- ============ ABA 1 · PLANO OPERACIONAL ============ -->
+<section class="painel ativo" id="aba-plano">
+
+  <div class="hero">
+    <span class="pill" style="background:var(--verde-claro);color:var(--petroleo);border-color:#BDE9D2">Proposta InDrive · Versão 1</span>
+    <h1>Plano Operacional · Plano 20261201-indrive-fevereiro</h1>
+    <p class="sub">Proposta personalizada para a InDrive, versão 1, emitida em 01/12/2026. Plano de mídia exterior digital (pDOOH) para a campanha de dezembro de 2026.</p>
+    <div class="meta">
+      <span>Período: <b>01 dez 2026 → 30 dez 2026</b></span>
+      <span>Duração: <b>30 dias</b></span>
+      <span>Pontos: <b>725</b></span>
+      <span>Telas: <b>1.765</b></span>
+    </div>
+    <div class="proposta">
+      <div>
+        <small>Proposta comercial</small>
+        <strong>Estratégia de Impacto pDOOH para InDrive</strong>
+        <span style="font-size:13px;color:var(--texto-2)">Deck completo na aba “Apresentação Comercial”.</span>
+      </div>
+      <button class="btn cheio" data-ir="deck">Ver apresentação</button>
+    </div>
+  </div>
+
+  <div class="rotulo-grupo">Investimento e resultado</div>
+  <div class="kpis">
+    <div class="kpi destaque"><small>Valor</small><strong>R$ 167.000,00</strong><span>Investimento total</span></div>
+    <div class="kpi"><small>Impactos totais</small><strong>5.249.390</strong><span>Estimativa em 30 dias</span></div>
+    <div class="kpi"><small>Frequência</small><strong>1,92</strong><span>Exibições por pessoa</span></div>
+    <div class="kpi"><small>Alcance</small><strong>2.739.990</strong><span>Pessoas estimadas</span></div>
+    <div class="kpi"><small>CPM</small><strong>R$ 31,81</strong><span>CPM efetivo do plano</span></div>
+  </div>
+  <div class="rotulo-grupo">Inventário</div>
+  <div class="kpis">
+    <div class="kpi"><small>Praças solicitadas</small><strong>9</strong><span>Endereços do briefing</span></div>
+    <div class="kpi"><small>Praças atendidas</small><strong>8</strong><span>Com telas no plano</span></div>
+    <div class="kpi"><small>Fornecedores</small><strong>22</strong><span>Veículos e exibidores</span></div>
+    <div class="kpi"><small>Pontos</small><strong>725</strong><span>Pontos de exibição</span></div>
+    <div class="kpi"><small>Telas</small><strong>1.765</strong><span>Telas selecionadas</span></div>
+  </div>
+
+  <!-- Público -->
+  <div class="cartao">
+    <h2>Seu plano otimizado</h2>
+    <p class="desc">Mais rede, menos desperdício, no mesmo investimento. Priorização por desempenho na audiência, com mais pontos e telas e melhor cobertura.</p>
+    <div class="duas">
+      <div>
+        <h3 style="font-size:14px;margin:0 0 10px;color:var(--texto-2)">Target pedido no briefing (soft)</h3>
+        <p style="margin:0 0 8px;font-size:14px">Feminino · 25-29, 30-34, 35-39, 40-44, 45-49, 50-54 · Geolift C1/C2</p>
+        <div class="grid" style="grid-template-columns:repeat(2,1fr);margin:0">
+          <div class="kpi"><small>Gênero</small><strong>52,9%</strong><span>Feminino</span></div>
+          <div class="kpi"><small>Faixa etária</small><strong>61,4%</strong><span>Adultos</span></div>
+          <div class="kpi"><small>Classe</small><strong>100%</strong><span>C1 · R$ 3.980 – R$ 7.018</span></div>
+          <div class="kpi"><small>Instrução</small><strong>32,2%</strong><span>Superior completo</span></div>
+        </div>
+      </div>
+      <div>
+        <h3 style="font-size:14px;margin:0 0 10px;color:var(--texto-2)">Cobertura por cidade</h3>
+        <table>
+          <thead><tr><th>Cidade</th><th class="num">Telas</th><th class="num">Pontos</th><th class="num">Freq.</th><th>Participação</th></tr></thead>
+          <tbody id="tbl-cidades"></tbody>
+          <tfoot><tr class="total"><td>Total</td><td class="num">1.765</td><td class="num">725</td><td class="num">1,92</td><td></td></tr></tfoot>
+        </table>
+        <div class="aviso">Boa Vista (RR) foi solicitada no briefing, mas não possui inventário disponível para este plano.</div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Mapa -->
+  <div class="cartao">
+    <h2>Mapa do plano</h2>
+    <div class="barra-acoes"><p class="desc" style="margin:0;color:var(--muted)">725 pontos e 1.765 telas. Cada marcador mostra a quantidade de telas na cidade.</p><button class="btn cheio" id="copiar-mapa" type="button">Copiar imagem do mapa</button></div>
+    <div id="mapa"></div>
+    <div class="legenda">
+      <span>Cidade com telas</span>
+      <span class="sp">São Paulo (concentração do plano)</span>
+      <span class="zero">Sem inventário</span>
+    </div>
+  </div>
+
+  <!-- Pontos por cidade (resumo) -->
+  <div class="cartao">
+    <h2>Pontos por cidade</h2>
+    <p class="desc">Resumo sem endereços: total de pontos, telas, frequência e impactos projetados por cidade.</p>
+    <table>
+      <thead><tr><th>Cidade</th><th>UF</th><th class="num">Pontos</th><th class="num">Telas</th><th class="num">Frequência</th><th class="num">Impactos</th></tr></thead>
+      <tbody id="tbl-pontos"></tbody>
+      <tfoot><tr class="total"><td colspan="2">Total</td><td class="num">725</td><td class="num">1.765</td><td class="num">1,92</td><td class="num">5.249.390</td></tr></tfoot>
+    </table>
+  </div>
+
+  <!-- Arquitetura -->
+  <div class="cartao">
+    <h2>Arquitetura da campanha</h2>
+    <p class="desc">Como o investimento se distribui por cidade e por categoria de local.</p>
+    <div class="duas">
+      <div>
+        <h3 style="font-size:14px;margin:0 0 10px;color:var(--texto-2)">Impactos por cidade</h3>
+        <table>
+          <tbody id="tbl-impactos-cidade"></tbody>
+        </table>
+      </div>
+      <div>
+        <h3 style="font-size:14px;margin:0 0 10px;color:var(--texto-2)">Principais categorias (impactos)</h3>
+        <table>
+          <thead><tr><th>Categoria</th><th class="num">Impactos</th><th>Share</th></tr></thead>
+          <tbody>
+            <tr><td>Ônibus</td><td class="num">2.337.289</td><td><div class="barra"><i style="width:45%"></i></div></td></tr>
+            <tr><td>Academias</td><td class="num">1.654.888</td><td><div class="barra"><i style="width:32%"></i></div></td></tr>
+            <tr><td>Shopping Center</td><td class="num">460.687</td><td><div class="barra"><i style="width:9%"></i></div></td></tr>
+            <tr><td>Fast Food (QSR)</td><td class="num">207.813</td><td><div class="barra"><i style="width:4%"></i></div></td></tr>
+          </tbody>
+        </table>
+      </div>
+    </div>
+  </div>
+
+  <!-- Categorias -->
+  <div class="cartao">
+    <h2>Categorias de local</h2>
+    <p class="desc">Pontos do plano agrupados por tipo de local. Frequência média por categoria.</p>
+    <table>
+      <thead><tr><th>Categoria</th><th class="num">Participação</th><th class="num">Telas</th><th class="num">Pontos</th><th class="num">Frequência</th></tr></thead>
+      <tbody id="tbl-categorias"></tbody>
+    </table>
+  </div>
+
+  <!-- Sync Mobile -->
+  <div class="cartao">
+    <h2>Sync Mobile · serviço de valor agregado</h2>
+    <p class="desc">Geolocalização para ampliar o alcance digital: combina a exposição em tela com uma geocerca de captura para reforço em mobile e retargeting após o contato com a tela. <b>Incluso no plano.</b></p>
+    <div class="grid" style="margin:0">
+      <div class="kpi"><small>Impressões mobile</small><strong>357.857</strong><span>Entregues via geocerca</span></div>
+      <div class="kpi"><small>IDs compilados</small><strong>102.245</strong><span>Dispositivos únicos</span></div>
+      <div class="kpi"><small>Alcance estimado</small><strong>119.286</strong><span>Pessoas únicas</span></div>
+      <div class="kpi"><small>Frequência</small><strong>1,92</strong><span>Exposições por pessoa</span></div>
+    </div>
+    <div style="margin-top:14px" class="cartao-lista">
+      <div class="item"><h3>Tela pDOOH</h3><p>Exposição na tela da campanha.</p></div>
+      <div class="item"><h3>Geocerca de 100 m</h3><p>Captura de dispositivos ao redor da tela.</p></div>
+      <div class="item"><h3>Mobile Ads</h3><p>Reforço de impacto no celular.</p></div>
+      <div class="item"><h3>Retargeting</h3><p>Recuperação de quem viu a tela.</p></div>
+    </div>
+    <p style="font-size:13px;color:var(--muted);margin:14px 0 0">“DOOH é holofote, Sync Mobile é laser.”</p>
+  </div>
+
+  <!-- Specs -->
+  <div class="cartao">
+    <h2>Especificações de criativo</h2>
+    <p class="desc">Formatos presentes no plano e quantidade de pontos que os exibem.</p>
+    <div class="duas">
+      <div>
+        <h3 style="font-size:14px;margin:0 0 10px;color:var(--texto-2)">Arquivo de vídeo (padrão)</h3>
+        <table>
+          <tbody>
+            <tr><td>Duração</td><td class="num">10 segundos</td></tr>
+            <tr><td>Formato</td><td class="num">MP4 · codec H.264 Baseline, nível 1.3</td></tr>
+            <tr><td>Frames por segundo (máx.)</td><td class="num">30 fps</td></tr>
+            <tr><td>Bit rate</td><td class="num">máx. 2 Mbps · recomendado 1 Mbps</td></tr>
+            <tr><td>Tamanho máximo</td><td class="num">37 MB</td></tr>
+          </tbody>
+        </table>
+      </div>
+      <div>
+        <h3 style="font-size:14px;margin:0 0 10px;color:var(--texto-2)">Formatos de tela</h3>
+        <table>
+          <thead><tr><th>Resolução</th><th>Tipo</th><th class="num">Pontos</th></tr></thead>
+          <tbody id="tbl-specs"></tbody>
+        </table>
+      </div>
+    </div>
+    <div class="aviso">Envio de materiais com no mínimo 96 horas de antecedência ao início da veiculação.</div>
+  </div>
+
+  <div class="duas duas-topo">
+  <!-- Guardrails -->
+  <div class="cartao">
+    <h2>Condições operacionais</h2>
+    <p class="desc">Regras desta campanha para aprovação, entrega de materiais e gestão de inventário.</p>
+    <div class="lista-simples">
+      <div class="item"><h3>Reserva de telas</h3><p>Não há reserva prévia. A disponibilidade é confirmada no momento da compra.</p></div>
+      <div class="item"><h3>Indisponibilidade de inventário</h3><p>Até 20% do inventário é realocado automaticamente para telas equivalentes, mantendo a entrega de audiência e os impactos totais. Acima disso, a proposta é revisada.</p></div>
+      <div class="item"><h3>Envio de materiais</h3><p>Mínimo de 96 horas de antecedência ao início da veiculação.</p></div>
+      <div class="item"><h3>Checking fotográfico</h3><p>Amostral, ao final da campanha.</p></div>
+      <div class="item"><h3>Alteração de plano</h3><p>Telas podem mudar por problemas técnicos ou físicos. Os impactos são realocados para telas do mesmo perfil.</p></div>
+    </div>
+  </div>
+
+  <!-- Transparência -->
+  <div class="cartao">
+    <h2>Transparência e comprovação</h2>
+    <p class="desc">Visibilidade sobre onde, quando e como a campanha é exibida.</p>
+    <div class="lista-simples">
+      <div class="item"><h3>Proof of Play (PoP)</h3><p>Relatórios auditáveis gerados pelo player de cada tela, comprovando cada inserção contratada.</p></div>
+      <div class="item"><h3>Métricas em tempo real</h3><p>Dashboard com impactos, frequência e locais de exibição atualizados durante a campanha.</p></div>
+      <div class="item"><h3>Brand safety</h3><p>Inventário premium curado, com associação positiva e segura para a marca.</p></div>
+      <div class="item"><h3>Conformidade com a LGPD</h3><p>Dados de audiência anonimizados e agregados.</p></div>
+    </div>
+  </div>
+  </div>
+
+</section>
+
+<!-- ============ ABA 2 · APRESENTAÇÃO COMERCIAL ============ -->
+<section class="painel" id="aba-deck">
+  <div class="barra-acoes"><p class="desc" style="margin:0;color:var(--muted)">Proposta InDrive, versão 1. Cada bloco é um slide, pronto para a proposta comercial.</p><button class="btn cheio" id="copiar-tudo" type="button">Copiar texto de todos os slides</button></div>
+  <div id="deck-lista"></div>
+</section>
+
+</main>
+
+<footer class="rodape">
+  <div class="linha">
+    <div style="display:flex;align-items:center;gap:12px">
+      <img src="data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAY8AAAEZCAYAAABvpam5AAAACXBIWXMAAAsTAAALEwEAmpwYAAAE9WlUWHRYTUw6Y29tLmFkb2JlLnhtcAAAAAAAPD94cGFja2V0IGJlZ2luPSLvu78iIGlkPSJXNU0wTXBDZWhpSHpyZVN6TlRjemtjOWQiPz4gPHg6eG1wbWV0YSB4bWxuczp4PSJhZG9iZTpuczptZXRhLyIgeDp4bXB0az0iQWRvYmUgWE1QIENvcmUgMTAuMC1jMDAwIDc5LmQwNGNjMTY5OCwgMjAyNS8wNy8wMi0xMjoxODoxMyAgICAgICAgIj4gPHJkZjpSREYgeG1sbnM6cmRmPSJodHRwOi8vd3d3LnczLm9yZy8xOTk5LzAyLzIyLXJkZi1zeW50YXgtbnMjIj4gPHJkZjpEZXNjcmlwdGlvbiByZGY6YWJvdXQ9IiIgeG1sbnM6eG1wPSJodHRwOi8vbnMuYWRvYmUuY29tL3hhcC8xLjAvIiB4bWxuczpkYz0iaHR0cDovL3B1cmwub3JnL2RjL2VsZW1lbnRzLzEuMS8iIHhtbG5zOnBob3Rvc2hvcD0iaHR0cDovL25zLmFkb2JlLmNvbS9waG90b3Nob3AvMS4wLyIgeG1sbnM6eG1wTU09Imh0dHA6Ly9ucy5hZG9iZS5jb20veGFwLzEuMC9tbS8iIHhtbG5zOnN0RXZ0PSJodHRwOi8vbnMuYWRvYmUuY29tL3hhcC8xLjAvc1R5cGUvUmVzb3VyY2VFdmVudCMiIHhtcDpDcmVhdG9yVG9vbD0iQWRvYmUgUGhvdG9zaG9wIDI3LjIgKE1hY2ludG9zaCkiIHhtcDpDcmVhdGVEYXRlPSIyMDI1LTA4LTA4VDE0OjQ1OjM2LTAzOjAwIiB4bXA6TW9kaWZ5RGF0ZT0iMjAyNi0wMS0wNlQxNDozMToyNS0wMzowMCIgeG1wOk1ldGFkYXRhRGF0ZT0iMjAyNi0wMS0wNlQxNDozMToyNS0wMzowMCIgZGM6Zm9ybWF0PSJpbWFnZS9wbmciIHBob3Rvc2hvcDpDb2xvck1vZGU9IjMiIHhtcE1NOkluc3RhbmNlSUQ9InhtcC5paWQ6ZTA3ZGJmZGItZmU3YS00Yjk1LTgxZGMtOWI0NmViOTY0NTUxIiB4bXBNTTpEb2N1bWVudElEPSJ4bXAuZGlkOmUwN2RiZmRiLWZlN2EtNGI5NS04MWRjLTliNDZlYjk2NDU1MSIgeG1wTU06T3JpZ2luYWxEb2N1bWVudElEPSJ4bXAuZGlkOmUwN2RiZmRiLWZlN2EtNGI5NS04MWRjLTliNDZlYjk2NDU1MSI+IDx4bXBNTTpIaXN0b3J5PiA8cmRmOlNlcT4gPHJkZjpsaSBzdEV2dDphY3Rpb249ImNyZWF0ZWQiIHN0RXZ0Omluc3RhbmNlSUQ9InhtcC5paWQ6ZTA3ZGJmZGItZmU3YS00Yjk1LTgxZGMtOWI0NmViOTY0NTUxIiBzdEV2dDp3aGVuPSIyMDI1LTA4LTA4VDE0OjQ1OjM2LTAzOjAwIiBzdEV2dDpzb2Z0d2FyZUFnZW50PSJBZG9iZSBQaG90b3Nob3AgMjcuMiAoTWFjaW50b3NoKSIvPiA8L3JkZjpTZXE+IDwveG1wTU06SGlzdG9yeT4gPC9yZGY6RGVzY3JpcHRpb24+IDwvcmRmOlJERj4gPC94OnhtcG1ldGE+IDw/eHBhY2tldCBlbmQ9InIiPz6a+H9yAAAbQElEQVR42u2d349c1X3A/Rj1af6ACo3UJrFQCJNQGqjVzcT2xllwychQmyTQjCUDcWLkiwPB4MW+u5CXUME0stoIpHaqKE6y2Luzs7szi2SF64ogWUTWSv3x0IdqqvShatRoHlKUCvB0zvYMGe/uzN6ZOffec8738/B5ioLt/fH9zPn+3NPpdPaAPD5o7ClqSl3CPmpdogno/28FfX9Onq97dvzhjXOFLkVN2EelSzQB1S3/vd6fUeDr7jd8EfyVQ6FPDFUd2FtdOhnT1n+X2hbB5Pi+TSSH/BYx9IJ7xwI29N+l0icYPkwgD8hYEvk+SdQsEcSkYql0KSup8D3eJomcDr6B/tRviyAmEUu1Typ8iEAekGC6qSeKtsOiGIV+oeQFppt6othwXBRxael/b0D6C3nA5LKIhIgiDi2divNOJn2yqHVpC5HFbrT11wOZIA/YJQ0V6JcFoogvE/UyKTmahirrT9rIIr5MqvrrRpoLeYgvblccr1fYVDep6VdJzuLidiAoDZVG3SSgCI88EAaYxAqRIAxEgjxg0pQUwshWJKWUU1III3uRkNpCHk4KI6c/+W4QvK1KbSmJFxKSRkkXeAng9qC+HyViEvJwJS1VFdRO6ypK6mVDaalQt5kSrO1uAw5JayEPG6XBK8Pt10h+RGkUdecPgdk91PeNQVTkkXlqKqSW4Q3V3abbdZtoRAD2pjZSJpYhj7QL4CGpKa8n24s7SIPUlL8pLWZHkEfi0qgSXGXwX+u/9/ZDP/vGT5CGqCHEEIkgD6QBY/PdtQc6BxbmO1/80UudqaX5zh1vv0BwRSKAPEauaRBQBUljemFuUxpbQSIy01nEQuQxqjioaQjiUuOezvTlcEdpbGVffa6z9/oswVWWRJgVQR67SqNE95QcbjRu6xyunY0lja18rhl2PvEuEhFExHZf5DFouI/150L4ZTPXObH62FjS6Ofgj1/s3HX1AoFV3pxIDnkgjZweEiOoCuHl5sxHxXBTFK/Md25/h3qIsKJ6gDxIURFUhaSo7l983qg0SGWRypKWyuK1wdElUZxee3QzxZSkOHrsX3ixc+e18wRWWYTIw39xBHRRyWG9+anOocvnU5HGTl1ZvELErTspIA9eG+DBayMLaWwtqPMK4RWCPNyubfDaEFTbOLQ4m7k4qIXwCkEedFKBQ51U0ynVNsaphdCRRUcW8nBjboP7GoLmNo7Uz1gpja0wFyLymmEOebhzmIk0laCieNzVIrZAMV3kipMC8rA7TcX2W2mLDC1NU5HGgh0oIw8716aTphLEV1dOOSmNrd1Yn3mLbizWmyCPrMRRJE0lq75hWzeViW4sgqq4bqwc8si+vkFQFVTfML2XyhbUvRDqIOK6sQrIIxtxUN8QxOvrU87WN1iwCEMEUkYeTItDgoVxn6WxtQ6CQMQRII90xEFhnMK49wKhkC6vkI48GPwDQxxbDsSJox8EQicW8jAjDjqqBHVU/Vn9GdHiYCKdTizkgThg1FbcjNao28q9q3MEVQSCPBAHIA4EAm4KBHEA4kAggED8kwfiQByAQMA+gSAOQBwIBBCIP/JAHIgDEAjYKxDEAZnz6/WPIQ4WKoJjAkEckDmuXP5jkBBsEwjyYOUIk+OAQMCpVSaIAzLjxOpjBPwEuONtlikiEFnyYDsu23GBbbzgyFlb7nFA6iyuf5Ygn8JddA5KIRCv5cEFQHkXAH0/5GTTQSkEwkVCL+Whb44TVAXNckxfDgnszIBActS8l0c3mORpyZXF4dpZAjqr3CFBcaQ5+0FnFdBZRQcWuE9FRMGcArksLjYOEsAt6MDae536h6d1jrKIVl0K5LK4tv5xCuQWFdAJthTInZQHq0fkwc4qdmABu62oc8BIlOsnCdgWcuc1VpgwUe6WPKhzCOL19SkCtcX1D+Y/nCUQdQyqG0xKBFRh8xzUOaxmaon6h4P1jZKoM7Q6XUWdg3kOYP4Dxq9vFGw7n5GGPCICqhxmGw8SmFmgCOaIbLpbnpo8usEkIKDK4UbjNtJVtO+Cw4N/VsiD9SPyuH/xeQIy6StwdMW6TfLgPocg5te5z8H0Obg++Je5POiuorsK6L4C9wb/MpUH3VXyOFI/QwDm/jlMOPjnkjiSkkeFgCqHS417CLwMD8JkhC5JIxF56N1VBFVBcNyJ3Vfgz+BflvJgpsNNIt3gEOr26qImP+z7rT4xqTkBdStCodIed78Zbl6vUzn0g9RBrKS7rPLml67Mvv+VlSf/4+jK6dazjaOXnmgev6jY7Xuuv+/FPkJNpHP2SCEeLVcK44nLg1XrToki1E0N+XG/3yo/qz85Df0lUWkQJRYllX31uc7+BYSSKpcv3DxaP93+xtrxG2ebR+dUTTLpoKKComo1VXMKCMWtwb/U5aGL5C0Cs9WyKBgOENVxf3lUW6h6pSiZ8Doxy/TCXEfJ4mSjvHqxeWCfDUFGf9AoaZm02IjrtjRMyyMkSFtFTb8Ecwl+sjT2C6VWhKtUFyIZPw31+OqJf3+t+fnnXAg63e95Xm2HFfgqKfsiDiPyoDXXGjaSFMaWX/4oqV+wnkiQwu4vjIfqT/23K8LYRSSh5y+Stuv1jaTkQWtudrT1nZRCir/sxTR+4VStRK3NoEZyKzOL5z483XjkahofEjIQSSnJDyYZDv7lffteTSwPvb+KIJ6NNMIsAkgWv9yqPqK6tyRL48Hlb//2B2sHXvExCA14jVQ9EEfNh8J4UvLgOqAQaaT56hiE6tqSJpEjy0+/92rz0JMSpOGZRELfvz+8OpCG1a+OQRJRq8R9lsZDy2felyoNxyXS9q0wnoQ8eHWkQ9WG/HbWr45B6SzfOrTuWzx380LjyBLSGNjlFzH457A8eHWk1j1VsOgX18pfWlVYVys1nO+e6krw1Er533wshCfws1iOM6DKRlw75cGrI9kUVWDZL2vR9nSBWpPiairrgaVnP1hrfvoYYhh58LDK4J9D8mCuI/HXRt7CX1Rn2ifVGhSXXhvPN/78XV4bE3+waTP454Y8mCZPhtDiPLNTnS6qoG77fIiqbfDaMPoKqWVQGC9K/rqPIw9eHebTVEWLfzGdbJVUtRC1O8tGcRxfeaLNayORn9UgxfpGQfrXm8252aepcpa3SDo9qGVTGkulqb7XuP8agT7xl3KbwT/75LFBwDfXguvAL2Low4oItS8r65ZetbxQyoS4JWmsJJYuVvj6jiEPfRyIoG+GwJFfQm+W1alurKwEMvPGCzd/0vzjGQKOs3WQtuTCuAl50J5rhrJDvfRebTdVdZC023nVpLhN8zoCJVJlI26G8tDtuQR+IeJwrT3XVoGoZYYUxp0WyAb1jcnlERD4J+6oKji2S8jbozxpCARxOF+/q/J1MyMPCuWTUfD8Fw2BIA4Xfq4rMX8+Ar5eBuShAh/BX0aqysdCedoCQRxOp7BUfaPE18mcPLgUKEscRQniSEIgR5eDD21cLwOxBMLgXwLyaCEBf9txfZkoz7qNV81x/KL+B39KUHGyISSiMG5YHt0AWEICfg4ADvmlakuTR08gY4vjp2HnreYnHyOgODlIyOBfQvJgtmOMlSMO/0KVJIqj/7jUOCtH/qo5/fcEE0AeLEGctCU3J3igynnuXR1tmeLZ1Yf/hUACyIOU1aQUHX/Kt6XLQxG3gP61+qn36KwC5EGXlZf3OEhZjc7e67O7FtC7BfIOa0cAedBlNSmRoAEq8fUPVef4u7Wp1wgggDwYDJy0zpH3QB4tpHErg45JnVot/4rgAciDXVYi5zlcPzWb1gDh1vSVOh/LICDAYHlESMHvttyMznc6x11XL9wij+Vm4W8JHAA7yIP16/4uPBwijxqiGMzU0v93X51Yefw3BA2AwfKgRTceFY+mbZHELtPn0wtznX+u//5hggbAYHnQouv5MKDkRYjj8p2o9CoBA2C4PLjd4flMh7TbHQaICBYAQ+RBvSMWLZ+min09N2uYIsECYLg8isjBvxsd1Dt4dQAkLY8QOQyvdXgmDuY7eHUAGJEH8x1Cah3Md/DqADApD1awC+iwYgV7bMoECYBd5KFWLiAIP68DDpHHBoIYSIsAATaha9KhPtIXDfmw39L/e1WvmiokLQ+GA4eT91AeSGIwAQELLBBGSUugbaBLtGJSJBTLhaxcZzhwZDjyBFkJI6fjcVJnMTZMdI1SLBfYnkuxfFdqBDHISBxhirVnJaeSCXlw/GkwOQ/lwfGnwZQIZJBBPSOrGByNk5bv/8sjiZ3x8lMok+UDaRPMIIPXhg3dpKWR5cFkuayUlZZHG1HsSJWABinWNiJXt4X3/hFlJCEnZUWnFbMdYIU4NlweS6DTSliXFZ1WdFkB4jAhkN4/poYo/LxPPkAeJSTBOhJAHJMIhDZdAWdmueERm5AABwnLI/Jlnx87rYRs0KVNlw26QFfVmBSHyQNZCGnRpU13MAQ4SFAcBd8O4LEQUcj6deRBvQMylYfr570rO8mDGY8Rnmq06XpLhSAHCYmj7ONyWOQhbL4DeTDfAal3V7V9HF3Yo/e9IwshxXLkQbEceHWYeH0wIChoOJABQYrlkLo8Wr4exUMeQq4GIg+WIQIdVibPce/R16UQhpxOK+RBpxWkIw9fY2upJw+my4Vs0mU1CfIAUlamMjPIQ16bLqtJWEsCyYvD5/m5FvJAHoA8gC6rsbqukMcOeN6mizyQB7DHauIP2MgDeQAzHsD23JGbipAH8gDkAcgDeSAP5IE8gE6r5LeOS/hHIg/kgTwgbXl4v4WDWx7IA5AHII+x5EHaCnkgDwIeIA/kgTyQB/IACubJHodCHsgDkAcgD7qtkAfy4BAUWCCPqu/7/5BHjHOLyIMJcwAmzJkwZ7cVskAekLQ8ir5nZ5CHPHkEyGIbVQIe0HE12qVV9Q+sIYttBByD4p4HwITyqPl8LI8ztFwShBvnNgh2kIA8Ak/jYwF5DNnbgjxkQbCDBOSR8zA2fvRBC3ns8gXyUB55ZLEjeQIe0LIb/0S3+seVkIW4WQ9kwaAgpCOPgkdxsa1eU/3yKCKLwXk95EG7LgDT5ttrwcgjxvPMQ3m0kMU2agQ6SEgeeQ/iYWvrv0vKBsixFn95LI8IWWyjRaADJs7jz74hD5lF8xqyoGgOqQtkw9FYuOMQrev/qKTJsaKEBYkABovnbdc+RA+Kg1LWB49LiRUlrCkBMCiQsmPdVQMbh3r/oAqikFP3YFCQugcgkEnE0S8PBgVjdhgwKOg9BQIcCBdIO86ogoj1wcx7MOsxAgHBDQQLpB035vnUh0zqajR5bCAKliSCFXc/2hYVx2N3HErYPU/qinZdWnbB9iHCrJuWKqN2l0o62E7qinZdVpWA7Svc036FtMY9fifpYDupq1vlUUISdF2BlWvcwxQk0pp0BZOEwyVGikh0XLFlFyBliQQ6yBs9IWtqb5+Yg+0sStxRIG0kwcAgODGZHoxZWmjrc7jBKMXwUeWRQxCydl2xIJHCOTgrk6JOb+1EoP/3RH9+fVncldlmSYrmFM4BJOL7yURum1M0nwSV1ssRKAB2lwdF893JUzTn9QGAPPy9t5vqbnuuCvL6ABArDy2QNoKQMzSouooQBK8PABPyqCGH3XulPZJHGTnw+gAwIQ/qHoI6r6h7xOMrzZP/4+tlSQBT8qDuIWxhInWP4dz9Ztj54o9e6ryyNlMnaAAMkIcWSAs5xCKk7uE3e6/Pdg7++MVNedz3xgteddsBJCEP5j3ij/7nmffwl331uU1x9Di1Wv4VgQNgsDxKiEFO8VwVgxHFdu68dv4WcSimu6+QN5p/9H2CByCPwRsdEUN8Ao5D+cUn3v1dumor9y2eu0n6CpDH4OVbtOwmcPfXYnkESON3TC3N7yiOHqdX/6JNAAHkMfiqFWIY7f5vjpZd97nr6oWh4ujxN80vvEEQAeSx811dpCBodUk3cG5IF8ft77wQSxyKQz8NO2vNTx8jkADy2C4QVrQLOholPXU1rM4xiC8vfedD6h+APEhdid59JT11VbwyP5I4epxYefw3TJ87u5qHvWUJyYPUlbD5D6mpq3tX58YSR4+n1h75VwKKs7NNNXaXGZaHFkiEDOQU0CWmrnrrRyblh40/iQgqTvyMF/Syy/6fA/WhqcDXx6w8yohAjkCkDQx+5q3zRsTRGyD8XvO+vyawOCeO/u3JRb5O5uSR48aHrNO1UgYGTYoDgThT02vH+NkI+HoZkAe7ruS18Eq48ZGEOBCI9S/qUep5VeogZuRRRADiBNJGHAjEo1TVOI0gGwhkQnmwpl1eDaT7S1NBHAjE8xpH3CuSFNInlAczH4IE4uPMh6muqlEF8traF35OsHFSHP2U+ZqOLw8K5wavELowSNj9hYmY4zCDmgNhkDD1up3p1GuVr+0Y8qBwnsggYYkjUcmvHBl3ctw0X6ufeg+BpPJzGyb4MxVRBxlPHkycCztl6/J9c7XkcP/Ci1aIo/8WCMsUE+2oSqPNvEUdZER5MHGe3DVCWz+Rutq2G3eteiZ06yCvrM3UCfjG6xtpftBpS6+DjCMP2naTS2MVLf0013YpTbX17ritHF95os1GXuvTVLsRIo/RBMKq9uSo2PYKyfiXc6Sb46OuVM+aQ5fP35xvfvkvkcDYHYE2NHWIXKw4rjzYd5V8N1aR10c89l5357XBK8ToBxqbfibFLVYc+//I0GA6e7FsCSi2vj5UbcO118bAmZCFuc5LzQfWkcPQn8OixWcDRC1WnEQevD7Sq4WEWaeybBsavONt+zqpTHH4ynMfvtb8/HPIYtvPnysLOwPkwevDNokE0leWKGlMLc17KY2tHFl++r1Xm4eepP12c0mhax1/3i9WnFQevD6yqYcEWbxEsqx9SJIGEvnopVF1fEGnSq/lkQevD1vTWXmfax9qkaEtE+JZ8+Dyt3/7bOPoJQHzGlWPdqp5u1jRhDyY+7Bg3Xtaq07SeH2o7qnPNUNvCuFJtPeeWvv6P11sHtjnUWqqbHEhnMWKSciDqXPrUlqVpJcuJvH6UMN9vDJG39irXiMnG+VVF3dm6d1pVZ9vx/i8WNGUPHh92CuSoq07r9QLQ7XaSq1lmBaJqo18c/X4P9j6ItEvDGnC8PbAlLH/EBt3ra+P1HShvZjVzislC/W6UOvRfW2ztYbLF24+svKt/3xq9ZErWclEy6KoX6qRUFl4u1jRpDzy3PtwbhljtSeUcQrvgwKCSkGp7iglCnWASb0sqF9kP4B4eOns/x5dOd1Saa6zzaNzJlNdutDdE0XN8/oFixVNykMLJCQoe5HuijQV/T3dkebPPvkDVdhWclDwmnCTmcXZD750ZfZ9JZdj69/8Ry2AYVT1B4dIcPrJFBXkQeuuSMr1kwRgj1AvRgI6ixWzkgfFc0H8spnrHFig4O0DarkkgZzFipnJQwukRmCVw8XGQYKv46ialGpoIIhnXgcpSZdHjuK5LA7XzhKEHUa1TBO8WayYuTy0QAKCqhxuNG7bnDUgELuHGswkYLNY0Rp5MHkuj2fXHiYYO8jt71AkZ7GiffJg9kMY9y8+T0B2CDWHQ5BmsaJ18iB9RfoKSFeBn4sVU/lD6L6SxcvNGYIz3VXg+WLFtORB95UwSrVnCNIWo1bHEIxZrGi9PBgelDk8qPYpEagZBgQ/Fyum+ofpXUkEVyEsrn+WYG0Zav+YWlxJAGaxolPy0ALZILDK4fTaowRt2nLBw8WKWciD9l2mz4EpcnB8sWImxqL+IbD+cTkkgGeIOsBFkGWxovPyYP5DHuvNTzH/keE8B3UOFit6Iw9O18rju2sPEMyZ54DkyUuQR44CuixOrD5GUOe4E3gwSJj5oAkDhPI4Uj9DYGcQEMwTiah5bBFIAYHIKqAfunyeAE+BHByePLdmT0o3qJQIrLIEsv8yE+iIAwwVymW06g4RSJnASgcW0FkF9q9st25HPCtMEAggDohNQcyEOS28sJXvrx8k+BtoyUUc3PgQLw8EwgwIjCYOdlYhDuSBQBAIIA6w/qqg1fJAIAgEEAfYeY7WenkgEAQCiAPsu2PuhDwQCAIBxIE47IrJzsgDgSAQQByIA3kgEEAgiAMcFYeT8kAg8vjhm/eKHyRkAJAb5ciDVSbAJDriACtXjoiQBwKRx7X1j4s7Z7uvPoc4ZNFyQRzOy4N17qxzZzsusFYdeUwqEC4SCuHX6x/rHFsOOOQEPlFzSRzeyKPvImFEcJXD6bVHveyo4nSsOEIXY6438mClu0wuNg56U0hXhXFacemoQh7ZF9KpgwjqxHK9DkJhnMI48qAOAhkV0o/UzzgpjruuXiCYUt9AHhbWQWoEVznMNh7crBu4II39C0yMCyTwJb56LQ/SWIIHCi2fByFNRZoKeZDGAkvTWF9dOWVlNxVpKnFUfUhTiZVHn0RCgqscXl+fsqYbi24qkd1UJV9jqTh5aIEUu7QIrnJeIaXaM5mK4+43Q4IpRXHk4VExnZkQZkJ4bQCvDeQx9iuEWoigV8hDq0EqtQ1eG7w2kIecWggdWUK41LinM70wl4g4ppbmO3uv00klrJOqKC1mIo5bBZJnLkQW31o5biyVpeY27rzGQkNpe6kkvTaQBwV16ONG47aJptN7KSrmNsSlqPKS4ySyGC6RgFSWrFTWocXZkW9ukKISd3OjSHxEHnG7sqiHCOLl5syu9RBV12B1uri6RpmYiDzGrYdUCa6y9mQdWJhHGrTehsRA5IFEYOSrhU83H+4Ul0KK4QKlIbUYjjyQCEyOuk5ZUkFEB5MWgRVpAPIwJRFqIn5KY8fCqMp9IxFqGsiDL4LJwnpAi6/zqNdkrNXZag1Fl4jA6zSRlHUiyMMNkZT0J1eCsRu09OtxrFSF6vfXa7fbBGNnUlNV3+5rIA//UloVUlrWorYJGPvUqesiZT0LQJC2c0YjoJ6BPFx8jbD6xI5XhkovJjodrD7VdqnwGuGVgTzAZG2kzCbf1IVRiVvLSEAkJdJamVzvo5aBPLxOawXUR/wTBiLJ5IVR02lD0lLIQ+SLpEaNZGw2dOHbiRSFFkmFtt+J2mt5YSAP2GGzb0h6a9fXRVVL1+lPm7pGEuhPz7xKhm+zDahhIA+I/yop6TRMhCw2ZeH1Omy1uRWZfJSKCtlkizzA7Msk0MHUx9dJW4sy1OIUncfWL5OyTnNFHg/sVfS/k5cF8oCUhVLWATdyRCo9SVT137soXRQjDieW9CfzmkNSifpeFCVEgTzA7q6ufrH00l9RCutUen9OTf/ZPUGQhkhOKjmd9uqJJdQBO0phgHGj788K+wRRpAsKeYD/r5dJyPN1dC4dVpwAXg1C+T9tSZWZW+86vwAAAABJRU5ErkJggg==" alt="Centralcomm">
+      <span>Centralcomm · Mídia exterior digital</span>
+    </div>
+    <div>
+      Site do pDOOH Max: <a href="https://www.centralcomm.media/pdooh-max/" style="color:#A7F0C8">centralcomm.media/pdooh-max</a>
+    </div>
+  </div>
+</footer>
+
+<script src="https://cdn.jsdelivr.net/npm/html2canvas@1.4.1/dist/html2canvas.min.js" integrity="sha256-6H5VB5QyLldKH9oMFUmjxw2uWpPZETQXpCkBaDjquMs=" crossorigin="anonymous"></script>
+<script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js" integrity="sha256-20nQCchB9co0qIjJZRGuk2/Z9VM+kNiyxNV1lvTlZBo=" crossorigin=""></script>
+<script>
+(function(){
+  // ---------- dados (resumo estático do plano, sem endereços) ----------
+  const cidades = [
+    {nome:"São Paulo",        uf:"SP", telas:1748, pontos:714, freq:47.13, impactos:5199064, lat:-23.5505, lng:-46.6333},
+    {nome:"Porto Velho",      uf:"RO", telas:6,    pontos:1,   freq:1.04,  impactos:15096,   lat:-8.7612,  lng:-63.9004},
+    {nome:"Dourados",         uf:"MS", telas:1,    pontos:1,   freq:1.10,  impactos:13300,   lat:-22.2231, lng:-54.8120},
+    {nome:"Uberaba",          uf:"MG", telas:1,    pontos:1,   freq:1.06,  impactos:8112,    lat:-19.7483, lng:-47.9318},
+    {nome:"Rondonópolis",     uf:"MT", telas:4,    pontos:3,   freq:1.09,  impactos:5938,    lat:-16.4673, lng:-54.6372},
+    {nome:"Marabá",           uf:"PA", telas:3,    pontos:3,   freq:1.07,  impactos:5400,    lat:-5.3686,  lng:-49.1186},
+    {nome:"Barreiras",        uf:"BA", telas:1,    pontos:1,   freq:1.03,  impactos:1280,    lat:-12.1528, lng:-44.9900},
+    {nome:"Governador Valadares", uf:"MG", telas:1, pontos:1,   freq:1.03,  impactos:1200,    lat:-18.8511, lng:-41.9494}
+  ];
+  const semInventario = {nome:"Boa Vista", uf:"RR", lat:2.8235, lng:-60.6758};
+  const totalTelas = 1765, totalPontos = 725;
+
+  const categorias = [
+    ["Edifícios de Apartamentos e Condomínios",32,437,230,1.07],
+    ["Salões de Beleza",14,221,105,7.73],
+    ["Fast Food (QSR)",12,90,86,1.54],
+    ["Barbearia / Salão Masculino",8,71,60,12.43],
+    ["Lojas de Conveniência",7,67,51,1.04],
+    ["Ônibus",6,682,41,1.07],
+    ["Prédios Comerciais",5,51,37,1.05],
+    ["Galpão / Armazém",4,29,28,25.74],
+    ["Bares",2,17,17,1.04],
+    ["Refeições Casuais (Casual Dining)",2,14,14,1.09],
+    ["Supermercado",2,14,14,1.67],
+    ["Academias",2,33,11,14.30],
+    ["Hospital",1,5,5,1.10],
+    ["Escolas",1,4,4,1.09],
+    ["Shopping Center",0,7,3,1.03],
+    ["Consultórios Médicos",0,3,3,4.58],
+    ["Farmácias",0,3,3,1.08],
+    ["Loja de Conveniência (Posto)",0,3,3,1.01],
+    ["Recepção / Lobby",0,3,3,1.01],
+    ["Lobby",0,5,1,1.10],
+    ["Bancos",0,1,1,1.10],
+    ["Clínicas Veterinárias",0,1,1,1.04],
+    ["Governo",0,1,1,1.09],
+    ["Painéis Urbanos",0,1,1,1.10],
+    ["Salão Feminino",0,1,1,1.09],
+    ["Salão Unissex",0,1,1,1.10]
+  ];
+
+  const specs = [
+    ["1920×1080 · 16:9","Paisagem · Lead · FHD",268],
+    ["1080×1920 · 9:16","Retrato · Lead · FHD",414],
+    ["1280×720 · 16:9","Paisagem · Variante · HD",13],
+    ["720×1280 · 9:16","Retrato · Variante · HD",9],
+    ["240×480 · 1:2","Retrato · Variante · Compacto",29],
+    ["256×512 · 1:2","Retrato · Variante · Compacto",8],
+    ["312×624 · 1:2","Retrato · Variante · Compacto",4],
+    ["1280×960 · 4:3","Paisagem · Lead · HD",2],
+    ["246×492 · 1:2","Retrato · Variante · Compacto",2],
+    ["1080×607 · 16:9","Paisagem · Variante · SD",1],
+    ["720×480 · 3:2","Paisagem · Lead · SD",1],
+    ["320×230 · 32:23","Paisagem · Lead · Compacto",1],
+    ["384×768 · 1:2","Retrato · Lead · SD",1],
+    ["384×1920 · 1:5","Retrato · Lead · FHD",1],
+    ["208×1248 · 1:6","Retrato · Lead · SD",1]
+  ];
+
+  const fmt = n => n.toLocaleString("pt-BR");
+  const fmt2 = n => n.toLocaleString("pt-BR",{minimumFractionDigits:2, maximumFractionDigits:2});
+
+  // ---------- tabelas ----------
+  const maxTelas = Math.max(...cidades.map(c=>c.telas));
+  document.getElementById("tbl-cidades").innerHTML = cidades.map(c =>
+    `<tr><td>${c.nome} / ${c.uf}</td><td class="num">${fmt(c.telas)}</td><td class="num">${fmt(c.pontos)}</td><td class="num">${fmt2(c.freq)}</td>
+     <td><div class="barra ${c.nome==="São Paulo"?"":"ambar"}"><i style="width:${Math.max(2,(c.telas/maxTelas)*100).toFixed(1)}%"></i></div></td></tr>`
+  ).join("");
+
+  document.getElementById("tbl-pontos").innerHTML = cidades.map(c =>
+    `<tr><td>${c.nome}</td><td>${c.uf}</td><td class="num">${fmt(c.pontos)}</td><td class="num">${fmt(c.telas)}</td><td class="num">${fmt2(c.freq)}</td><td class="num">${fmt(c.impactos)}</td></tr>`
+  ).join("");
+
+  document.getElementById("tbl-impactos-cidade").innerHTML = cidades.slice().sort((a,b)=>b.impactos-a.impactos).map(c =>
+    `<tr><td>${c.nome}</td><td class="num">${fmt(c.impactos)}</td><td><div class="barra"><i style="width:${Math.max(1,c.impactos/5199064*100).toFixed(1)}%"></i></div></td></tr>`
+  ).join("");
+
+  document.getElementById("tbl-categorias").innerHTML = categorias.map(c =>
+    `<tr><td>${c[0]}</td><td class="num">${c[1]}%</td><td class="num">${fmt(c[2])}</td><td class="num">${fmt(c[3])}</td><td class="num">${fmt2(c[4])}</td></tr>`
+  ).join("");
+
+  document.getElementById("tbl-specs").innerHTML = specs.map(s =>
+    `<tr><td>${s[0]}</td><td>${s[1]}</td><td class="num">${fmt(s[2])}</td></tr>`
+  ).join("");
+
+  // ---------- mapa (opcional: só se o Leaflet carregar) ----------
+  let mapa = null;
+  if (window.L) {
+    mapa = L.map("mapa", {scrollWheelZoom:false}).setView([-15.5, -52], 4);
+    L.tileLayer("https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png", {
+      maxZoom:18, attribution:'&copy; OpenStreetMap contributors'
+    }).addTo(mapa);
+    const pontosPrincipais = {"BARREIRAS": {"total": 1, "principais": [["MAGALU - BARREIRAS - FILIAL: 853", "Lojas de Conveniência", 1]]}, "DOURADOS": {"total": 1, "principais": [["Painel Dourados", "Painéis Urbanos", 1]]}, "GOVERNADOR VALADARES": {"total": 1, "principais": [["MAGALU - GOVERNADOR VALADARES - ISRAEL PINHEIRO - FILIAL: 222", "Lojas de Conveniência", 1]]}, "MARABÁ": {"total": 3, "principais": [["MAGALU - Marabá ( Antonio Maia) - FILIAL: 1314", "Lojas de Conveniência", 1], ["MAGALU - Marabá ( Pioneira 2) - FILIAL: 1313", "Lojas de Conveniência", 1], ["MAGALU - Marabá (Shopping) - FILIAL: 1311", "Lojas de Conveniência", 1]]}, "PORTO VELHO": {"total": 1, "principais": [["Smart Fit Flodoaldo Pontes Pinto", "Academias", 6]]}, "RONDONÓPOLIS": {"total": 3, "principais": [["Edifício Green Club", "Edifícios de Apartamentos e Condomínios", 2], ["MAGALU - Rondonópolis (Vila Operária) - FILIAL: 1169", "Lojas de Conveniência", 1], ["MAGALU - Rondonópolis (Centro) - FILIAL: 1129", "Lojas de Conveniência", 1]]}, "SÃO PAULO": {"total": 714, "principais": [["Terminal de ônibus Carrão 256x512", "Ônibus", 40], ["Terminal de ônibus Tatuapé 256x512", "Ônibus", 39], ["Terminal de ônibus Pinheiros 256x512", "Ônibus", 38], ["Terminal de ônibus Santo Amaro 256x512", "Ônibus", 36], ["Terminal de ônibus Santana 256x512", "Ônibus", 32]]}, "UBERABA": {"total": 1, "principais": [["Turquesa Beleza & Bem Estar - Uberaba", "Salões de Beleza", 1]]}};
+    function popupCidade(c){
+      const info = pontosPrincipais[c.nome.toUpperCase()] || {principais: [], total: c.pontos};
+      const lista = info.principais.map(([nome, cat, telas]) =>
+        `<li style="margin:0 0 6px"><b>${nome}</b><br><span style="color:#64748B">${cat} · ${telas} ${telas>1?"telas":"tela"}</span></li>`).join("");
+      const mais = info.total > info.principais.length
+        ? `<p style="margin:6px 0 0;color:#64748B;font-size:12px">Mostrando ${info.principais.length} de ${info.total} pontos desta cidade.</p>` : "";
+      return `<div style="font-size:13px;line-height:1.4">
+        <b style="font-size:14px">${c.nome} / ${c.uf}</b><br>
+        ${fmt(c.telas)} telas · ${fmt(c.pontos)} pontos · Frequência ${fmt2(c.freq)} · Impactos ${fmt(c.impactos)}
+        <div style="margin-top:8px;font-weight:700;color:#1E4D4F">Principais pontos</div>
+        <ul style="padding-left:18px;margin:6px 0 0">${lista}</ul>${mais}</div>`;
+    }
+    cidades.forEach(c => {
+      const grande = c.telas >= 100;
+      const icone = L.divIcon({
+        className:"",
+        html:`<div class="pino ${grande?"":"pequeno"}">${fmt(c.telas)} tela${c.telas>1?"s":""}</div>`,
+        iconSize:null,iconAnchor:[0,0]
+      });
+      L.marker([c.lat,c.lng],{icon:icone})
+        .bindPopup(popupCidade(c), {maxWidth: 340})
+        .addTo(mapa);
+    });
+    L.marker([semInventario.lat,semInventario.lng],{icon:L.divIcon({className:"",html:'<div class="pino zero">Boa Vista · sem telas</div>',iconSize:null,iconAnchor:[0,0]})})
+      .bindPopup("Praça solicitada no briefing, sem inventário neste plano.")
+      .addTo(mapa);
+    mapa.fitBounds(L.latLngBounds(cidades.map(c=>[c.lat,c.lng]).concat([[semInventario.lat,semInventario.lng]])), {padding:[60,60], maxZoom:5});
+  } else {
+    document.getElementById("mapa").innerHTML = '<p style="padding:20px;color:var(--muted)">Mapa indisponível sem conexão com o serviço de mapas.</p>';
+  }
+
+  // ---------- abas ----------
+  const botoes = document.querySelectorAll("nav.abas button");
+  function mostrar(aba){
+    botoes.forEach(b => b.classList.toggle("ativa", b.dataset.aba===aba));
+    document.getElementById("aba-plano").classList.toggle("ativo", aba==="plano");
+    document.getElementById("aba-deck").classList.toggle("ativo", aba==="deck");
+    if(aba==="plano" && mapa) setTimeout(()=>mapa.invalidateSize(),50);
+    window.scrollTo({top:0,behavior:"smooth"});
+  }
+  botoes.forEach(b => b.addEventListener("click", ()=>mostrar(b.dataset.aba)));
+  document.querySelectorAll("[data-ir]").forEach(b => b.addEventListener("click", ()=>mostrar(b.dataset.ir)));
+
+  // ---------- apresentação comercial (todos os slides em sequência) ----------
+  const slides = [
+    {kicker:"Capa", titulo:"Estratégia de Impacto pDOOH para InDrive", corpo:`<p>Proposta de mídia programática em tela digital, com cobertura qualificada e ativação complementar de dados móveis.</p>
+      <div class="numeros"><div><b>30 dias</b><span>Duração da campanha</span></div><div><b>R$ 167.000</b><span>Valor total contratado</span></div><div><b>725</b><span>Pontos estratégicos</span></div><div><b>1.765</b><span>Inventário digital</span></div></div>`},
+    {kicker:"Recap do briefing", titulo:"Resumo executivo", corpo:`<p>Direcionadores de campanha, escopo geográfico e premissas de investimento.</p>
+      <ul><li><b>Período:</b> 30 dias, de 01/12/2026 a 30/12/2026</li><li><b>Investimento:</b> R$ 167.000,00</li><li><b>Locais:</b> 725 pontos</li>
+      <li><b>Praças prioritárias:</b> Barreiras, Boa Vista, Dourados, Governador Valadares, Marabá, Porto Velho, Rondonópolis, São Paulo e Uberaba</li></ul>`},
+    {kicker:"Racional estratégico", titulo:"Presença qualificada em uma malha digital de alto valor", corpo:`<p>A proposta foi desenhada para posicionar a marca em contextos de atenção qualificada, frequência controlada e capilaridade urbana.</p>
+      <div class="cartao-lista" style="margin-top:14px"><div class="item"><h3>Presença</h3><p>Onde a marca aparece, com contexto e atenção qualificada.</p></div><div class="item"><h3>Cobertura</h3><p>Pontos e telas que sustentam a campanha no território escolhido.</p></div><div class="item"><h3>Recorrência</h3><p>Com que frequência a mensagem volta ao mesmo público.</p></div></div>`},
+    {kicker:"Arquitetura da campanha", titulo:"Onde a campanha está", corpo:`<div class="numeros"><div><b>725</b><span>Pontos</span></div><div><b>1.765</b><span>Telas</span></div><div><b>5.249.390</b><span>Impactos</span></div><div><b>R$ 167.000</b><span>Valor contratado</span></div></div>
+      <p><b>São Paulo</b> concentra 99% dos impactos (5.199.064). As demais praças somam cerca de 50 mil impactos. Principais categorias: Ônibus (45%), Academias (32%), Shopping Center (9%) e Fast Food (4%).</p>`},
+    {kicker:"Números da campanha", titulo:"Resultados projetados", corpo:`<div class="numeros"><div><b>5.249.390</b><span>Impactos totais</span></div><div><b>R$ 31,81</b><span>CPM</span></div><div><b>357.857</b><span>Impressões mobile</span></div><div><b>102.245</b><span>IDs compilados</span></div></div>
+      <p style="font-size:13px;color:var(--muted)">Valores estimados, sujeitos a variações. Investimento líquido e bruto, quando o plano pede os dois.</p>`},
+    {kicker:"Comparativo", titulo:"pDOOH Max × roteiro convencional", corpo:`<p>Mesma verba de mídia (R$ 167.000) comparada com a compra de semana cheia do inventário, sem a lógica pDOOH Max.</p>
+      <ul><li><b>Pontos:</b> 725 com a pDOOH Max, contra 133 no convencional (5,4×)</li><li><b>Telas:</b> 1.765 com a pDOOH Max, contra 134 no convencional (13,2×)</li><li><b>CPM:</b> R$ 31,81 com a pDOOH Max, contra R$ 56,70 no convencional (78,25% mais caro)</li></ul>
+      <table style="width:100%;border-collapse:collapse;font-size:14px;margin-top:12px"><thead><tr><th style="text-align:left;padding:8px;border-bottom:1px solid var(--borda)">Com R$ 167.000</th><th style="text-align:right;padding:8px;border-bottom:1px solid var(--borda)">pDOOH Max</th><th style="text-align:right;padding:8px;border-bottom:1px solid var(--borda)">Convencional</th></tr></thead>
+      <tbody><tr><td style="padding:8px;border-bottom:1px solid var(--borda)">Pontos · telas</td><td style="text-align:right;padding:8px;border-bottom:1px solid var(--borda)">725 · 1.765</td><td style="text-align:right;padding:8px;border-bottom:1px solid var(--borda)">133 · 134</td></tr>
+      <tr><td style="padding:8px;border-bottom:1px solid var(--borda)">CPM</td><td style="text-align:right;padding:8px;border-bottom:1px solid var(--borda)">R$ 31,81</td><td style="text-align:right;padding:8px;border-bottom:1px solid var(--borda)">R$ 56,70</td></tr>
+      <tr><td style="padding:8px">Investimento para o mesmo inventário</td><td style="text-align:right;padding:8px">R$ 167.000,00</td><td style="text-align:right;padding:8px">R$ 6.459.435,91</td></tr></tbody></table>
+      <p style="font-size:12px;color:var(--muted)">Simulação de 35 dias, conforme a plataforma pDOOH Max.</p>`},
+    {kicker:"Serviço de valor agregado", titulo:"Sync Mobile: geolocalização para ampliar o alcance digital", corpo:`<p>Combinamos a exposição em pDOOH com uma geocerca de captura de 100 m para reforço em mobile, ampliando lembrança e precisão de retargeting após o contato com a tela.</p>
+      <div class="numeros"><div><b>119.286</b><span>Alcance estimado</span></div><div><b>1,92</b><span>Frequência</span></div><div><b>Incluso</b><span>Sem custo adicional</span></div></div>`},
+    {kicker:"Cobertura geral", titulo:"Mapa de cobertura", corpo:`<p>Veja a aba “Plano Operacional” para o mapa interativo com as cidades, telas e pontos do plano.</p>`},
+    {kicker:"Termos operacionais", titulo:"Condições da proposta", corpo:`<ul><li><b>Reserva de telas:</b> não há reserva prévia; a disponibilidade é confirmada na compra.</li><li><b>Indisponibilidade:</b> até 20% do inventário é realocado para telas equivalentes, mantendo impactos totais.</li><li><b>Materiais:</b> envio com 96 horas de antecedência.</li><li><b>Checking:</b> amostral, ao final da campanha.</li></ul>`},
+    {kicker:"Transparência e comprovação", titulo:"Visibilidade sobre a exibição", corpo:`<ul><li><b>Proof of Play:</b> relatórios auditáveis gerados pelo player de cada tela.</li><li><b>Métricas em tempo real:</b> impactos, frequência e locais atualizados durante a campanha.</li><li><b>Brand safety:</b> inventário premium curado.</li><li><b>LGPD:</b> dados de audiência anonimizados e agregados.</li></ul>`},
+    {kicker:"Diferenciais", titulo:"Nossos diferenciais para InDrive", corpo:`<p>Mais do que telas, uma estratégia de conexão real com o consumidor.</p>
+      <div class="cartao-lista" style="margin-top:14px"><div class="item"><h3>Planejamento data-driven</h3><p>Decisões baseadas em dados de mobilidade e consumo.</p></div><div class="item"><h3>Curadoria de inventário</h3><p>Ativos e contextos de alto valor para atenção e adequação de marca.</p></div><div class="item"><h3>Estratégia ondulada</h3><p>Alternância entre cobertura ampla e frequência local.</p></div><div class="item"><h3>Suporte ágil</h3><p>Relatórios claros e realocação operacional quando necessário.</p></div></div>`}
+  ];
+  const lista = document.getElementById("deck-lista");
+  lista.innerHTML = slides.map((s,i) =>
+    `<article class="slide" data-slide="${i+1}">
+       <div class="slide-topo"><span>Slide ${i+1} de ${slides.length}</span><button class="btn copiar" type="button">Copiar texto</button></div>
+       <div class="kicker">${s.kicker}</div>
+       <h2>${s.titulo}</h2>
+       ${s.corpo}
+     </article>`).join("");
+  lista.addEventListener("click", e => {
+    const b = e.target.closest(".copiar");
+    if (!b) return;
+    const art = b.closest(".slide");
+    const texto = art.innerText.replace(/^Slide .*\n?/, "").replace(/Copiar texto\n?/, "").trim();
+    const marcar = ok => { b.textContent = ok ? "Copiado" : "Não copiou, selecione o texto"; setTimeout(()=>b.textContent="Copiar texto", 1800); };
+    if (navigator.clipboard && navigator.clipboard.writeText) {
+      navigator.clipboard.writeText(texto).then(()=>marcar(true), ()=>marcar(false));
+    } else { marcar(false); }
+  });
+
+  // ---------- copiar ----------
+  function feedback(botao, ok, msgOk, msgErro){
+    const original = botao.dataset.rotulo || botao.textContent;
+    botao.dataset.rotulo = original;
+    botao.textContent = ok ? msgOk : msgErro;
+    setTimeout(()=>{ botao.textContent = original; }, 2200);
+  }
+  document.getElementById("copiar-tudo").addEventListener("click", function(){
+    const textos = [...document.querySelectorAll("#deck-lista .slide")].map(art => {
+      const clone = art.cloneNode(true);
+      clone.querySelectorAll(".copiar").forEach(b => b.remove());
+      return clone.innerText.replace(/\n{3,}/g, "\n\n").trim();
+    });
+    const texto = textos.join("\n\n----------------------------------------\n\n");
+    if (navigator.clipboard && navigator.clipboard.writeText) {
+      navigator.clipboard.writeText(texto).then(
+        ()=>feedback(this, true, "Texto copiado", ""),
+        ()=>feedback(this, false, "", "Não foi possível copiar"));
+    } else {
+      feedback(this, false, "", "Copie manualmente");
+    }
+  });
+
+  document.getElementById("copiar-mapa").addEventListener("click", async function(){
+    const botao = this;
+    const alvo = document.getElementById("mapa");
+    if (typeof html2canvas !== "function") { feedback(botao, false, "", "Mapa indisponível"); return; }
+    botao.disabled = true;
+    try {
+      const canvas = await html2canvas(alvo, {useCORS: true, backgroundColor: null, scale: 2, logging: false});
+      const blob = await new Promise(r => canvas.toBlob(r, "image/png"));
+      let copiado = false;
+      if (blob && navigator.clipboard && window.ClipboardItem) {
+        try { await navigator.clipboard.write([new ClipboardItem({"image/png": blob})]); copiado = true; } catch (e) { copiado = false; }
+      }
+      if (copiado) { feedback(botao, true, "Imagem copiada", ""); }
+      else {
+        const a = document.createElement("a");
+        a.href = URL.createObjectURL(blob); a.download = "mapa-plano-indrive.png";
+        document.body.appendChild(a); a.click(); a.remove();
+        feedback(botao, false, "", "Imagem baixada");
+      }
+    } catch (e) {
+      feedback(botao, false, "", "Não foi possível gerar a imagem");
+    } finally {
+      botao.disabled = false;
+    }
+  });
+})();
+</script>
+</body>
+</html>

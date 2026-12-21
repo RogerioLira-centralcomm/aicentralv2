@@ -1,0 +1,231 @@
+{
+  "flow_id": "0d6716e9-694c-4797-be0f-5c28ca3eb101",
+  "name": "Rede Batista de Educação — Matrículas 2027 abertas",
+  "draft_revision": 25,
+  "draft_config": {
+    "edges": [
+      {
+        "id": "96cbd004-b974-4c80-a204-079acbbdbdc6",
+        "to": "765572fb-d5c6-4274-ac98-7aa67363d7b1",
+        "from": "be7b726f-3b20-4056-a646-4c7cd829ea45",
+        "label": "Chega por",
+        "variant": "planned"
+      },
+      {
+        "id": "bf8306b9-a7d7-48ce-85f1-33d7ec2c2c4a",
+        "to": "765572fb-d5c6-4274-ac98-7aa67363d7b1",
+        "from": "c3b3cb33-b8fe-45a0-8b6c-f683ebf7b8bc",
+        "label": "Chega por",
+        "variant": "planned"
+      },
+      {
+        "id": "54b58aba-8a31-44e7-8568-036f1f037004",
+        "to": "be12a98c-d527-4f42-8165-02df09617fb5",
+        "from": "765572fb-d5c6-4274-ac98-7aa67363d7b1",
+        "label": "Próximo",
+        "origin": "manual",
+        "variant": "direct"
+      },
+      {
+        "id": "eb301faa-6e6a-42c2-a8b4-c219ebc64934",
+        "to": "46747b31-da84-4662-b429-985138fe3dce",
+        "from": "765572fb-d5c6-4274-ac98-7aa67363d7b1",
+        "label": "Próximo",
+        "origin": "manual",
+        "variant": "direct"
+      },
+      {
+        "id": "6edfa66b-41eb-4dd8-9e59-37a8bdd6dc96",
+        "to": "2c6a8a65-7c76-4a60-a817-8c2afeaedb1f",
+        "from": "be12a98c-d527-4f42-8165-02df09617fb5",
+        "label": "Próximo",
+        "origin": "manual",
+        "variant": "direct"
+      },
+      {
+        "id": "854b4cac-6a62-48fd-a67c-046c16488f44",
+        "to": "765572fb-d5c6-4274-ac98-7aa67363d7b1",
+        "from": "2e0a3f01-f786-476c-9c12-05fb4cd7cb49",
+        "label": "Próximo",
+        "origin": "auto",
+        "to_port": "left-in",
+        "variant": "planned",
+        "from_port": "right-out"
+      },
+      {
+        "id": "f858006b-c1c1-485d-a6d6-f617ae272f2b",
+        "to": "765572fb-d5c6-4274-ac98-7aa67363d7b1",
+        "from": "810836e4-d306-4925-a96e-4b99ac448e13",
+        "label": "Próximo",
+        "origin": "auto",
+        "to_port": "left-in",
+        "variant": "planned",
+        "from_port": "right-out"
+      },
+      {
+        "id": "cc0001e9-d83a-4e3b-821d-54ee3ec17234",
+        "to": "cad3c999-779b-4f69-8858-c4064c367ab7",
+        "from": "2c6a8a65-7c76-4a60-a817-8c2afeaedb1f",
+        "label": "Próximo",
+        "origin": "manual",
+        "to_port": "left-in",
+        "variant": "direct",
+        "from_port": "right-out"
+      }
+    ],
+    "nodes": [
+      {
+        "x": -280,
+        "y": -440,
+        "id": "be7b726f-3b20-4056-a646-4c7cd829ea45",
+        "kind": "traffic.organic_search",
+        "path": "/",
+        "type": "source",
+        "stage": "source",
+        "title": "Busca orgânica",
+        "origin": "probe",
+        "source": "organic",
+        "description": "Origem comum a qualquer site.",
+        "manuallyEdited": true
+      },
+      {
+        "x": -280,
+        "y": -240,
+        "id": "c3b3cb33-b8fe-45a0-8b6c-f683ebf7b8bc",
+        "kind": "traffic.direct",
+        "path": "/",
+        "type": "source",
+        "stage": "source",
+        "title": "Acesso direto",
+        "origin": "probe",
+        "source": "direct",
+        "description": "Origem comum a qualquer site.",
+        "manuallyEdited": true
+      },
+      {
+        "x": 40,
+        "y": -400,
+        "id": "765572fb-d5c6-4274-ac98-7aa67363d7b1",
+        "kind": "page.generic",
+        "path": "/",
+        "type": "page",
+        "stage": "entry",
+        "title": "Página inicial",
+        "origin": "probe",
+        "isEntry": true,
+        "manuallyEdited": true
+      },
+      {
+        "x": 400,
+        "y": -260,
+        "id": "be12a98c-d527-4f42-8165-02df09617fb5",
+        "host": "redebatista.com",
+        "kind": "page.generic",
+        "path": "/unidades",
+        "type": "page",
+        "stage": "exploration",
+        "title": "Unidades | Rede Batista de Educação",
+        "fields": [],
+        "origin": "manual",
+        "status": "planned",
+        "pageType": "other",
+        "manuallyEdited": true
+      },
+      {
+        "x": 400,
+        "y": 20,
+        "id": "46747b31-da84-4662-b429-985138fe3dce",
+        "host": "redebatista.com",
+        "kind": "page.generic",
+        "path": "/uniforme",
+        "type": "page",
+        "stage": "exploration",
+        "title": "Uniforme | Rede Batista de Educação",
+        "fields": [],
+        "origin": "manual",
+        "status": "planned",
+        "pageType": "other",
+        "manuallyEdited": true
+      },
+      {
+        "x": 840,
+        "y": -440,
+        "id": "2c6a8a65-7c76-4a60-a817-8c2afeaedb1f",
+        "host": "redebatista.com",
+        "kind": "page.form",
+        "path": "/p/fale-conosco",
+        "type": "form",
+        "stage": "intent",
+        "title": "Fale Conosco - Rede Batista de Educação",
+        "fields": [
+          {
+            "name": "nome",
+            "label": "Nome",
+            "required": true
+          },
+          {
+            "name": "email",
+            "label": "E-mail",
+            "required": true
+          }
+        ],
+        "origin": "manual",
+        "status": "planned",
+        "pageType": "other",
+        "manuallyEdited": true
+      },
+      {
+        "x": -280,
+        "y": -80,
+        "id": "2e0a3f01-f786-476c-9c12-05fb4cd7cb49",
+        "kind": "traffic.direct",
+        "type": "source",
+        "stage": "source",
+        "title": "Origem de tráfego",
+        "fields": [],
+        "origin": "manual",
+        "source": "google",
+        "manuallyEdited": true
+      },
+      {
+        "x": 1420,
+        "y": -180,
+        "id": "cad3c999-779b-4f69-8858-c4064c367ab7",
+        "kind": "conversion.generic",
+        "type": "conversion",
+        "stage": "conversion",
+        "title": "Conversão",
+        "fields": [],
+        "origin": "manual",
+        "status": "planned",
+        "pageType": "other",
+        "manuallyEdited": true
+      },
+      {
+        "x": -280,
+        "y": -580,
+        "id": "810836e4-d306-4925-a96e-4b99ac448e13",
+        "kind": "traffic.direct",
+        "type": "source",
+        "media": {
+          "utm": {
+            "campaign": "rede-batista-de-educacao-matriculas-2027-abertas"
+          }
+        },
+        "stage": "source",
+        "title": "Origem de tráfego",
+        "fields": [],
+        "origin": "manual",
+        "source": "google",
+        "manuallyEdited": true
+      }
+    ],
+    "groups": [],
+    "settings": {
+      "publication_note": ""
+    },
+    "site_kind": "institucional",
+    "schema_version": 3,
+    "blueprintGoalConfirmed": true
+  }
+}

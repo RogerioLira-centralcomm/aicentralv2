@@ -1,0 +1,256 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<title>Hub de mídia Centralcomm: mapa de telas para vídeos</title>
+<style>
+  @page { size: A4 landscape; margin: 0; }
+  * { box-sizing: border-box; }
+  :root { --y:#fcb600; --g:#24ce7b; --gd:#1d6b4f; --ink:#0d171a; --mut:#5d6675; --line:#e3e7ec; --soft:#f4f7f6; }
+  body { margin:0; font-family: -apple-system, "Inter", "Helvetica Neue", Arial, sans-serif; color:var(--ink); font-size:9.6pt; line-height:1.38; }
+  .page { width:297mm; height:210mm; padding:11mm 13mm 9mm; page-break-after:always; position:relative; overflow:hidden; }
+  .page:last-child { page-break-after:auto; }
+  header.top { display:flex; justify-content:space-between; align-items:baseline; border-bottom:2px solid var(--ink); padding-bottom:2.5mm; margin-bottom:4.5mm; }
+  header.top h1 { font-size:17pt; margin:0; letter-spacing:-.01em; }
+  header.top .kicker { font-size:8pt; text-transform:uppercase; letter-spacing:.1em; color:var(--gd); font-weight:700; }
+  .num { font-size:8pt; color:var(--mut); }
+  .grid { display:grid; gap:4.5mm; }
+  .g2 { grid-template-columns:1fr 1fr; }
+  .g3 { grid-template-columns:1fr 1fr 1fr; }
+  .g12 { grid-template-columns:1.25fr 1fr; }
+  figure { margin:0; }
+  figure img { width:100%; display:block; border:1px solid var(--line); border-radius:2mm; }
+  figcaption { margin-top:1.6mm; font-size:8.6pt; }
+  figcaption b { display:block; font-size:9.6pt; }
+  figcaption code, .url { font-family: ui-monospace, Menlo, monospace; font-size:7.6pt; color:var(--gd); }
+  h2 { font-size:11pt; margin:0 0 1.5mm; }
+  h3 { font-size:9.6pt; margin:2.5mm 0 1mm; color:var(--gd); }
+  ul { margin:0; padding-left:4.5mm; }
+  li { margin:.4mm 0; }
+  .box { background:var(--soft); border-radius:2mm; padding:3.5mm 4mm; }
+  .tag { display:inline-block; font-size:7.4pt; font-weight:700; padding:.5mm 2mm; border-radius:5mm; background:#e3f8ee; color:var(--gd); margin-right:1mm; }
+  .scene { border-left:3px solid var(--y); padding-left:3mm; margin:1.5mm 0; font-size:8.8pt; }
+  footer { position:absolute; bottom:5mm; left:13mm; right:13mm; display:flex; justify-content:space-between; font-size:7.4pt; color:var(--mut); }
+  /* capa */
+  .cover-hero { display:grid; grid-template-columns: 1fr 1.35fr; gap:7mm; align-items:start; }
+  .cover-title { font-size:24pt; line-height:1.05; letter-spacing:-.02em; margin:0 0 3mm; }
+  .cover-title span { color:var(--gd); }
+  .lead { font-size:10pt; margin:0 0 1mm; color:#2b3540; }
+  .dots { display:flex; gap:1.4mm; margin-bottom:2.5mm; }
+  .dots i { width:5mm; height:5mm; border-radius:50%; display:block; }
+  table { border-collapse:collapse; width:100%; font-size:8.4pt; }
+  th, td { text-align:left; padding:1.3mm 1.8mm; border-bottom:1px solid var(--line); vertical-align:top; }
+  th { font-size:7.4pt; text-transform:uppercase; letter-spacing:.06em; color:var(--mut); }
+  .small { font-size:8pt; color:var(--mut); }
+</style>
+</head>
+<body>
+
+<!-- 1. CAPA + MAPA -->
+<section class="page">
+  <div class="dots"><i style="background:var(--y)"></i><i style="background:var(--g)"></i><i style="background:var(--ink)"></i></div>
+  <div class="cover-hero">
+    <div>
+      <div class="kicker" style="font-size:8pt;text-transform:uppercase;letter-spacing:.1em;color:var(--gd);font-weight:700">Material de apoio para produção de vídeos</div>
+      <h1 class="cover-title">Hub de mídia<br><span>Centralcomm</span></h1>
+      <p class="lead">A área do cliente (“seu hub de mídia na Centralcomm”) reúne o que o anunciante precisa para pedir, acompanhar e conhecer a mídia: briefings, campanhas no ar, relatórios, PIs e um catálogo de estratégias, canais e formatos.</p>
+      <h3>Mapa do menu lateral</h3>
+      <table>
+        <tr><th>Grupo</th><th>Páginas</th></tr>
+        <tr><td><b>Início</b></td><td>Painel geral: campanhas, operação ao vivo, PIs, últimas atualizações</td></tr>
+        <tr><td><b>Planejar</b></td><td>Briefing (cotação por arquivo, repetir PI antigo, montar planejamento)</td></tr>
+        <tr><td><b>Acompanhar</b></td><td>PIs · Campanhas · Relatórios</td></tr>
+        <tr><td><b>Descobrir</b></td><td>Estratégias · Canais · Formatos · Formatos interativos · Audiências · Portais</td></tr>
+        <tr><td><b>Fixos</b></td><td>Busca de PIs (⌘K), botão “Enviar briefing”, notificações, card “Seu executivo” com WhatsApp, Equipe, vídeos “Conheça o hub”</td></tr>
+      </table>
+    </div>
+    <figure>
+      <img src="img/inicio.jpg" style="height:100mm;object-fit:cover;object-position:top left">
+      <figcaption><b>Início</b> <code>/</code> · Faixa de alerta (“Em otimização”), cards Campanhas (entrega % e ritmo), Operação ao vivo (campanhas no ar, PIs ativos, entrega média, plataformas), PIs com barra de entrega, “Últimas atualizações” e o convite “Conheça o seu hub de mídia”.</figcaption>
+    </figure>
+  </div>
+  <div class="grid g2" style="margin-top:2.5mm">
+    <div class="box">
+      <h2>Os 8 vídeos previstos (já com espaço no hub)</h2>
+      <table>
+        <tr><th>#</th><th>Vídeo</th><th>Mensagem</th></tr>
+        <tr><td>1</td><td><b>Conheça o seu hub de mídia</b></td><td>Passeio: onde ver campanhas, pedir algo novo e falar com o executivo</td></tr>
+        <tr><td>2</td><td><b>Briefings, campanhas, relatórios e PIs</b></td><td>Enviar briefing, acompanhar no ar, abrir relatórios, consultar PIs</td></tr>
+        <tr><td>3–8</td><td><b>Descobrir</b>: Estratégias, Canais, Formatos, Interativos, Audiências, Portais</td><td>Um vídeo curto por seção do catálogo</td></tr>
+      </table>
+      <p class="small" style="margin:1.5mm 0 0">Os IDs do YouTube ficam em <code>aicentralv2/area_cliente/videos.py</code>; hoje todos apontam para um vídeo modelo.</p>
+    </div>
+    <div class="box">
+      <h2>Como gravar sem dado real</h2>
+      <ul>
+        <li><b>Modo demonstração</b>: na conta Centralcomm (cliente 174) o hub mostra PIs e campanhas fictícios (DEMO-001 a DEMO-005). Nada é lido nem gravado no banco; envios de PI, cotação e briefing são simulados.</li>
+        <li>Capturas deste PDF: viewport 1440×900, tema claro, servidor <span class="url">clientes.localhost:5052</span>.</li>
+        <li>Marca: amarelo <b>#FCB600</b>, verde <b>#24CE7B</b>, verde escuro dos botões, tinta <b>#0D171A</b>. Logo “CC” amarelo + verde.</li>
+        <li>Tom: direto, em 2ª pessoa (“seu hub”, “seu executivo”), sem jargão.</li>
+      </ul>
+    </div>
+  </div>
+  <footer><span>Hub de mídia Centralcomm · mapa de telas para vídeos</span><span>1 / 6</span></footer>
+</section>
+
+<!-- 2. PLANEJAR -->
+<section class="page">
+  <header class="top"><div><div class="kicker">Planejar</div><h1>Briefing: três caminhos para pedir mídia</h1></div><span class="num">Vídeo 2 · e base do vídeo 1</span></header>
+  <div class="grid g12">
+    <figure>
+      <img src="img/briefing.jpg" style="height:72mm;object-fit:cover;object-position:top left">
+      <figcaption><b>Novo briefing</b> <code>/briefing</code> · Três cartões de entrada: “Tenho arquivos para cotar” (retorno em até 24 h), “Quero repetir um PI antigo” (você só revisa), “Quero montar um planejamento” (cerca de 5 minutos). Abaixo, “Últimos briefings” com status “Enviado · em análise” e link “Ver todos os briefings”.</figcaption>
+    </figure>
+    <div>
+      <h2>O que mostrar</h2>
+      <div class="scene"><b>Cena 1.</b> Clique em “Enviar briefing” no topo (contador mostra quantos estão em análise).</div>
+      <div class="scene"><b>Cena 2.</b> Escolha do caminho: os três cartões lado a lado.</div>
+      <div class="scene"><b>Cena 3.</b> Planejamento: objetivo em ícones, KPI com metas rápidas, e o medidor “Qualidade do briefing” subindo de 0 a 100 conforme o checklist é preenchido.</div>
+      <div class="scene"><b>Cena 4.</b> Cotação: arrasta o arquivo, o hub lê e mostra o que entendeu; o executivo responde em até 24 h.</div>
+      <div class="scene"><b>Cena 5.</b> Final: briefing aparece na lista como “em análise” (há uma tela de celebração ao concluir).</div>
+      <h3>Campos do planejamento</h3>
+      <p class="small" style="margin:0">Cliente, nome da campanha, confidencial, objetivo (Marca conhecida, Vídeo visto, Visitas ao site, Leads, Vendas online, Instalações de app, Visitas à loja, Lançamento ou data), KPI e meta, texto livre, público, praças, início e fim, verba ou faixa, canais e formatos (podem vir do Descobrir), situação das peças.</p>
+    </div>
+  </div>
+  <div class="grid g2" style="margin-top:4mm">
+    <figure>
+      <img src="img/planejamento.jpg" style="height:48mm;object-fit:cover;object-position:top left">
+      <figcaption><b>Montar um planejamento</b> <code>/briefing/planejamento</code> · Tudo numa página; painel lateral “Qualidade do briefing” (ex.: 14/100) com checklist.</figcaption>
+    </figure>
+    <figure>
+      <img src="img/cotacao.jpg" style="height:48mm;object-fit:cover;object-position:top left">
+      <figcaption><b>Tenho arquivos para cotar</b> <code>/briefing/cotacao</code> · Área de soltar arquivos (PDF, PNG/JPG, XLSX/CSV, até 20 MB, 5 por vez) e 3 passos: anexe, confira o que entendemos, executivo retorna em até 24 h.</figcaption>
+    </figure>
+  </div>
+  <footer><span>Hub de mídia Centralcomm · mapa de telas para vídeos</span><span>2 / 6</span></footer>
+</section>
+
+<!-- 3. ACOMPANHAR -->
+<section class="page">
+  <header class="top"><div><div class="kicker">Acompanhar</div><h1>Campanhas, relatórios e PIs</h1></div><span class="num">Vídeo 2</span></header>
+  <figure>
+    <img src="img/campanhas.jpg" style="height:85mm;object-fit:cover;object-position:top">
+    <figcaption><b>Campanhas</b> <code>/campanhas</code> · Abas Em andamento, Aguardando criativos, Paradas, Finalizadas; filtro por plataforma. Cada linha: PI, campanha e formato, agência, plataforma (YouTube, Google Ads, Meta Ads, DV360), entrega alcançado/meta com marcador da meta do período, ritmo (Em otimização, No ritmo, Adiantada) e dias restantes.</figcaption>
+  </figure>
+  <div class="grid g2" style="margin-top:3.5mm">
+    <figure>
+      <img src="img/relatorios.jpg" style="height:46mm;object-fit:cover;object-position:top">
+      <figcaption><b>Relatórios</b> <code>/relatorios</code> · Por PI: agência, ícones das plataformas, situação, entrega %, período e dias restantes, status do relatório.</figcaption>
+    </figure>
+    <figure>
+      <img src="img/pis.jpg" style="height:46mm;object-fit:cover;object-position:top">
+      <figcaption><b>PIs</b> <code>/pis</code> · Em andamento e Finalizados; etapa, período, valor líquido, notas fiscais emitidas e pagas; botão “Enviar um PI”.</figcaption>
+    </figure>
+  </div>
+  <footer><span>Hub de mídia Centralcomm · mapa de telas para vídeos</span><span>3 / 6</span></footer>
+</section>
+
+<!-- 4. PI DETALHE -->
+<section class="page">
+  <header class="top"><div><div class="kicker">Acompanhar</div><h1>Dentro de um PI, envio de PI e equipe</h1></div><span class="num">Vídeos 1 e 2</span></header>
+  <div class="grid g12">
+    <figure>
+      <img src="img/pi_detalhe.jpg" style="height:84mm;object-fit:cover;object-position:top left">
+      <figcaption><b>Detalhe do PI</b> <code>/pis/&lt;id&gt;</code> · Linha de etapas (Em aprovação → Em configuração → Em andamento → Em faturamento → Finalizado), valor líquido, faturado e pago, cartões por plataforma, “Resultado por campanha” com projeção ao fim e comparação com a média, “Comparado aos seus PIs”, “Linha do tempo”, notas fiscais. Botões “Relatório” e “Visão 360°”.</figcaption>
+    </figure>
+    <div>
+      <h2>Momento forte para vídeo</h2>
+      <div class="scene">A linha de etapas avançando até “Em andamento” e as barras de entrega por campanha enchendo; a projeção (ex.: 132%) é o gancho de “você sabe antes de acabar”.</div>
+      <div class="scene">A “Linha do tempo” conta a história do PI: aprovado, campanhas configuradas, materiais recebidos, campanha no ar, nota fiscal emitida.</div>
+      <figure style="margin-top:3mm">
+        <img src="img/pi_enviar.jpg" style="height:52mm;object-fit:cover;object-position:top left">
+        <figcaption><b>Enviar um PI</b> <code>/pis/enviar</code> · Solta o PDF, o hub lê em cerca de 1 minuto, mostra campanha, período, plataformas e praças, e o executivo confere.</figcaption>
+      </figure>
+    </div>
+  </div>
+  <div class="grid g2" style="margin-top:3.5mm">
+    <figure>
+      <img src="img/equipe.jpg" style="height:40mm;object-fit:cover;object-position:top">
+      <figcaption><b>Equipe</b> <code>/equipe</code> · Quem do cliente e da agência acessa o hub, e o “Time Centralcomm” com o executivo e botão de WhatsApp.</figcaption>
+    </figure>
+    <div class="box">
+      <h2>Elementos que aparecem em toda tela</h2>
+      <ul>
+        <li><b>Busca</b> “Buscar PIs por código ou título” (⌘K).</li>
+        <li><b>Enviar briefing</b>, botão verde com contador.</li>
+        <li><b>Seu executivo</b> no rodapé do menu, com atalho de WhatsApp.</li>
+        <li>Menu lateral recolhível (abre em ícones ou expandido).</li>
+        <li>Status em “pílulas” coloridas: verde (no ritmo, ativo), laranja (em otimização, abaixo da média), cinza (finalizado).</li>
+      </ul>
+    </div>
+  </div>
+  <footer><span>Hub de mídia Centralcomm · mapa de telas para vídeos</span><span>4 / 6</span></footer>
+</section>
+
+<!-- 5. DESCOBRIR I -->
+<section class="page">
+  <header class="top"><div><div class="kicker">Descobrir</div><h1>Estratégias e canais</h1></div><span class="num">Vídeos 3 e 4</span></header>
+  <div class="grid g2">
+    <figure>
+      <img src="img/estrategias.jpg" style="height:70mm;object-fit:cover;object-position:top left">
+      <figcaption><b>Estratégias</b> <code>/descobrir/estrategias</code> · Filtros por objetivo (Reconhecimento de marca, Lançamento, Consideração e tráfego, Geração de leads, Vendas online, Vendas no WhatsApp, Visitas à loja…). Cartões ilustrados com logos dos canais, faixa “A partir de R$ 10 mil”, etiquetas (Remarketing, Lista de clientes) e botão “+” para levar ao briefing.</figcaption>
+    </figure>
+    <figure>
+      <img src="img/estrategia_detalhe.jpg" style="height:70mm;object-fit:cover;object-position:top left">
+      <figcaption><b>Ficha da estratégia</b> <code>/descobrir/estrategias/&lt;nome&gt;</code> · Verba, duração, público, peças; “Incluir no briefing” e “Ver verba por canal” (simulação); ilustração principal e criativos modelo; link público para compartilhar sem login; “Como o público percorre a estratégia”.</figcaption>
+    </figure>
+  </div>
+  <div class="grid g12" style="margin-top:3.5mm">
+    <figure>
+      <img src="img/canais.jpg" style="height:50mm;object-fit:cover;object-position:top">
+      <figcaption><b>Canais</b> <code>/descobrir/canais</code> · Filtros DOOH, Dados, Interativos, Mobilidade, Programática, Sociais, Streaming. Cartões com foto, alcance (ex.: “+60M usuários BR”) e “Incluir no briefing” (vira “No briefing” quando escolhido).</figcaption>
+    </figure>
+    <div class="box">
+      <h2>Ideia de roteiro</h2>
+      <div class="scene">Cliente filtra pelo objetivo → abre uma estratégia → vê a jornada do público → clica “Incluir no briefing”.</div>
+      <div class="scene">Em Canais, marca 2 ou 3 canais; o selo muda para “No briefing”. Ao abrir o briefing, eles já estão lá.</div>
+      <div class="scene">Fechamento: “Do catálogo ao pedido em poucos cliques”.</div>
+      <p class="small">São 28 estratégias. As ilustrações são geradas por IA e trazem a etiqueta “Ilustração”.</p>
+    </div>
+  </div>
+  <footer><span>Hub de mídia Centralcomm · mapa de telas para vídeos</span><span>5 / 6</span></footer>
+</section>
+
+<!-- 6. DESCOBRIR II -->
+<section class="page">
+  <header class="top"><div><div class="kicker">Descobrir</div><h1>Formatos, interativos, audiências e portais</h1></div><span class="num">Vídeos 5 a 8</span></header>
+  <div class="grid g3">
+    <figure>
+      <img src="img/formatos.jpg">
+      <figcaption><b>Formatos</b> <code>/descobrir/formatos</code> · Por plataforma (Programática IAB, Google Ads, Meta Ads, LinkedIn Ads, SBT, CNN Brasil, G1…). Cada formato mostra o tamanho desenhado (728×90, 300×250…) e para que serve.</figcaption>
+    </figure>
+    <figure>
+      <img src="img/interativos.jpg">
+      <figcaption><b>Formatos interativos</b> <code>/descobrir/interativos</code> · Por finalidade (Descoberta de produto, Experiência de marca, Gamificação, Narrativa…): Cube, Cards, Carrousel, Drag2Reveal, Hotspots, ImageFX, Swatches, Tiles, com prévia.</figcaption>
+    </figure>
+    <figure>
+      <img src="img/audiencias.jpg">
+      <figcaption><b>Audiências</b> <code>/descobrir/audiencias</code> · Por setor (Entretenimento, Consumo e Varejo, B2B, Finanças, Mobilidade, Saúde, Educação). Cada público com fonte de dados, tamanho e perfil.</figcaption>
+    </figure>
+  </div>
+  <div class="grid g3" style="margin-top:3.5mm">
+    <figure>
+      <img src="img/portais.jpg">
+      <figcaption><b>Portais</b> <code>/descobrir/portais</code> · G1, UOL, O Globo, Folha, Estadão, CNN Brasil, R7, Metrópoles e outros, filtrados por tema e região.</figcaption>
+    </figure>
+    <figure>
+      <img src="img/conhecer.jpg">
+      <figcaption><b>Conheça o seu hub</b> <code>/conhecer</code> · Onde os vídeos vão morar: player, resumo, navegação “Próximo vídeo” e menu com os 8 vídeos.</figcaption>
+    </figure>
+    <div class="box">
+      <h2>Para cada vídeo do Descobrir</h2>
+      <ul>
+        <li>Abrir na seção, mostrar os filtros no topo.</li>
+        <li>Rolar a grade de cartões (fotos e prévias ajudam o ritmo).</li>
+        <li>Clicar “Incluir no briefing” num item.</li>
+        <li>Duração sugerida: 30 a 60 s.</li>
+      </ul>
+      <h3>Endereço base</h3>
+      <p class="small" style="margin:0">Produção: host de clientes. Local: <span class="url">clientes.localhost:5052</span>, conta Centralcomm em modo demo.</p>
+    </div>
+  </div>
+  <footer><span>Hub de mídia Centralcomm · mapa de telas para vídeos</span><span>6 / 6</span></footer>
+</section>
+
+</body>
+</html>

@@ -74,6 +74,31 @@
       ],
       "port": 5052,
       "url": "http://clientes.localhost:5052"
+    },
+    {
+      "name": "site-centralcomm",
+      "runtimeExecutable": "php",
+      "runtimeArgs": [
+        "-S",
+        "127.0.0.1:8797",
+        "-t",
+        "/Users/apololira/PhpstormProjects/centralcomm/www"
+      ],
+      "port": 8797
+    },
+    {
+      "name": "brainstorm-midia",
+      "runtimeExecutable": "python3",
+      "runtimeArgs": [
+        "-m",
+        "http.server",
+        "8811",
+        "--bind",
+        "127.0.0.1",
+        "--directory",
+        "brainstorm-midia"
+      ],
+      "port": 8811
     }
   ]
 }

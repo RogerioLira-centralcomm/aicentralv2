@@ -1,0 +1,446 @@
+{% extends "apresentacoes/base.html" %}
+{# Mídia kit 2027 (institucional + mídia kit). Plano: docs/plans/midia-kit-institucional-2027.md
+   Fonte: "Centralcomm Agosto 2026.pptx". Números dos cases conferidos no PPTX; onde ele trazia "mil" a mais
+   (ex.: "+26.000 mil cliques"), vale o número sem o "mil". Números sem confirmação ficaram de fora. #}
+{% macro ico(nome) %}<svg class="ico" aria-hidden="true"><use href="#i-{{ nome }}"/></svg>{% endmacro %}
+{% macro logo(nome, alt) %}<img src="{{ asset('centralcomm/logos/' ~ nome ~ '.webp') }}" alt="{{ alt }}" loading="lazy">{% endmacro %}
+{% set ex = deck.executivo %}
+
+{% block head %}
+  <link rel="preload" href="{{ asset('centralcomm/abertura-poster.jpg') }}" as="image">
+{% endblock %}
+
+{% block telas %}
+
+{# 1 · Abertura #}
+<section class="tela escura abertura" id="abertura" data-tela="abertura" data-nome="Abertura" data-limite="40">
+  <video class="fundo-video" data-fundo autoplay muted loop playsinline preload="metadata"
+         poster="{{ asset('centralcomm/abertura-poster.jpg') }}" aria-hidden="true" tabindex="-1">
+    <source src="{{ asset('centralcomm/abertura.mp4') }}" type="video/mp4">
+  </video>
+  <div class="conteudo">
+    <p class="selo" data-revela>Centralcomm · Mídia kit 2027</p>
+    <h1 class="titulo" data-palavras>Mídias complexas. <em>Resultados reais.</em></h1>
+    <div class="colunas">
+      <p data-revela style="--atraso:.5s">Adtech de mídia com tecnologia e operação, há 15 anos.</p>
+      <p data-revela style="--atraso:.6s">Do briefing à execução, em mais de 50 canais premium.</p>
+      <p class="destaque" data-revela style="--atraso:.7s">Audiência. Contexto. Escala. Impacto.</p>
+    </div>
+    <div class="rodape-abertura" data-revela style="--atraso:.9s">
+      <div class="acoes">
+        <a class="botao" href="#numeros">Começar {{ ico('seta-dir') }}</a>
+        <a class="botao vazado" href="#fecho">{{ ico('conversa') }} Falar com a gente</a>
+      </div>
+      <span class="role nota">Role para começar</span>
+    </div>
+  </div>
+</section>
+
+{# 2 · Números · marco 15 #}
+<section class="tela escura" id="numeros" data-tela="numeros" data-nome="Números" data-marco="15" data-limite="40">
+  <div class="conteudo">
+    <p class="selo" data-revela>{{ ico('grafico') }} Quem somos</p>
+    <h2 class="titulo medio" data-palavras>Mídia de alta complexidade, <em>em escala.</em></h2>
+    <div class="grade-numeros">
+      <div class="numero" data-revela style="--atraso:.2s">
+        <span class="valor"><span data-conta="270">270</span><small>+</small></span>
+        <span class="rotulo">{{ ico('pessoas') }}clientes em 2025</span>
+      </div>
+      <div class="numero" data-revela style="--atraso:.3s">
+        <span class="valor"><span data-conta="15">15</span><small>anos</small></span>
+        <span class="rotulo">{{ ico('calendario') }}de experiência</span>
+      </div>
+      <div class="numero" data-revela style="--atraso:.4s">
+        <span class="valor"><small>+</small><span data-conta="50">50</span></span>
+        <span class="rotulo">{{ ico('apps') }}canais premium</span>
+      </div>
+      <div class="numero" data-revela style="--atraso:.5s">
+        <span class="valor"><small>+</small><span data-conta="1000">1.000</span></span>
+        <span class="rotulo">{{ ico('alvo') }}audiências curadas</span>
+      </div>
+    </div>
+    <div class="matriz" data-revela style="--atraso:.3s">
+      <div class="pontos" data-pontos="97" role="img" aria-label="97 de 100 pontos acesos: 97% das metas batidas"></div>
+      <p><b>97%</b> das metas batidas, com mais de 50 especialistas na equipe.</p>
+    </div>
+  </div>
+</section>
+
+{# 3 · Como operamos (fecho informativo: ciclo que desce) #}
+<section class="tela clara informativo" id="operamos" data-tela="como-operamos" data-nome="Como operamos" data-limite="40">
+  <div class="conteudo dupla">
+    <div>
+      <p class="selo" data-revela>Como operamos</p>
+      <h2 class="titulo" data-palavras>Da estratégia à próxima <em>decisão.</em></h2>
+      <ul class="lista" data-revela style="--atraso:.4s">
+        <li>{{ ico('alvo') }}<span><b>Planejar:</b> audiência, contexto, canais e KPIs.</span></li>
+        <li>{{ ico('camadas') }}<span><b>Operar:</b> ativação, pacing e otimização.</span></li>
+        <li>{{ ico('grafico') }}<span><b>Aprender:</b> mensuração, atribuição e insights.</span></li>
+      </ul>
+    </div>
+    <div class="fluxo" role="img" aria-label="Planejar, operar e aprender levam à próxima decisão, que melhora o plano seguinte.">
+      <p class="etiqueta nota" aria-hidden="true">{{ ico('atualiza') }} Operação contínua</p>
+      <div class="no" style="--atraso:.1s" aria-hidden="true">{{ ico('alvo') }}Planejar</div>
+      <div class="no" style="--atraso:.2s" aria-hidden="true">{{ ico('camadas') }}Operar</div>
+      <div class="no" style="--atraso:.3s" aria-hidden="true">{{ ico('grafico') }}Aprender</div>
+      <svg class="ligacoes" viewBox="0 0 300 70" preserveAspectRatio="none" aria-hidden="true">
+        <path pathLength="1" d="M50 0 C50 40 150 30 150 70"/>
+        <path pathLength="1" d="M150 0 L150 70"/>
+        <path pathLength="1" d="M250 0 C250 40 150 30 150 70"/>
+      </svg>
+      <div class="no meio-no" style="--atraso:.9s" aria-hidden="true">Próxima decisão</div>
+      <span class="desce" style="--atraso:1.2s" aria-hidden="true"></span>
+      <div class="no fim" style="--atraso:1.4s" aria-hidden="true">Resultado medido, plano melhor</div>
+    </div>
+  </div>
+</section>
+
+{# 4 · Canais (a rolagem desce, os cartões andam de lado) #}
+<section class="tela clara horizontal" id="canais" data-tela="canais" data-nome="Canais" data-horizontal>
+  <div class="fixo">
+    <div class="cabeca">
+      <div>
+        <p class="selo" data-revela>Uma estratégia</p>
+        <h2 class="titulo medio" data-palavras>Múltiplos <em>ambientes.</em></h2>
+      </div>
+      <div class="setas" aria-label="Navegar entre os canais">
+        <span class="contador" aria-live="polite">1 de 6</span>
+        <button class="seta" type="button" data-seta="-1" aria-label="Anterior">{{ ico('seta-esq') }}</button>
+        <button class="seta" type="button" data-seta="1" aria-label="Próximo">{{ ico('seta-dir') }}</button>
+      </div>
+    </div>
+    <div class="trilho">
+      <article class="cartao canal" data-tela="ctv">
+        <figure><img src="{{ asset('centralcomm/canal-ctv.webp') }}" alt="Sala com TV mostrando a Netflix" loading="lazy"></figure>
+        <div class="corpo">
+          <h3>{{ ico('tv') }}CTV / Streaming</h3>
+          <p>Grandes histórias em grandes telas, com segmentação digital.</p>
+          <ul class="chips"><li>Alcance</li><li>Segmentação</li><li>Métricas</li></ul>
+          <div class="plataformas-logos">{{ logo('netflix','Netflix') }}{{ logo('disney','Disney+') }}{{ logo('globoplay','Globoplay') }}{{ logo('hbo-max','HBO Max') }}{{ logo('samsung-tv-plus','Samsung TV Plus') }}{{ logo('pluto-tv','Pluto TV') }}{{ logo('roku','Roku') }}</div>
+        </div>
+      </article>
+      <article class="cartao canal" data-tela="audio">
+        <figure><img src="{{ asset('centralcomm/canal-audio.webp') }}" alt="Mulher de fones ouvindo um anúncio em áudio no celular" loading="lazy"></figure>
+        <div class="corpo">
+          <h3>{{ ico('fone') }}Áudio</h3>
+          <p class="forte"><b>95%</b>de taxa de conclusão, sem skip.</p>
+          <ul class="chips"><li>Streaming</li><li>Podcasts</li><li>Rádios digitais</li></ul>
+          <div class="plataformas-logos">{{ logo('spotify','Spotify') }}{{ logo('deezer','Deezer') }}{{ logo('pandora','Pandora') }}{{ logo('podcasts','Podcasts') }}</div>
+        </div>
+      </article>
+      <article class="cartao canal" data-tela="portais">
+        <figure><img src="{{ asset('centralcomm/canal-portais.webp') }}" alt="Notebook com o portal g1 aberto" loading="lazy"></figure>
+        <div class="corpo">
+          <h3>{{ ico('jornal') }}Portais premium</h3>
+          <p>Contexto editorial e alta credibilidade para a marca.</p>
+          <ul class="chips"><li>Grande audiência</li><li>Temas</li><li>Mensuração</li></ul>
+          <div class="plataformas-logos">{{ logo('g1','g1') }}{{ logo('uol','UOL') }}{{ logo('r7','R7') }}{{ logo('cnn-brasil','CNN Brasil') }}{{ logo('espn','ESPN') }}{{ logo('sbt','SBT') }}</div>
+        </div>
+      </article>
+      <article class="cartao canal" data-tela="performance">
+        <figure><img src="{{ asset('centralcomm/canal-performance.webp') }}" alt="Celular com anúncios em redes sociais" loading="lazy"></figure>
+        <div class="corpo">
+          <h3>{{ ico('grafico') }}Performance</h3>
+          <p>Alcance massivo e segmentado nas redes de maior impacto.</p>
+          <ul class="chips"><li>ROAS previsível</li><li>Brand safety</li><li>Escala</li></ul>
+          <div class="plataformas-logos">{{ logo('meta','Meta') }}{{ logo('google-ads','Google Ads') }}{{ logo('tiktok','TikTok') }}{{ logo('linkedin','LinkedIn') }}{{ logo('x','X') }}</div>
+        </div>
+      </article>
+      <article class="cartao canal" data-tela="geofencing">
+        <figure><img src="{{ asset('centralcomm/canal-geofencing.webp') }}" alt="Celular com notificação de oferta a 2 km da loja" loading="lazy"></figure>
+        <div class="corpo">
+          <h3>{{ ico('pino') }}Geofencing</h3>
+          <p>A mensagem certa para quem está perto da sua loja.</p>
+          <ul class="chips"><li>Tempo real</li><li>Raio definido</li><li>Intenção de compra</li></ul>
+          <div class="plataformas-logos">{{ logo('logan','Logan') }}</div>
+        </div>
+      </article>
+      <article class="cartao canal" data-tela="pdooh">
+        <figure><img src="{{ asset('centralcomm/canal-pdooh.webp') }}" alt="Painel digital de rua com anúncio" loading="lazy"></figure>
+        <div class="corpo">
+          <h3>{{ ico('placa') }}pDOOH</h3>
+          <p>Mídia externa digital, comprada por dados e contexto.</p>
+          <ul class="chips"><li>Mundo real</li><li>Praças</li><li>Horários</li></ul>
+          <div class="plataformas-logos">{{ logo('eletromidia','Eletromidia') }}{{ logo('neooh','NEOOH') }}{{ logo('rzk','RZK Digital') }}{{ logo('helloo','helloo') }}</div>
+        </div>
+      </article>
+    </div>
+    <p class="rodape-fixo fonte">Plataformas com que operamos hoje. Toque nas setas ou use ← →.</p>
+  </div>
+</section>
+
+{# 5 · Portais premium: parede de logos #}
+<section class="tela clara portais" id="portais" data-tela="portais" data-nome="Portais premium">
+  <div class="conteudo dupla">
+    <div>
+      <p class="selo" data-revela>{{ ico('jornal') }} Portais premium</p>
+      <h2 class="titulo medio" data-palavras>Presença nos principais portais do <em>Brasil.</em></h2>
+      <p class="apoio" data-revela style="--atraso:.4s">Ambientes editoriais de alta credibilidade, com audiência engajada.</p>
+    </div>
+    <ul class="logos" aria-label="Portais">
+      {% for nome, alt in [('g1','g1'),('uol','UOL'),('exame','Exame'),('infomoney','InfoMoney'),('r7','R7'),('editora-globo','Editora Globo'),('o-tempo','O Tempo'),('ig','iG'),('teads','Teads'),('olx','OLX'),('folha','Folha'),('terra','Terra')] %}
+      <li style="--i:{{ loop.index0 }}"><img src="{{ asset('centralcomm/portais/' ~ nome ~ '.webp') }}" alt="{{ alt }}" loading="lazy"></li>
+      {% endfor %}
+    </ul>
+  </div>
+</section>
+
+{# 6 · Formatos interativos (celulares que andam de lado) · marco 40 #}
+<section class="tela escura horizontal formatos" id="formatos" data-tela="formatos" data-nome="Formatos interativos" data-horizontal>
+  <div class="fixo" data-marco="40">
+    <div class="cabeca">
+      <div>
+        <p class="selo" data-revela>{{ ico('toque') }} Formatos interativos</p>
+        <h2 class="titulo medio" data-palavras>Mais interação. <em>Mais resultado.</em></h2>
+      </div>
+      <div class="numeros-curtos" data-revela style="--atraso:.4s">
+        <div><b>2–5x</b><span>mais engajamento</span></div>
+        <div><b>+30%</b><span>na intenção de compra</span></div>
+      </div>
+      <div class="setas" aria-label="Navegar entre os formatos">
+        <span class="contador" aria-live="polite">1 de 10</span>
+        <button class="seta" type="button" data-seta="-1" aria-label="Anterior">{{ ico('seta-esq') }}</button>
+        <button class="seta" type="button" data-seta="1" aria-label="Próximo">{{ ico('seta-dir') }}</button>
+      </div>
+    </div>
+    <div class="trilho">
+      {% for arq, nome, frase in [
+        ('arraste', 'Arraste e descubra', 'Revela produto ou cenário.'),
+        ('quiz', 'Quiz', 'Gera dados qualificados.'),
+        ('roleta', 'Roleta', 'Prêmios e ofertas.'),
+        ('360', '360° imersivo', 'Explore ambientes.'),
+        ('mini-game', 'Mini-game', 'Mais tempo com a marca.'),
+        ('video', 'Vídeo interativo', 'Clique, assista, explore.'),
+        ('carrossel', 'Carrossel', 'Vários produtos num anúncio.'),
+        ('formulario', 'Formulário', 'Leads sem sair do portal.'),
+        ('enquete', 'Enquete', 'Opinião do público em tempo real.'),
+        ('realidade-aumentada', 'Realidade aumentada', 'O produto na sua casa.')] %}
+      <article class="cartao formato" data-tela="formato-{{ arq }}" style="--i:{{ loop.index0 }}">
+        <div class="moldura"><img src="{{ asset('centralcomm/formatos/' ~ arq ~ '.webp') }}" alt="Celular com exemplo do formato {{ nome }}" loading="lazy"></div>
+        <h3>{{ ico('toque') }}{{ nome }}</h3>
+        <p>{{ frase }}</p>
+      </article>
+      {% endfor %}
+    </div>
+    <p class="rodape-fixo fonte">Exemplos ilustrativos dos formatos.</p>
+  </div>
+</section>
+
+{# 7 · Audiências: Footprint ID #}
+<section class="tela clara" id="audiencias" data-tela="audiencias" data-nome="Audiências" data-limite="40">
+  <div class="conteudo dupla">
+    <div>
+      <p class="selo" data-revela>{{ ico('pessoas') }} Footprint ID</p>
+      <h2 class="titulo medio" data-palavras>Online e offline, na mesma <em>pessoa.</em></h2>
+      <ul class="ficha dupla-col" data-revela style="--atraso:.3s">
+        <li>{{ ico('pessoas') }}<span>Demográfica<small>Idade, renda, escolaridade</small></span></li>
+        <li>{{ ico('alvo') }}<span>Comportamental<small>Hábitos e intenção de compra</small></span></li>
+        <li>{{ ico('pino') }}<span>Geográfica<small>Cidade, bairro, geofencing</small></span></li>
+        <li>{{ ico('celular') }}<span>Contextual<small>Device e momento do dia</small></span></li>
+      </ul>
+      <div class="grade-numeros dois">
+        <div class="numero" data-revela style="--atraso:.5s"><span class="valor"><span data-conta="500">500</span><small>+</small></span><span class="rotulo">segmentos</span></div>
+        <div class="numero" data-revela style="--atraso:.6s"><span class="valor"><span data-conta="150">150</span><small>M+</small></span><span class="rotulo">de alcance potencial</span></div>
+      </div>
+    </div>
+    <figure class="orbita" role="img" aria-label="A mesma pessoa no centro, ligada a sinais online (celular, TV conectada, portais) e offline (loja, rua, bairro).">
+      <svg viewBox="0 0 480 480" aria-hidden="true">
+        <circle class="anel" cx="240" cy="240" r="210"/>
+        <circle class="anel forte" cx="240" cy="240" r="140"/>
+        <circle class="anel" cx="240" cy="240" r="80"/>
+        <circle class="pulso" cx="240" cy="240" r="46"/>
+        <g class="gira">
+          {% for x, y, icone in [(240,100,'celular'),(361,310,'tv'),(119,310,'jornal')] %}
+          <g class="no-orb on"><circle cx="{{ x }}" cy="{{ y }}" r="26"/><use href="#i-{{ icone }}" x="{{ x-12 }}" y="{{ y-12 }}" width="24" height="24"/></g>
+          {% endfor %}
+        </g>
+        <g class="gira lento">
+          {% for x, y, icone in [(450,240,'loja'),(135,58,'placa'),(135,422,'pino')] %}
+          <g class="no-orb off"><circle cx="{{ x }}" cy="{{ y }}" r="24"/><use href="#i-{{ icone }}" x="{{ x-11 }}" y="{{ y-11 }}" width="22" height="22"/></g>
+          {% endfor %}
+        </g>
+        <circle class="centro" cx="240" cy="240" r="46"/>
+        <use class="centro-ico" href="#i-pessoas" x="218" y="218" width="44" height="44"/>
+      </svg>
+      <p class="legenda"><span><i style="background:#0f8a52"></i>Sinais online</span><span><i style="background:#d9a31a"></i>Sinais offline</span></p>
+    </figure>
+  </div>
+</section>
+
+{# 9 · Setores (fundo preso) #}
+<section class="tela escura com-fundo" id="setores" data-tela="setores" data-nome="Setores">
+  <div class="fundo-fixo" aria-hidden="true"><img src="{{ asset('centralcomm/setores.webp') }}" alt="" loading="lazy"></div>
+  <div class="conteudo">
+    <p class="selo" data-revela>{{ ico('predio') }} Para cada mercado</p>
+    <h2 class="titulo medio" data-palavras>A mesma operação, ajustada ao seu <em>setor.</em></h2>
+    <ul class="ficha" data-revela style="--atraso:.3s">
+      <li>{{ ico('banco') }}<span>Finanças<small>Bancos, cooperativas, fintechs</small></span></li>
+      <li>{{ ico('predio') }}<span>Imobiliário<small>Incorporadoras e construtoras</small></span></li>
+      <li>{{ ico('escudo') }}<span>Governo<small>Federal, estados, prefeituras</small></span></li>
+      <li>{{ ico('mais') }}<span>+10 setores<small>Dados e canais por desafio</small></span></li>
+    </ul>
+  </div>
+</section>
+
+{# 10 · Cases (anda de lado) · marco 75 #}
+<section class="tela clara horizontal" id="cases" data-tela="cases" data-nome="Cases" data-horizontal>
+  <div class="fixo" data-marco="75">
+    <div class="cabeca">
+      <div>
+        <p class="selo" data-revela>Seis cases</p>
+        <h2 class="titulo medio" data-palavras>Resultados que já <em>entregamos.</em></h2>
+      </div>
+      <div class="setas" aria-label="Navegar entre os cases">
+        <span class="contador" aria-live="polite">1 de 6</span>
+        <button class="seta" type="button" data-seta="-1" aria-label="Anterior">{{ ico('seta-esq') }}</button>
+        <button class="seta" type="button" data-seta="1" aria-label="Próximo">{{ ico('seta-dir') }}</button>
+      </div>
+    </div>
+    <div class="trilho">
+      <article class="cartao case" data-tela="case-fiemg">
+        <figure class="peca"><img src="{{ asset('centralcomm/case-fiemg.webp') }}" alt="Evento Minascon da FIEMG" loading="lazy"></figure>
+        <div class="corpo">
+          <p class="marcas">{{ ico('tv') }}FIEMG · Netflix</p>
+          <p class="grande"><span data-conta="95.7" data-decimais="1">95,7</span>%<small>de visualizações completas</small></p>
+          <p class="licao">{{ ico('check') }}Netflix por acordo direto.</p>
+          <p class="rodape fonte">810.904 impactos e 775.381 vídeos completos em Minas Gerais.</p>
+        </div>
+      </article>
+      <article class="cartao case" data-tela="case-mercantil">
+        <figure class="peca"><img src="{{ asset('centralcomm/case-mercantil.webp') }}" alt="Fachada de agência do Banco Mercantil" loading="lazy"></figure>
+        <div class="corpo">
+          <p class="marcas">{{ ico('banco') }}Banco Mercantil · programática</p>
+          <p class="grande"><span data-conta="8.1" data-decimais="1">8,1</span> mi<small>impressões em campanha full funnel</small></p>
+          <p class="licao">{{ ico('fone') }}994 mil escutas completas.</p>
+          <p class="rodape fonte">295 mil vídeos completos e 26 mil cliques. Público 50+.</p>
+        </div>
+      </article>
+      <article class="cartao case" data-tela="case-cfc">
+        <figure class="peca inteira"><img src="{{ asset('centralcomm/case-cfc.webp') }}" alt="Anúncio em áudio do CFC no Spotify" loading="lazy"></figure>
+        <div class="corpo">
+          <p class="marcas">{{ ico('fone') }}CFC · Spotify</p>
+          <p class="grande"><span data-conta="435342">435.342</span><small>escutas completas, acima da meta</small></p>
+          <p class="licao">{{ ico('alvo') }}Contadores, em 19 dias.</p>
+          <p class="rodape fonte">Meta de 416.667 escutas. Mais de 600 mil impactos.</p>
+        </div>
+      </article>
+      <article class="cartao case" data-tela="case-sicoob">
+        <figure class="peca alto"><img src="{{ asset('centralcomm/case-sicoob.webp') }}" alt="Peça do Sicoob com dupla sertaneja" loading="lazy"></figure>
+        <div class="corpo">
+          <p class="marcas">{{ ico('banco') }}Sicoob · programática</p>
+          <p class="grande"><span data-conta="5.6" data-decimais="1">5,6</span> mi<small>impressões no Brasil todo</small></p>
+          <p class="licao">{{ ico('celular') }}Famosos e mobile first.</p>
+          <p class="rodape fonte">913 mil views. Público com interesse em investimentos.</p>
+        </div>
+      </article>
+      <article class="cartao case" data-tela="case-pbh">
+        <figure class="peca"><img src="{{ asset('centralcomm/case-pbh.webp') }}" alt="Peça da Prefeitura de Belo Horizonte contra a dengue" loading="lazy"></figure>
+        <div class="corpo">
+          <p class="marcas">{{ ico('escudo') }}Prefeitura de BH · Meta, TikTok, YouTube</p>
+          <p class="grande"><span data-conta="2.4" data-decimais="1">2,4</span> mi<small>impactos no Meta, em 11 dias</small></p>
+          <p class="licao">{{ ico('pino') }}Multitela numa cidade.</p>
+          <p class="rodape fonte">177,6 mil views no YouTube e 63,3 mil no TikTok.</p>
+        </div>
+      </article>
+      <article class="cartao case" data-tela="case-cemig">
+        <figure class="peca"><img src="{{ asset('centralcomm/case-cemig.webp') }}" alt="Peça da CEMIG com usina e tanques de hidrogênio" loading="lazy"></figure>
+        <div class="corpo">
+          <p class="marcas">{{ ico('jornal') }}CEMIG · portais de agro</p>
+          <p class="grande"><span data-conta="4.6" data-decimais="1">4,6</span> mi<small>impressões para produtores rurais</small></p>
+          <p class="licao">{{ ico('pino') }}Whitelist e geolocalização em MG.</p>
+          <p class="rodape fonte">Programa de Eficiência Energética, motores mono e trifásicos.</p>
+        </div>
+      </article>
+    </div>
+    <p class="rodape-fixo fonte">Dados de entrega das campanhas operadas pela Centralcomm.</p>
+  </div>
+</section>
+
+{# 11 · Plataforma Cadu #}
+<section class="tela escura" id="cadu" data-tela="cadu" data-nome="Plataforma Cadu">
+  <div class="conteudo dupla">
+    <div>
+      <p class="selo" data-revela>{{ ico('ia') }} Solução exclusiva</p>
+      <h2 class="titulo medio" data-palavras>Cadu: horas de operação em <em>minutos.</em></h2>
+      <ul class="itens" data-revela style="--atraso:.4s">
+        <li>{{ ico('ia') }}Assistente de IA para planejar</li>
+        <li>{{ ico('pessoas') }}Audiências reais, recomendadas</li>
+        <li>{{ ico('raio') }}Briefing e cotação instantâneos</li>
+        <li>{{ ico('grafico') }}Dashboards em tempo real</li>
+      </ul>
+    </div>
+    <figure class="midia">
+      <video data-fundo autoplay muted loop playsinline preload="metadata" poster="{{ asset('centralcomm/cadu-poster.jpg') }}" aria-label="O Cadu monta audiências a partir de uma conversa">
+        <source src="{{ asset('centralcomm/cadu.mp4') }}" type="video/mp4">
+      </video>
+    </figure>
+  </div>
+</section>
+
+{# 11b · Relatórios e Área do Cliente (painel animado, sem dados de cliente) #}
+<section class="tela clara" id="relatorios" data-tela="relatorios" data-nome="Relatórios" data-limite="40">
+  <div class="conteudo dupla">
+    <div>
+      <p class="selo" data-revela>{{ ico('olho') }} Transparência</p>
+      <h2 class="titulo medio" data-palavras>Sua mídia acompanhada em <em>tempo real.</em></h2>
+      <ul class="itens" data-revela style="--atraso:.4s">
+        <li>{{ ico('camadas') }}<span><b>Área do Cliente:</b> PI, briefing e materiais num só lugar.</span></li>
+        <li>{{ ico('grafico') }}<span><b>Reports:</b> resultados ao vivo, por canal.</span></li>
+        <li>{{ ico('alvo') }}<span><b>Super Tag:</b> visitas, leitura e conversões no site.</span></li>
+      </ul>
+    </div>
+    <figure class="painel" role="img" aria-label="Painel ilustrativo do Reports: indicadores, gráfico de entrega e etapas da campanha.">
+      <div class="barra-topo" aria-hidden="true"><i></i><i></i><i></i>
+        <span class="abas"><span class="ativa">Campanhas</span><span>Super Tag</span><span>Arquivos</span></span>
+        <span class="ao-vivo">Ao vivo</span>
+      </div>
+      <div class="corpo-painel" aria-hidden="true">
+        <div class="kpis">
+          <div class="kpi"><span>Impressões</span><b><span data-conta="4.6" data-decimais="1">4,6</span> mi</b></div>
+          <div class="kpi"><span>Views completas</span><b><span data-conta="95.7" data-decimais="1">95,7</span>%</b></div>
+          <div class="kpi"><span>Conversões</span><b><span data-conta="1284">1.284</span></b></div>
+        </div>
+        <div class="grafico">
+          <svg viewBox="0 0 300 100" preserveAspectRatio="none">
+            <line class="guia" x1="0" y1="25" x2="300" y2="25"/><line class="guia" x1="0" y1="50" x2="300" y2="50"/><line class="guia" x1="0" y1="75" x2="300" y2="75"/>
+            <path class="area" d="M0 88 C30 80 45 70 70 66 S120 58 140 44 S190 40 210 30 S260 18 300 10 L300 100 L0 100 Z"/>
+            <path class="linha" pathLength="1" d="M0 88 C30 80 45 70 70 66 S120 58 140 44 S190 40 210 30 S260 18 300 10"/>
+          </svg>
+        </div>
+        <div class="etapas">
+          <span class="etapa" style="--i:0"><em></em>PI</span>
+          <span class="etapa" style="--i:1"><em></em>Briefing</span>
+          <span class="etapa agora" style="--i:2"><em></em>No ar</span>
+          <span class="etapa depois" style="--i:3"><em></em>Relatório</span>
+        </div>
+      </div>
+      <p class="nota-painel">Painel ilustrativo, sem dados de cliente.</p>
+    </figure>
+  </div>
+</section>
+
+{# 12 · Fecho com o executivo (fundo preso) · fim #}
+<section class="tela escura fecho com-fundo" id="fecho" data-tela="fecho" data-nome="Vamos conversar" data-marco="100">
+  <div class="fundo-fixo" aria-hidden="true"><img src="{{ asset('centralcomm/abertura.webp') }}" alt="" loading="lazy"></div>
+  <div class="conteudo">
+    <p class="selo" data-revela>{{ ico('conversa') }} Próximo passo</p>
+    <h2 class="titulo" data-palavras>Defina o objetivo. Nós construímos o <em>resultado.</em></h2>
+    <div class="executivo" data-revela style="--atraso:.5s">
+      <span class="avatar" aria-hidden="true">{{ ex.nome.split()[0][0] }}{{ ex.nome.split()[-1][0] }}</span>
+      <div>
+        <b>{{ ex.nome }}</b>
+        <span class="cargo">{{ ex.cargo }}</span>
+        <div class="contatos">
+          <a href="mailto:{{ ex.email }}" data-conversao="falar_executivo">{{ ico('email') }}{{ ex.email }}</a>
+          <a href="https://www.centralcomm.media/" target="_blank" rel="noopener">{{ ico('globo') }}centralcomm.media</a>
+        </div>
+      </div>
+    </div>
+    <div class="acoes" data-revela style="--atraso:.7s">
+      <a class="botao" href="{{ deck.contato }}" data-conversao="solicitar_plano">{{ ico('alvo') }} Solicitar um plano</a>
+    </div>
+    <p class="assinatura nota">Centralcomm · Mídia kit 2027</p>
+  </div>
+</section>
+
+{% endblock %}

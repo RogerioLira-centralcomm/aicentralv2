@@ -84,3 +84,19 @@ def test_ai_images_carry_the_format_label(client):
 def test_every_screen_respects_the_word_limit(template):
     result = subprocess.run([sys.executable, COUNTER, os.path.join(TEMPLATES, template)], capture_output=True, text=True)
     assert result.returncode == 0, result.stdout
+
+
+def test_media_kit_deck(client):
+    """Mídia kit 2027: marcos pelas telas, conversões, executivo no fecho, sem Serasa e com todos os arquivos servidos."""
+    response = client.get('/connect/a/centralcomm')
+    assert response.status_code == 200
+    html = response.get_data(as_text=True)
+    assert sorted(int(m) for m in re.findall(r'data-marco="(\d+)"', html)) == [15, 40, 75, 100]
+    assert 'data-conversao="solicitar_plano"' in html and 'data-conversao="falar_executivo"' in html
+    assert routes.DECKS['centralcomm']['executivo']['nome'] in html
+    assert 'serasa' not in html.lower(), 'Serasa saiu do kit a pedido'
+    assert 'id="relatorios"' in html, 'tela de Relatórios e Área do Cliente'
+    urls = set(re.findall(r'"(/connect/a/_/[^"?]+)\?v=[0-9a-f]{10}"', html))
+    assert '/connect/a/_/centralcomm/abertura.mp4' in urls
+    for url in urls:
+        assert client.get(url).status_code == 200, url

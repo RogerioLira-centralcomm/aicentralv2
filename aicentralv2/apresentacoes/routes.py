@@ -24,6 +24,21 @@ DECKS = {
         "imagem": "ctv-na-pratica/abertura.jpg",
         "contato": "mailto:contato@centralcomm.media?subject=Plano%20de%20CTV",
         "pdf": "ctv-na-pratica/ctv-na-pratica-2026.pdf",
+        "edicao": "Edição 2026",
+    },
+    # Institucional + mídia kit numa apresentação só. Plano: docs/plans/midia-kit-institucional-2027.md.
+    # O executivo padrão é o do fecho do deck de agosto/2026; o link do executivo (fase 2) troca este bloco.
+    "centralcomm": {
+        "titulo": "Mídia kit 2027",
+        "descricao": "Centralcomm: mídia de alta complexidade em +50 canais premium, formatos interativos, audiências e cases.",
+        "imagem": "centralcomm/abertura-poster.jpg",
+        "contato": "mailto:contato@centralcomm.media?subject=Quero%20um%20plano%20de%20m%C3%ADdia",
+        "edicao": "Institucional e mídia kit",
+        "executivo": {
+            "nome": "Alexandre Borges",
+            "cargo": "CEO e Novos Negócios",
+            "email": "contato@centralcomm.media",
+        },
     },
 }
 

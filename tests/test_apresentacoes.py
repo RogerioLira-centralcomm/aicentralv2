@@ -100,3 +100,10 @@ def test_media_kit_deck(client):
     assert '/connect/a/_/centralcomm/abertura.mp4' in urls
     for url in urls:
         assert client.get(url).status_code == 200, url
+
+
+def test_media_kit_does_not_mention_cadu(client):
+    """Pedido de 2026-12-21: o link do kit não fala do Cadu (os atributos data-cadu-* da Super Tag não contam)."""
+    html = client.get('/connect/a/centralcomm').get_data(as_text=True)
+    sem_tag = re.sub(r'data-cadu-[a-z-]+="[^"]*"', '', html)
+    assert 'cadu' not in sem_tag.lower()

@@ -3,7 +3,7 @@
    Fonte: "Centralcomm Agosto 2026.pptx". Números dos cases conferidos no PPTX; onde ele trazia "mil" a mais
    (ex.: "+26.000 mil cliques"), vale o número sem o "mil". Números sem confirmação ficaram de fora. #}
 {% macro ico(nome) %}<svg class="ico" aria-hidden="true"><use href="#i-{{ nome }}"/></svg>{% endmacro %}
-{% macro logo(nome, alt) %}<img src="{{ asset('centralcomm/logos/' ~ nome ~ '.webp') }}" alt="{{ alt }}" loading="lazy">{% endmacro %}
+{% macro logo(nome, alt, ext='webp') %}<img src="{{ asset('centralcomm/logos/' ~ nome ~ '.' ~ ext) }}" alt="{{ alt }}" loading="lazy">{% endmacro %}
 {% set ex = deck.executivo %}
 
 {% block head %}
@@ -104,7 +104,7 @@
         <h2 class="titulo medio" data-palavras>Múltiplos <em>ambientes.</em></h2>
       </div>
       <div class="setas" aria-label="Navegar entre os canais">
-        <span class="contador" aria-live="polite">1 de 6</span>
+        <span class="contador" aria-live="polite">1 de 8</span>
         <button class="seta" type="button" data-seta="-1" aria-label="Anterior">{{ ico('seta-esq') }}</button>
         <button class="seta" type="button" data-seta="1" aria-label="Próximo">{{ ico('seta-dir') }}</button>
       </div>
@@ -162,6 +162,30 @@
           <p>Mídia externa digital, comprada por dados e contexto.</p>
           <ul class="chips"><li>Mundo real</li><li>Praças</li><li>Horários</li></ul>
           <div class="plataformas-logos">{{ logo('eletromidia','Eletromidia') }}{{ logo('neooh','NEOOH') }}{{ logo('rzk','RZK Digital') }}{{ logo('helloo','helloo') }}</div>
+        </div>
+      </article>
+      <article class="cartao canal" data-tela="mobilidade">
+        <figure><img src="{{ asset('centralcomm/canal-mobilidade.webp') }}" alt="Carro de aplicativo envelopado com anúncio, exemplo ilustrativo" loading="lazy"></figure>
+        <div class="corpo">
+          <h3>{{ ico('carro') }}Mobilidade</h3>
+          <p><span class="forte">Uber e 99:</span> sua marca na corrida, do app ao carro.</p>
+          <ul class="chips"><li>No app</li><li>No carro</li><li>Na rua</li></ul>
+          <div class="plataformas-logos cor">{{ logo('uber','Uber','svg') }}{{ logo('99','99','svg') }}</div>
+        </div>
+      </article>
+      <article class="cartao canal" data-tela="cinema">
+        <figure class="cinema-tela" aria-hidden="true">
+          <svg viewBox="0 0 600 400"><defs><radialGradient id="luz" cx="50%" cy="30%" r="60%"><stop offset="0" stop-color="#3ddc84" stop-opacity=".55"/><stop offset="1" stop-color="#06160f" stop-opacity="0"/></radialGradient></defs>
+            <rect width="600" height="400" fill="#06160f"/><rect width="600" height="400" fill="url(#luz)"/>
+            <rect class="telao" x="110" y="50" width="380" height="170" rx="6" fill="#e9fbe9"/>
+            <text x="300" y="148" text-anchor="middle" font-size="34" font-weight="800" fill="#0f3a27" font-family="Inter,Arial,sans-serif">sua marca</text>
+            {% for fila in range(3) %}<g fill="#0c2a1d" stroke="#1d4a35">{% for c in range(9) %}<rect x="{{ 48 + c*58 + (fila%2)*14 }}" y="{{ 262 + fila*44 }}" width="44" height="34" rx="10"/>{% endfor %}</g>{% endfor %}
+          </svg>
+        </figure>
+        <div class="corpo">
+          <h3>{{ ico('play') }}Cinema</h3>
+          <p><span class="forte">Telão antes do filme:</span> atenção total, sala escura.</p>
+          <ul class="chips"><li>Pré-sessão</li><li>Praças</li><li>Lançamentos</li></ul>
         </div>
       </article>
     </div>
@@ -267,18 +291,22 @@
   </div>
 </section>
 
-{# 9 · Setores (fundo preso) #}
-<section class="tela escura com-fundo" id="setores" data-tela="setores" data-nome="Setores">
-  <div class="fundo-fixo" aria-hidden="true"><img src="{{ asset('centralcomm/setores.webp') }}" alt="" loading="lazy"></div>
+{# 9 · Setores: cartões brancos à esquerda, a cidade com os pinos de cada setor à direita #}
+<section class="tela clara setores-tela" id="setores" data-limite="40" data-tela="setores" data-nome="Setores">
   <div class="conteudo">
-    <p class="selo" data-revela>{{ ico('predio') }} Para cada mercado</p>
-    <h2 class="titulo medio" data-palavras>A mesma operação, ajustada ao seu <em>setor.</em></h2>
-    <ul class="ficha" data-revela style="--atraso:.3s">
-      <li>{{ ico('banco') }}<span>Finanças<small>Bancos, cooperativas, fintechs</small></span></li>
-      <li>{{ ico('predio') }}<span>Imobiliário<small>Incorporadoras e construtoras</small></span></li>
-      <li>{{ ico('escudo') }}<span>Governo<small>Federal, estados, prefeituras</small></span></li>
-      <li>{{ ico('mais') }}<span>+10 setores<small>Dados e canais por desafio</small></span></li>
-    </ul>
+    <header class="cabeca-centro">
+      <p class="selo" data-revela>{{ ico('predio') }} Para cada mercado</p>
+      <h2 class="titulo medio" data-palavras>A mesma operação, com <em>estratégias por setor.</em></h2>
+    </header>
+    <div class="setores-grade">
+      <figure class="midia cidade"><img src="{{ asset('centralcomm/setores.webp') }}" alt="Cidade com pinos de setores: finanças, imóveis, varejo e pessoas" loading="lazy"></figure>
+      <ul class="setores">
+        <li style="--i:0">{{ ico('banco') }}<b>Finanças</b><span>Crédito e investimento com audiências financeiras.</span></li>
+        <li style="--i:1">{{ ico('predio') }}<b>Imobiliário</b><span>Lançamentos e leads com geolocalização.</span></li>
+        <li style="--i:2">{{ ico('escudo') }}<b>Governo</b><span>Utilidade pública e programas sociais.</span></li>
+        <li style="--i:3" class="mais">{{ ico('mais') }}<b>+10 setores</b><span>Varejo, agro, educação e mais.</span></li>
+      </ul>
+    </div>
   </div>
 </section>
 
@@ -325,7 +353,7 @@
         </div>
       </article>
       <article class="cartao case" data-tela="case-sicoob">
-        <figure class="peca alto"><img src="{{ asset('centralcomm/case-sicoob.webp') }}" alt="Peça do Sicoob com dupla sertaneja" loading="lazy"></figure>
+        <figure class="peca"><img src="{{ asset('centralcomm/case-sicoob.webp') }}" alt="Peça do Sicoob com dupla sertaneja" loading="lazy"></figure>
         <div class="corpo">
           <p class="marcas">{{ ico('banco') }}Sicoob · programática</p>
           <p class="grande"><span data-conta="5.6" data-decimais="1">5,6</span> mi<small>impressões no Brasil todo</small></p>
@@ -356,28 +384,7 @@
   </div>
 </section>
 
-{# 11 · Plataforma Cadu #}
-<section class="tela escura" id="cadu" data-tela="cadu" data-nome="Plataforma Cadu">
-  <div class="conteudo dupla">
-    <div>
-      <p class="selo" data-revela>{{ ico('ia') }} Solução exclusiva</p>
-      <h2 class="titulo medio" data-palavras>Cadu: horas de operação em <em>minutos.</em></h2>
-      <ul class="itens" data-revela style="--atraso:.4s">
-        <li>{{ ico('ia') }}Assistente de IA para planejar</li>
-        <li>{{ ico('pessoas') }}Audiências reais, recomendadas</li>
-        <li>{{ ico('raio') }}Briefing e cotação instantâneos</li>
-        <li>{{ ico('grafico') }}Dashboards em tempo real</li>
-      </ul>
-    </div>
-    <figure class="midia">
-      <video data-fundo autoplay muted loop playsinline preload="metadata" poster="{{ asset('centralcomm/cadu-poster.jpg') }}" aria-label="O Cadu monta audiências a partir de uma conversa">
-        <source src="{{ asset('centralcomm/cadu.mp4') }}" type="video/mp4">
-      </video>
-    </figure>
-  </div>
-</section>
-
-{# 11b · Relatórios e Área do Cliente (painel animado, sem dados de cliente) #}
+{# 11 · Relatórios e Área do Cliente (painel animado, sem dados de cliente) #}
 <section class="tela clara" id="relatorios" data-tela="relatorios" data-nome="Relatórios" data-limite="40">
   <div class="conteudo dupla">
     <div>
@@ -426,7 +433,7 @@
     <p class="selo" data-revela>{{ ico('conversa') }} Próximo passo</p>
     <h2 class="titulo" data-palavras>Defina o objetivo. Nós construímos o <em>resultado.</em></h2>
     <div class="executivo" data-revela style="--atraso:.5s">
-      <span class="avatar" aria-hidden="true">{{ ex.nome.split()[0][0] }}{{ ex.nome.split()[-1][0] }}</span>
+      <span class="avatar">{% if ex.foto %}<img src="{{ asset(ex.foto) }}" alt="Foto de {{ ex.nome }}" width="64" height="64">{% else %}<span aria-hidden="true">{{ ex.nome.split()[0][0] }}{{ ex.nome.split()[-1][0] }}</span>{% endif %}</span>
       <div>
         <b>{{ ex.nome }}</b>
         <span class="cargo">{{ ex.cargo }}</span>

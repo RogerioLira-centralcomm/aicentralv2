@@ -38,6 +38,8 @@ DECKS = {
             "nome": "Alexandre Borges",
             "cargo": "CEO e Novos Negócios",
             "email": "contato@centralcomm.media",
+            # Mesma foto da página Sobre do site (centralcomm/www/imagens/equipe).
+            "foto": "centralcomm/equipe/alexandre-borges.webp",
         },
     },
 }

@@ -26,13 +26,13 @@
   {% include "apresentacoes/_icones.html" %}
   <a class="sr-only" href="#conteudo">Ir para o conteúdo</a>
   <header class="topo">
-    <a class="marca" href="https://www.centralcomm.media/" target="_blank" rel="noopener">
-      <img src="{{ url_for('static', filename='images/logo-centralcomm.png') }}" alt="" width="26" height="26">centralcomm
-    </a>
-    <span class="lado">
-      <span class="teclas" aria-hidden="true" title="Navegue pelo teclado"><kbd>↑</kbd><kbd>↓</kbd><kbd>←</kbd><kbd>→</kbd></span>
-      <span class="titulo-deck">{{ deck.titulo }} · {{ deck.edicao }}</span>
-    </span>
+    <a class="marca" href="https://www.centralcomm.media/" target="_blank" rel="noopener" aria-label="Centralcomm, abre o site">central<b>comm</b></a>
+    <span class="titulo-deck">{{ deck.titulo }}<small>{{ deck.edicao }}</small></span>
+    <div class="navega" role="group" aria-label="Navegar pelas telas" title="Também pelo teclado: ↑ ↓ ← →">
+      <button type="button" class="navega-ant" aria-label="Tela anterior"><svg class="ico" aria-hidden="true"><use href="#i-seta-esq"/></svg></button>
+      <span class="navega-onde" aria-live="polite"><b class="navega-num">01</b><span class="navega-total">/ 00</span><span class="navega-nome"></span></span>
+      <button type="button" class="navega-prox" aria-label="Próxima tela"><svg class="ico" aria-hidden="true"><use href="#i-seta-dir"/></svg></button>
+    </div>
     <span class="progresso" aria-hidden="true"></span>
   </header>
   <nav aria-label="Telas"><ol class="indice"></ol></nav>

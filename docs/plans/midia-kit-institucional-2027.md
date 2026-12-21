@@ -30,7 +30,7 @@ mídia kit (canais, formatos, audiências, cases). Ela existe em dois modos:
 | 20–26 | 7 cases (CFC/Gov SC, CEMIG, PBH, Mercantil, Serasa×Mercantil, Sicoob, FIEMG) | Trilho de cases (filtrado pelo setor) |
 | 27 | Parceiro exclusivo Serasa: 90 mi cadastrados, 43 mi MAU, 5º app de finanças | Tela própria, curta |
 | 28 | Segmentação: demográfica, comportamental, geográfica, contextual · 500+ segmentos · 150M+ | Junta com Audiências |
-| 29 | Cadu: IA, ferramentas, audiências, cotação instantânea (GIF + iPad) | Tela "Plataforma" com o GIF como vídeo |
+| 29 | Cadu: IA, ferramentas, audiências, cotação instantânea (GIF + iPad) | **Fora do kit** (pedido de 2026-12-21: não falar do Cadu no link) |
 | 15, 19 | Vazios ("Dashboard" sem conteúdo) | Preencher com telas reais do Reports |
 | 30 | Fecho com Alexandre Borges (CEO) | Vira o **cartão do executivo** que enviou o link |
 
@@ -156,13 +156,13 @@ personalizado (empresa na abertura, cases do setor primeiro, vídeo sem som até
 7. Audiências: órbita animada do Footprint ID.
 8. Setores: fundo preso.
 9. Cases: 6 cases.
-10. Cadu, com o GIF virado vídeo.
 11. Relatórios e Área do Cliente: painel animado ilustrativo, sem dados de cliente.
 12. Fecho com o cartão do executivo.
 
 Decisões tomadas na construção:
 
 - **A Serasa saiu por completo** (tela de parceiro e case Mercantil × Serasa Ads), a pedido.
+- **O Cadu saiu por completo**, a pedido: o link não fala dele. São 11 telas.
 - Os 3,7 MB de arquivos saíram dos 55 MB do PPTX. Logos de plataformas vêm dos arquivos separados do PPTX; os
   dos portais foram recortados do slide 14.
 - Os padrões ainda podem mudar: endereço `centralcomm`, números de 2025, executivo Alexandre Borges com

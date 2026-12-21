@@ -33,8 +33,9 @@ a { color: inherit; }
 
 /* ---------- topo, progresso, índice lateral, dica de teclado ---------- */
 .topo { position: fixed; inset: 0 0 auto 0; height: var(--topo); z-index: 30; display: grid; grid-template-columns: auto 1fr auto; align-items: center; gap: 20px; padding: 0 var(--margem); color: var(--tinta-clara); background: color-mix(in srgb, #06160f 88%, transparent); backdrop-filter: blur(14px) saturate(1.2); -webkit-backdrop-filter: blur(14px) saturate(1.2); border-bottom: 1px solid #ffffff14; }
-.marca { text-decoration: none; color: #fff; font-weight: 600; font-size: 19px; letter-spacing: -.03em; line-height: 1; }
-.marca b { color: var(--verde-claro); font-weight: 800; }
+/* Logo oficial; a versão do topo tem o texto em branco para o fundo escuro. */
+.marca { display: block; line-height: 0; }
+.marca img { height: 42px; width: auto; }
 .topo .titulo-deck { display: flex; align-items: baseline; gap: 10px; font-size: 13px; font-weight: 600; padding-left: 20px; border-left: 1px solid #ffffff24; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .topo .titulo-deck small { font-size: 12px; font-weight: 500; opacity: .55; }
 .navega { display: flex; align-items: center; gap: 4px; padding: 4px; border-radius: 999px; background: #ffffff0f; box-shadow: inset 0 0 0 1px #ffffff1a; }
@@ -430,6 +431,7 @@ body[data-faixa='clara'] .indice a { color: var(--tinta-escura); }
   .topo { grid-template-columns: auto 1fr; }
   .navega { justify-self: end; }
   .navega-onde { min-width: 0; }
+  .marca img { height: 30px; }
   .tela { padding-top: calc(var(--topo) + 32px); padding-bottom: 56px; }
   .colunas { grid-template-columns: 1fr; gap: 14px; margin-top: 22px; padding-top: 18px; }
   .abertura .titulo { font-size: clamp(44px, 13vw, 64px); }

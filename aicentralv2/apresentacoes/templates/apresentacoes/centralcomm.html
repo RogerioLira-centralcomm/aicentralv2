@@ -391,34 +391,60 @@
       <p class="selo" data-revela>{{ ico('olho') }} Transparência</p>
       <h2 class="titulo medio" data-palavras>Sua mídia acompanhada em <em>tempo real.</em></h2>
       <ul class="itens" data-revela style="--atraso:.4s">
-        <li>{{ ico('camadas') }}<span><b>Área do Cliente:</b> PI, briefing e materiais num só lugar.</span></li>
+        <li>{{ ico('camadas') }}<span><b>Hub de mídia:</b> PI, briefing, entrega e ritmo num só lugar.</span></li>
         <li>{{ ico('grafico') }}<span><b>Reports:</b> resultados ao vivo, por canal.</span></li>
         <li>{{ ico('alvo') }}<span><b>Super Tag:</b> visitas, leitura e conversões no site.</span></li>
       </ul>
     </div>
-    <figure class="painel" role="img" aria-label="Painel ilustrativo do Reports: indicadores, gráfico de entrega e etapas da campanha.">
-      <div class="barra-topo" aria-hidden="true"><i></i><i></i><i></i>
-        <span class="abas"><span class="ativa">Campanhas</span><span>Super Tag</span><span>Arquivos</span></span>
-        <span class="ao-vivo">Ao vivo</span>
-      </div>
-      <div class="corpo-painel" aria-hidden="true">
-        <div class="kpis">
-          <div class="kpi"><span>Impressões</span><b><span data-conta="4.6" data-decimais="1">4,6</span> mi</b></div>
-          <div class="kpi"><span>Views completas</span><b><span data-conta="95.7" data-decimais="1">95,7</span>%</b></div>
-          <div class="kpi"><span>Conversões</span><b><span data-conta="1284">1.284</span></b></div>
-        </div>
-        <div class="grafico">
-          <svg viewBox="0 0 300 100" preserveAspectRatio="none">
-            <line class="guia" x1="0" y1="25" x2="300" y2="25"/><line class="guia" x1="0" y1="50" x2="300" y2="50"/><line class="guia" x1="0" y1="75" x2="300" y2="75"/>
-            <path class="area" d="M0 88 C30 80 45 70 70 66 S120 58 140 44 S190 40 210 30 S260 18 300 10 L300 100 L0 100 Z"/>
-            <path class="linha" pathLength="1" d="M0 88 C30 80 45 70 70 66 S120 58 140 44 S190 40 210 30 S260 18 300 10"/>
-          </svg>
-        </div>
-        <div class="etapas">
-          <span class="etapa" style="--i:0"><em></em>PI</span>
-          <span class="etapa" style="--i:1"><em></em>Briefing</span>
-          <span class="etapa agora" style="--i:2"><em></em>No ar</span>
-          <span class="etapa depois" style="--i:3"><em></em>Relatório</span>
+    <figure class="painel hub" role="img" aria-label="Painel ilustrativo do hub de mídia: campanhas no ar, PIs ativos, entrega média e a entrega de cada campanha com o ritmo.">
+      <div class="hub-app" aria-hidden="true">
+        <aside class="hub-rail">
+          <img class="hub-logo" src="{{ asset('centralcomm/logos/cc-simbolo.webp') }}" alt="">
+          <span class="ativo">{{ ico('apps') }}</span><span>{{ ico('play') }}</span><span>{{ ico('calendario') }}</span><span>{{ ico('grafico') }}</span><span>{{ ico('conversa') }}</span>
+        </aside>
+        <div class="hub-main">
+          <header class="hub-top"><b>Início</b><span class="hub-busca">{{ ico('lupa') }}</span></header>
+          <section class="hub-op">
+            <div class="hub-sec"><b>Operação</b><span class="ao-vivo">Ao vivo</span></div>
+            <div class="hub-kpis">
+              <div class="hub-kpi"><span>Campanhas no ar</span><b><span data-conta="6">6</span><small> de 8</small></b></div>
+              <div class="hub-kpi"><span>PIs ativos</span><b><span data-conta="3">3</span><small> de 4</small></b></div>
+              <div class="hub-kpi"><span>Entrega média</span><b><span data-conta="78">78</span>%</b><span class="mini"><span style="--w:78%"></span></span></div>
+            </div>
+          </section>
+          <section class="hub-camps">
+            <div class="hub-sec"><b>Campanhas</b><span class="ver">›</span></div>
+            <ul>
+          <li style="--i:0">
+            <span class="plat"><img src="{{ asset('centralcomm/logos/netflix.webp') }}" alt=""></span>
+            <span class="nome"><b>Lançamento · CTV</b><small>Netflix</small>
+              <span class="barra"><span class="cheio adiantado" style="--w:92%"></span><span class="marca-tempo" style="left:70%"></span></span>
+            </span>
+            <span class="fim"><b>92%</b><span class="selo-ritmo adiantado">Adiantada</span></span>
+          </li>
+          <li style="--i:1">
+            <span class="plat"><img src="{{ asset('centralcomm/logos/spotify.webp') }}" alt=""></span>
+            <span class="nome"><b>Marca · Áudio</b><small>Spotify</small>
+              <span class="barra"><span class="cheio no_ritmo" style="--w:71%"></span><span class="marca-tempo" style="left:70%"></span></span>
+            </span>
+            <span class="fim"><b>71%</b><span class="selo-ritmo no_ritmo">No ritmo</span></span>
+          </li>
+          <li style="--i:2">
+            <span class="plat"><img src="{{ asset('centralcomm/logos/g1.webp') }}" alt=""></span>
+            <span class="nome"><b>Alcance · Portais</b><small>g1</small>
+              <span class="barra"><span class="cheio no_ritmo" style="--w:64%"></span><span class="marca-tempo" style="left:70%"></span></span>
+            </span>
+            <span class="fim"><b>64%</b><span class="selo-ritmo no_ritmo">No ritmo</span></span>
+          </li>
+          <li style="--i:3">
+            <span class="plat"><img src="{{ asset('centralcomm/logos/meta.webp') }}" alt=""></span>
+            <span class="nome"><b>Conversão · Social</b><small>Meta</small>
+              <span class="barra"><span class="cheio atencao" style="--w:48%"></span><span class="marca-tempo" style="left:70%"></span></span>
+            </span>
+            <span class="fim"><b>48%</b><span class="selo-ritmo atencao">Em otimização</span></span>
+          </li>
+            </ul>
+          </section>
         </div>
       </div>
       <p class="nota-painel">Painel ilustrativo, sem dados de cliente.</p>

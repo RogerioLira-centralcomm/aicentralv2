@@ -216,14 +216,6 @@
 
   // ---------- topo, progresso, índice ----------
   var atualIndice = -1;
-  // Controles do topo: tela anterior e próxima, com o número e o nome da tela atual.
-  var navNum = document.querySelector('.navega-num'), navNome = document.querySelector('.navega-nome');
-  var navAnt = document.querySelector('.navega-ant'), navProx = document.querySelector('.navega-prox');
-  if (navNum) {
-    document.querySelector('.navega-total').textContent = '/ ' + String(telas.length).padStart(2, '0');
-    navAnt.addEventListener('click', function () { var i = Math.max(0, atualIndice - 1); ir(topoDe(telas[i])); });
-    navProx.addEventListener('click', function () { var i = Math.min(telas.length - 1, atualIndice + 1); ir(topoDe(telas[i])); });
-  }
   function atualizarTopo() {
     var max = Math.max(1, doc.scrollHeight - window.innerHeight);
     if (barra) barra.style.setProperty('--p', Math.min(1, window.scrollY / max).toFixed(4));
@@ -234,12 +226,6 @@
       atualIndice = achada;
       document.body.setAttribute('data-faixa', telas[achada].classList.contains('clara') ? 'clara' : 'escura');
       if (indice) indice.querySelectorAll('a').forEach(function (a, i) { a.setAttribute('aria-current', i === achada ? 'true' : 'false'); });
-      if (navNum) {
-        navNum.textContent = String(achada + 1).padStart(2, '0');
-        navNome.textContent = telas[achada].getAttribute('data-nome') || '';
-        navAnt.disabled = achada === 0;
-        navProx.disabled = achada === telas.length - 1;
-      }
     }
   }
   if (indice) {

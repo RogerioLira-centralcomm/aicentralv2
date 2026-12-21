@@ -7,6 +7,8 @@
  * ?interno=false) and tells the site's GTM through dataLayer ({cadu_interno: true}), so pixels can be blocked too.
  * The dataLayer push only happens when this script runs: a tag loaded by GTM itself runs after GTM's page-view
  * tags, so there the pixel triggers must read localStorage 'cadu_interno' (a custom JavaScript variable) instead.
+ * Send links: a page opened with ?cl=<code> (a link made for one contact in the Reports panel) keeps the code on this
+ * browser and sends it as attribution.link with every event, also on later visits without the parameter.
  * Technical safety is fixed: no query string, hash or e-mail in paths, never passwords, cards or documents. */
 (function () {
   'use strict';
@@ -86,6 +88,30 @@
   if (internal) {
     window.dataLayer = window.dataLayer || [];
     window.dataLayer.push({event: 'cadu_interno', cadu_interno: true});
+  }
+
+  var LINK_CODE = /^[A-Za-z0-9_-]{6,24}$/;
+  var linkKey = cookieName + '_link';
+  var linkCode = internal || optedOut ? '' : readLink();
+
+  // The newest send link wins; team visits and opted-out browsers never keep one.
+  function readLink() {
+    var code = null;
+    try { code = new URLSearchParams(location.search).get('cl'); } catch (_) { /* Old browser. */ }
+    var fresh = code && LINK_CODE.test(code) ? code : '';
+    try {
+      if (fresh) localStorage.setItem(linkKey, fresh);
+      var saved = localStorage.getItem(linkKey) || '';
+      return LINK_CODE.test(saved) ? saved : '';
+    } catch (_) { return fresh; }
+  }
+
+  function withLink(attribution) {
+    if (!linkCode) return attribution;
+    var copy = {};
+    Object.keys(attribution).forEach(function (key) { copy[key] = attribution[key]; });
+    copy.link = linkCode;
+    return copy;
   }
 
   // ?interno=true marks this browser as the team's own; ?interno=false undoes it. Kept per domain, not per site.
@@ -282,7 +308,7 @@
     var id = crypto.randomUUID();
     buffer.push({event_id: id, visitor_id: visitorId, session_id: sessionId,
       kind: kind, event_name: name || undefined, path: pathOverride || location.pathname || '/', referrer_host: referrerHost(),
-      attribution: attributionForSession(), data: data || {}, viewport_width: size.width,
+      attribution: withLink(attributionForSession()), data: data || {}, viewport_width: size.width,
       viewport_height: size.height, occurred_at: new Date().toISOString()});
     if (buffer.length >= 10) flush(false);
     return id;
@@ -702,6 +728,8 @@
     sessionId = null;
     sessionAttribution = null;
     lastMeaningfulAt = 0;
+    linkCode = '';
+    try { localStorage.removeItem(linkKey); } catch (_) { /* Storage may be blocked. */ }
     progressPath = '';
     progressDepth = 0;
     try { sessionStorage.removeItem(cookieName + '_session'); } catch (_) { /* Storage may be blocked. */ }

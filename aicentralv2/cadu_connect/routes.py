@@ -87,6 +87,8 @@ from .reports_flow import register as register_reports_flow
 register_reports_flow(bp)
 from .reports_supertag import register as register_reports_supertag
 register_reports_supertag(bp)
+from .reports_supertag_links import register as register_reports_supertag_links
+register_reports_supertag_links(bp)
 from .reports_imports import register as register_reports_imports
 register_reports_imports(bp)
 from .reports_access import register as register_reports_access

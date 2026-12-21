@@ -511,12 +511,15 @@ def _event(raw, site):
             abort(400, description='Origem de navegação inválida.')
         referrer_host = _host(referrer_host)
     attribution = raw.get('attribution') or {}
-    if not isinstance(attribution, dict) or set(attribution) - {'utm_source', 'utm_medium', 'utm_campaign', 'utm_id', 'click_id'}:
+    if not isinstance(attribution, dict) or set(attribution) - {'utm_source', 'utm_medium', 'utm_campaign', 'utm_id', 'click_id', 'link'}:
         abort(400, description='Atribuição inválida.')
     clean_attribution = {}
     for key, value in attribution.items():
         if value in (None, ''):
             continue
+        # A send link's code (?cl=), kept by the tag on the browser; see reports_supertag_links.
+        if key == 'link' and not re.fullmatch(r'[A-Za-z0-9_-]{6,24}', value if isinstance(value, str) else ''):
+            abort(400, description='Atribuição inválida.')
         if not isinstance(value, str) or len(value) > 160 or '@' in value:
             abort(400, description='Atribuição inválida.')
         clean_attribution[key] = value

@@ -105,12 +105,55 @@ async function interno(browser, file) {
   await context.close();
 }
 
+async function sendLink(browser, file) {
+  const context = await browser.newContext({viewport: {width: 800, height: 600}});
+  const events = await setup(context, file, null);
+  const page = await context.newPage();
+  await page.goto('https://example.test/deck?cl=Ab3_d-9x&utm_source=email');
+  await page.waitForFunction(() => window.CaduSuperTag && window.CaduSuperTag.getSessionId());
+  await page.evaluate(() => window.CaduSuperTag.progress(50));
+  await leave(page);
+  // Next visit, without the parameter: still the same contact.
+  await page.goto('https://example.test/outra');
+  await page.waitForFunction(() => window.CaduSuperTag && window.CaduSuperTag.getSessionId());
+  await leave(page);
+  assert.ok(events.length >= 3, `${file}: eventos enviados`);
+  assert.ok(events.every(item => item.attribution.link === 'Ab3_d-9x'), `${file}: todo evento leva o código do link`);
+  assert.equal(events[0].attribution.utm_source, 'email', `${file}: utm continua junto`);
+  assert.ok(events.every(item => !item.path.includes('cl=')), `${file}: o código não vai no caminho`);
+  // A newer link replaces it; a bad code is ignored.
+  await page.goto('https://example.test/deck?cl=novo-12345');
+  await page.waitForFunction(() => window.CaduSuperTag && window.CaduSuperTag.getSessionId());
+  await page.goto('https://example.test/deck?cl=x');
+  await page.waitForFunction(() => window.CaduSuperTag && window.CaduSuperTag.getSessionId());
+  await leave(page);
+  assert.equal(events[events.length - 1].attribution.link, 'novo-12345', `${file}: link mais novo vale; código inválido ignorado`);
+  // Opt-out forgets the link.
+  await page.evaluate(() => window.CaduSuperTag.setConsent(false));
+  assert.equal(await page.evaluate(key => localStorage.getItem(key), 'cadu_stg_marks-ui_link'), null, `${file}: recusa apaga o link`);
+  await context.close();
+
+  // A team visit with the client's link never keeps it.
+  const team = await browser.newContext({viewport: {width: 800, height: 600}});
+  const teamEvents = await setup(team, file, null);
+  const teamPage = await team.newPage();
+  await teamPage.goto('https://example.test/deck?cl=Ab3_d-9x&interno=true');
+  await teamPage.waitForFunction(() => window.CaduSuperTag);
+  assert.equal(await teamPage.evaluate(key => localStorage.getItem(key), 'cadu_stg_marks-ui_link'), null, `${file}: interno não guarda o link`);
+  await teamPage.goto('https://example.test/deck?interno=false');
+  await teamPage.waitForFunction(() => window.CaduSuperTag && window.CaduSuperTag.getSessionId());
+  await leave(teamPage);
+  assert.ok(teamEvents.length && teamEvents.every(item => !item.attribution.link), `${file}: depois do interno, sem link herdado`);
+  await team.close();
+}
+
 async function main() {
   const browser = await chromium.launch({headless: true, ...(process.env.CHROME_PATH ? {executablePath: process.env.CHROME_PATH} : {})});
   for (const file of ['cadu-supertag-v1.js', 'cadu-supertag-v1.min.js']) {
     await marksAndProgress(browser, file);
     await defaultMarks(browser, file);
     await interno(browser, file);
+    await sendLink(browser, file);
   }
   await browser.close();
   console.log('supertag-marks-interno: ok');

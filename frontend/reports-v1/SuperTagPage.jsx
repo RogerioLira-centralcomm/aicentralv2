@@ -13,6 +13,7 @@ import {Alert, Callout, Card, DataTable, DrawerActions, EmptyNote, Stats} from '
 import {decimal, integer, json, reportUrl, shortDate} from './reportsCommon.jsx';
 import {useReportsContext} from './shell/context.js';
 import {NewSiteWizard} from './NewSiteWizard.jsx';
+import {SuperTagLinks} from './SuperTagLinks.jsx';
 
 const API = '/connect/api/v2/reports/supertag';
 const EVENT_LABELS = {page_view: 'Visualização de página', page_leave: 'Saída de página', click: 'Clique', whatsapp_click: 'Clique no WhatsApp', form_submit: 'Envio de formulário',
@@ -173,7 +174,7 @@ export function SuperTagPage({data}) {
     window.location.href = `mailto:?subject=${subject}&body=${body}`;
   };
   const rulesCount = (selected?.config?.conversion_rules || []).length;
-  const tabs = [{id: 'overview', label: 'Visão geral'}, ...(hasEvents ? [{id: 'activity', label: 'Atividade'}] : []), {id: 'measurement', label: 'Medição'},
+  const tabs = [{id: 'overview', label: 'Visão geral'}, ...(hasEvents ? [{id: 'activity', label: 'Atividade'}] : []), {id: 'measurement', label: 'Medição'}, {id: 'links', label: 'Links enviados'},
     {id: 'conversions', label: 'Conversões', count: rulesCount || undefined}, {id: 'identity', label: 'Identificação'}, {id: 'install', label: 'Instalação'},
     {id: 'flows', label: 'Fluxos', count: linked.length || undefined}, {id: 'settings', label: 'Configurações'}];
   const current = tabs.some(item => item.id === tab) ? tab : 'overview';
@@ -196,6 +197,7 @@ export function SuperTagPage({data}) {
           {hasEvents && detail && <Audience detail={detail}/>}
         </>}
         {current === 'activity' && detail && <Activity detail={detail}/>}
+        {current === 'links' && <SuperTagLinks data={data} site={selected}/>}
         {current === 'measurement' && <Measurement site={selected} disabled={disabled} onUpdate={update} onInstall={() => setTab('install')}/>}
         {current === 'conversions' && <div className="grid items-start gap-6 xl:grid-cols-2">
           <ConversionRules site={selected} disabled={disabled} onUpdate={update}/>

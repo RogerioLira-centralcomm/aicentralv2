@@ -279,3 +279,5 @@ migrations/run_sql_migration.py create_reports_flow_shares.sql
 migrations/run_sql_migration.py create_reports_supertag_bot_hits.sql
 # Fluxo base: link público do fluxo base do site, só o agregado (aditivo, idempotente).
 migrations/run_sql_migration.py create_reports_flow_base_shares.sql
+# Super Tag: links de envio por contato (?cl=), com contato cifrado (aditivo, idempotente).
+migrations/run_sql_migration.py create_reports_supertag_links.sql

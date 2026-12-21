@@ -120,7 +120,7 @@ no Reports.
    `cadu_interno: true` no `dataLayer`, para o GTM do site bloquear pixels nessas visitas. Sem o parâmetro, a visita
    é de quem recebeu o link: conta e recebe pixel.
 4. **Links de envio por destinatário.** No painel da Super Tag, "Novo link de envio": escolhe uma página do site,
-   a empresa e o contato. Sai um endereço com um código curto (`?c=k7f2`). Quem abre fica ligado ao contato, como se
+   a empresa e o contato. Sai um endereço com um código curto (`?cl=k7f2ab`). Quem abre fica ligado ao contato, como se
    tivesse sido identificado, sem formulário. Serve para apresentação, proposta, landing page, qualquer site com a
    tag.
 5. **Tabela "Links enviados"** no painel da Super Tag: página, empresa, contato, quem enviou, data, acessos, maior
@@ -144,8 +144,8 @@ ORDER.txt, testada em Postgres local.
 ## Fases
 
 0. **Decisões abaixo** e contêiner GTM criado.
-1. Super Tag: marcos configuráveis, `progress()`, `?interno=true` (com testes, valendo para todos os sites).
-2. Super Tag: links de envio e tabela "Links enviados" no painel.
+1. ✅ Super Tag: marcos configuráveis, `progress()`, `?interno=true` (com testes, valendo para todos os sites).
+2. ✅ Super Tag: links de envio e tabela "Links enviados" no painel.
 3. Skill `apresentacao-interativa` + `DESIGN.md` da marca; depois motor de navegação e deck CTV com conteúdo e
    imagens do PDF, publicado no Reports com a Super Tag.
 4. GTM, aviso de cookies e pixels na apresentação.

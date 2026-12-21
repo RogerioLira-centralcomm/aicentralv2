@@ -51,14 +51,14 @@ def _shown(key, value):
 
 def speed_findings(rows):
     """{rule: [findings]} from page_leave rows [{path, width, lcp, inp, cls}]."""
-    graded = page_vitals(rows, {page_pattern(row['path']) for row in rows})
+    graded = page_vitals(rows, {page_pattern(row['path']) for row in rows}, SPEED_MIN_SAMPLES)
     found = {rule: [] for rule in SPEED_RULES}
     for place, devices in graded.items():
         for device, data in devices.items():
             rule = _RULE_BY_GRADE.get(data['grade'])
-            if not rule or data['samples'] < SPEED_MIN_SAMPLES:
+            if not rule:
                 continue
-            bad = [key for key in VITAL_RANGES if data[key] is not None and data[key] > VITAL_RANGES[key][0]]
+            bad = [key for key in data['graded'] if data[key] > VITAL_RANGES[key][0]]
             said = ', '.join(f'{_METRICS[key].split(" (")[0].lower()} {_shown(key, data[key])}' for key in bad)
             worst = max(bad, key=lambda key: data[key] / VITAL_RANGES[key][1])
             meta = SPEED_RULES[rule]

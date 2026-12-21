@@ -21,6 +21,11 @@ def test_too_few_loads_or_tablets_raise_nothing():
     assert found == {'page_speed_poor': [], 'page_speed_improve': []}
 
 
+def test_a_metric_with_few_values_of_its_own_raises_nothing():
+    rows = loads('/clique', 40, inp=None) + loads('/clique', 1, inp=2000)
+    assert speed.speed_findings(rows) == {'page_speed_poor': [], 'page_speed_improve': []}
+
+
 def test_keeps_the_most_visited_pages_and_never_emails():
     rows = [row for index in range(8) for row in loads(f'/p{chr(97 + index)}', 30 + index, lcp=6000)]
     found = speed.speed_findings(rows)['page_speed_poor']

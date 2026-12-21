@@ -308,5 +308,5 @@ class ReportsSuperTagVitalsTest(SuperTagAppTest):
         rows += [{'path': '/cursos', 'width': 800, 'lcp': 9000, 'inp': 9000, 'cls': 1}, {'path': '/outra', 'width': 390, 'lcp': 1, 'inp': 1, 'cls': 0}]
         found = panel.page_vitals(rows, ['/cursos'])
         self.assertEqual(list(found), ['/cursos'])
-        self.assertEqual(found['/cursos']['mobile'], {'samples': 10, 'lcp': 3000.0, 'inp': 100.0, 'cls': 0.01, 'grade': 'improve'})
-        self.assertEqual(found['/cursos']['desktop'], {'samples': 2, 'lcp': 5000.0, 'inp': None, 'cls': None, 'grade': None})
+        self.assertEqual(found['/cursos']['mobile'], {'samples': 10, 'lcp': 3000.0, 'inp': 100.0, 'cls': 0.01, 'graded': ['lcp', 'inp', 'cls'], 'grade': 'improve'})
+        self.assertEqual(found['/cursos']['desktop'], {'samples': 2, 'lcp': 5000.0, 'inp': None, 'cls': None, 'graded': [], 'grade': None})

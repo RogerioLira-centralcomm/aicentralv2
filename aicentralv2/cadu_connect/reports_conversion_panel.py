@@ -76,9 +76,10 @@ def _p75(values):
     return ordered[max(0, -(-len(ordered) * 3 // 4) - 1)] if ordered else None
 
 
-def page_vitals(rows, places):
+def page_vitals(rows, places, min_samples=VITAL_MIN_SAMPLES):
     """{place: {'mobile': ..., 'desktop': ...}} for the pages listed: the 75th percentile of each metric (the figure
-    Google grades) and the grade, which is the worst of the three. Below VITAL_MIN_SAMPLES loads there is no grade."""
+    Google grades) and the grade, which is the worst of the metrics listed in `graded`: each one needs min_samples values
+    of its own, since not every load has an interaction (INP) or reports layout shifts (CLS)."""
     wanted, found = set(places), {}
     for row in rows:
         place, device = page_pattern(row['path']), _device(row.get('width'))
@@ -92,11 +93,10 @@ def page_vitals(rows, places):
     result = {}
     for (place, device), bucket in found.items():
         values = {key: _p75(bucket[key]) for key in VITAL_RANGES}
-        grades = [0 if value <= VITAL_RANGES[key][0] else 2 if value > VITAL_RANGES[key][1] else 1
-                  for key, value in values.items() if value is not None]
-        enough = bucket['samples'] >= VITAL_MIN_SAMPLES
-        result.setdefault(place, {})[device] = {'samples': bucket['samples'], **values,
-                                                'grade': _GRADES[max(grades)] if enough and grades else None}
+        graded = [key for key in VITAL_RANGES if len(bucket[key]) >= min_samples]
+        grades = [0 if values[key] <= VITAL_RANGES[key][0] else 2 if values[key] > VITAL_RANGES[key][1] else 1 for key in graded]
+        result.setdefault(place, {})[device] = {'samples': bucket['samples'], **values, 'graded': graded,
+                                                'grade': _GRADES[max(grades)] if grades else None}
     return result
 
 

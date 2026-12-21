@@ -106,8 +106,10 @@ const GRADES = {good: 'Bom', improve: 'Melhorar', poor: 'Ruim'};
 function Vital({data}) {
   if (!data) return <span className="rs-muted">Sem medição</span>;
   const seconds = value => value == null ? '—' : `${(value / 1000).toLocaleString('pt-BR', {maximumFractionDigits: 1})} s`;
-  const detail = [`LCP ${seconds(data.lcp)}`, `INP ${data.inp == null ? '—' : `${number(data.inp)} ms`}`,
-    `CLS ${data.cls == null ? '—' : data.cls.toLocaleString('pt-BR', {maximumFractionDigits: 2})}`].join(' · ');
+  // Beside a grade, show only the figures that made it: one with too few values of its own would seem to contradict it.
+  const [lcp, inp, cls] = ['lcp', 'inp', 'cls'].map(key => (!data.grade || data.graded.includes(key) ? data[key] : null));
+  const detail = [`LCP ${seconds(lcp)}`, `INP ${inp == null ? '—' : `${number(inp)} ms`}`,
+    `CLS ${cls == null ? '—' : cls.toLocaleString('pt-BR', {maximumFractionDigits: 2})}`].join(' · ');
   return <span className="rs-conv-vital" title={`${detail} (75% das ${number(data.samples)} aberturas ficaram nisso ou melhor)`}>
     <b className={data.grade ? `is-${data.grade}` : ''}>{data.grade ? GRADES[data.grade] : 'Poucas visitas'}</b>
     <small>{detail}</small>

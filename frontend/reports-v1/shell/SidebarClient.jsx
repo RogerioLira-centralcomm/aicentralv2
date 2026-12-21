@@ -19,7 +19,9 @@ export function SidebarClient({clients = [], customers = [], client, needsCustom
   const requested = readCustomer();
   const value = items.some(item => String(item.id) === requested) ? requested : requested === NO_CUSTOMER && !needsCustomer ? NO_CUSTOMER : needsCustomer && items[0] ? String(items[0].id) : ALL_CUSTOMERS;
   // The site picker is the same choice as the header's on Jornadas screens: both read and write scope.site.
+  // The site's own icon; EntityPicker falls back to the initial when it does not load.
   const siteItems = sites.map(item => ({id: item.id, name: item.allowed_host || item.label,
+    logo: item.allowed_host ? `https://${item.allowed_host}/favicon.ico` : undefined,
     meta: Number(item.events_30d) > 0 ? `${Number(item.events_30d).toLocaleString('pt-BR')} eventos em 30 dias` : 'Sem eventos em 30 dias'}));
   if (!items.length && clients.length < 2 && !siteItems.length) return null;
   return <div className="rs-sidebar-client">

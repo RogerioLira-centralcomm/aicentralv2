@@ -79,13 +79,25 @@ function collectAlerts(alerts, conflicts) {
 
 const SEVERITY = {high: {label: 'Alta', icon: AlertCircle}, medium: {label: 'Média', icon: AlertTriangle}, low: {label: 'Baixa', icon: InfoCircle}};
 
-function AlertsPanel({items, loading, onAct, busy}) {
+/** Incidents (what is broken or off) and page improvements (opportunities), both open, in one panel with two tabs. */
+function AlertsPanel({incidents, improvements, loading, onAct, busy}) {
+  const [tab, setTab] = useState('incidents');
+  const items = tab === 'improvements' ? improvements : incidents;
   const shown = items.slice(0, 5);
+  const tabs = [['incidents', 'Incidentes', incidents.length], ['improvements', 'Melhorias de página', improvements.length]];
+  const summary = !items.length ? 'Monitor do site e importações'
+    : tab === 'improvements' ? `${items.length} ${items.length === 1 ? 'melhoria sugerida' : 'melhorias sugeridas'} nas páginas`
+      : `${items.length} ${items.length === 1 ? 'ponto pede' : 'pontos pedem'} atenção`;
   return <Section className="ov-alerts" title="Alertas" id="ov-alerts"
-    description={loading ? 'Verificando…' : items.length ? `${items.length} ${items.length === 1 ? 'ponto pede' : 'pontos pedem'} atenção` : 'Monitor do site e importações'}
+    description={loading ? 'Verificando…' : summary}
     action={more(reportUrl('alerts'), 'Central de alertas')}>
+    <div className="ov-alerts__tabs" role="tablist" aria-label="Tipo de alerta">
+      {tabs.map(([key, label, count]) => <button key={key} type="button" role="tab" aria-selected={tab === key} className="ov-alerts__tab" onClick={() => setTab(key)}>
+        {label}<span>{count}</span>
+      </button>)}
+    </div>
     {loading ? <LoadingState rows={2}/> : !items.length
-      ? <p className="ov-allgood"><CheckCircle size={16} aria-hidden="true"/>Nenhum alerta pendente. Os lidos e silenciados ficam na Central de alertas.</p>
+      ? <p className="ov-allgood"><CheckCircle size={16} aria-hidden="true"/>{tab === 'improvements' ? 'Nenhuma melhoria sugerida nas páginas agora.' : 'Nenhum alerta pendente.'} Os lidos e silenciados ficam na Central de alertas.</p>
       : <ul className="ov-alert-list">{shown.map(item => {
         const meta = SEVERITY[item.severity] || SEVERITY.low;
         const Icon = meta.icon;
@@ -215,7 +227,9 @@ export function Overview({data}) {
   const media = useMedia(period);
   const [domains] = useApi(apiUrl('/pages/domains', {start_date: period.start, end_date: period.end, customer_id}));
   const [compareState] = useApi(apiUrl('/overview/compare', {start_date: period.start, end_date: period.end, customer_id}));
-  const [alerts, retryAlerts] = useApi(apiUrl('/alerts', {customer_id, per_page: 50}));
+  // The API returns one kind per call: incidents (the default) and page improvements (opportunities).
+  const [alerts, retryAlerts] = useApi(apiUrl('/alerts', {kind: 'incident', customer_id, per_page: 50}));
+  const [improvements, retryImprovements] = useApi(apiUrl('/alerts', {kind: 'opportunity', customer_id, per_page: 50}));
   const [sites] = useApi(apiUrl('/supertag/sites', {customer_id}));
   const [sources] = useApi(apiUrl('/ingest-keys', {customer_id}));
   const [flows] = useApi(apiUrl('/flow', {view: 'edit', customer_id}));
@@ -228,11 +242,12 @@ export function Overview({data}) {
   const code = summary?.currency || compare?.currency || null;
   const settled = !media.loading && !domains.loading;
   const alertItems = useMemo(() => collectAlerts(alerts.body?.alerts, media.conflicts), [alerts.body, media.conflicts]);
+  const improvementItems = useMemo(() => collectAlerts(improvements.body?.alerts, null), [improvements.body]);
   const act = async (item, action, body) => {
     setBusy(item.id); setActionError('');
     try {
       await json(`/connect/api/v2/reports/alerts/${item.id}/${action}`, {method: 'POST', headers: {'Content-Type': 'application/json', 'X-CSRF-Token': data.csrf}, body: JSON.stringify(body)});
-      retryAlerts();
+      retryAlerts(); retryImprovements();
     } catch (failure) {setActionError(failure.message);} finally {setBusy('');}
   };
   // Onboarding stays until there is something to read in either media or the site.
@@ -257,9 +272,12 @@ export function Overview({data}) {
     previous: previousSite.map(row => Number(row[item.field] || 0)), total: formatValue(item.metric, item.metric.get(current), code)})) : [];
   const charts = [...mediaCharts, ...siteCharts];
   const platforms = summary?.platforms || [];
+  // Cards fill whole rows: 2 or 4 in two columns, otherwise three (the channel breakdown counts as one card).
+  const trendCount = charts.length + (platforms.length > 0 ? 1 : 0);
+  const trendColumns = trendCount === 2 || trendCount === 4 ? 2 : 3;
   return <div className="rs-stack ov-page">
     {!settled ? <LoadingState rows={2}/> : <KpiStrip current={current} compare={compare} code={code} loading={compareState.loading && !compare}/>}
-    <TrendGrid description="Campanhas e site, contra o período anterior de mesma duração" charts={charts}>
+    <TrendGrid description="Campanhas e site, contra o período anterior de mesma duração" charts={charts} columns={trendColumns}>
       {platforms.length > 0 && <TrendAside title="Investimento por canal" action={more(reportUrl('media'), 'Mídia')}>
         <ul className="rs-bars">{platforms.slice(0, 5).map(item => {
           const share = summary.totals.cost ? (item.cost || 0) / summary.totals.cost : summary.totals.impressions ? item.impressions / summary.totals.impressions : 0;
@@ -276,17 +294,14 @@ export function Overview({data}) {
     <div className="ov-row ov-row--even">
       <div className="ov-alerts-wrap">
         {actionError && <div className="reports-error" role="alert">{actionError}</div>}
-        <AlertsPanel items={alertItems} loading={alerts.loading && !alerts.body} onAct={act} busy={busy}/>
+        <AlertsPanel incidents={alertItems} improvements={improvementItems} loading={(alerts.loading && !alerts.body) || (improvements.loading && !improvements.body)} onAct={act} busy={busy}/>
       </div>
       <Section className="ov-health" title="Saúde dos dados" description="Última atualização de cada fonte" action={more(reportUrl('data-sources'), 'Fontes')}>
         {sources.loading || sites.loading ? <LoadingState rows={2}/> : <SourceHealth sources={sources.body?.keys} sites={sites.body?.sites} conflicts={media.conflicts}/>}
       </Section>
     </div>
-    <details className="ov-more">
-      <summary>Comparar últimos 7 × 30 dias</summary>
-      {compare ? <RollingTable compare={compare} code={code}/> : <Section className="ov-rolling" title="7 dias × 30 dias">
-        {compareState.error ? <p className="rs-muted">Não foi possível calcular os comparativos agora.</p> : <LoadingState rows={3}/>}
-      </Section>}
-    </details>
+    {compare ? <RollingTable compare={compare} code={code}/> : <Section className="ov-rolling" title="Comparar últimos 7 × 30 dias">
+      {compareState.error ? <p className="rs-muted">Não foi possível calcular os comparativos agora.</p> : <LoadingState rows={3}/>}
+    </Section>}
   </div>;
 }

@@ -55,6 +55,8 @@ _ACTIONS_SQL = _FIRSTS + f'''
 _VITALS_SQL = f'''SELECT {_PATH} AS path,e.viewport_width AS width,(e.event_data->>'lcp')::numeric AS lcp,
         (e.event_data->>'inp')::numeric AS inp,(e.event_data->>'cls')::numeric AS cls
     {_SCOPE} @NARROW@ AND e.event_kind='page_leave' AND e.event_data ? 'lcp'
+        AND NOT EXISTS (SELECT 1 FROM cadu_reports_supertag_events b WHERE b.site_id=e.site_id AND b.session_id=e.session_id
+            AND b.event_kind='page_view' AND COALESCE(b.event_data->>'bot','')<>'')   -- robot visits are not visitors
     ORDER BY e.occurred_at DESC LIMIT {MAX_ACTIONS}'''
 # Google's limits: up to the first value is good, above the second is poor.
 VITAL_RANGES = {'lcp': (2500, 4000), 'inp': (200, 500), 'cls': (0.1, 0.25)}

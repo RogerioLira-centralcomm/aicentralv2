@@ -73,7 +73,7 @@
   var seenVisibility = Object.create(null);
   var lastScrollDepth = 0;
   // Core Web Vitals of the page the browser loaded (a route change inside an app loads nothing, so it has none).
-  var vitals = {path: '', lcp: 0, inp: 0, cls: 0, shifts: false, sent: false};
+  var vitals = {path: '', lcp: 0, slow: [], cls: 0, shifts: false, sent: false};   // slow: the 10 longest interactions
   var campaignScope = '';
   var sessionAttribution = null;
   var lastMeaningfulAt = 0;
@@ -439,7 +439,15 @@
       window.addEventListener(type, function () { closed = true; }, {once: true, capture: true});
     });
     watch('largest-contentful-paint', function (entry) { if (!closed && entry.startTime < hiddenAt) vitals.lcp = entry.startTime; });
-    watch('event', function (entry) { if (entry.interactionId) vitals.inp = Math.max(vitals.inp, entry.duration); }, 40);
+    // One interaction has several entries (down, up, click): its time is the longest of them.
+    watch('event', function (entry) {
+      if (!entry.interactionId) return;
+      var found = vitals.slow.filter(function (item) { return item.id === entry.interactionId; })[0];
+      if (found) found.duration = Math.max(found.duration, entry.duration);
+      else vitals.slow.push({id: entry.interactionId, duration: entry.duration});
+      vitals.slow.sort(function (a, b) { return b.duration - a.duration; });
+      vitals.slow.splice(10);
+    }, 40);
     // CLS is the worst burst of shifts: less than 1 s apart, at most 5 s long.
     vitals.shifts = watch('layout-shift', function (entry) {
       if (entry.hadRecentInput) return;
@@ -450,12 +458,20 @@
     });
   }
 
+  // INP as Google reads it: the slowest interaction, discounting one for every 50 the visit had.
+  function interactionTime() {
+    if (!vitals.slow.length) return 0;
+    var count = performance.interactionCount || vitals.slow.length;   // without the counter nothing is discounted
+    return vitals.slow[Math.min(vitals.slow.length - 1, Math.floor(count / 50))].duration;
+  }
+
   // Once per page load, with the first leave of the page that was loaded.
   function withVitals(data, path) {
     if (vitals.sent || path !== vitals.path) return data;
     vitals.sent = true;
     if (vitals.lcp > 0) data.lcp = Math.min(60000, Math.round(vitals.lcp));
-    if (vitals.inp > 0) data.inp = Math.min(60000, Math.round(vitals.inp));
+    var inp = interactionTime();
+    if (inp > 0) data.inp = Math.min(60000, Math.round(inp));
     if (vitals.shifts && vitals.lcp > 0) data.cls = Math.min(100, Math.round(vitals.cls * 1000) / 1000);
     return data;
   }

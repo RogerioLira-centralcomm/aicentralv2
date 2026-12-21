@@ -508,7 +508,7 @@ function Settings({data, site, busy, canEdit, onUpdate, onRevoke}) {
               {RETENTION_DAYS.map(([days, name]) => <option key={days} value={days}>{name}</option>)}</ReportsNativeSelect>
           </div>
           <p className="text-sm text-tertiary">O aviso de cookies e a política de privacidade são do site. A Super Tag mede desde a primeira visita e só para com uma recusa explícita: {"window.CaduSuperTag.setConsent(false)"} ou {"window.dispatchEvent(new CustomEvent('cadu:consent', {detail: {analytics: false}}))"}.</p>
-          <p className="text-sm text-tertiary">Visitas da equipe: abra qualquer página do site com {"?interno=true"} no endereço. Aquele navegador deixa de ser medido no domínio inteiro até abrir com {"?interno=false"}, e a tag avisa o GTM do site ({"cadu_interno: true"} no dataLayer) para bloquear pixels nessas visitas.</p>
+          <p className="text-sm text-tertiary">Visitas da equipe: abra qualquer página do site com {"?interno=true"} no endereço. Aquele navegador deixa de ser medido no domínio inteiro até abrir com {"?interno=false"}, e a tag avisa o GTM do site ({"cadu_interno: true"} no dataLayer) para bloquear pixels nessas visitas. Se a própria Super Tag estiver instalada pelo GTM, esse aviso chega depois dos pixels de visualização de página: nesse caso, use no gatilho dos pixels uma variável JavaScript personalizada que leia {"localStorage.getItem('cadu_interno') === '1'"}.</p>
         </div>
       </Card>
     </div>

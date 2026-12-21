@@ -5,6 +5,8 @@
  * explicit opt-out: CaduSuperTag.setConsent(false) or a `cadu:consent` event with {analytics: false}.
  * Team visits: opening any page with ?interno=true stops measurement on that browser for the whole domain (until
  * ?interno=false) and tells the site's GTM through dataLayer ({cadu_interno: true}), so pixels can be blocked too.
+ * The dataLayer push only happens when this script runs: a tag loaded by GTM itself runs after GTM's page-view
+ * tags, so there the pixel triggers must read localStorage 'cadu_interno' (a custom JavaScript variable) instead.
  * Technical safety is fixed: no query string, hash or e-mail in paths, never passwords, cards or documents. */
 (function () {
   'use strict';
@@ -174,6 +176,9 @@
     lastMeaningfulAt = Date.now();
     campaignScope = '';
     sessionAttribution = null;
+    // A new session reports its own reading marks, even on the page the old one had already read.
+    progressPath = '';
+    progressDepth = 0;
     lastPath = '';
     activePath = '';
     pageActiveSince = 0;
@@ -697,6 +702,8 @@
     sessionId = null;
     sessionAttribution = null;
     lastMeaningfulAt = 0;
+    progressPath = '';
+    progressDepth = 0;
     try { sessionStorage.removeItem(cookieName + '_session'); } catch (_) { /* Storage may be blocked. */ }
     try { sessionStorage.removeItem(cookieName + '_campaign'); } catch (_) { /* Storage may be blocked. */ }
     try { sessionStorage.removeItem(cookieName + '_attribution'); } catch (_) { /* Storage may be blocked. */ }

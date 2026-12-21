@@ -135,6 +135,8 @@ ORDER.txt, testada em Postgres local.
 - A apresentação chama `CaduSuperTag.progress()` a cada tela, `CaduSuperTag.event('chamada', {conversion: true})` no
   botão final, e o vídeo é medido sozinho.
 - Os mesmos marcos vão para o `dataLayer`, para o GTM usar como conversão nos pixels (Meta, Google Ads, LinkedIn).
+- A Super Tag entra direto no `<head>`, **antes** do GTM, para o `cadu_interno` já estar no `dataLayer` quando os
+  pixels disparam (instalada pelo próprio GTM, ela roda depois deles).
 - Política de segurança da página liberando Super Tag, GTM e os domínios dos pixels.
 - **LGPD:** aviso de cookies com opção de recusar; sem aceite, o pixel não carrega (a Super Tag já respeita
   `setConsent`).

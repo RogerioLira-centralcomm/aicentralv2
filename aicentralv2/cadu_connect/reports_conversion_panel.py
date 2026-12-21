@@ -51,6 +51,53 @@ _ACTIONS_SQL = _FIRSTS + f'''
         AND e.event_kind IN ('conversion','form_submit','whatsapp_click','contact_click','outbound_click')
     ORDER BY e.occurred_at DESC LIMIT {MAX_ACTIONS}'''
 
+# Core Web Vitals measured on the visitors' own pages (the Super Tag sends them with the page_leave of the loaded page).
+_VITALS_SQL = f'''SELECT {_PATH} AS path,e.viewport_width AS width,(e.event_data->>'lcp')::numeric AS lcp,
+        (e.event_data->>'inp')::numeric AS inp,(e.event_data->>'cls')::numeric AS cls
+    {_SCOPE} @NARROW@ AND e.event_kind='page_leave' AND e.event_data ? 'lcp'
+    ORDER BY e.occurred_at DESC LIMIT {MAX_ACTIONS}'''
+# Google's limits: up to the first value is good, above the second is poor.
+VITAL_RANGES = {'lcp': (2500, 4000), 'inp': (200, 500), 'cls': (0.1, 0.25)}
+VITAL_MIN_SAMPLES = 10      # fewer page loads than this are shown as too few to grade
+_GRADES = ('good', 'improve', 'poor')
+
+
+def _device(width):
+    """'mobile' for a phone, 'desktop' for a computer, None for tablets and unknown widths."""
+    if not width or width <= 0:
+        return None
+    return 'mobile' if width < 768 else 'desktop' if width >= 1024 else None
+
+
+def _p75(values):
+    ordered = sorted(values)
+    return ordered[max(0, -(-len(ordered) * 3 // 4) - 1)] if ordered else None
+
+
+def page_vitals(rows, places):
+    """{place: {'mobile': ..., 'desktop': ...}} for the pages listed: the 75th percentile of each metric (the figure
+    Google grades) and the grade, which is the worst of the three. Below VITAL_MIN_SAMPLES loads there is no grade."""
+    wanted, found = set(places), {}
+    for row in rows:
+        place, device = page_pattern(row['path']), _device(row.get('width'))
+        if place not in wanted or not device:
+            continue
+        bucket = found.setdefault((place, device), {'samples': 0, 'lcp': [], 'inp': [], 'cls': []})
+        bucket['samples'] += 1
+        for key in VITAL_RANGES:
+            if row.get(key) is not None:
+                bucket[key].append(float(row[key]))
+    result = {}
+    for (place, device), bucket in found.items():
+        values = {key: _p75(bucket[key]) for key in VITAL_RANGES}
+        grades = [0 if value <= VITAL_RANGES[key][0] else 2 if value > VITAL_RANGES[key][1] else 1
+                  for key, value in values.items() if value is not None]
+        enough = bucket['samples'] >= VITAL_MIN_SAMPLES
+        result.setdefault(place, {})[device] = {'samples': bucket['samples'], **values,
+                                                'grade': _GRADES[max(grades)] if enough and grades else None}
+    return result
+
+
 def action_type(row):
     """('lead', type) for a lead action, ('excluded', reason) for one that looks like a conversion but is not, or None."""
     kind, path = row['event_kind'], str(row.get('path') or '/')
@@ -260,6 +307,10 @@ def register(bp):
         scope = {'client': selected['client_id'], 'since': since, 'until': until, 'site': site, 'customer': customer}
         actions = _rows(actions_sql, scope)
         panel = conversion_panel(_rows(sessions_sql, scope), actions)
+        vitals = page_vitals(_rows(_VITALS_SQL.replace('@NARROW@', narrow), scope) if panel['places'] else [],
+                             [item['place'] for item in panel['places']])
+        for item in panel['places']:
+            item['vitals'] = vitals.get(item['place'], {})
         previous_since, previous_until = previous_window(since, until)
         before = conversion_panel(_rows(sessions_sql, {**scope, 'since': previous_since, 'until': previous_until}),
                                   _rows(actions_sql, {**scope, 'since': previous_since, 'until': previous_until}))['totals']

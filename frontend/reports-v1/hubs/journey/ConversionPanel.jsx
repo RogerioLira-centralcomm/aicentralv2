@@ -101,6 +101,50 @@ function SmallTable({label, rows, columns}) {
   </table></div>;
 }
 
+const GRADES = {good: 'Bom', improve: 'Melhorar', poor: 'Ruim'};
+
+function Vital({data}) {
+  if (!data) return <span className="rs-muted">Sem medição</span>;
+  const seconds = value => value == null ? '—' : `${(value / 1000).toLocaleString('pt-BR', {maximumFractionDigits: 1})} s`;
+  const detail = [`LCP ${seconds(data.lcp)}`, `INP ${data.inp == null ? '—' : `${number(data.inp)} ms`}`,
+    `CLS ${data.cls == null ? '—' : data.cls.toLocaleString('pt-BR', {maximumFractionDigits: 2})}`].join(' · ');
+  return <span className="rs-conv-vital" title={`${detail} (75% das ${number(data.samples)} aberturas ficaram nisso ou melhor)`}>
+    <b className={data.grade ? `is-${data.grade}` : ''}>{data.grade ? GRADES[data.grade] : 'Poucas visitas'}</b>
+    <small>{detail}</small>
+  </span>;
+}
+
+/** One row per page: a bar as long as its share of the conversions (the biggest page fills the column), split by action. */
+function PlacesTable({body}) {
+  const labels = Object.fromEntries(body.types.map(item => [item.key, item.label]));
+  const total = body.totals.conversions;
+  const biggest = Math.max(1, ...body.places.map(row => row.conversions));
+  return <div className="rs-conv-table-wrap"><table className="rs-conv-table rs-conv-places" aria-label="Onde converteram">
+    <thead><tr><th>Página</th><th>Conversões por ação</th><th className="is-num">Conversões</th><th className="is-num">% do total</th>
+      <th>Velocidade no celular</th><th>Velocidade no computador</th></tr></thead>
+    <tbody>{body.places.map(row => {
+      const parts = Object.entries(row.types).filter(([, count]) => count);
+      const share = count => pct(count * 100 / row.conversions);
+      return <tr key={row.place}>
+        <td><span className="rs-path" title={row.place}>{row.place}</span></td>
+        <td className="rs-conv-mix">
+          <span className="rs-conv-bar" role="img" aria-label={parts.map(([kind, count]) => `${labels[kind] || kind}: ${share(count)}`).join(', ')}>
+            <span style={{width: `${Math.max(2, row.conversions * 100 / biggest)}%`}}>
+              {parts.map(([kind, count]) => <i key={kind} style={{flexGrow: count, background: TYPE_COLORS[kind]}} title={`${labels[kind] || kind}: ${number(count)} (${share(count)})`}/>)}
+            </span>
+          </span>
+          <span className="rs-conv-types">{parts.map(([kind, count]) => <span key={kind} className="rs-conv-type">
+            <i style={{background: TYPE_COLORS[kind]}}/>{labels[kind] || kind} {share(count)} <em>({number(count)})</em></span>)}</span>
+        </td>
+        <td className="is-num"><b>{number(row.conversions)}</b></td>
+        <td className="is-num">{total ? pct(row.conversions * 100 / total) : '—'}</td>
+        <td><Vital data={row.vitals?.mobile}/></td>
+        <td><Vital data={row.vitals?.desktop}/></td>
+      </tr>;
+    })}</tbody>
+  </table></div>;
+}
+
 export function ConversionPanel({state, retry}) {
   const [metric, setMetric] = useState('conversions');
   const [showExcluded, setShowExcluded] = useState(false);
@@ -120,24 +164,17 @@ export function ConversionPanel({state, retry}) {
     <Section title="Por origem" description="Primeiro contato da visita. Abra a origem para ver as campanhas (utm_campaign).">
       {body.origins.length ? <OriginTable body={body} keys={keys}/> : <p className="rs-muted">Nenhuma visita no período.</p>}
     </Section>
-    <div className="rs-conv-pair">
-      <Section title="Onde converteram" description="Página da ação principal da visita.">
-        {body.places.length ? <SmallTable label="Onde converteram" rows={body.places} columns={[
-          {label: 'Página', render: row => <span className="rs-path" title={row.place}>{row.place}</span>},
-          {label: 'Ações', render: row => <span className="rs-conv-types">{Object.entries(row.types || {[row.type]: row.conversions}).filter(([, count]) => count)
-            .map(([kind, count]) => <span key={kind} className="rs-conv-type" title={(body.types || []).find(item => item.key === kind)?.label}><i style={{background: TYPE_COLORS[kind]}}/>{(body.types || []).find(item => item.key === kind)?.label || kind} {number(count)}</span>)}</span>},
-          {label: 'Conversões', numeric: true, render: row => number(row.conversions)},
-        ]}/> : <p className="rs-muted">Sem conversões no período.</p>}
-      </Section>
-      <Section title="Página de entrada" description="Por onde entraram as visitas que converteram.">
-        {body.landings.length ? <SmallTable label="Página de entrada" rows={body.landings} columns={[
-          {label: 'Entrada', render: row => <span className="rs-path" title={row.landing}>{row.landing}</span>},
-          {label: 'Visitas', numeric: true, render: row => number(row.sessions)},
-          {label: 'Conversões', numeric: true, render: row => number(row.conversions)},
-          {label: 'Taxa', numeric: true, render: row => pct(row.rate)},
-        ]}/> : <p className="rs-muted">Sem conversões no período.</p>}
-      </Section>
-    </div>
+    <Section title="Onde converteram" description="Página da ação principal da visita. A velocidade é medida nos visitantes reais desde a atualização da Super Tag (Core Web Vitals).">
+      {body.places.length ? <PlacesTable body={body}/> : <p className="rs-muted">Sem conversões no período.</p>}
+    </Section>
+    <Section title="Página de entrada" description="Por onde entraram as visitas que converteram.">
+      {body.landings.length ? <SmallTable label="Página de entrada" rows={body.landings} columns={[
+        {label: 'Entrada', render: row => <span className="rs-path" title={row.landing}>{row.landing}</span>},
+        {label: 'Visitas', numeric: true, render: row => number(row.sessions)},
+        {label: 'Conversões', numeric: true, render: row => number(row.conversions)},
+        {label: 'Taxa', numeric: true, render: row => pct(row.rate)},
+      ]}/> : <p className="rs-muted">Sem conversões no período.</p>}
+    </Section>
     {body.excluded.length > 0 && <div className="rs-conv-excluded">
       <button type="button" aria-expanded={showExcluded} onClick={() => setShowExcluded(value => !value)}>
         {showExcluded ? <ChevronDown size={16}/> : <ChevronRight size={16}/>}Não contam como conversão: {number(excludedEvents)} ações no período</button>

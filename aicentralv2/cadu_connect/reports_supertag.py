@@ -47,6 +47,7 @@ ENHANCED_BY_KIND = {'scroll_depth': 'scroll', 'click': 'clicks', 'outbound_click
                     'whatsapp_click': 'contacts', 'file_download': 'downloads', 'form_submit': 'forms', 'video': 'video'}
 CLICK_DATA = {'x', 'y', 'element_id', 'dx', 'dy', 'dh', 'el_label', 'el_kind'}
 ELEMENT_KINDS = ('link', 'button', 'icon', 'image', 'element')
+VITAL_LIMITS = {'lcp': 60000, 'inp': 60000, 'cls': 100}   # LCP and INP in milliseconds; CLS has no unit
 # The tag already drops labels that look like personal data; the server enforces the same rule for any client.
 _PERSONAL_LABEL = re.compile(r'@|\d[\d .()/-]{6,}\d|\d{4,}')
 
@@ -359,7 +360,7 @@ def _event(raw, site):
         'click': CLICK_DATA, 'whatsapp_click': CLICK_DATA,
         'visibility': {'element_id', 'ratio'}, 'scroll_depth': {'depth'},
         'form_submit': {'form_id', 'valid'}, 'custom_event': {'value', 'currency'}, 'conversion': {'value', 'currency'},
-        'page_view': {'sw', 'sh', 'dpr', 'orient', 'auto', 'title'}, 'page_leave': {'duration_ms'}, 'heartbeat': set(),
+        'page_view': {'sw', 'sh', 'dpr', 'orient', 'auto', 'title'}, 'page_leave': {'duration_ms', 'lcp', 'inp', 'cls'}, 'heartbeat': set(),
         'outbound_click': {'link_host'}, 'file_download': {'file_ext', 'link_host'}, 'contact_click': {'channel'},
         'video': {'action', 'percent'},
     }[kind]
@@ -455,6 +456,11 @@ def _event(raw, site):
         if isinstance(duration_ms, bool) or not isinstance(duration_ms, (int, float)) or not 0 <= duration_ms <= 600000:
             abort(400, description='Duração da página inválida.')
         clean_data = {'duration_ms': int(duration_ms)}
+        # Core Web Vitals of the loaded page. An impossible value is left out; the time on the page is still kept.
+        for key, limit in VITAL_LIMITS.items():
+            value = data.get(key)
+            if not isinstance(value, bool) and isinstance(value, (int, float)) and 0 <= value <= limit:
+                clean_data[key] = round(float(value), 3) if key == 'cls' else int(value)
     elif kind == 'form_submit':
         form_id = data.get('form_id')
         if form_id is not None:

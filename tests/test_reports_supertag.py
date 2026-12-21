@@ -6,6 +6,7 @@ from unittest import TestCase, mock
 
 from flask import Blueprint, Flask
 
+from aicentralv2.cadu_connect import reports_conversion_panel as panel
 from aicentralv2.cadu_connect import reports_supertag
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -290,3 +291,22 @@ class ReportsSuperTagSiteCustomerTest(SuperTagAppTest):
     def test_site_cannot_be_unlinked_from_its_client(self):
         response, _ = self._call('patch', f'/connect/api/v2/reports/supertag/sites/{SITE_ID}', {'customer_id': None}, site_customer=1)
         self.assertEqual(response.status_code, 400)
+
+
+class ReportsSuperTagVitalsTest(SuperTagAppTest):
+    """Core Web Vitals travel with page_leave and are graded per page and device in the conversion panel."""
+
+    def test_page_leave_keeps_valid_vitals_and_drops_impossible_ones(self):
+        with self.app.test_request_context('/'):
+            stored = reports_supertag._event(raw_event(kind='page_leave', data={'duration_ms': 1500, 'lcp': 2100.7, 'inp': -5, 'cls': 0.12345}), self.site)
+        saved = next(json.loads(value) for value in stored if isinstance(value, str) and 'duration_ms' in value)
+        self.assertEqual(saved, {'duration_ms': 1500, 'lcp': 2100, 'cls': 0.123})
+
+    def test_pages_are_graded_by_the_75th_percentile_and_need_enough_loads(self):
+        rows = [{'path': '/cursos', 'width': 390, 'lcp': lcp, 'inp': 100, 'cls': 0.01} for lcp in [1000] * 7 + [3000] * 3]
+        rows += [{'path': '/cursos', 'width': 1440, 'lcp': 5000, 'inp': None, 'cls': None}] * 2
+        rows += [{'path': '/cursos', 'width': 800, 'lcp': 9000, 'inp': 9000, 'cls': 1}, {'path': '/outra', 'width': 390, 'lcp': 1, 'inp': 1, 'cls': 0}]
+        found = panel.page_vitals(rows, ['/cursos'])
+        self.assertEqual(list(found), ['/cursos'])
+        self.assertEqual(found['/cursos']['mobile'], {'samples': 10, 'lcp': 3000.0, 'inp': 100.0, 'cls': 0.01, 'grade': 'improve'})
+        self.assertEqual(found['/cursos']['desktop'], {'samples': 2, 'lcp': 5000.0, 'inp': None, 'cls': None, 'grade': None})

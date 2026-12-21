@@ -72,6 +72,8 @@
   var lastClickAt = 0;
   var seenVisibility = Object.create(null);
   var lastScrollDepth = 0;
+  // Core Web Vitals of the page the browser loaded (a route change inside an app loads nothing, so it has none).
+  var vitals = {path: '', lcp: 0, inp: 0, cls: 0, shifts: false, sent: false};
   var campaignScope = '';
   var sessionAttribution = null;
   var lastMeaningfulAt = 0;
@@ -405,10 +407,53 @@
     }
   }
 
+  // LCP (main content painted), INP (slowest answer to a click or key) and CLS (how much the layout jumped), read from
+  // the browser's own entries, including the ones from before the tag loaded. A browser without one of them sends none.
+  function watchVitals() {
+    if (!('PerformanceObserver' in window)) return;
+    vitals.path = location.pathname || '/';
+    var hidden = document.visibilityState === 'hidden';   // loaded in a background tab: its paint time means nothing
+    var closed = false;
+    var shiftSum = 0, shiftStart = 0, shiftLast = 0;
+    function watch(type, handle, options) {
+      try {
+        var observer = new PerformanceObserver(function (list) { list.getEntries().forEach(handle); });
+        var wanted = {type: type, buffered: true};
+        if (options) wanted.durationThreshold = options;
+        observer.observe(wanted);
+        return true;
+      } catch (_) { return false; }
+    }
+    // The largest paint stops counting at the first interaction.
+    ['keydown', 'pointerdown'].forEach(function (type) {
+      window.addEventListener(type, function () { closed = true; }, {once: true, capture: true});
+    });
+    if (!hidden) watch('largest-contentful-paint', function (entry) { if (!closed) vitals.lcp = entry.startTime; });
+    watch('event', function (entry) { if (entry.interactionId) vitals.inp = Math.max(vitals.inp, entry.duration); }, 40);
+    // CLS is the worst burst of shifts: less than 1 s apart, at most 5 s long.
+    vitals.shifts = watch('layout-shift', function (entry) {
+      if (entry.hadRecentInput) return;
+      if (entry.startTime - shiftLast > 1000 || entry.startTime - shiftStart > 5000) { shiftSum = 0; shiftStart = entry.startTime; }
+      shiftLast = entry.startTime;
+      shiftSum += entry.value;
+      vitals.cls = Math.max(vitals.cls, shiftSum);
+    });
+  }
+
+  // Once per page load, with the first leave of the page that was loaded.
+  function withVitals(data, path) {
+    if (vitals.sent || path !== vitals.path) return data;
+    vitals.sent = true;
+    if (vitals.lcp > 0) data.lcp = Math.min(60000, Math.round(vitals.lcp));
+    if (vitals.inp > 0) data.inp = Math.min(60000, Math.round(vitals.inp));
+    if (vitals.shifts && vitals.lcp > 0) data.cls = Math.min(100, Math.round(vitals.cls * 1000) / 1000);
+    return data;
+  }
+
   function leaveCurrentPage() {
     if (!lastPath) return;
     pauseActivePage();
-    event('page_leave', {duration_ms: Math.min(600000, Math.round(pageActiveDuration))}, undefined, activePath || '/');
+    event('page_leave', withVitals({duration_ms: Math.min(600000, Math.round(pageActiveDuration))}, activePath || '/'), undefined, activePath || '/');
     lastPath = '';
     activePath = '';
     pageActiveDuration = 0;
@@ -632,6 +677,7 @@
     } catch (_) { sessionId = crypto.randomUUID(); lastMeaningfulAt = Date.now(); sessionAttribution = null; }
     currentCampaignScope();
     trackPage();
+    if (!vitals.path) watchVitals();
     if (!listenersInstalled) {
       listenersInstalled = true;
       // One delegated listener detects everything: no data-cadu-* attribute is needed on links or buttons.

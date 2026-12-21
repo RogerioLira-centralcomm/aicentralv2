@@ -113,10 +113,11 @@ function AlertsPanel({incidents, improvements, loading, onAct, busy}) {
     <div role="tabpanel" id="ov-alerts-panel" aria-labelledby={`ov-alerts-tab-${tab}`}>
     {loading ? <LoadingState rows={2}/> : !items.length
       ? <p className="ov-allgood"><CheckCircle size={16} aria-hidden="true"/>{tab === 'improvements' ? 'Nenhuma melhoria sugerida nas páginas agora.' : 'Nenhum alerta pendente.'} Os lidos e silenciados ficam na Central de alertas.</p>
-      : <ul className="ov-alert-list">{shown.map(item => {
+      : <ul className="ov-alert-list">{shown.map((item, index) => {
         const meta = SEVERITY[item.severity] || SEVERITY.low;
         const Icon = meta.icon;
-        return <li key={item.key} className={`is-${item.severity}`}>
+        // Each row enters a beat after the previous one (see --i in overview.css).
+        return <li key={item.key} className={`is-${item.severity}`} style={{'--i': index}}>
           <Icon size={16} className="ov-alert-list__icon" aria-hidden="true"/>
           <span className="ov-alert-list__copy"><strong><span className="reports-sr-only">Severidade {meta.label.toLowerCase()}: </span>{item.title}</strong>{item.detail && <small>{item.detail}</small>}</span>
           <span className="ov-alert-list__actions">

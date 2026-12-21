@@ -91,3 +91,11 @@ a.ov-page .rs-empty{padding:16px}
 .ov-alerts__tab span{min-width:20px;padding:0 6px;border-radius:999px;background:var(--color-bg-secondary,#f2f4f7);color:var(--color-text-secondary);font-size:12px;line-height:18px;text-align:center}
 .ov-alerts__tab[aria-selected="true"]{border-bottom-color:var(--color-border-brand);color:var(--color-text-primary)}
 .ov-alerts__tab:focus-visible{outline:2px solid var(--color-border-brand);outline-offset:2px;border-radius:4px}
+/* Red flags: high-severity incidents get a tinted row and a red edge, so they stand out from the rest of the list. */
+.ov-alert-list li.is-high{margin:0 0 6px;padding:8px 10px;border-top:0;border-radius:8px;background:var(--color-bg-error-primary,#fef3f2);box-shadow:inset 3px 0 0 var(--color-fg-error-primary,#d92d20)}
+.ov-alert-list li.is-high+li{border-top:0}
+.ov-alert-list li.is-high .ov-alert-list__copy strong{color:var(--color-text-error-primary,#b42318)}
+/* Rows slide and fade in one after another when the panel or its tab appears. */
+@keyframes ovAlertIn{from{opacity:0;transform:translateY(6px)}to{opacity:1;transform:none}}
+.ov-alert-list li{animation:ovAlertIn .32s cubic-bezier(.2,.7,.2,1) both;animation-delay:calc(var(--i,0) * 60ms)}
+@media (prefers-reduced-motion:reduce){.ov-alert-list li{animation:none}}

@@ -21,7 +21,7 @@ const EVENT_LABELS = {page_view: 'Visualização de página', page_leave: 'Saíd
 /** Enhanced measurement, like a GA4 data stream: detected on their own, one switch each, all on by default. */
 const MEASUREMENTS = [
   ['page_changes', 'Troca de página sem recarregar', 'Conta uma nova página quando o endereço muda sem recarregar (sites em React, Vue e similares).'],
-  ['scroll', 'Rolagem', 'Até onde cada página foi rolada: 25%, 50%, 75% e 100%.'],
+  ['scroll', 'Rolagem', 'Até onde cada página foi rolada: 25%, 50%, 75%, 100% e os marcos extras do site.'],
   ['clicks', 'Mapa de cliques', 'Onde as pessoas clicam em links e botões. O texto da página não é lido.'],
   ['outbound', 'Links para outros sites', 'Cliques em links que levam a outro site. Só o domínio de destino é registrado.'],
   ['contacts', 'WhatsApp, telefone e e-mail', 'Cliques em links de contato. O número e o endereço não são enviados.'],
@@ -425,6 +425,7 @@ function Measurement({site, disabled, onUpdate, onInstall}) {
         </label></li>)}</ul>
     </Card>
     <div className="flex flex-col gap-6">
+      <ReadingMarks site={site} disabled={disabled} onUpdate={onUpdate}/>
       <Card title="Elementos marcados" description="Mede quando uma parte específica da página aparece na tela.">
         <label className="flex cursor-pointer items-start gap-3 rounded-lg p-4 ring-1 ring-secondary ring-inset">
           <input type="checkbox" role="switch" className="mt-0.5 size-4 accent-brand-600" disabled={disabled} checked={site.config?.visibility_enabled !== false} onChange={event => onUpdate({visibility_enabled: event.target.checked})}/>
@@ -438,6 +439,27 @@ function Measurement({site, disabled, onUpdate, onInstall}) {
       </Card>
     </div>
   </div>;
+}
+
+/** Extra reading marks (e.g. 15 and 40) on top of 25/50/75/100, which every report relies on. */
+function ReadingMarks({site, disabled, onUpdate}) {
+  const saved = (site.config?.scroll_marks || []).join(', ');
+  const [text, setText] = useState(saved);
+  useEffect(() => {setText(saved);}, [site.id, saved]);
+  const parts = text.split(/[\s,;]+/).filter(Boolean);
+  const marks = [...new Set(parts.map(Number))].sort((a, b) => a - b);
+  const valid = parts.every(part => /^\d{1,2}$/.test(part)) && marks.every(mark => mark >= 1 && mark <= 99) && marks.length <= 6;
+  const extras = marks.filter(mark => ![25, 50, 75].includes(mark));
+  const code = value => <code className="rounded bg-secondary px-1 font-mono text-xs">{value}</code>;
+  return <Card title="Marcos de leitura" description="Além de 25%, 50%, 75% e 100%, que todos os relatórios usam, o site pode medir outros pontos, como 15% e 40%.">
+    <div className="flex flex-col gap-4">
+      <ReportsFieldInput label="Marcos extras (%)" hint="Até 6 números entre 1 e 99, separados por vírgula." placeholder="15, 40" disabled={disabled}
+        value={text} onChange={event => setText(event.target.value)}/>
+      {!valid && <p className="text-sm text-error-primary">Use até 6 números inteiros entre 1 e 99.</p>}
+      {!disabled && <span><Button size="sm" color="secondary" isDisabled={!valid || extras.join(', ') === saved} onPress={() => onUpdate({scroll_marks: extras})}>Salvar marcos</Button></span>}
+      <p className="text-sm text-tertiary">Em páginas que não rolam (apresentações, passo a passo), a própria página informa quanto foi visto, de 0 a 100, e conta nos mesmos marcos: {code('CaduSuperTag.progress(40)')}.</p>
+    </div>
+  </Card>;
 }
 
 function Identity() {
@@ -486,6 +508,7 @@ function Settings({data, site, busy, canEdit, onUpdate, onRevoke}) {
               {RETENTION_DAYS.map(([days, name]) => <option key={days} value={days}>{name}</option>)}</ReportsNativeSelect>
           </div>
           <p className="text-sm text-tertiary">O aviso de cookies e a política de privacidade são do site. A Super Tag mede desde a primeira visita e só para com uma recusa explícita: {"window.CaduSuperTag.setConsent(false)"} ou {"window.dispatchEvent(new CustomEvent('cadu:consent', {detail: {analytics: false}}))"}.</p>
+          <p className="text-sm text-tertiary">Visitas da equipe: abra qualquer página do site com {"?interno=true"} no endereço. Aquele navegador deixa de ser medido no domínio inteiro até abrir com {"?interno=false"}, e a tag avisa o GTM do site ({"cadu_interno: true"} no dataLayer) para bloquear pixels nessas visitas.</p>
         </div>
       </Card>
     </div>

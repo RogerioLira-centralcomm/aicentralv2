@@ -3,6 +3,8 @@
  * measurement switches, form capture, retention) comes from the site's config.json, edited in the Reports panel.
  * Consent belongs to the website (its banner and privacy policy); the tag collects by default and only stops on an
  * explicit opt-out: CaduSuperTag.setConsent(false) or a `cadu:consent` event with {analytics: false}.
+ * Team visits: opening any page with ?interno=true stops measurement on that browser for the whole domain (until
+ * ?interno=false) and tells the site's GTM through dataLayer ({cadu_interno: true}), so pixels can be blocked too.
  * Technical safety is fixed: no query string, hash or e-mail in paths, never passwords, cards or documents. */
 (function () {
   'use strict';
@@ -75,6 +77,51 @@
   var visibilityDomReadyScheduled = false;
   var activeController = null;
   try { optedOut = localStorage.getItem(optOutKey) === '1'; } catch (_) { /* Storage may be blocked. */ }
+  var DEFAULT_MARKS = [25, 50, 75, 100];
+  var progressPath = '';
+  var progressDepth = 0;
+  var internal = readInternal();
+  if (internal) {
+    window.dataLayer = window.dataLayer || [];
+    window.dataLayer.push({event: 'cadu_interno', cadu_interno: true});
+  }
+
+  // ?interno=true marks this browser as the team's own; ?interno=false undoes it. Kept per domain, not per site.
+  function readInternal() {
+    var flag = null;
+    try { flag = new URLSearchParams(location.search).get('interno'); } catch (_) { /* Old browser. */ }
+    var asked = flag === 'true' || flag === '1';
+    try {
+      if (asked) localStorage.setItem('cadu_interno', '1');
+      else if (flag === 'false' || flag === '0') localStorage.removeItem('cadu_interno');
+      return localStorage.getItem('cadu_interno') === '1';
+    } catch (_) { return asked; }
+  }
+
+  // Reading marks: 25/50/75/100 plus the site's extras (e.g. 15 and 40) from config.json.
+  function readingMarks() {
+    var list = config && Array.isArray(config.scroll_marks) ? config.scroll_marks.filter(function (mark) {
+      return typeof mark === 'number' && mark >= 1 && mark <= 100 && Math.floor(mark) === mark;
+    }) : [];
+    return (list.length ? list : DEFAULT_MARKS).slice().sort(function (a, b) { return a - b; });
+  }
+
+  // A page that does not scroll (slides, steps, a deck moving sideways) says how much was seen: every mark up to
+  // that point is recorded once per page path, as a scroll_depth event.
+  function progress(value) {
+    if (!started || optedOut || typeof value !== 'number' || !isFinite(value)) return false;
+    var percent = Math.max(0, Math.min(100, value));
+    var path = location.pathname || '/';
+    if (path !== progressPath) { progressPath = path; progressDepth = 0; }
+    var sent = false;
+    readingMarks().forEach(function (mark) {
+      if (mark <= percent && mark > progressDepth) {
+        progressDepth = mark;
+        sent = event('scroll_depth', {depth: mark}) || sent;
+      }
+    });
+    return sent;
+  }
 
   function readCookie(name) {
     var prefix = name + '=';
@@ -538,7 +585,7 @@
   }
 
   function start() {
-    if (!config || optedOut || started) return;
+    if (!config || optedOut || started || internal) return;
     started = true;
     visitorId = readCookie(cookieName) || crypto.randomUUID();
     writeCookie(visitorId, config.audience_days || 365);
@@ -596,7 +643,13 @@
         if (!started || optedOut || !measures('scroll')) return;
         var doc = document.documentElement;
         var max = Math.max(doc.scrollHeight - window.innerHeight, 1);
-        var percent = Math.min(100, Math.floor((window.scrollY || 0) / max * 4 + 1) * 25);
+        // The band the page is in, named by its upper mark (with 25/50/75/100: 0-24% is 25, 75%+ is 100).
+        var position = (window.scrollY || 0) / max * 100;
+        var marks = readingMarks();
+        var percent = marks[marks.length - 1];
+        for (var index = 0; index < marks.length; index++) {
+          if (position < marks[index]) { percent = marks[index]; break; }
+        }
         if (percent > lastScrollDepth) {
           lastScrollDepth = percent;
           event('scroll_depth', {depth: percent});
@@ -676,6 +729,9 @@
     setConsent: setConsent,
     trackPage: trackPage,
     getVisitorId: function () { return optedOut ? null : visitorId; },
+    isInternal: function () { return internal; },
+    // progress(40): how much of a page that does not scroll was seen, from 0 to 100.
+    progress: progress,
     getSessionId: function () { return optedOut ? null : sessionId; },
     identify: function (identity) {
       if (!started || optedOut || !identity || typeof identity !== 'object') return Promise.resolve(false);

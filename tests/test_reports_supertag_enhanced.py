@@ -219,3 +219,44 @@ def test_page_title_is_kept_short_and_dropped_when_it_looks_personal():
     assert clean_page_title('x' * 300) == 'x' * 160
     for personal in ('Olá joao@exemplo.com', 'Pedido 1234567', 'CPF 123.456.789-00', 5, None, '   '):
         assert clean_page_title(personal) == ''
+
+
+# ---------------------------------------------------------------- reading marks
+
+@pytest.mark.parametrize('config,marks', [
+    ({}, [25, 50, 75, 100]), (None, [25, 50, 75, 100]), ({'scroll_marks': 'x'}, [25, 50, 75, 100]),
+    ({'scroll_marks': [40, 15, 50, True, 0, 101, '30']}, [15, 25, 40, 50, 75, 100]),
+])
+def test_reading_marks_always_keep_the_fixed_ones(config, marks):
+    assert reports_supertag.scroll_marks(config) == marks
+
+
+def test_extra_marks_are_accepted_only_on_sites_that_chose_them():
+    with_extras = site({'scroll_marks': [15, 40]})
+    for depth in (15, 40, 25, 100):
+        assert json.loads(reports_supertag._event(raw_event(kind='scroll_depth', data={'depth': depth}), with_extras)[10]) == {'depth': depth}
+    for depth, current in ((15, site()), (33, with_extras), (True, with_extras), ('40', with_extras)):
+        with pytest.raises(BadRequest):
+            reports_supertag._event(raw_event(kind='scroll_depth', data={'depth': depth}), current)
+
+
+@mock.patch('aicentralv2.cadu_connect.reports_supertag._site_by_public_id')
+def test_public_config_carries_the_reading_marks(lookup, app):
+    lookup.return_value = site({'scroll_marks': [15, 40]})
+    body = app.test_client().get('/connect/public/supertag/v1/pub/config.json',
+                                 headers={'Origin': 'https://example.test'}).get_json()
+    assert body['scroll_marks'] == [15, 25, 40, 50, 75, 100]
+
+
+def test_saving_marks_keeps_only_the_extras(app):
+    response, captured = _patch(app, {'scroll_marks': [40, 15, 25, 40]})
+    assert response.status_code == 200
+    assert captured['config']['scroll_marks'] == [15, 40]
+    response, captured = _patch(app, {'scroll_marks': []}, config={'scroll_marks': [15]})
+    assert captured['config']['scroll_marks'] == []
+
+
+@pytest.mark.parametrize('value', [[0], [100], [1, 2, 3, 4, 5, 6, 7], ['15'], [True], [12.5], 15, None])
+def test_invalid_marks_are_refused(value, app):
+    response, captured = _patch(app, {'scroll_marks': value})
+    assert response.status_code == 400 and not captured

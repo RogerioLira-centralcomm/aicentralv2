@@ -31,6 +31,8 @@ AUDIENCE_DAYS_CHOICES = (30, 60, 90, 180, 365, 395)
 RETENTION_DAYS_CHOICES = (30, 60, 90, 180, 365, 730, 1095, 1825)
 DEFAULT_AUDIENCE_DAYS = 365
 DEFAULT_RETENTION_DAYS = 365
+DEFAULT_SCROLL_MARKS = (25, 50, 75, 100)
+MAX_EXTRA_SCROLL_MARKS = 6
 MAX_BATCH_EVENTS = 25
 MAX_BATCH_BYTES = 32 * 1024
 MAX_SITE_EVENTS_PER_MINUTE = 10_000
@@ -164,6 +166,23 @@ def enhanced_settings(config):
     saved = (config or {}).get('enhanced')
     saved = saved if isinstance(saved, dict) else {}
     return {key: saved.get(key) is not False for key in ENHANCED_KEYS}
+
+
+def scroll_marks(config):
+    """Reading marks of the site: the fixed 25/50/75/100 (every report counts on them) plus the site's own extras,
+    such as 15 and 40. Sorted, each one once."""
+    extras = (config or {}).get('scroll_marks')
+    extras = extras if isinstance(extras, list) else []
+    valid = {mark for mark in extras if isinstance(mark, int) and not isinstance(mark, bool) and 1 <= mark <= 100}
+    return sorted(set(DEFAULT_SCROLL_MARKS) | valid)
+
+
+def validate_scroll_marks(value):
+    """Extra marks chosen in the panel: whole percentages from 1 to 99, at most MAX_EXTRA_SCROLL_MARKS."""
+    if not isinstance(value, list) or len(value) > MAX_EXTRA_SCROLL_MARKS or any(
+            isinstance(mark, bool) or not isinstance(mark, int) or not 1 <= mark <= 99 for mark in value):
+        abort(400, description=f'Marcos de leitura inválidos: até {MAX_EXTRA_SCROLL_MARKS} porcentagens inteiras entre 1 e 99.')
+    return sorted(set(value) - set(DEFAULT_SCROLL_MARKS))
 
 
 def validate_enhanced(value):
@@ -427,7 +446,8 @@ def _event(raw, site):
             abort(400, description='Faixa de visibilidade inválida.')
         clean_data = {'element_id': element_id, 'ratio': ratio}
     elif kind == 'scroll_depth':
-        if data.get('depth') not in (25, 50, 75, 100):
+        depth = data.get('depth')
+        if isinstance(depth, bool) or depth not in scroll_marks(site.get('config')):
             abort(400, description='Profundidade de rolagem inválida.')
         clean_data = {'depth': data['depth']}
     elif kind == 'page_leave':
@@ -836,7 +856,7 @@ def register(bp):
         payload = request.get_json(silent=True) or {}
         if not isinstance(payload, dict) or set(payload) - {'label', 'allowed_host', 'visibility_enabled', 'audience_days', 'retention_days',
                                                          'conversion_rules', 'conversion_defaults', 'form_capture', 'enhanced',
-                                                         'client_id', 'customer_id'}:
+                                                         'scroll_marks', 'client_id', 'customer_id'}:
             abort(400, description='Configuração da Super Tag inválida.')
         selected = _selection(payload)
         _write_guard(selected)
@@ -865,6 +885,8 @@ def register(bp):
             config['form_capture'] = {**(config.get('form_capture') or {}), **leads.validate_form_capture(payload['form_capture'])}
         if 'enhanced' in payload:
             config['enhanced'] = {**enhanced_settings(config), **validate_enhanced(payload['enhanced'])}
+        if 'scroll_marks' in payload:
+            config['scroll_marks'] = validate_scroll_marks(payload['scroll_marks'])
         if 'visibility_enabled' in payload:
             if not isinstance(payload['visibility_enabled'], bool):
                 abort(400, description='Informe se a coleta de visibilidade está ativa.')
@@ -913,6 +935,7 @@ def register(bp):
             visibility_enabled=(site.get('config') or {}).get('visibility_enabled', True),
             form_capture=leads.public_form_capture(site.get('config')),
             enhanced=enhanced_settings(site.get('config')),
+            scroll_marks=scroll_marks(site.get('config')),
             audience_days=(site.get('config') or {}).get('audience_days', DEFAULT_AUDIENCE_DAYS)))
         response.headers['Cache-Control'] = 'public, max-age=300, stale-while-revalidate=3600'
         response.set_etag(f'{site["public_id"]}:{site["config_version"]}')

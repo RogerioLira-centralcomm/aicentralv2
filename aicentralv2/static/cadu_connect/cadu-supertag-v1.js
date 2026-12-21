@@ -412,7 +412,17 @@
   function watchVitals() {
     if (!('PerformanceObserver' in window)) return;
     vitals.path = location.pathname || '/';
-    var hidden = document.visibilityState === 'hidden';   // loaded in a background tab: its paint time means nothing
+    // A paint that happens after the page was first hidden waited for the visitor to come back: it says nothing about speed.
+    var hiddenAt = document.visibilityState === 'hidden' ? 0 : Infinity;
+    try {
+      // Also the times the page was hidden before this script ran (Chromium only).
+      performance.getEntriesByType('visibility-state').forEach(function (entry) {
+        if (entry.name === 'hidden') hiddenAt = Math.min(hiddenAt, entry.startTime);
+      });
+    } catch (_) { /* Older browser. */ }
+    document.addEventListener('visibilitychange', function () {
+      if (document.visibilityState === 'hidden') hiddenAt = Math.min(hiddenAt, performance.now());
+    }, true);
     var closed = false;
     var shiftSum = 0, shiftStart = 0, shiftLast = 0;
     function watch(type, handle, options) {
@@ -428,7 +438,7 @@
     ['keydown', 'pointerdown'].forEach(function (type) {
       window.addEventListener(type, function () { closed = true; }, {once: true, capture: true});
     });
-    if (!hidden) watch('largest-contentful-paint', function (entry) { if (!closed) vitals.lcp = entry.startTime; });
+    watch('largest-contentful-paint', function (entry) { if (!closed && entry.startTime < hiddenAt) vitals.lcp = entry.startTime; });
     watch('event', function (entry) { if (entry.interactionId) vitals.inp = Math.max(vitals.inp, entry.duration); }, 40);
     // CLS is the worst burst of shifts: less than 1 s apart, at most 5 s long.
     vitals.shifts = watch('layout-shift', function (entry) {

@@ -33,6 +33,9 @@
   if (!siteId || !/^[A-Za-z0-9_-]{1,64}$/.test(siteId) || !window.crypto || !window.crypto.randomUUID) return;
   // Old snippets carry data-cadu-config; the one-line snippet lets the tag find the config next to its own URL.
   var configUrl = script.getAttribute('data-cadu-config') || defaultConfigUrl();
+  // data-cadu-scroll="manual": the page reports reading itself with CaduSuperTag.progress() (decks, screens that
+  // pin while sliding sideways), so the tag's own scroll bands stay off on that page.
+  var manualScroll = script.getAttribute('data-cadu-scroll') === 'manual';
   if (!configUrl) return;
 
   function defaultConfigUrl() {
@@ -671,7 +674,7 @@
         flush(true);
       }, true);
       window.addEventListener('scroll', function () {
-        if (!started || optedOut || !measures('scroll')) return;
+        if (!started || optedOut || manualScroll || !measures('scroll')) return;
         var doc = document.documentElement;
         var max = Math.max(doc.scrollHeight - window.innerHeight, 1);
         // The band the page is in, named by its upper mark (with 25/50/75/100: 0-24% is 25, 75%+ is 100).

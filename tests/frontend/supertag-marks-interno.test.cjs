@@ -75,6 +75,23 @@ async function defaultMarks(browser, file) {
   await context.close();
 }
 
+async function manualScroll(browser, file) {
+  // data-cadu-scroll="manual" (the interactive decks): scrolling records nothing; only progress() does.
+  const context = await browser.newContext({viewport: {width: 800, height: 600}});
+  const events = await setup(context, file, [15, 25, 40, 50, 75, 100]);
+  await context.route('https://example.test/**', route => route.fulfill({contentType: 'text/html',
+    body: PAGE.replace('data-cadu-site="marks-ui"', 'data-cadu-site="marks-ui" data-cadu-scroll="manual"')}));
+  const page = await context.newPage();
+  await page.goto('https://example.test/apresentacao');
+  await page.waitForFunction(() => window.CaduSuperTag && window.CaduSuperTag.getSessionId());
+  await page.evaluate(() => window.scrollTo(0, 3400));
+  await page.waitForTimeout(150);
+  await page.evaluate(() => window.CaduSuperTag.progress(40));
+  await leave(page);
+  assert.deepEqual(depths(events, '/apresentacao'), [15, 25, 40], `${file}: modo manual ignora a rolagem e aceita progress()`);
+  await context.close();
+}
+
 async function interno(browser, file) {
   const context = await browser.newContext({viewport: {width: 800, height: 600}});
   const events = await setup(context, file, null);
@@ -152,6 +169,7 @@ async function main() {
   for (const file of ['cadu-supertag-v1.js', 'cadu-supertag-v1.min.js']) {
     await marksAndProgress(browser, file);
     await defaultMarks(browser, file);
+    await manualScroll(browser, file);
     await interno(browser, file);
     await sendLink(browser, file);
   }

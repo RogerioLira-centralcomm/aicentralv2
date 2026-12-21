@@ -225,7 +225,7 @@ def create_app(config_class=Config):
         path = request.path
         allowed = (path in {'/connect', '/connect/', '/connect/app', '/login', '/logout', '/perfil', '/favicon.ico', '/workspace/api/creditos/resumo'}
                    or path.startswith(('/connect/app/', '/connect/public/supertag/', '/connect/public/live/', '/connect/public/flow/', '/connect/public/base/', '/connect/api/v1/reports/', '/connect/api/v2/reports/', '/connect/relatorios',
-                                       '/connect/importacoes', '/connect/r/')))
+                                       '/connect/importacoes', '/connect/r/', '/connect/a/')))
         if allowed:
             return None
         if request.method in {'GET', 'HEAD'} and not path.startswith('/api/'):
@@ -498,6 +498,10 @@ def create_app(config_class=Config):
 
         from .cadu_connect import bp as cadu_connect_bp
         app.register_blueprint(cadu_connect_bp)
+
+        # Apresentações interativas (CTV na Prática, pDOOH...): páginas públicas em /connect/a/<slug>.
+        from .apresentacoes import bp as apresentacoes_bp
+        app.register_blueprint(apresentacoes_bp)
 
         # Public, path-versioned URLs for website installations. The original
         # /static URLs remain available for snippets already deployed.

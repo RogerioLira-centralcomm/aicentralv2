@@ -1,0 +1,311 @@
+{% extends "apresentacoes/base.html" %}
+{# Roteiro: docs/plans/apresentacoes-interativas-ctv-pdooh.md · regras: .claude/skills/apresentacao-interativa/SKILL.md
+   Números conferidos no PDF "CTV na Prática · Edição 2026" (páginas 2–3, 5, 14–19).
+   data-limite: telas de abertura, números e diagrama podem ir a 40 palavras; as demais, 30. #}
+{% macro ico(nome) %}<svg class="ico" aria-hidden="true"><use href="#i-{{ nome }}"/></svg>{% endmacro %}
+
+{% block head %}
+  <link rel="preload" href="{{ asset('ctv-na-pratica/abertura.jpg') }}" as="image">
+{% endblock %}
+
+{% block telas %}
+
+{# 1 · Abertura: título enorme, linha fina, três colunas #}
+<section class="tela escura abertura" id="abertura" data-tela="abertura" data-nome="Abertura" data-limite="40">
+  <video class="fundo-video" data-fundo autoplay muted loop playsinline preload="metadata"
+         poster="{{ asset('ctv-na-pratica/abertura.jpg') }}" aria-hidden="true" tabindex="-1">
+    <source src="{{ asset('ctv-na-pratica/abertura.mp4') }}" type="video/mp4">
+  </video>
+  <p class="nota selo-video">Cenas: ilustração do formato</p>
+  <div class="conteudo">
+    <p class="selo" data-revela>CTV na prática · Edição 2026</p>
+    <h1 class="titulo" data-palavras>A TV da sala virou <em>streaming.</em></h1>
+    <div class="colunas">
+      <p data-revela style="--atraso:.5s">A TV conectada virou disputa de audiência, dados e contexto.</p>
+      <p data-revela style="--atraso:.6s">Números, plataformas, compra e cases, em nove telas.</p>
+      <p class="destaque" data-revela style="--atraso:.7s">Escala real. Público que soma. Resultado com prova.</p>
+    </div>
+    <div class="rodape-abertura" data-revela style="--atraso:.9s">
+      <div class="acoes">
+        <a class="botao" href="#numeros">Começar {{ ico('seta-dir') }}</a>
+        <a class="botao vazado" href="{{ asset(deck.pdf) }}" download>{{ ico('baixar') }} PDF</a>
+      </div>
+      <span class="role nota">Role para começar</span>
+    </div>
+  </div>
+</section>
+
+{# 2 · Os números + matriz de pontos · marco 15 #}
+<section class="tela escura" id="numeros" data-tela="numeros" data-nome="Os números" data-marco="15" data-limite="40">
+  <div class="conteudo">
+    <p class="selo" data-revela>{{ ico('grafico') }} Os números de 2026</p>
+    <h2 class="titulo medio" data-palavras>A TV conectada já tem <em>escala.</em></h2>
+    <div class="grade-numeros">
+      <div class="numero" data-revela style="--atraso:.2s">
+        <span class="valor"><span data-conta="88">88</span><small>milhões</small></span>
+        <span class="rotulo">{{ ico('pessoas') }}espectadores de CTV</span>
+        <span class="contexto fonte">67% da população digital · Comscore, 2025</span>
+      </div>
+      <div class="numero" data-revela style="--atraso:.3s">
+        <span class="valor"><span data-conta="26.4" data-decimais="1">26,4</span><small>milhões</small></span>
+        <span class="rotulo">{{ ico('tv') }}TVs conectadas</span>
+        <span class="contexto fonte">Ativas na base Samsung, out. 2026</span>
+      </div>
+      <div class="numero" data-revela style="--atraso:.4s">
+        <span class="valor"><span data-conta="2.3" data-decimais="1">2,3</span><small>bilhões</small></span>
+        <span class="rotulo">{{ ico('relogio') }}horas por mês</span>
+        <span class="contexto fonte">De uso na base Samsung, out. 2026</span>
+      </div>
+      <div class="numero" data-revela style="--atraso:.5s">
+        <span class="valor"><span data-conta="5">5</span></span>
+        <span class="rotulo">{{ ico('apps') }}apps por TV</span>
+        <span class="contexto fonte">Média de apps de streaming no mês</span>
+      </div>
+    </div>
+    <div class="matriz" data-revela style="--atraso:.3s">
+      <div class="pontos" data-pontos="76" role="img" aria-label="76 de 100 pontos acesos: 76% do tempo é streaming"></div>
+      <p><b>76%</b> do tempo nas Smart TVs Samsung já é streaming.
+        <span class="fonte" style="display:block">TV linear: 14%. Mapa do Consumo, Meio &amp; Mensagem, out. 2026. Não representa todas as TVs do país.</span></p>
+    </div>
+  </div>
+</section>
+
+{# 3 · Quatro plataformas (a rolagem desce, os cartões andam de lado) #}
+<section class="tela clara horizontal" id="plataformas" data-tela="plataformas" data-nome="Plataformas" data-horizontal>
+  <div class="fixo">
+    <div class="cabeca">
+      <div>
+        <p class="selo" data-revela>As plataformas</p>
+        <h2 class="titulo medio" data-palavras>Quatro serviços, quatro jeitos de <em>comprar.</em></h2>
+      </div>
+      <div class="setas" aria-label="Navegar entre as plataformas">
+        <span class="contador" aria-live="polite">1 de 4</span>
+        <button class="seta" type="button" data-seta="-1" aria-label="Anterior">{{ ico('seta-esq') }}</button>
+        <button class="seta" type="button" data-seta="1" aria-label="Próxima">{{ ico('seta-dir') }}</button>
+      </div>
+    </div>
+    <div class="trilho">
+      <article class="cartao plataforma" data-tela="prime-video">
+        <div class="logo">{{ ico('carrinho') }}Prime Video</div>
+        <div class="interesse"><b><span data-conta="21">21</span>%</b><span>do interesse</span></div>
+        <div class="barra" aria-hidden="true"><i style="--v:.84"></i></div>
+        <p>Exposição somada a sinais de compra e pesquisa da Amazon.</p>
+        <p class="compra">{{ ico('moeda') }}Compra: Amazon DSP ou serviço gerenciado.</p>
+      </article>
+      <article class="cartao plataforma" data-tela="disney">
+        <div class="logo">{{ ico('estrela') }}Disney+</div>
+        <div class="interesse"><b><span data-conta="19">19</span>%</b><span>do interesse</span></div>
+        <div class="barra" aria-hidden="true"><i style="--v:.76"></i></div>
+        <p>Franquias e esporte ao vivo, para planejar por afinidade de conteúdo.</p>
+        <p class="compra">{{ ico('moeda') }}Compra: ofertas diretas e programáticas.</p>
+      </article>
+      <article class="cartao plataforma" data-tela="netflix">
+        <div class="logo">{{ ico('pessoas') }}Netflix</div>
+        <div class="interesse"><b><span data-conta="18">18</span>%</b><span>do interesse</span></div>
+        <div class="barra" aria-hidden="true"><i style="--v:.72"></i></div>
+        <p>Mais de 35 milhões de espectadores por mês no plano com anúncios.</p>
+        <p class="compra">{{ ico('moeda') }}Compra: negociação e programática.</p>
+        <p class="rodape fonte">Todas as telas, não só TV · Netflix, Upfront 2026.</p>
+      </article>
+      <article class="cartao plataforma" data-tela="hbo-max">
+        <div class="logo">{{ ico('raio') }}HBO Max</div>
+        <div class="interesse"><b><span data-conta="11">11</span>%</b><span>do interesse</span></div>
+        <div class="barra" aria-hidden="true"><i style="--v:.44"></i></div>
+        <p>Conteúdo premium e eventos ao vivo, com anúncios interativos.</p>
+        <p class="compra">{{ ico('calendario') }}Novo em 2026: interativos em eventos na América Latina.</p>
+        <p class="rodape fonte">WBD, 2026.</p>
+      </article>
+    </div>
+    <p class="rodape-fixo fonte">Interesse dos usuários na JustWatch, 2º tri 2026 (Teleco, Exame). Não mede assinaturas nem minutos assistidos.</p>
+  </div>
+</section>
+
+{# 4 · Mais apps não é mais público · marco 40 #}
+<section class="tela clara" id="sobreposicao" data-tela="sobreposicao" data-nome="Sobreposição" data-marco="40">
+  <div class="conteudo dupla">
+    <div>
+      <p class="selo" data-revela>O parceiro certo</p>
+      <h2 class="titulo" data-palavras>Mais apps não é mais <em>público.</em></h2>
+      <p class="apoio" data-revela style="--atraso:.4s">Um novo parceiro pode só repetir as mesmas TVs. Compre o público que ele soma.</p>
+    </div>
+    <div class="venn" role="img" aria-label="Dois círculos que se sobrepõem: seu plano e o novo parceiro alcançam em parte as mesmas TVs.">
+      <div class="circulo a" aria-hidden="true">{{ ico('camadas') }}<span>Seu plano</span></div>
+      <div class="circulo b" aria-hidden="true">{{ ico('tv') }}<span>Novo parceiro</span></div>
+      <div class="meio" aria-hidden="true">mesmas TVs</div>
+    </div>
+  </div>
+</section>
+
+{# 5 · Antes de comprar (fundo preso; o conteúdo passa por cima) #}
+<section class="tela escura com-fundo" id="antes" data-tela="antes-de-comprar" data-nome="Antes de comprar">
+  <div class="fundo-fixo" aria-hidden="true"><img src="{{ asset('ctv-na-pratica/case-sofidel.jpg') }}" alt="" width="1600" height="900" loading="lazy"></div>
+  <div class="conteudo">
+    <p class="selo" data-revela>{{ ico('escudo') }} Antes de comprar</p>
+    <h2 class="titulo medio" data-palavras>Peça a ficha mínima de cada <em>oferta.</em></h2>
+    <ol class="ficha" data-revela style="--atraso:.3s">
+      <li>{{ ico('calendario') }}Unidade e período</li>
+      <li>{{ ico('apps') }}Inventário</li>
+      <li>{{ ico('pessoas') }}Público</li>
+      <li>{{ ico('repetir') }}Frequência</li>
+      <li>{{ ico('grafico') }}Mensuração</li>
+      <li>{{ ico('moeda') }}Custo total</li>
+    </ol>
+    <p class="pergunta" data-revela style="--atraso:.5s">Qual evento gera a impressão, <em>e quem confirma?</em></p>
+  </div>
+  <p class="nota selo-foto">Ilustração do formato</p>
+</section>
+
+{# 6 · Como o anúncio chega à tela: linha do tempo que anda de lado #}
+<section class="tela escura horizontal linha-tempo" id="caminho" data-tela="caminho" data-nome="O caminho do anúncio" data-horizontal>
+  <div class="fixo">
+    <div class="cabeca">
+      <div>
+        <p class="selo" data-revela>Por dentro</p>
+        <h2 class="titulo medio" data-palavras>Seis passos até a <em>tela.</em></h2>
+      </div>
+      <div class="setas" aria-label="Navegar pelos passos">
+        <span class="contador" aria-live="polite">1 de 6</span>
+        <button class="seta" type="button" data-seta="-1" aria-label="Anterior">{{ ico('seta-esq') }}</button>
+        <button class="seta" type="button" data-seta="1" aria-label="Próximo">{{ ico('seta-dir') }}</button>
+      </div>
+    </div>
+    <ol class="trilho" style="list-style:none;margin:0">
+      <li class="marco" data-tela="passo-1"><div class="item"><p class="quando"><span class="pilula">Passo 1</span></p><h3>{{ ico('tv') }}App</h3><p>O conteúdo para e pede um anúncio.</p></div><span class="ponto"></span></li>
+      <li class="marco" data-tela="passo-2"><div class="item"><p class="quando"><span class="pilula">Passo 2</span></p><h3>{{ ico('servidor') }}Ad server</h3><p>Oferece o espaço disponível.</p></div><span class="ponto"></span></li>
+      <li class="marco" data-tela="passo-3"><div class="item"><p class="quando"><span class="pilula">Passo 3</span></p><h3>{{ ico('lupa') }}DSP</h3><p>O comprador avalia público e preço.</p></div><span class="ponto"></span></li>
+      <li class="marco" data-tela="passo-4"><div class="item"><p class="quando"><span class="pilula">Passo 4</span></p><h3>{{ ico('check') }}Decisão</h3><p>O anúncio vencedor é escolhido.</p></div><span class="ponto"></span></li>
+      <li class="marco" data-tela="passo-5"><div class="item"><p class="quando"><span class="pilula">Passo 5</span></p><h3>{{ ico('play') }}Player</h3><p>O vídeo entra no intervalo.</p></div><span class="ponto"></span></li>
+      <li class="marco" data-tela="passo-6"><div class="item"><p class="quando"><span class="pilula">Passo 6</span></p><h3>{{ ico('grafico') }}Medição</h3><p>Alguém confirma que a impressão aconteceu.</p></div><span class="ponto"></span></li>
+    </ol>
+  </div>
+</section>
+
+{# 7 · Quatro cases (anda de lado) · marco 75 #}
+<section class="tela clara horizontal" id="cases" data-tela="cases" data-nome="Cases" data-horizontal>
+  <div class="fixo" data-marco="75">
+    <div class="cabeca">
+      <div>
+        <p class="selo" data-revela>Quatro cases</p>
+        <h2 class="titulo medio" data-palavras>O que a CTV já <em>entregou.</em></h2>
+      </div>
+      <div class="setas" aria-label="Navegar entre os cases">
+        <span class="contador" aria-live="polite">1 de 4</span>
+        <button class="seta" type="button" data-seta="-1" aria-label="Anterior">{{ ico('seta-esq') }}</button>
+        <button class="seta" type="button" data-seta="1" aria-label="Próximo">{{ ico('seta-dir') }}</button>
+      </div>
+    </div>
+    <div class="trilho">
+      <article class="cartao case" data-tela="toyota">
+        <figure>
+          <img src="{{ asset('ctv-na-pratica/case-toyota.jpg') }}" alt="TV com a tela inicial da Roku mostrando anúncio do Toyota RAV4" width="1600" height="900" loading="lazy">
+          <figcaption class="nota">Ilustração do formato</figcaption>
+        </figure>
+        <div class="corpo">
+          <p class="marcas">{{ ico('tv') }}Roku × Toyota · EUA, 2º tri 2026</p>
+          <p class="grande">+<span data-conta="150">150</span>%<small>de alcance sobre o resto da compra de CTV</small></p>
+          <p class="licao">{{ ico('pessoas') }}Vale o público que o parceiro soma.</p>
+          <p class="rodape fonte">89% de quem viu na Roku não foi alcançado pelas outras CTVs. Roku, análise iSpot.</p>
+        </div>
+      </article>
+      <article class="cartao case" data-tela="angi">
+        <figure>
+          <img src="{{ asset('ctv-na-pratica/case-angi.jpg') }}" alt="Pessoa no sofá com o celular diante de anúncio interativo da Angi na TV" width="1600" height="900" loading="lazy">
+          <figcaption class="nota">Ilustração do formato</figcaption>
+        </figure>
+        <div class="corpo">
+          <p class="marcas">{{ ico('tv') }}Roku × Angi · EUA, 1º tri 2026</p>
+          <p class="grande">+<span data-conta="80">80</span>%<small>na conversão sobre a média de CTV da marca</small></p>
+          <p class="licao">{{ ico('celular') }}Da TV para o celular.</p>
+          <p class="rodape fonte">Ganho relativo, não 80% do público. +39% de alcance sobre a TV linear. Roku, análise iSpot.</p>
+        </div>
+      </article>
+      <article class="cartao case" data-tela="sofidel">
+        <figure>
+          <img src="{{ asset('ctv-na-pratica/case-sofidel.jpg') }}" alt="TV com anúncio do papel Carta Camomilla no Prime Video" width="1600" height="900" loading="lazy">
+          <figcaption class="nota">Ilustração do formato</figcaption>
+        </figure>
+        <div class="corpo">
+          <p class="marcas">{{ ico('carrinho') }}Prime Video × Sofidel · Itália, 2024</p>
+          <p class="grande">+<span data-conta="2.5" data-decimais="1">2,5</span>%<small>nas vendas no varejo de Carta Camomilla</small></p>
+          <p class="licao">{{ ico('loja') }}Vídeo medido até a gôndola.</p>
+          <p class="rodape fonte">97% de conclusão do vídeo. Plano integrado com TV e vídeo online. Amazon Ads, vendas por Circana.</p>
+        </div>
+      </article>
+      <article class="cartao case" data-tela="xppen">
+        <figure>
+          <img src="{{ asset('ctv-na-pratica/case-xppen.jpg') }}" alt="Sala com anúncio da XPPen na TV e notebook com a mesma marca" width="1600" height="900" loading="lazy">
+          <figcaption class="nota">Ilustração do formato</figcaption>
+        </figure>
+        <div class="corpo">
+          <p class="marcas">{{ ico('carrinho') }}Prime Video × XPPen · EUA, 2025</p>
+          <p class="grande">+<span data-conta="207">207</span>%<small>em vendas a clientes novos, trimestre a trimestre</small></p>
+          <p class="licao">{{ ico('repetir') }}Exposição seguida de reengajamento.</p>
+          <p class="rodape fonte">Operação integrada (Prime Video, DSP e AMC); não isola a CTV. Amazon Ads, Channel Bakers.</p>
+        </div>
+      </article>
+    </div>
+    <p class="rodape-fixo fonte">Resultados publicados pelas fontes, com bases de comparação próprias. Imagens: ilustrações do formato, não as campanhas originais.</p>
+  </div>
+</section>
+
+{# 8 · Fecho informativo: conclusões à esquerda, diagrama que desce à direita #}
+<section class="tela clara informativo" id="conclusoes" data-tela="conclusoes" data-nome="O que fica" data-limite="40">
+  <div class="conteudo dupla">
+    <div>
+      <p class="selo" data-revela>2026 mostrou que CTV se planeja pelo público</p>
+      <h2 class="titulo" data-palavras>CTV que soma ao plano</h2>
+      <ul class="lista" data-revela style="--atraso:.4s">
+        <li>{{ ico('check') }}A escala já é real.</li>
+        <li>{{ ico('check') }}Vale o público que soma.</li>
+        <li>{{ ico('check') }}Resultado pede base e prova.</li>
+      </ul>
+      <div class="acoes" data-revela style="--atraso:.6s"><a class="botao" href="#fecho">Próximo passo {{ ico('seta-dir') }}</a></div>
+    </div>
+    <div class="fluxo" role="img" aria-label="Plataformas, público único e mensuração alimentam o plano de CTV, que entrega público que soma, com prova.">
+      <p class="etiqueta nota" aria-hidden="true">{{ ico('atualiza') }} Revisado a cada campanha</p>
+      <div class="no" style="--atraso:.1s" aria-hidden="true">{{ ico('tv') }}Plataformas</div>
+      <div class="no" style="--atraso:.2s" aria-hidden="true">{{ ico('pessoas') }}Público único</div>
+      <div class="no" style="--atraso:.3s" aria-hidden="true">{{ ico('grafico') }}Mensuração</div>
+      <svg class="ligacoes" viewBox="0 0 300 70" preserveAspectRatio="none" aria-hidden="true">
+        <path pathLength="1" d="M50 0 C50 40 150 30 150 70"/>
+        <path pathLength="1" d="M150 0 L150 70"/>
+        <path pathLength="1" d="M250 0 C250 40 150 30 150 70"/>
+      </svg>
+      <div class="no meio-no" style="--atraso:.9s" aria-hidden="true">Plano de CTV</div>
+      <span class="desce" style="--atraso:1.2s" aria-hidden="true"></span>
+      <div class="no fim" style="--atraso:1.4s" aria-hidden="true">Público que soma, com prova</div>
+    </div>
+  </div>
+</section>
+
+{# 9 · Chamada final (fundo preso) · fim #}
+<section class="tela escura fecho com-fundo" id="fecho" data-tela="fecho" data-nome="Vamos planejar" data-marco="100">
+  <div class="fundo-fixo" aria-hidden="true"><img src="{{ asset('ctv-na-pratica/case-angi.jpg') }}" alt="" width="1600" height="900" loading="lazy"></div>
+  <div class="conteudo">
+    <p class="selo" data-revela>{{ ico('conversa') }} Próximo passo</p>
+    <h2 class="titulo" data-palavras>Sua marca na tela que a casa mais <em>assiste.</em></h2>
+    <p class="apoio" data-revela style="--atraso:.5s">Montamos o plano de CTV com você.</p>
+    <div class="acoes" data-revela style="--atraso:.7s">
+      <a class="botao" href="{{ deck.contato }}" data-conversao="falar_executivo">{{ ico('conversa') }} Falar com a Centralcomm</a>
+      <a class="botao vazado" href="{{ asset(deck.pdf) }}" download>{{ ico('baixar') }} Baixar o estudo completo (PDF)</a>
+    </div>
+    <details class="gaveta">
+      <summary>Fontes</summary>
+      <ul>
+        <li>Comscore · TV Conectada no Brasil, 4ª edição (base 2025, maio de 2026).</li>
+        <li>Meio &amp; Mensagem · Mapa do Consumo, dados Samsung Ads de outubro de 2026 (13/11/2026).</li>
+        <li>Teleco / JustWatch · série trimestral 1T24–2T26; Exame · ranking JustWatch 2T26.</li>
+        <li>Amazon Ads · Prime Video no Brasil; Disney · Amazon Ads no Brasil; Netflix · Upfront 2026; WBD · Interactive Ads em eventos ao vivo.</li>
+        <li>Roku · Toyota RAV4 / The Reunion: Laguna Beach (3/11/2026, análise iSpot).</li>
+        <li>Roku · Angi, 1T26 (17/9/2026, análise iSpot).</li>
+        <li>Amazon Ads · Sofidel / Carta Camomilla (Itália, 2024, vendas por Circana).</li>
+        <li>Amazon Ads · XPPen e Channel Bakers (2025).</li>
+        <li>MRC, IAB Europe, IAB Tech Lab, IAB Brasil, IAB Australia e Google Ad Manager: definições de compra, formatos e mensuração. Lista completa no PDF.</li>
+      </ul>
+    </details>
+    <p class="assinatura nota">CTV na Prática · Edição 2026 · Centralcomm</p>
+  </div>
+  <p class="nota selo-foto">Ilustração do formato</p>
+</section>
+
+{% endblock %}

@@ -1,0 +1,44 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <title>{{ deck.titulo }} · Centralcomm</title>
+  <meta name="description" content="{{ deck.descricao }}">
+  <meta name="robots" content="noindex, nofollow">
+  <meta name="theme-color" content="#0a1f17">
+  <link rel="canonical" href="{{ canonical }}">
+  <meta property="og:type" content="website">
+  <meta property="og:title" content="{{ deck.titulo }} · Centralcomm">
+  <meta property="og:description" content="{{ deck.descricao }}">
+  <meta property="og:image" content="{{ og_image }}">
+  <meta name="twitter:card" content="summary_large_image">
+  <link rel="icon" href="{{ url_for('static', filename='images/logo-centralcomm.png') }}">
+  <link rel="preload" href="/static/fonts/brand/Inter-Bold.ttf" as="font" type="font/ttf" crossorigin>
+  <link rel="stylesheet" href="{{ asset('motor.css') }}">
+  {# Revela com movimento só quando o motor roda; se ele não carregar em 4 s, tudo aparece parado. #}
+  <script>(function(d){if(!window.matchMedia||matchMedia('(prefers-reduced-motion: reduce)').matches)return;d.classList.add('anima');setTimeout(function(){if(!window.__motor)d.classList.remove('anima')},4000)})(document.documentElement)</script>
+  {# Super Tag antes de qualquer GTM: ?interno=true e ?cl= são tratados por ela. A página informa a leitura (manual). #}
+  <script async src="/v1/supertag.js" data-cadu-site="{{ supertag_site }}" data-cadu-scroll="manual"></script>
+  {% block head %}{% endblock %}
+</head>
+<body data-faixa="escura">
+  {% include "apresentacoes/_icones.html" %}
+  <a class="sr-only" href="#conteudo">Ir para o conteúdo</a>
+  <header class="topo">
+    <a class="marca" href="https://www.centralcomm.media/" target="_blank" rel="noopener">
+      <img src="{{ url_for('static', filename='images/logo-centralcomm.png') }}" alt="" width="26" height="26">centralcomm
+    </a>
+    <span class="lado">
+      <span class="teclas" aria-hidden="true" title="Navegue pelo teclado"><kbd>↑</kbd><kbd>↓</kbd><kbd>←</kbd><kbd>→</kbd></span>
+      <span class="titulo-deck">{{ deck.titulo }} · Edição 2026</span>
+    </span>
+    <span class="progresso" aria-hidden="true"></span>
+  </header>
+  <nav aria-label="Telas"><ol class="indice"></ol></nav>
+  <main id="conteudo">
+    {% block telas %}{% endblock %}
+  </main>
+  <script src="{{ asset('motor.js') }}" defer></script>
+</body>
+</html>

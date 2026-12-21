@@ -1,0 +1,86 @@
+"""Apresentações interativas: rota pública, medição pela Super Tag e regras de densidade da skill."""
+import os
+import re
+import subprocess
+import sys
+
+import pytest
+from flask import Flask
+
+from aicentralv2.apresentacoes import routes
+
+ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+COUNTER = os.path.join(ROOT, '.claude', 'skills', 'apresentacao-interativa', 'scripts', 'contar_palavras.py')
+TEMPLATES = os.path.join(ROOT, 'aicentralv2', 'apresentacoes', 'templates', 'apresentacoes')
+
+
+@pytest.fixture
+def client():
+    app = Flask(__name__, static_folder=os.path.join(ROOT, 'aicentralv2', 'static'))
+    app.register_blueprint(routes.bp)
+    return app.test_client()
+
+
+def test_deck_is_public_and_not_indexed(client):
+    response = client.get('/connect/a/ctv-na-pratica')
+    assert response.status_code == 200
+    assert response.headers['X-Robots-Tag'] == 'noindex, nofollow'
+    assert response.headers['Cache-Control'] == 'public, max-age=300'
+    html = response.get_data(as_text=True)
+    assert '<meta name="robots" content="noindex, nofollow">' in html
+    assert 'CTV na prática' in html
+
+
+def test_unknown_deck_is_404(client):
+    assert client.get('/connect/a/nao-existe').status_code == 404
+
+
+def test_internal_visit_is_not_cached(client):
+    response = client.get('/connect/a/ctv-na-pratica?interno=true')
+    assert response.headers['Cache-Control'] == 'private, no-store'
+
+
+def test_supertag_loads_in_head_in_manual_mode(client):
+    html = client.get('/connect/a/ctv-na-pratica').get_data(as_text=True)
+    head = html.split('</head>', 1)[0]
+    tag = re.search(r'<script async src="/v1/supertag.js"[^>]*>', head)
+    assert tag, 'Super Tag precisa estar no <head>'
+    assert f'data-cadu-site="{routes.SUPERTAG_SITE}"' in tag.group(0)
+    assert 'data-cadu-scroll="manual"' in tag.group(0)
+    assert 'googletagmanager' not in head[:head.index(tag.group(0))], 'GTM nunca antes da Super Tag'
+
+
+def test_reading_marks_and_conversion_are_in_the_page(client):
+    html = client.get('/connect/a/ctv-na-pratica').get_data(as_text=True)
+    assert sorted(int(m) for m in re.findall(r'data-marco="(\d+)"', html)) == [15, 40, 75, 100]
+    assert 'data-conversao="falar_executivo"' in html
+    assert re.search(r'href="/connect/a/_/ctv-na-pratica/ctv-na-pratica-2026\.pdf\?v=[0-9a-f]{10}" download', html)
+
+
+def test_assets_exist_and_carry_a_content_version(client):
+    html = client.get('/connect/a/ctv-na-pratica').get_data(as_text=True)
+    urls = set(re.findall(r'"(/connect/a/_/[^"?]+)\?v=[0-9a-f]{10}"', html))
+    assert {'/connect/a/_/motor.css', '/connect/a/_/motor.js', '/connect/a/_/ctv-na-pratica/abertura.mp4'} <= urls
+    for url in urls:
+        assert client.get(url).status_code == 200, url
+
+
+def test_has_at_least_one_video(client):
+    html = client.get('/connect/a/ctv-na-pratica').get_data(as_text=True)
+    video = re.search(r'<video[^>]*>', html).group(0)
+    for attr in ('muted', 'playsinline', 'loop', 'poster='):
+        assert attr in video
+
+
+def test_ai_images_carry_the_format_label(client):
+    html = client.get('/connect/a/ctv-na-pratica').get_data(as_text=True)
+    figures = re.findall(r'<figure>.*?</figure>', html, flags=re.S)
+    assert figures
+    for figure in figures:
+        assert 'Ilustração do formato' in figure
+
+
+@pytest.mark.parametrize('template', sorted(n for n in os.listdir(TEMPLATES) if n != 'base.html'))
+def test_every_screen_respects_the_word_limit(template):
+    result = subprocess.run([sys.executable, COUNTER, os.path.join(TEMPLATES, template)], capture_output=True, text=True)
+    assert result.returncode == 0, result.stdout

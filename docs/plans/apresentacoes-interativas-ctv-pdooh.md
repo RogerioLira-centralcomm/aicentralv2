@@ -30,18 +30,37 @@ frontend/apresentacoes/  motor de navegação (Vite + TS + Motion), um build par
 O motor é um só; cada deck é conteúdo (`deck.json` + mídia). Uma terceira apresentação vira só uma pasta nova em
 `decks/`.
 
-## Navegação e design
+## Navegação e design (revisão de 2026-12-21, referência: Amplified Wrapped 2026)
 
-- **Capítulos na horizontal, detalhes na vertical.** Setas ←/→ trocam de capítulo; ↑/↓ descem dentro dele. Rolagem do
-  mouse e gesto de arrastar fazem o mesmo. No celular, tudo vira uma rolagem vertical com capítulos marcados.
-- Movimento com Motion: entrada dos números contando, imagens com leve parallax, transição de capítulo deslizando de
-  lado e de tópico subindo. Respeita `prefers-reduced-motion`.
-- Mapa de capítulos sempre acessível (um botão abre a grade de todas as telas) e barra de progresso no rodapé.
-- Espaço de imagem em cada capítulo: tela cheia, metade imagem/metade texto, ou galeria.
-- **Pelo menos 1 vídeo por apresentação**, tocando sem som com botão para ativar; o vídeo é medido (início, 50%, fim).
-- Última tela: chamada para falar com o executivo (WhatsApp ou e-mail), também medida.
-- Visual da marca Centralcomm, escuro, tipografia grande, pouco texto por tela: o PDF tem parágrafos longos; aqui cada
-  tela leva uma ideia, e o texto longo fica num "ler mais" que abre por cima.
+A primeira versão do plano previa capítulos trocados por setas na horizontal e telas na vertical. A revisão troca
+isso por um modelo mais natural e mais forte, inspirado em `amplified.co/wrapped-2026`:
+
+- **Eixo principal vertical.** A pessoa só rola: mouse, trackpad e celular fazem o mesmo gesto. Rolar também é o que
+  mede o progresso, sem botão a aprender.
+- **Trechos que viram horizontais.** Em dois momentos a seção fica presa na tela e a rolagem vertical passa a mover
+  o conteúdo para o lado: as **quatro plataformas** e os **sete cases**. É onde a navegação "brinca". Setas do
+  teclado e arrastar de lado também andam nesses trechos. No celular viram um carrossel com arraste.
+- **Ritmo de cor.** Capítulos alternam faixa escura (verde-escuro da marca) e faixa clara, como na referência. Cada
+  troca marca uma mudança de assunto sem precisar de título de seção.
+- **Cada tela tem uma ideia.** Selo pequeno em cima (ex.: "O consumo"), título grande de 4 a 10 palavras, no máximo
+  uma ou duas frases curtas, e um número ou uma imagem. Nada de parágrafo.
+- **Grade de números** (como "A decade of human attention"): número grande com unidade menor, rótulo de 2 a 4
+  palavras e uma linha de contexto com a fonte.
+
+### Movimento
+
+| Elemento | Movimento | Limite |
+|---|---|---|
+| Títulos | entram palavra por palavra ao aparecer | 600 ms no total, uma vez |
+| Números | contam do zero até o valor | só na primeira vez que aparecem |
+| Barras (ranking) | crescem da esquerda | junto com o número |
+| Caminho do anúncio (6 etapas) | cada etapa acende conforme a rolagem | ligado à rolagem, volta se a pessoa voltar |
+| Plataformas e cases | deslizam para o lado com a rolagem | só nesses dois trechos |
+| Imagens | leve aproximação (zoom de 1,00 a 1,05) | sem filtro animado (trava celular) |
+
+Regras: nada some ou depende de animação para ser lido (o conteúdo está na página desde o início, a animação só
+revela); com "reduzir movimento" ligado no sistema, tudo aparece parado; nenhuma rolagem presa fora dos dois trechos
+horizontais.
 
 ## Construção das páginas com skills
 
@@ -58,29 +77,73 @@ o trabalho passa por skills:
 | Conferência | `run` + navegador do app | Abrir cada apresentação em 400px, ~700px e desktop, navegar do começo ao fim, conferir que os marcos chegam à Super Tag e que `?interno=true` não conta. |
 | Revisão | `code-review` | Depois de cada commit, como já é regra do projeto. |
 
+A skill `apresentacao-interativa` também guarda as **regras de densidade** desta revisão: no máximo 30 palavras
+por tela, uma ideia por tela, um número ou uma imagem por tela, ressalva de até 12 palavras ao lado do número, e
+texto longo só no PDF. Ela inclui uma conferência automática que conta as palavras de cada tela e aponta as que
+passarem do limite.
+
 A skill `apresentacao-interativa` é a primeira entrega da parte visual: ela é escrita junto com o deck do CTV e
 ajustada com o que aprendermos nele, para o pDOOH Max já sair no mesmo nível.
 
-## Conteúdo do CTV na Prática
+## Conteúdo do CTV na Prática (roteiro enxuto)
 
-| Capítulo (horizontal) | Telas (vertical) | Mídia |
+**O problema:** o PDF tem 7.620 palavras, de 400 a 650 por página. Lido numa tela, isso é um documento, não uma
+apresentação. **A regra nova:** no máximo 30 palavras por tela, uma ideia por tela.
+
+**Ajuste de 2026-12-21:** o roteiro passou de 14 para **9 telas**, só com os **4 cases que têm resultado
+publicado**, e com **abertura e fecho novos**. Fica com cerca de 350 palavras (menos de 5% do PDF). O estudo
+completo continua no botão "Baixar o estudo completo (PDF)", no fim, com o download medido pela Super Tag.
+
+O que sai da tela e fica só no PDF: método, ressalvas longas, compra e contrato, CSAI/SSAI/SGAI, a tela de
+reengajamento (o case XPPen mostra isso na prática), os cases sem resultado (Netflix × McDonald's, Disney+ ×
+L'Oréal, HBO Max × Burger King) e a lista longa de fontes (fica numa gaveta no fim).
+
+| # | Faixa | Tela | Conteúdo na tela | Marco (aprox.) |
+|---|---|---|---|---|
+| 1 | escura | **Abertura com vídeo** | O vídeo em loop, sem som, atrás do título: "**76% do tempo na TV conectada já é streaming.**" Linha abaixo: "Base de Smart TVs Samsung, outubro de 2026." Botão "Ver com som" | |
+| 2 | escura | Os números | Grade: **88 mi** espectadores de CTV no Brasil (67% da pop. digital, 2025) · **26,4 mi** TVs conectadas ativas · **2,3 bi** horas por mês · **5** apps por TV (só Brasil; o dado global de assinaturas fica no PDF) | 15% |
+| 3 | clara | **Quatro plataformas** (horizontal) | Um cartão por plataforma, já com o ranking: Prime Video 21% · Disney+ 19% · Netflix 18% · HBO Max 11% (interesse na JustWatch, 2T26), o diferencial em uma frase e como comprar. Rodapé: "Mede interesse, não minutos assistidos." | |
+| 4 | clara | Mais apps ≠ mais público | Dois círculos que se sobrepõem com a rolagem: "Um novo parceiro pode só repetir as mesmas TVs. Compre o público que soma." | 40% |
+| 5 | escura | Antes de comprar | Ficha mínima em 6 itens curtos (unidade e período · inventário · público · frequência · mensuração · custo total) e, embaixo, a pergunta: "Qual evento gera a impressão, e quem confirma?" | |
+| 6 | escura | Como o anúncio chega à tela | As 6 etapas acendendo com a rolagem: app → ad server → DSP → decisão → player → medição | |
+| 7 | clara | **Quatro cases** (horizontal) | Um cartão por case (abaixo). Rodapé: "Resultados das fontes; não isolam o efeito da CTV." | 75% |
+| 8 | clara | Três conclusões | "A escala já é real." · "O valor está no público que soma." · "O formato acompanha o momento." | |
+| 9 | escura | **Fecho** | "**Sua marca na tela que a casa mais assiste.**" + "Montamos o plano de CTV com você." Botões: falar com o executivo (medido como conversão) · baixar o estudo completo · gaveta de fontes | Fim |
+
+**Os quatro cases, na ordem do funil:**
+
+| Case | Número na tela | Lição em uma linha |
 |---|---|---|
-| 1. Abertura | Capa · "A disputa agora envolve audiência, dados e contexto" | capa do PDF |
-| 2. Como a tela é usada | 76% streaming / 14% linear · 26,4 mi TVs, 2,3 bi horas · 5 apps por TV · 88 mi espectadores (67% da pop. digital) | gráfico animado |
-| 3. Streaming no Brasil | Ranking JustWatch 2T26 (Prime 21%, Disney+ 19%, Netflix 18%, HBO Max 11%) · US$ 157,1 bi, +14% · "interesse não é audiência" | barras animadas |
-| 4. Quatro plataformas | Uma tela por plataforma, com o que se compra e os formatos | logos/telas |
-| 5. Do público ao plano | Ficha mínima (6 itens) · cobertura depende de sobreposição | cards que viram |
-| 6. Como a compra funciona | Caminho de uma oportunidade de anúncio · CSAI/SSAI/SGAI · o que medir | ilustração 3D do PDF, animada em etapas |
-| 7. Exposição ao reengajamento | 3 passos Amazon Ads/Prime Video | fluxo animado |
-| 8. Cases (7) | Uma tela por case: Netflix×McDonald's, Disney+×L'Oréal, HBO Max×Burger King, Toyota (89%, +150%), XPPen (+207%), Sofidel (97%, +2,5%), Angi (+39%, +80%) | imagens dos cases do PDF |
-| 9. Conclusões | 3 temas · chamada para o executivo | **vídeo** |
-| 10. Fontes | Lista de fontes, como no PDF | — |
+| Roku × Toyota (EUA, 2T26) | **+150%** de alcance sobre o resto da compra de CTV | Vale o público que o parceiro soma |
+| Roku × Angi (EUA, 1T26) | **+80%** em conversão sobre a média de CTV da marca | Da TV para o celular |
+| Prime Video × Sofidel (Itália, 2024) | **+2,5%** em vendas no varejo · 97% de conclusão | Vídeo medido até a gôndola |
+| Prime Video × XPPen (EUA) | **+207%** em vendas a novos clientes | Exposição seguida de reengajamento |
 
-Cuidados do PDF que ficam: os avisos de "reconstrução editorial ilustrativa" nas imagens dos cases e as ressalvas de
-cada número (base, período, o que não mede). As imagens saem do próprio PDF (cada página tem 1 ou 2).
+Cada cartão mostra um número principal só; o segundo número, quando houver, fica menor. A ressalva de base (ex.: "+150%
+sobre o restante da compra de CTV, não sobre a população") fica na mesma linha do número.
 
-**Vídeo:** o PDF não tem. Proposta: um vídeo curto gerado (Seedance 2.5 pelo OpenRouter) de uma sala com TV conectada
-trocando de app, com o anúncio entrando. Alternativa: vídeo institucional que vocês já tenham.
+**Qualidade da informação:**
+
+- Cada número leva fonte e data na mesma linha, e a ressalva que muda a leitura fica ao lado (ex.: Toyota "89% e
+  +150% usam bases diferentes").
+- Antes de publicar: conferir cada número com a fonte original (o PDF cita as fontes, mas a apresentação vai a
+  clientes e precisa estar certa) e a data "edição 2026".
+
+**Imagens:**
+
+- Inventário do PDF: capa em pé (1240×1754, não serve para tela deitada), ilustração 3D do caminho do anúncio
+  (2172×724) e 7 imagens de case (1600×900, boa resolução). O resto é logotipo pequeno.
+- A ilustração 3D vira um **desenho animado em HTML/SVG** (as 6 etapas), mais nítido e animável.
+- As imagens dos cases são **ilustrações feitas com IA usando marcas reais** (McDonald's, Toyota, Netflix, Roku...),
+  com o selo "Ilustração do formato". Numa página pública enviada a clientes, o selo fica sempre visível. Fica como
+  decisão se mantemos essas imagens ou trocamos por cenas sem logotipo das marcas.
+- A abertura não usa a capa do PDF: o fundo é o vídeo da apresentação, em loop e sem som, com um véu escuro para o
+  título ficar legível. Sem vídeo carregado (rede lenta ou "reduzir movimento"), fica o primeiro quadro como imagem.
+- Com só 4 cases, entram 4 das 7 imagens do PDF: Toyota, Angi, Sofidel e XPPen.
+
+**Vídeo:** o PDF não tem. Como agora ele abre a apresentação, precisa funcionar sem som e em loop: 8 a 12 segundos
+de uma sala com TV conectada trocando de app e o anúncio entrando, gerado com Seedance 2.5 pelo OpenRouter.
+Alternativa: um vídeo que vocês já tenham.
 
 ## Conteúdo do pDOOH Max (segunda etapa)
 
@@ -154,6 +217,9 @@ ORDER.txt, testada em Postgres local.
 
 ## Decisões em aberto
 
+0. **Imagens dos cases:** manter as ilustrações feitas com IA com marcas reais (sempre com o selo) ou trocar por cenas
+   sem logotipo?
+
 1. **Links de envio na Super Tag:** um por contato (recomendado), mais um link genérico por apresentação para post e assinatura de e-mail?
 2. **GTM:** contêiner novo para as apresentações ou o já usado no site da Centralcomm? Quais pixels (Meta, Google Ads,
    LinkedIn)?
@@ -161,3 +227,23 @@ ORDER.txt, testada em Postgres local.
 4. **Vídeo do CTV:** gerar com IA ou usar um vídeo que vocês já têm?
 5. **Endereço:** `reports.centralcomm.media/connect/a/...` ou um caminho mais curto/apresentável, como
    `centralcomm.media/a/...`?
+
+## Construção (2026-12-21)
+
+Feito em `aicentralv2/apresentacoes/` (rota pública `/connect/a/ctv-na-pratica`), com motor próprio em JS puro
+(`static/motor.js`, `static/motor.css`), sem etapa de build. Pedidos do usuário durante a construção, todos aplicados:
+
+- **Layout da Amplified:** abertura com título enorme, linha fina e três colunas (a terceira em verde); grade de
+  números com matriz de 100 pontos (76% streaming); fecho informativo claro com diagrama que desce
+  (plataformas + público único + mensuração → plano de CTV → público que soma, com prova).
+- **Rolar para baixo move o conteúdo para o lado** em três trechos: plataformas, linha do tempo do caminho do anúncio
+  (pontos na linha central, passos alternando em cima e embaixo, acendendo ao passar) e cases. Vale também no
+  celular e no tablet.
+- **Fundos com imagem presa** em "Antes de comprar" e na chamada final: o conteúdo passa por cima.
+- **Teclado:** ↓ ↑ espaço PageDown/Up andam de parada em parada (cada cartão é uma parada), ← → também, Home/End,
+  1–9 vão à tela.
+- **Ícones** de linha em toda a apresentação (`templates/apresentacoes/_icones.html`).
+- Vídeo provisório da abertura: montado com as 7 cenas de TV do PDF (18,8 s, sem som). O vídeo com IA continua em aberto.
+- Limite de palavras: 30 por tela; abertura, números e diagrama até 40 (`data-limite`). Total: cerca de 400 palavras.
+- Super Tag com `data-cadu-scroll="manual"`: a página informa 15/40/75/100 pelas telas. **Os marcos 15 e 40 só
+  contam depois de cadastrados como extras no site www.centralcomm.media** (painel Super Tag → Marcos de leitura).

@@ -179,7 +179,7 @@ export function FlowBase({site, onBack, csrf, canEdit}) {
     <header className="flow-base__header">
       <ReportsActionButton color="tertiary" size="sm" iconLeading={ArrowLeft} onClick={onBack}>Fluxos</ReportsActionButton>
       <div className="flow-base__title"><h2>Fluxo base · {site.allowed_host}</h2>
-        <p>Toda visita do site, da origem à 1ª, 2ª e 3ª página e à conversão. Cada coluna mostra as páginas que somam 80% das visitas; o resto fica em “Outras páginas”. Montado pela Super Tag, não muda quando outros fluxos são editados.</p></div>
+        <p>Toda visita do site, da origem à 1ª, 2ª e 3ª página e à conversão. A 1ª coluna mostra as 6 páginas de entrada mais visitadas; as demais, as que somam 80% das visitas. O resto fica em “Outras páginas”. Montado pela Super Tag, não muda quando outros fluxos são editados.</p></div>
       <div className="flow-base__tools">
         <ReportsNativeSelect aria-label="Período" value={days} onChange={event => setDays(Number(event.target.value))}>{[7, 30, 90].map(value => <option key={value} value={value}>Últimos {value} dias</option>)}</ReportsNativeSelect>
         <ReportsActionButton color="secondary" size="sm" iconLeading={Image01} aria-pressed={shots} onClick={toggleShots}>{shots ? 'Ocultar prints' : 'Mostrar prints'}</ReportsActionButton>

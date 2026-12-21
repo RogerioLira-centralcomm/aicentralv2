@@ -28,6 +28,7 @@ from .reports_v1 import _rows, _selection
 
 COVERAGE = 0.8            # pages shown per column: the ones that add up to 80% of the visits reaching it
 MAX_PAGE_CARDS = 6        # ...and never more than this many, plus "Outras páginas"
+FIRST_PAGE_CARDS = 6      # the 1st page column lists this many even when fewer already add up to COVERAGE
 DEPTH = 3                 # 1st, 2nd and 3rd page
 SECTION_SHARE = 0.05      # a site section (/feed/…) gets its own card when the pages left out add up to this much
 MAX_SECTION_CARDS = 3
@@ -109,12 +110,13 @@ def section_of(path):
     return f'/{parts[0]}/' if len(parts) > 1 else None
 
 
-def _pick(counter, reaching):
-    """The pages that make up COVERAGE of the visits reaching a column, at most MAX_PAGE_CARDS; then, for sites with a
+def _pick(counter, reaching, minimum=1):
+    """The pages that make up COVERAGE of the visits reaching a column, at least `minimum` (when there are that many) and
+    at most MAX_PAGE_CARDS; then, for sites with a
     long tail (a blog, a catalogue), the sections whose left-out pages are still a real share of the column."""
     kept, covered = [], 0
     for key, count in counter.most_common():
-        if kept and (covered >= COVERAGE * reaching or len(kept) >= MAX_PAGE_CARDS):
+        if len(kept) >= MAX_PAGE_CARDS or (len(kept) >= minimum and covered >= COVERAGE * reaching):
             break
         kept.append(key)
         covered += count
@@ -137,7 +139,7 @@ def build_base(visits):
     kept = []
     for depth in range(DEPTH):
         counter = Counter(item['pages'][depth][0] for item in visits if len(item['pages']) > depth)
-        kept.append(_pick(counter, sum(counter.values())))
+        kept.append(_pick(counter, sum(counter.values()), FIRST_PAGE_CARDS if depth == 0 else 1))
     nodes, edges = {}, {}
 
     def node(node_id, **fields):

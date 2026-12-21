@@ -10,11 +10,18 @@ def _visit(platform, pages, returning=False, signals=()):
 
 
 def test_columns_keep_80_percent_and_send_the_rest_to_other_pages():
-    visits = [_visit('meta', ['/a'])] * 8 + [_visit('google', ['/b'])] + [_visit('direct', ['/c'])]
+    visits = [_visit('meta', ['/x', '/a'])] * 8 + [_visit('google', ['/x', '/b'])] + [_visit('direct', ['/x', '/c'])]
     base = build_base(visits)
-    first = {node['id']: node['sessions'] for node in base['nodes'] if node['column'] == 'p1'}
-    assert first == {'p1:/a': 8, 'p1:other': 2}
-    assert sum(first.values()) == base['totals']['sessions'] == 10
+    second = {node['id']: node['sessions'] for node in base['nodes'] if node['column'] == 'p2'}
+    assert second == {'p2:/a': 8, 'p2:other': 2}
+    assert sum(second.values()) == base['totals']['sessions'] == 10
+
+
+def test_the_first_column_lists_six_pages_even_when_two_already_make_80_percent():
+    visits = [_visit('meta', ['/a'])] * 60 + [_visit('meta', ['/b'])] * 25
+    visits += [_visit('meta', [f'/p{i}']) for i in range(7) for _ in range(7 - i)]
+    first = [node['id'] for node in build_base(visits)['nodes'] if node['column'] == 'p1']
+    assert first == ['p1:/a', 'p1:/b', 'p1:/p0', 'p1:/p1', 'p1:/p2', 'p1:/p3', 'p1:other']
 
 
 def test_paths_returning_and_exits_are_counted_on_cards_and_connections():

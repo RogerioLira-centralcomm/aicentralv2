@@ -6,6 +6,8 @@ import {EmptyState, ErrorState, LoadingState} from '../../shell/primitives.jsx';
 import {number} from '../shared.jsx';
 import {json, reportUrl} from '../../reportsCommon.jsx';
 import {customerParam} from '../../shell/customerScope.js';
+import {ChannelMark} from './ChannelMark.jsx';
+import {firstPageOutcome, signalKey, visitSummary} from './liveSignals.js';
 import {RobotsPanel} from './Robots.jsx';
 import {SharePublicLink} from './SharePublicLink.jsx';
 import './live.css';
@@ -44,14 +46,12 @@ const shortPath = path => {
   const parts = String(path || '/').split('/').filter(Boolean);
   return parts.length ? `/${parts[parts.length - 1]}` : 'Início';
 };
-// One color and letter per traffic origin, the same on every page, in the list, the board and the journey.
-export const ORIGIN_STYLE = {
-  google: ['#1570ef', 'G'], meta: ['#6938ef', 'M'], tiktok: ['#101828', 'T'], linkedin: ['#0a66c2', 'in'], youtube: ['#d92d20', 'Y'],
-  organic: ['#0e9384', 'B'], direct: ['#667085', 'D'], social: ['#dd2590', 'S'], referral: ['#e04f16', 'R'],
-  email: ['#ca8504', '@'], whatsapp: ['#15803d', 'W'], sms: ['#ca8504', 'T'], campaign: ['#9e77ed', 'C'],
+// One color per traffic origin: the clothes of the people in the 3D view, where a logo cannot be drawn.
+const ORIGIN_COLOR = {
+  google: '#1570ef', meta: '#0081fb', tiktok: '#101828', linkedin: '#0a66c2', youtube: '#d92d20', organic: '#0e9384', direct: '#667085',
+  social: '#dd2590', referral: '#e04f16', email: '#ca8504', whatsapp: '#15803d', sms: '#ca8504', campaign: '#9e77ed',
 };
-const originStyle = session => session.bot ? ['#98a2b3', ''] : ORIGIN_STYLE[session.origin] || ['#7f56d9', 'IA'];
-const colorOf = session => originStyle(session)[0];
+const colorOf = session => session.bot ? '#98a2b3' : ORIGIN_COLOR[session.origin] || '#475467';
 /** Day heading of a visit in the long windows: Hoje, Ontem or the date. */
 const dayOf = (iso, now) => {
   const day = new Date(iso), today = new Date(now);
@@ -65,13 +65,6 @@ function useNow(ms = 1000) {
   const [now, setNow] = useState(() => Date.now());
   useEffect(() => {const timer = setInterval(() => setNow(Date.now()), ms); return () => clearInterval(timer);}, [ms]);
   return now;
-}
-
-function Avatar({session, size = 28}) {
-  const [color, letter] = originStyle(session);
-  return <span className={`live-avatar${session.active ? ' is-active' : ''}${session.signals?.length ? ' is-signal' : ''}`}
-    style={{'--origin': color, width: size, height: size, fontSize: Math.round(size * (letter.length > 1 ? .34 : .42))}} aria-hidden="true">
-    {session.bot ? <Zap size={size * .5}/> : letter}</span>;
 }
 
 function SignalBadges({signals}) {
@@ -91,11 +84,12 @@ function ReturningBadge({returning, now}) {
 function SessionRow({session, selected, onSelect, now, pageName}) {
   const last = session.steps[session.steps.length - 1];
   return <li><button type="button" className={`live-session${selected ? ' is-selected' : ''}${session.signals.length ? ' is-signal' : ''}`} aria-pressed={selected} onClick={() => onSelect(session.session_id)}>
-    <Avatar session={session}/>
+    <ChannelMark session={session} online={session.active}/>
     <span className="live-session__text">
       <strong>{session.bot ? session.bot_label : session.origin_label}{session.campaign && !session.bot ? <em> · {session.campaign}</em> : null}</strong>
       {(session.signals.length > 0 || session.returning) && <span className="live-session__signals"><SignalBadges signals={session.signals}/><ReturningBadge returning={session.returning} now={now}/></span>}
-      <small>{last?.kind === 'outbound_click' ? `Saiu para ${last.target_host}` : pageName(session.current_path)} · {session.pages} {session.pages === 1 ? 'página' : 'páginas'}</small>
+      <small title={last?.kind === 'outbound_click' ? last.target_host : session.current_path}>{last?.kind === 'outbound_click' ? `Saiu para ${last.target_host}` : pageName(session.current_path)}</small>
+      <small>{visitSummary(session, duration)}</small>
       <small>{[session.device.browser, session.device.os].filter(Boolean).join(' · ') || 'Dispositivo desconhecido'} · {session.active ? 'online agora' : ago(session.last_seen_at, now)}</small>
     </span>
   </button></li>;
@@ -117,7 +111,6 @@ const roomOf = session => {
   const last = session.steps[session.steps.length - 1];
   return last?.signal && SIGNAL_ROOMS[last.signal] ? `signal:${last.signal}` : `page:${pageKey(session.current_path)}`;
 };
-const signalKey = (session, step, index) => `${session.session_id}:${step.at}:${index}`;
 
 /** Width of whichever element gets the ref (the empty note or the board): a callback ref follows the swap. */
 function useWidth() {
@@ -182,7 +175,7 @@ function ScreensBoard({sessions, pages, now, onSelect, pageName, bursts}) {
           <span className="live-room__count">{slots.get(key) || 0}</span>
           <div className="live-screen">
             {card.image_url ? <img src={card.image_url} alt="" loading="lazy"/>
-              : signal ? <span className="live-screen__signal"><Icon size={34}/></span>
+              : signal ? <span className="live-screen__signal"><Icon size={22}/><small>{signal === 'whatsapp' ? 'Abriu a conversa' : 'Seguiu para o site de inscrição'}</small></span>
               : <span className="live-screen__sketch" aria-hidden="true"><i/><b>{label}</b><i/><i/><i className="is-short"/><em/></span>}
           </div>
         </div>;
@@ -192,40 +185,30 @@ function ScreensBoard({sessions, pages, now, onSelect, pageName, bursts}) {
         const left = roomLeft(index) + 10 + (slot % perRow) * SLOT;
         const top = roomTop(index) + roomH - 40 - Math.floor(slot / perRow) * SLOT;
         return <button key={session.session_id} type="button" className={`live-person${session.active ? '' : ' is-idle'}`}
-          style={{left, top, opacity: visible ? undefined : 0, pointerEvents: visible ? undefined : 'none', animationDelay: `${(slot % 5) * .3}s`}}
+          style={{left, top, opacity: visible ? undefined : 0, pointerEvents: visible ? undefined : 'none'}}
           title={`${session.origin_label} · ${pageName(session.current_path)}${session.signals.length ? ` · ${session.signals.map(item => item.label).join(', ')}` : ''}`}
           aria-label={`Acompanhar ${session.origin_label} em ${pageName(session.current_path)}`} onClick={() => onSelect(session.session_id)}>
-          <Avatar session={session}/>
+          <ChannelMark session={session} size={30} online={session.active}/>
         </button>;
       })}
       {bursts.map(burst => {
         const index = rooms.indexOf(burst.room) >= 0 ? rooms.indexOf(burst.room) : rooms.indexOf('other');
         if (index < 0) return null;
         const Icon = SIGNAL_ICONS[burst.kind];
-        return <span key={burst.id} className={`live-burst is-${burst.kind}`} style={{left: roomLeft(index) + roomW / 2, top: roomTop(index) + roomH - 70}}>
-          <Icon size={14}/>{burst.label}</span>;
+        return <span key={burst.id} className="live-burst" style={{left: roomLeft(index) + roomW / 2, top: roomTop(index) + roomH - 70}}>
+          <Icon size={14}/>{SIGNALS_SHORT[burst.kind]}</span>;
       })}
     </>}
   </div>;
 }
 
 /**
- * "Precisa de você": what a supervisor should look at in the window, each with one action. Read from the visits on
- * screen: where people leave on the first page, who showed a conversion signal, which origin converts best.
+ * What a supervisor should look at in the window, each with one action. Read from the visits on screen: what became of
+ * the people who landed on the busiest page, who showed a conversion signal, which origin converts best.
  */
 function SupervisionCards({people, pageName, site, onSignals, onOrigin, partial}) {
   if (people.length < 5) return null;
-  const landings = new Map();
-  people.forEach(session => {
-    const first = session.steps.find(step => step.kind === 'page_view');
-    if (!first) return;
-    const key = pageKey(first.path);
-    const entry = landings.get(key) || {path: first.path, total: 0, left: 0};
-    entry.total += 1;
-    if (session.pages <= 1 && !session.signals.length) entry.left += 1;
-    landings.set(key, entry);
-  });
-  const leak = [...landings.values()].filter(item => item.total >= 5).sort((a, b) => b.left - a.left)[0];
+  const leak = firstPageOutcome(people, pageKey);
   const converted = people.filter(session => session.signals.length);
   const byOrigin = new Map();
   people.forEach(session => {
@@ -237,19 +220,17 @@ function SupervisionCards({people, pageName, site, onSignals, onOrigin, partial}
   const best = [...byOrigin.values()].filter(item => item.total >= 5 && item.converted).sort((a, b) => b.converted / b.total - a.converted / a.total)[0];
   const pct = (part, whole) => `${Math.round(100 * part / Math.max(1, whole))}%`;
   const cards = [];
-  if (leak && leak.left) cards.push({tone: leak.left / leak.total >= .6 ? 'is-warn' : '', title: 'Saída na primeira página',
-    text: <><b>{leak.left} de {leak.total}</b> pessoas que entraram por {pageName(leak.path)} saíram sem ver outra página ({pct(leak.left, leak.total)}).</>,
-    action: <a href={reportUrl('pages', {site_id: site, path: pageKey(leak.path), customer: customerParam(), scope_site: site})}>Abrir a análise da página →</a>});
-  cards.push({tone: converted.length ? 'is-good' : '', title: 'Sinais de conversão',
-    text: converted.length ? <><b>{converted.length}</b> {converted.length === 1 ? 'pessoa mostrou' : 'pessoas mostraram'} sinal de conversão ({pct(converted.length, people.length)} das {partial ? `${people.length} visitas carregadas` : 'visitas'}).</>
-      : 'Ninguém mostrou sinal de conversão nesta janela.',
-    action: converted.length ? <button type="button" onClick={onSignals}>Ver só essas pessoas</button> : null});
-  if (best) cards.push({tone: '', title: 'Origem que mais converte',
-    text: <><b>{best.label}</b>: {best.converted} de {best.total} visitas com sinal ({pct(best.converted, best.total)}).</>,
-    action: <button type="button" onClick={() => onOrigin(best.label)}>Filtrar a lista por {best.label}</button>});
-  return <section className="live-supervision" aria-label="Precisa de você">
-    <h2>Precisa de você</h2>
-    <ul>{cards.map(card => <li key={card.title} className={card.tone}><strong>{card.title}</strong><p>{card.text}</p>{card.action}</li>)}</ul>
+  if (leak) cards.push({key: 'landing', value: pct(leak.stopped, leak.total), title: `pararam em ${pageName(leak.path)}`,
+    text: `${leak.stopped} de ${leak.total} visitas encerradas. ${[leak.inside && `${leak.inside} viram outra página`, leak.outside && `${leak.outside} seguiram para fora do site`].filter(Boolean).join(' e ') || 'Nenhuma seguiu adiante'}.`,
+    action: <a href={reportUrl('pages', {site_id: site, path: pageKey(leak.path), customer: customerParam(), scope_site: site})}>Analisar a página</a>});
+  cards.push({key: 'signals', value: number(converted.length), title: converted.length === 1 ? 'pessoa com sinal de conversão' : 'pessoas com sinal de conversão',
+    text: converted.length ? `${pct(converted.length, people.length)} das ${partial ? `${people.length} visitas carregadas` : 'visitas da janela'}.` : 'Nenhum sinal nesta janela.',
+    action: converted.length ? <button type="button" onClick={onSignals}>Ver essas pessoas</button> : null});
+  if (best) cards.push({key: 'origin', value: pct(best.converted, best.total), title: `de conversão em ${best.label}`,
+    text: `${best.converted} de ${best.total} visitas com sinal, a melhor origem da janela.`,
+    action: <button type="button" onClick={() => onOrigin(best.label)}>Filtrar por {best.label}</button>});
+  return <section className="live-supervision" aria-label="Destaques da janela">
+    <ul>{cards.map(card => <li key={card.key}><strong><b>{card.value}</b> {card.title}</strong><p>{card.text}</p>{card.action}</li>)}</ul>
   </section>;
 }
 
@@ -257,53 +238,60 @@ function OriginLegend({sessions}) {
   const counts = new Map();
   sessions.forEach(session => counts.set(session.origin, (counts.get(session.origin) || 0) + 1));
   if (!counts.size) return null;
-  return <ul className="live-legend" aria-label="Cor de cada origem">{[...counts.entries()].sort((a, b) => b[1] - a[1]).map(([origin, count]) => {
+  return <ul className="live-legend" aria-label="Visitas por origem">{[...counts.entries()].sort((a, b) => b[1] - a[1]).map(([origin, count]) => {
     const session = sessions.find(item => item.origin === origin);
-    return <li key={origin}><Avatar session={{...session, active: false, signals: []}} size={18}/>{session.origin_label} <b>{count}</b></li>;
+    return <li key={origin}><ChannelMark session={{origin}} size={20}/>{session.origin_label} <b>{count}</b></li>;
   })}</ul>;
 }
 
-const signalText = (step, pageName) => step.kind === 'outbound_click' ? `foi para ${step.target_host}`
-  : step.kind === 'form_submit' ? `enviou formulário em ${pageName(step.path)}`
-  : step.kind === 'whatsapp_click' ? 'chamou no WhatsApp' : step.kind === 'contact_click' ? 'clicou para contato'
-  : (KIND_LABELS[step.kind] || 'Sinal').toLowerCase();
+const signalTitle = step => step.signal === 'signup' ? 'Foi para a inscrição' : step.signal === 'form' ? 'Enviou formulário'
+  : step.signal === 'whatsapp' ? 'Chamou no WhatsApp' : step.signal === 'contact' ? 'Clicou para contato' : step.event_name || 'Converteu';
+const signalPlace = (step, pageName) => step.signal === 'signup' ? step.target_host : `em ${pageName(step.path)}`;
+const MAX_RESULTS = 14;
 
-/** Conversion interactions rising from the bottom, newest last: the people to prioritize. */
+/** Conversion signals, newest first. A new one opens its own space at the top, so the others slide down instead of jumping. */
 function RisingSignals({sessions, now, onSelect, pageName, fresh}) {
-  const items = sessions.flatMap(session => session.steps.map((step, index) => ({session, step, index})).filter(item => item.step.signal))
-    .sort((a, b) => new Date(a.step.at) - new Date(b.step.at)).slice(-14);
-  if (!items.length) return <p className="live-note">WhatsApp, formulário de matrícula, contato e ida para a inscrição sobem aqui assim que acontecem, em qualquer site com a Super Tag.</p>;
-  return <ol className="live-rise">{items.map(({session, step, index}) => {
+  const items = sessions.flatMap(session => session.steps.filter(step => step.signal).map(step => ({session, step})))
+    .sort((a, b) => new Date(b.step.at) - new Date(a.step.at)).slice(0, MAX_RESULTS);
+  if (!items.length) return <p className="live-note">Nenhum sinal nesta janela. WhatsApp, formulário, contato e ida para a inscrição aparecem aqui assim que acontecem.</p>;
+  return <ol className="live-results">{items.map(({session, step}) => {
     const Icon = SIGNAL_ICONS[step.signal];
-    const key = signalKey(session, step, index);
-    return <li key={key} className={fresh.has(key) ? 'is-fresh' : ''}><button type="button" onClick={() => onSelect(session.session_id)}>
-      <span className={`live-rise__icon is-${step.signal}`}><Icon size={16}/></span>
-      <span><strong>{signalText(step, pageName)}</strong>
-        <small><Avatar session={{...session, active: false, signals: []}} size={14}/> {session.origin_label} · {ago(step.at, now)}</small></span>
-    </button></li>;
+    const key = signalKey(session, step);
+    const order = fresh.indexOf(key);
+    return <li key={key} className={order >= 0 ? 'is-fresh' : ''} style={order >= 0 ? {'--order': Math.min(order, 4)} : undefined}><div><button type="button" onClick={() => onSelect(session.session_id)}>
+      <span className="live-results__icon"><Icon size={16}/></span>
+      <span className="live-results__text"><strong>{signalTitle(step)}</strong>
+        <small title={step.path}>{signalPlace(step, pageName)}</small>
+        <small className="live-results__origin"><ChannelMark session={session} size={18}/>{session.origin_label}<time>{ago(step.at, now)}</time></small></span>
+    </button></div></li>;
   })}</ol>;
 }
 
 /**
- * Signals that appeared since the last refresh: they float up on the board and glow in the rising list.
- * Only signals of the last minute count as new, so choosing another site or a longer window replays nothing old.
+ * Signals that appeared since the last reading: a chip on the board and the entrance in the list, both for a few
+ * seconds. Only signals of the last minute (server time) count as new, so a longer window or another site replays nothing.
  */
-const FRESH_MS = 60000;
-function useFreshSignals(sessions) {
-  const seen = useRef(null);
-  const [fresh, setFresh] = useState({keys: new Set(), bursts: []});
+const FRESH_SECONDS = 60, FRESH_SHOW_MS = 7000;
+function useFreshSignals(sessions, readAt, scope) {
+  const seen = useRef({scope: null, keys: new Set()});
+  const [fresh, setFresh] = useState([]);
   useEffect(() => {
-    const current = new Map();
-    sessions.forEach(session => session.steps.forEach((step, index) => { if (step.signal) current.set(signalKey(session, step, index), {session, step}); }));
-    if (seen.current === null) { seen.current = new Set(current.keys()); return undefined; }
-    const added = [...current.entries()].filter(([key, {step}]) => !seen.current.has(key) && Date.now() - new Date(step.at).getTime() <= FRESH_MS);
-    current.forEach((_, key) => seen.current.add(key));
-    added.forEach(([key]) => seen.current.add(key));
-    if (!added.length) return undefined;
-    setFresh({keys: new Set(added.map(([key]) => key)), bursts: added.map(([key, {session, step}]) => ({id: key, kind: step.signal, room: roomOf(session), label: SIGNALS_SHORT[step.signal]}))});
-    const timer = setTimeout(() => setFresh(value => ({...value, bursts: []})), 3200);
+    if (!sessions || !readAt) return;
+    const current = sessions.flatMap(session => session.steps.filter(step => step.signal)
+      .map(step => ({id: signalKey(session, step), kind: step.signal, room: roomOf(session), at: step.at})));
+    const first = seen.current.scope !== scope;
+    if (first) seen.current = {scope, keys: new Set()};
+    const added = first ? [] : current.filter(item => !seen.current.keys.has(item.id) && Date.parse(readAt) - Date.parse(item.at) <= FRESH_SECONDS * 1000);
+    current.forEach(item => seen.current.keys.add(item.id));
+    if (first) setFresh([]);
+    else if (added.length) setFresh(added.sort((a, b) => Date.parse(b.at) - Date.parse(a.at)));
+  }, [sessions, readAt, scope]);
+  // Its own effect: the next reading, 10 s later, must not cancel the cleanup of this one.
+  useEffect(() => {
+    if (!fresh.length) return undefined;
+    const timer = setTimeout(() => setFresh([]), FRESH_SHOW_MS);
     return () => clearTimeout(timer);
-  }, [sessions]);
+  }, [fresh]);
   return fresh;
 }
 const SIGNALS_SHORT = {conversion: 'Converteu', signup: 'Inscrição', whatsapp: 'WhatsApp', form: 'Formulário', contact: 'Contato'};
@@ -319,7 +307,7 @@ function SessionFacts({session}) {
     session.engaged_seconds > 0 && `${duration(session.engaged_seconds)} lendo`,
     session.max_scroll && `Rolou até ${session.max_scroll}%`,
   ].filter(Boolean);
-  return facts.length ? <ul className="live-facts">{facts.map(fact => <li key={fact}>{fact}</li>)}</ul> : null;
+  return facts.length ? <p className="live-facts">{facts.join(' · ')}</p> : null;
 }
 
 /** What the person did, step by step: each page with time, scroll and what they clicked; actions in between. */
@@ -358,9 +346,9 @@ function SessionDetail({session, now, follow, label, pageName}) {
     return () => clearTimeout(timer);
   }, [step, total]);
   return <section className="live-detail live-focus" aria-label="Jornada da pessoa">
-    <span className="live-focus__label"><i/>{label}</span>
+    <span className="live-focus__label">{label}</span>
     <header className="live-detail__head">
-      <Avatar session={session} size={40}/>
+      <ChannelMark session={session} size={40} online={session.active}/>
       <div><h2>{session.bot ? session.bot_label : session.origin_label}{session.active && <span className="live-badge is-live">online</span>}</h2>
         <p>{session.campaign ? `${session.campaign} · ` : ''}{[session.device.browser, session.device.os].filter(Boolean).join(' · ')}{session.device.width ? ` · tela ${session.device.width}px` : ''} · chegou às {time(session.started_at)}</p>
         {(session.signals.length > 0 || session.returning) && <div className="live-session__signals"><SignalBadges signals={session.signals}/><ReturningBadge returning={session.returning} now={now}/></div>}</div>
@@ -421,13 +409,30 @@ function ShareLive({site, csrf, canEdit}) {
     description="Quem abrir vê só o movimento do site: pessoas online, páginas com gente, de onde vêm e conversões. Nenhuma pessoa nem caminho aparece."/>;
 }
 
+const NOBODY = [];
+
+/** Whether the window is wide enough for the 3D view. */
+function useRoomy() {
+  const query = '(min-width: 700px)';
+  const [roomy, setRoomy] = useState(() => window.matchMedia(query).matches);
+  useEffect(() => {
+    const media = window.matchMedia(query);
+    const change = () => setRoomy(media.matches);
+    media.addEventListener('change', change);
+    return () => media.removeEventListener('change', change);
+  }, []);
+  return roomy;
+}
+
 export function Live({csrf, canEdit = false}) {
   const {scope} = useReportsContext();
   const [win, setWin] = useState('60');
   const [offset, setOffset] = useState(0);
   const [origin, setOrigin] = useState('');
   const [limit, setLimit] = useState(LIST_STEP);
-  const [stage, setStage] = useState('screens');
+  const [chosenStage, setStage] = useState('screens');
+  const roomy = useRoomy();
+  const stage = roomy ? chosenStage : 'screens';   // on a phone the 3D names pile up: screens only
   const long = LONG_WINDOWS.has(win);
   const [selected, setSelected] = useState('');
   const [onlySignals, setOnlySignals] = useState(false);
@@ -439,8 +444,13 @@ export function Live({csrf, canEdit = false}) {
   useEffect(() => {setSelected(''); setOffset(0);}, [scope.site]);
   useEffect(() => {setLimit(LIST_STEP);}, [scope.site, win, offset, origin, onlySignals]);
   const chooseWindow = value => {setWin(value); setOffset(0); setSelected('');};
-  const people = state.body?.sessions || [], robots = state.body?.robots || [];
-  const fresh = useFreshSignals(people);
+  // A refresh that fails keeps the last reading on screen; another site or window starts clean.
+  const reading = `${scope.site}:${win}:${offset}`;
+  const kept = useRef({reading: '', body: null});
+  if (state.body && !state.loading) kept.current = {reading, body: state.body};
+  const body = kept.current.reading === reading ? kept.current.body : state.error ? null : state.body;
+  const people = body?.sessions || NOBODY, robots = body?.robots || NOBODY;
+  const fresh = useFreshSignals(body?.sessions, body?.generated_at, reading);
   // Automatic follow: the focus panel walks through the people online (signals first), one every FOLLOW_MS.
   const [auto, setAuto] = useState(true);
   const [tick, setTick] = useState(0);
@@ -453,8 +463,7 @@ export function Live({csrf, canEdit = false}) {
   }, [auto, rotation.length]);
   if (!scope.site) return <EmptyState title="Escolha um site" description="O Ao vivo mostra quem está no site escolhido na barra lateral."/>;
   // The first answer may still be on its way (the site was just chosen): keep the loading state until it lands.
-  if (!state.body) return state.error ? <ErrorState message={state.error} onRetry={retry}/> : <LoadingState rows={6} label="Procurando quem está no site…"/>;
-  const body = state.body;
+  if (!body) return state.error ? <ErrorState message={state.error} onRetry={retry}/> : <LoadingState rows={6} label="Procurando quem está no site…"/>;
   const pages = body.pages || {};
   const pageName = path => nameFrom(path, pages[pageKey(path)]?.title);
   const origins = Object.entries(people.reduce((counts, session) => ({...counts, [session.origin_label]: (counts[session.origin_label] || 0) + 1}), {}))
@@ -484,6 +493,7 @@ export function Live({csrf, canEdit = false}) {
   const morePages = body.truncated, pageFrom = (body.offset || 0) + 1, pageTo = (body.offset || 0) + people.length + robots.length;
   const here = listed.filter(session => session.active);
   const rows = items => <ul>{items.map(session => <SessionRow key={session.session_id} session={session} selected={session.session_id === chosen?.session_id} onSelect={pick} now={now} pageName={pageName}/>)}</ul>;
+  const freshKeys = fresh.map(item => item.id);
   const missing = Object.entries(pages).filter(([, card]) => !card.image_url).map(([path]) => path);
   return <div className="live-page">
     <div className="live-topbar"><div className="live-views" role="tablist" aria-label="O que ver">
@@ -500,7 +510,8 @@ export function Live({csrf, canEdit = false}) {
       {partial && <small className="live-summary__partial">sinais e retornos entre as {number(people.length)} visitas carregadas ({number(pageFrom)}–{number(pageTo)})</small>}
       <button type="button" className={`live-summary__robots${view === 'robots' ? ' is-on' : ''}`} onClick={() => setView('robots')}><b>{number(body.totals.robots)}</b> robôs agrupados</button>
       <label>Janela <select value={win} onChange={event => chooseWindow(event.target.value)}>{WINDOW_OPTIONS.map(([value, label]) => <option key={value} value={value}>{label}</option>)}</select></label>
-      <small>{long ? 'Atualiza a cada 1 min' : 'Atualiza a cada 10 s'}{state.loading ? ' · atualizando…' : ''}</small>
+      <small>{long ? 'Atualiza a cada 1 min' : 'Atualiza a cada 10 s'}</small>
+      {state.error && <small className="live-summary__error" role="alert">Sem atualizar: {state.error}</small>}
     </div>}
     {view === 'robots' ? <RobotsPanel site={scope.site}/> : <div className={`live-columns${long || stage === '3d' ? ' is-wide' : ''}`}>
       <aside className={`live-list${gone.length > 20 ? ' is-dense' : ''}`} aria-label="Pessoas">
@@ -529,12 +540,12 @@ export function Live({csrf, canEdit = false}) {
         {chosen && <SessionDetail key={chosen.session_id} session={chosen} now={now} pageName={pageName} follow={manual
           ? <button type="button" className="live-button is-primary" onClick={() => {setSelected(''); setAuto(true);}}><PlayCircle size={16}/> Seguir automático</button>
           : <button type="button" className="live-button" onClick={() => setAuto(value => !value)}>{auto ? <><PauseCircle size={16}/> Pausar</> : <><PlayCircle size={16}/> Seguir automático</>}</button>}
-          label={manual ? 'Acompanhando' : auto ? `Seguindo ao vivo · ${(tick % Math.max(1, rotation.length)) + 1} de ${rotation.length}` : 'Pausado'}/>}
+          label={manual ? 'Acompanhando' : auto ? `Acompanhando ao vivo · ${(tick % Math.max(1, rotation.length)) + 1} de ${rotation.length}` : 'Pausado'}/>}
         <section className="live-stage" aria-label={long ? 'Replay da janela' : 'Agora no site'}>
           <header className="live-stage__head"><div><h2>{long ? `Replay · ${windowLabel}` : 'Agora no site'}</h2>
-            <p>{long ? 'As visitas da janela andando pelo site, em velocidade acelerada. Cada ilha é uma página; os bonequinhos são as pessoas, na cor da origem.'
-              : stage === '3d' ? 'Cada ilha é uma página; os bonequinhos são as pessoas nela, na cor da origem. Clique numa pessoa para acompanhar.'
-                : 'Cada tela é uma página; as bolinhas são as pessoas nela, na cor da origem. Clique numa pessoa para acompanhar.'}</p></div>
+            <p>{long ? 'As visitas da janela, em velocidade acelerada. A coluna de cada página cresce com as visitas; a faixa, com quem passou de uma página para outra.'
+              : stage === '3d' ? 'A coluna de cada página cresce com as visitas; a faixa, com quem passou de uma página para outra.'
+                : 'Páginas com gente nos últimos 5 minutos. Cada logo é uma pessoa e mostra de onde ela veio; clique para acompanhar.'}</p></div>
             <div className="live-stage__tools">
               {!long && <div className="live-views is-small" role="tablist" aria-label="Como ver">
                 <button type="button" role="tab" aria-selected={stage === 'screens'} onClick={() => setStage('screens')}>Telas</button>
@@ -545,12 +556,13 @@ export function Live({csrf, canEdit = false}) {
             ? <Suspense fallback={<LoadingState rows={3} label="Montando a vista 3D…"/>}>
               <LiveWorld key={long ? `replay:${win}:${offset}` : 'live'} sessions={people} pages={pages} pageName={pageName} colorOf={colorOf} onSelect={pick}
                 selectedId={chosen?.session_id} live={!long} windowStart={body.window_start} windowEnd={body.window_end}/></Suspense>
-            : <ScreensBoard sessions={people} pages={pages} now={now} onSelect={pick} pageName={pageName} bursts={fresh.bursts}/>}
+            : <ScreensBoard sessions={people} pages={pages} now={now} onSelect={pick} pageName={pageName} bursts={fresh}/>}
         </section>
       </div>
       <aside className="live-signals" aria-label="Conversões ao vivo">
-        <h2>{long ? 'Conversões da janela' : 'Conversões ao vivo'} <span>{body.totals.people_with_signal}</span></h2>
-        <RisingSignals sessions={people} now={now} onSelect={pick} pageName={pageName} fresh={fresh.keys}/>
+        <h2>{long ? 'Conversões da janela' : 'Conversões ao vivo'} <span>{number(body.totals.people_with_signal)}</span></h2>
+        <p className="live-sr" role="status">{fresh.length ? `${fresh.length === 1 ? 'Nova conversão' : `${fresh.length} novas conversões`}: ${fresh.map(item => SIGNALS_SHORT[item.kind]).join(', ')}` : ''}</p>
+        <RisingSignals sessions={people} now={now} onSelect={pick} pageName={pageName} fresh={freshKeys}/>
       </aside>
     </div>}
   </div>;

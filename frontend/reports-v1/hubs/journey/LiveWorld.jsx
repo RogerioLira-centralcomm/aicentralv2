@@ -15,12 +15,15 @@ import './live-world.css';
  */
 const MAX_ROOMS = 8;
 const SPACING = 10.5;
+const ROW_SPACING = 14;           // rows are farther apart: seen from the front, depth looks shorter and names would overlap
 const ROOM = 7;
 const WALK = 3.2;                 // units per second
 const REPLAY_SECONDS = 90;        // whole window at 1×
 const PERSON_SCALE = 1.9;         // people big enough to see and click with the whole site in view
 const HOLD_SECONDS = 4;           // in a replay at 1×, a visit stays on screen at least this long (real seconds)
 const SIGNAL_ROOMS = {signup: 'Foi se inscrever', whatsapp: 'No WhatsApp', contact: 'Contato'};
+const COLUMN_MAX = 7;             // height of the busiest room's column, in scene units
+const FLOW_MIN = .3, FLOW_MAX = 4.5;   // width of the thinnest and the busiest path between two rooms
 
 const pageKey = path => (String(path || '/').split('?')[0].replace(/\/+$/, '') || '/').toLowerCase();
 export const stepRoom = step => {
@@ -48,8 +51,35 @@ export function buildRooms(people, pageName) {
   Object.entries(SIGNAL_ROOMS).forEach(([signal, label], index) => rooms.set(`signal:${signal}`,
     {key: `signal:${signal}`, kind: 'signal', label, col: columns + .3, row: index * Math.max(1, (rows - 1) / 2)}));
   rooms.set('entrance', {key: 'entrance', kind: 'entrance', label: 'Entrada', col: -1.25, row: (rows - 1) / 2});
-  rooms.forEach(room => {room.x = room.col * SPACING; room.z = room.row * SPACING;});
+  rooms.forEach(room => {room.x = room.col * SPACING; room.z = room.row * ROW_SPACING;});
   return rooms;
+}
+
+/** Unordered pair of rooms: the key that links a path (stripe) to the flow counted between the two rooms. */
+export const pairKey = (a, b) => [a, b].sort().join('|');
+
+/**
+ * Volume of the window: unique visits per room (conversion places too, as people who reached them), and the number of
+ * passages between each pair of rooms, both directions together. The entrance counts every visit.
+ */
+export function buildVolume(people, rooms) {
+  const visits = new Map([['entrance', people.length]]);
+  const flows = new Map();
+  const roomOf = key => (rooms.has(key) ? key : key.startsWith('page:') && rooms.has('page:*') ? 'page:*' : null);
+  people.forEach(person => {
+    const seen = new Set();
+    let previous = 'entrance';
+    person.timeline.forEach(step => {
+      const key = roomOf(step.room);
+      if (!key) return;
+      if (!seen.has(key)) { seen.add(key); visits.set(key, (visits.get(key) || 0) + 1); }
+      if (key !== previous) { const pair = pairKey(previous, key); flows.set(pair, (flows.get(pair) || 0) + 1); }
+      previous = key;
+    });
+  });
+  const maxVisits = Math.max(1, ...visits.values());
+  const maxFlow = Math.max(1, ...flows.values());
+  return {visits, flows, maxVisits, maxFlow};
 }
 
 /**
@@ -186,8 +216,9 @@ export default function LiveWorld({sessions, pages = {}, pageName, colorOf, onSe
     const hold = Math.max(30000, ((last - from) / REPLAY_SECONDS) * HOLD_SECONDS);
     return {from, to: last + hold, hold};
   }, [people, windowStart, windowEnd]);
+  const volume = useMemo(() => buildVolume(people, rooms), [people, rooms]);
   const live$ = useRef({});
-  Object.assign(live$.current, {people, selectedId, onSelect, range, playing, speed, clock: setClock, status: setStatus, screenOf});
+  Object.assign(live$.current, {people, selectedId, onSelect, range, playing, speed, volume, clock: setClock, status: setStatus, screenOf});
 
   useEffect(() => {
     const node = box.current;
@@ -205,16 +236,37 @@ export default function LiveWorld({sessions, pages = {}, pageName, colorOf, onSe
     const bounds = new THREE.Box3();
     rooms.forEach(room => {bounds.expandByPoint(new THREE.Vector3(room.x - ROOM / 2, 0, room.z - ROOM / 2)); bounds.expandByPoint(new THREE.Vector3(room.x + ROOM / 2, 0, room.z + ROOM / 2));});
     const center = bounds.getCenter(new THREE.Vector3());
-    const camera = new THREE.OrthographicCamera(-10, 10, 10, -10, -200, 400);
-    camera.position.set(center.x + 10, 58, center.z + 32);   // mostly from the front: each row of islands reads left to right
-    camera.lookAt(center);
+    // A real perspective camera (depth and columns read as 3D), backed off so the whole stage fills the view.
+    const camera = new THREE.PerspectiveCamera(32, 1, .5, 900);
+    // The distance is measured, not guessed: the closest one at which every corner of the stage (columns included) is in view.
+    const corners = [bounds.min.x, bounds.max.x].flatMap(x => [bounds.min.z, bounds.max.z].flatMap(z => [0, COLUMN_MAX].map(y => new THREE.Vector3(x, y, z))));
+    const direction = new THREE.Vector3(.12, .85, .9).normalize();
+    let distance = 100;
+    const look = value => {
+      camera.position.copy(center).addScaledVector(direction, value);
+      camera.lookAt(center);
+      camera.updateMatrixWorld();
+    };
+    const place = () => {
+      camera.updateProjectionMatrix();
+      let near = 10, far = 800;
+      for (let step = 0; step < 24; step += 1) {
+        const middle = (near + far) / 2;
+        look(middle);
+        const inside = corners.every(corner => { const point = corner.clone().project(camera); return Math.abs(point.x) < .9 && Math.abs(point.y) < .84; });
+        if (inside) far = middle; else near = middle;
+      }
+      distance = far;
+      look(distance);
+    };
+    place();
     const controls = new OrbitControls(camera, labels.domElement);
     controls.target.copy(center);
     controls.enableDamping = true;
+    let moved = false;   // once someone turns or zooms the view, a resize must not undo it
+    controls.addEventListener('start', () => {moved = true;});
     controls.minPolarAngle = Math.PI / 7;
     controls.maxPolarAngle = Math.PI / 2.6;
-    controls.minZoom = .6;
-    controls.maxZoom = 3.5;
     controls.screenSpacePanning = true;
     scene.add(new THREE.HemisphereLight('#ffffff', '#dbe6ff', 2.4));
     const sun = new THREE.DirectionalLight('#ffffff', 1.8);
@@ -225,18 +277,24 @@ export default function LiveWorld({sessions, pages = {}, pageName, colorOf, onSe
     ground.position.y = -.05;
     scene.add(ground);
     const entrance = rooms.get('entrance');
-    // Paths from the entrance to each island, as soft stripes on the ground.
-    rooms.forEach(room => {
-      if (room.kind === 'entrance') return;
-      const from = new THREE.Vector3(entrance.x, 0, entrance.z), to = new THREE.Vector3(room.x, 0, room.z);
-      const stripe = new THREE.Mesh(new THREE.PlaneGeometry(.5, from.distanceTo(to)), new THREE.MeshBasicMaterial({color: '#c7d7fe', transparent: true, opacity: .55}));
+    // A stripe for every pair of rooms (entrance included); its width follows the passages counted in the window.
+    const stripes = new Map();
+    const keys = [...rooms.keys()];
+    keys.forEach((a, index) => keys.slice(index + 1).forEach(b => {
+      const ra = rooms.get(a), rb = rooms.get(b);
+      const from = new THREE.Vector3(ra.x, 0, ra.z), to = new THREE.Vector3(rb.x, 0, rb.z);
+      const stripe = new THREE.Mesh(new THREE.PlaneGeometry(.5, from.distanceTo(to)), new THREE.MeshBasicMaterial({color: '#7aa7ff', transparent: true, opacity: .6, depthWrite: false}));
       stripe.rotation.order = 'YXZ';
       stripe.rotation.y = Math.atan2(to.x - from.x, to.z - from.z);
       stripe.rotation.x = -Math.PI / 2;
       stripe.position.set((from.x + to.x) / 2, .01, (from.z + to.z) / 2);
+      stripe.visible = false;
       scene.add(stripe);
-    });
+      stripes.set(pairKey(a, b), stripe);
+    }));
     const counters = new Map();
+    const totals = new Map();
+    const columns = new Map();
     const loader = new THREE.TextureLoader();
     const flat = (color, extra = {}) => new THREE.MeshStandardMaterial({color, roughness: .85, flatShading: true, ...extra});
     rooms.forEach(room => {
@@ -246,6 +304,15 @@ export default function LiveWorld({sessions, pages = {}, pageName, colorOf, onSe
       const floor = new THREE.Mesh(new THREE.BoxGeometry(size, .4, size), [sideMaterial, sideMaterial, flat(palette[0]), sideMaterial, sideMaterial, sideMaterial]);
       floor.position.set(room.x, .2, room.z);
       scene.add(floor);
+      if (room.kind !== 'entrance') {
+        // The room's volume: a column whose height follows its visits (or conversions, in the green places).
+        const tint = {signal: '#12b76a', other: '#98a2b3', page: '#2e90fa'}[room.kind];
+        const column = new THREE.Mesh(new THREE.BoxGeometry(ROOM * .34, 1, ROOM * .34), flat(tint, {transparent: true, opacity: .92}));
+        column.position.set(room.x, 0, room.z);
+        column.visible = false;
+        scene.add(column);
+        columns.set(room.key, column);
+      }
       if (room.kind === 'page' || room.kind === 'other') {
         // A room: two low walls at the back and left, and the page itself on a big phone-shaped screen.
         const wall = flat('#dfe7f7');
@@ -282,7 +349,10 @@ export default function LiveWorld({sessions, pages = {}, pageName, colorOf, onSe
       const name = document.createElement('strong');
       name.textContent = room.label;
       const count = document.createElement('span');
-      tag.append(name, count);
+      const total = document.createElement('em');
+      total.className = 'live-world__total';
+      tag.append(name, count, total);
+      totals.set(room.key, total);
       const label = new CSS2DObject(tag);
       label.position.set(room.x, .5, room.z + size / 2 + .3);
       scene.add(label);
@@ -294,18 +364,12 @@ export default function LiveWorld({sessions, pages = {}, pageName, colorOf, onSe
       if (!width || !height) return;
       renderer.setSize(width, height, false);   // the CSS sizes the canvas: it must never size its box
       labels.setSize(width, height);
-      // Fit the islands as the camera sees them (projected), not their size on the ground.
-      camera.updateMatrixWorld();
-      let minX = Infinity, maxX = -Infinity, minY = Infinity, maxY = -Infinity;
-      [bounds.min.x, bounds.max.x].forEach(x => [0, 1.8].forEach(y => [bounds.min.z, bounds.max.z].forEach(z => {
-        const point = new THREE.Vector3(x, y, z).applyMatrix4(camera.matrixWorldInverse);
-        minX = Math.min(minX, point.x); maxX = Math.max(maxX, point.x); minY = Math.min(minY, point.y); maxY = Math.max(maxY, point.y);
-      })));
-      const aspect = width / height, pad = 1.5;
-      const halfH = Math.max((maxY - minY) / 2 + pad, ((maxX - minX) / 2 + pad) / aspect), halfW = halfH * aspect;
-      const cx = (minX + maxX) / 2, cy = (minY + maxY) / 2;
-      camera.left = cx - halfW; camera.right = cx + halfW; camera.top = cy + halfH; camera.bottom = cy - halfH;
+      camera.aspect = width / height;
       camera.updateProjectionMatrix();
+      if (moved) return;
+      place();
+      controls.minDistance = distance * .35;
+      controls.maxDistance = distance * 2;
     };
     fit();
     const observer = new ResizeObserver(fit);
@@ -391,6 +455,26 @@ export default function LiveWorld({sessions, pages = {}, pageName, colorOf, onSe
         if (figure.halo && !reduced) figure.halo.rotation.z += delta * 2;
         figure.group.scale.setScalar(PERSON_SCALE * (figure.person.id === state.selectedId ? 1.35 : 1));
       });
+      // Volume of the window: columns and stripes follow the data each frame, so a 10 s refresh never rebuilds the scene.
+      const volume = state.volume;
+      if (volume) {
+        columns.forEach((column, key) => {
+          const share = (volume.visits.get(key) || 0) / volume.maxVisits;
+          column.visible = share > 0;
+          column.scale.y = Math.max(.001, share * COLUMN_MAX);
+          column.position.y = column.scale.y / 2;
+        });
+        stripes.forEach((stripe, key) => {
+          const count = volume.flows.get(key) || 0;
+          stripe.visible = count > 0;
+          stripe.scale.x = (FLOW_MIN + (FLOW_MAX - FLOW_MIN) * (count / volume.maxFlow)) / .5;
+        });
+        totals.forEach((span, key) => {
+          const value = volume.visits.get(key) || 0;
+          const text = !value ? '' : key.startsWith('signal:') ? `${value} ${value === 1 ? 'conversão' : 'conversões'}` : `${value} ${value === 1 ? 'visita' : 'visitas'}`;
+          if (span.textContent !== text) span.textContent = text;
+        });
+      }
       counters.forEach((span, key) => {
         const value = tally.get(key)?.count || 0;
         span.textContent = value ? `${value} ${value === 1 ? 'pessoa' : 'pessoas'}` : '';

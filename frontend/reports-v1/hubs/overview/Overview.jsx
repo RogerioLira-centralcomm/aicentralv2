@@ -1,5 +1,5 @@
 import {formatDay, formatRange, friendlyAgo} from '../../friendlyDates.js';
-import React, {useMemo, useState} from 'react';
+import React, {useMemo, useRef, useState} from 'react';
 import {AlertCircle, AlertTriangle, ArrowDown, ArrowRight, ArrowUp, CheckCircle, InfoCircle} from '@untitledui/icons';
 import {ReportsActionButton} from '../../ReportsActionButton.jsx';
 import {json, reportUrl} from '../../reportsCommon.jsx';
@@ -82,20 +82,35 @@ const SEVERITY = {high: {label: 'Alta', icon: AlertCircle}, medium: {label: 'Mé
 /** Incidents (what is broken or off) and page improvements (opportunities), both open, in one panel with two tabs. */
 function AlertsPanel({incidents, improvements, loading, onAct, busy}) {
   const [tab, setTab] = useState('incidents');
+  const tabRefs = useRef({});
   const items = tab === 'improvements' ? improvements : incidents;
   const shown = items.slice(0, 5);
   const tabs = [['incidents', 'Incidentes', incidents.length], ['improvements', 'Melhorias de página', improvements.length]];
   const summary = !items.length ? 'Monitor do site e importações'
     : tab === 'improvements' ? `${items.length} ${items.length === 1 ? 'melhoria sugerida' : 'melhorias sugeridas'} nas páginas`
       : `${items.length} ${items.length === 1 ? 'ponto pede' : 'pontos pedem'} atenção`;
+  // The Central opens on the same tab, so "Ver todos" lands where the list was.
+  const centralHref = reportUrl('alerts', tab === 'improvements' ? {kind: 'opportunity'} : {});
+  // WAI-ARIA tabs: arrow keys and Home/End move between them and focus follows.
+  const onTabKey = event => {
+    const order = tabs.map(([key]) => key);
+    const current = order.indexOf(tab);
+    const next = {ArrowRight: (current + 1) % order.length, ArrowLeft: (current - 1 + order.length) % order.length, Home: 0, End: order.length - 1}[event.key];
+    if (next === undefined) return;
+    event.preventDefault();
+    setTab(order[next]);
+    tabRefs.current[order[next]]?.focus();
+  };
   return <Section className="ov-alerts" title="Alertas" id="ov-alerts"
     description={loading ? 'Verificando…' : summary}
-    action={more(reportUrl('alerts'), 'Central de alertas')}>
+    action={more(centralHref, 'Central de alertas')}>
     <div className="ov-alerts__tabs" role="tablist" aria-label="Tipo de alerta">
-      {tabs.map(([key, label, count]) => <button key={key} type="button" role="tab" aria-selected={tab === key} className="ov-alerts__tab" onClick={() => setTab(key)}>
+      {tabs.map(([key, label, count]) => <button key={key} id={`ov-alerts-tab-${key}`} ref={el => {tabRefs.current[key] = el;}} type="button" role="tab"
+        aria-selected={tab === key} aria-controls="ov-alerts-panel" tabIndex={tab === key ? 0 : -1} className="ov-alerts__tab" onClick={() => setTab(key)} onKeyDown={onTabKey}>
         {label}<span>{count}</span>
       </button>)}
     </div>
+    <div role="tabpanel" id="ov-alerts-panel" aria-labelledby={`ov-alerts-tab-${tab}`}>
     {loading ? <LoadingState rows={2}/> : !items.length
       ? <p className="ov-allgood"><CheckCircle size={16} aria-hidden="true"/>{tab === 'improvements' ? 'Nenhuma melhoria sugerida nas páginas agora.' : 'Nenhum alerta pendente.'} Os lidos e silenciados ficam na Central de alertas.</p>
       : <ul className="ov-alert-list">{shown.map(item => {
@@ -113,7 +128,8 @@ function AlertsPanel({incidents, improvements, loading, onAct, busy}) {
           </span>
         </li>;
       })}</ul>}
-    {items.length > shown.length && <p className="ov-alerts__more">{more(reportUrl('alerts'), `Ver todos os ${items.length}`)}</p>}
+    {items.length > shown.length && <p className="ov-alerts__more">{more(centralHref, `Ver todos os ${items.length}`)}</p>}
+    </div>
   </Section>;
 }
 

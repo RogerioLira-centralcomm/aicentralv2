@@ -530,7 +530,8 @@ function SettingsDrawer({open, onOpenChange, data, onSaved}) {
 
 export function AlertsCenter({data}) {
   const client = data.client.client_id;
-  const [tab, setTab] = useState('incident');
+  // ?kind=opportunity opens the page improvements tab (the Overview links there from its "Melhorias de página" tab).
+  const [tab, setTab] = useState(() => new URLSearchParams(location.search).get('kind') === 'opportunity' ? 'opportunity' : 'incident');
   const [summary, setSummary] = useState(null);
   const [settingsOpen, setSettingsOpen] = useState(false);
   const [revision, setRevision] = useState(0);

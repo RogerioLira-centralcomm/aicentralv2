@@ -17,3 +17,8 @@ a.rs-trend__total:hover{color:var(--color-text-brand-secondary)}
 .rs-trend .rs-bars li{grid-template-columns:minmax(70px,110px) minmax(0,1fr) auto;font-size:13px}
 @media (max-width:1100px){.rs-trends__grid{grid-template-columns:repeat(2,minmax(0,1fr))}}
 @media (max-width:760px){.rs-trends__grid{grid-template-columns:1fr}}
+.rs-trends__grid.is-spanned{grid-template-columns:repeat(6,minmax(0,1fr))}
+.rs-trends__grid.is-spanned>*{grid-column:span 2}
+.rs-trends__grid.is-spanned>:nth-child(n+4){grid-column:span 3}
+@media (max-width:1100px){.rs-trends__grid.is-spanned{grid-template-columns:repeat(2,minmax(0,1fr))}.rs-trends__grid.is-spanned>*{grid-column:auto}.rs-trends__grid.is-spanned>:last-child{grid-column:1/-1}}
+@media (max-width:760px){.rs-trends__grid.is-spanned{grid-template-columns:1fr}.rs-trends__grid.is-spanned>:last-child{grid-column:auto}}

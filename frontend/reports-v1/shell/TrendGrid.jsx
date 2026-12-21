@@ -38,6 +38,7 @@ export function TrendGrid({title = 'Tendência diária', description, charts, ch
   return <section className="rs-trends" aria-label={`${title} no período`}>
     <header className="rs-trends__head"><div><h2>{title}</h2>{description && <p>{description}</p>}</div>
       <span><i className="rs-trend-key"/>Período <i className="rs-trend-key is-previous"/>Período anterior</span></header>
-    <div className="rs-trends__grid" style={{'--rs-trend-columns': columns}}>{charts.map(item => <TrendCard key={item.key} {...item}/>)}{children}</div>
+    {/* Five charts alone would leave 3 + 2; the spanned layout (2 + 3 on wide screens) fills both rows. */}
+    <div className={`rs-trends__grid${charts.length === 5 && !children ? ' is-spanned' : ''}`} style={{'--rs-trend-columns': columns}}>{charts.map(item => <TrendCard key={item.key} {...item}/>)}{children}</div>
   </section>;
 }

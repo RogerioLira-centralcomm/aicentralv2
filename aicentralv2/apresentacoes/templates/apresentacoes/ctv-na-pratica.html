@@ -128,10 +128,32 @@
       <h2 class="titulo" data-palavras>Mais apps não é mais <em>público.</em></h2>
       <p class="apoio" data-revela style="--atraso:.4s">Um novo parceiro pode só repetir as mesmas TVs. Compre o público que ele soma.</p>
     </div>
-    <div class="venn" role="img" aria-label="Dois círculos que se sobrepõem: seu plano e o novo parceiro alcançam em parte as mesmas TVs.">
-      <div class="circulo a" aria-hidden="true">{{ ico('camadas') }}<span>Seu plano</span></div>
-      <div class="circulo b" aria-hidden="true">{{ ico('tv') }}<span>Novo parceiro</span></div>
-      <div class="meio" aria-hidden="true">mesmas TVs</div>
+    <div class="venn" role="img" aria-label="Dois círculos: seu plano e o novo parceiro. Na área em comum estão as mesmas TVs; a parte que só o novo parceiro alcança é o público que soma.">
+      <svg viewBox="0 0 460 280" aria-hidden="true">
+        <defs>
+          <clipPath id="venn-a"><circle cx="160" cy="140" r="120"/></clipPath>
+          <pattern id="venn-hachura" width="8" height="8" patternUnits="userSpaceOnUse" patternTransform="rotate(45)">
+            <rect width="8" height="8" class="hachura-fundo"/><line x1="0" y1="0" x2="0" y2="8" class="hachura-traco"/>
+          </pattern>
+        </defs>
+        <g class="v-a"><circle class="c-a" cx="160" cy="140" r="120"/></g>
+        <g class="v-b"><circle class="c-b" cx="300" cy="140" r="120"/></g>
+        <g class="v-lente"><circle cx="300" cy="140" r="120" clip-path="url(#venn-a)" fill="url(#venn-hachura)"/>
+          <circle cx="300" cy="140" r="120" clip-path="url(#venn-a)" class="lente-borda"/></g>
+        <g class="v-a v-rotulo">
+          <use href="#i-camadas" x="99" y="104" width="22" height="22" class="v-ico"/>
+          <text x="110" y="148" class="v-nome">Seu plano</text>
+        </g>
+        <g class="v-b v-rotulo">
+          <use href="#i-tv" x="339" y="96" width="22" height="22" class="v-ico verde"/>
+          <text x="350" y="140" class="v-nome">Novo parceiro</text>
+          <text x="350" y="162" class="v-soma">público que soma</text>
+        </g>
+        <g class="v-lente v-rotulo">
+          <text x="230" y="136" class="v-meio">mesmas</text>
+          <text x="230" y="153" class="v-meio">TVs</text>
+        </g>
+      </svg>
     </div>
   </div>
 </section>

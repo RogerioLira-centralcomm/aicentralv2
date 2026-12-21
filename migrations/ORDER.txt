@@ -281,3 +281,5 @@ migrations/run_sql_migration.py create_reports_supertag_bot_hits.sql
 migrations/run_sql_migration.py create_reports_flow_base_shares.sql
 # Super Tag: links de envio por contato (?cl=), com contato cifrado (aditivo, idempotente).
 migrations/run_sql_migration.py create_reports_supertag_links.sql
+# Super Tag: monitor de disponibilidade por site, com páginas, histórico e resumo diário (aditivo, idempotente; depende de add_reports_supertag_v1.sql).
+migrations/run_sql_migration.py create_reports_site_monitor.sql

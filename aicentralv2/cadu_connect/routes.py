@@ -99,6 +99,9 @@ from .reports_flow_monitor import worker_once_command as reports_flow_monitor_on
 from .reports_flow_monitor import worker_loop_command as reports_flow_monitor_loop_command
 bp.cli.add_command(reports_flow_monitor_once_command)
 bp.cli.add_command(reports_flow_monitor_loop_command)
+from .reports_site_monitor import worker_site_once_command as reports_site_monitor_once_command, worker_site_loop_command as reports_site_monitor_loop_command
+bp.cli.add_command(reports_site_monitor_once_command)
+bp.cli.add_command(reports_site_monitor_loop_command)
 
 
 @bp.before_request

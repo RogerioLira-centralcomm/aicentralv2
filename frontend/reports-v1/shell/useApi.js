@@ -3,11 +3,13 @@ import {json} from '../reportsCommon.jsx';
 
 /** GET with independent loading/error, a retry function, and stale responses dropped when the URL changes. */
 // The same GET already on its way is shared, not sent again: a screen that remounts (or two parts of it asking the same
-// thing) used to make the server compute the answer twice.
+// thing) used to make the server compute the answer twice. The key carries the client: the API reads it from the session,
+// so the same URL means other data after switching clients.
 const inflight = new Map();
 const shared = url => {
-  if (!inflight.has(url)) inflight.set(url, json(url).finally(() => inflight.delete(url)));
-  return inflight.get(url);
+  const key = `${activeClient}|${url}`;
+  if (!inflight.has(key)) inflight.set(key, json(url).finally(() => inflight.delete(key)));
+  return inflight.get(key);
 };
 
 export function useApi(url) {

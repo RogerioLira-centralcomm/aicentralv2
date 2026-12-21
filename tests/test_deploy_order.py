@@ -183,6 +183,8 @@ def _ledger_case(tmp_path, monkeypatch, applied_from=None, force=False):
     monkeypatch.setattr(runner, 'open_ledger', lambda: ledger)
     ran = []
     monkeypatch.setattr(runner.subprocess, 'run', lambda cmd, cwd=None: ran.append(' '.join(cmd[1:])) or type('R', (), {'returncode': 0})())
+    # O índice de arquivos usa subprocess (git), que está trocado acima; aqui os passos só citam arquivos por argumento.
+    monkeypatch.setattr(runner, '_files_by_name', lambda root: {})
     # step_digest lê os arquivos a partir de ROOT; o padrão do parâmetro foi fixado na importação.
     original = runner.step_digest
     monkeypatch.setattr(runner, 'step_digest', lambda step, root=None: original(step, tmp_path))
@@ -229,3 +231,58 @@ def test_frontend_build_waits_for_each_screen_and_installs_a_changed_lockfile():
     script = (ROOT / 'build_frontend_fast.sh').read_text()
     assert 'wait "$pid"' in script and '\nwait\n' not in script
     assert 'logs/.cache-root.sha256' in script and 'FRONTEND_JOBS' in script
+
+
+def _digest_of(runner, root):
+    runner._files_by_name.cache_clear()
+    return runner.step_digest({'script': 'migrations/run_x.py', 'args': []}, root)
+
+
+def test_step_digest_covers_the_files_modules_and_env_the_script_reads(tmp_path, monkeypatch):
+    runner = _runner()
+    folder = tmp_path / 'migrations'
+    folder.mkdir()
+    (folder / 'run_x.py').write_text(
+        'import os\nfrom pathlib import Path\nfrom x_lib import apply\n'
+        'SQL = Path(__file__).with_name("add_x.sql")\nKEY = os.getenv("X_API_KEY")\nHOST = os.getenv("DB_HOST")\n')
+    (folder / 'x_lib.py').write_text('CHECK = "check_x.sql"\n')
+    (folder / 'add_x.sql').write_text('SELECT 1;')
+    (folder / 'check_x.sql').write_text('SELECT 1;')
+    monkeypatch.delenv('X_API_KEY', raising=False)
+    seen = [_digest_of(runner, tmp_path)]
+    assert _digest_of(runner, tmp_path) == seen[0]
+    for name in ('add_x.sql', 'x_lib.py', 'check_x.sql'):
+        with (folder / name).open('a') as file:
+            file.write('\n# mudou\n')
+        seen.append(_digest_of(runner, tmp_path))
+    monkeypatch.setenv('X_API_KEY', 'chave')
+    seen.append(_digest_of(runner, tmp_path))
+    assert len(set(seen)) == len(seen)
+    monkeypatch.setenv('DB_HOST', 'outro')
+    assert _digest_of(runner, tmp_path) == seen[-1]
+
+
+def test_real_steps_track_their_sql_and_shared_modules():
+    runner = _runner()
+    def names(script):
+        return {path.name for path in runner.step_inputs({'script': script, 'args': []})[0]}
+    assert {'integration_provider_check.sql', 'integration_provider_check_lib.py'} <= names('migrations/run_sync_integration_provider_check.py')
+    assert {'add_cadu_estrategias.sql', 'semente.py'} <= names('migrations/run_seed_cadu_estrategias.py')
+    assert 'APOLLO_API_KEY' in runner.step_inputs({'script': 'migrations/run_add_apollo_integration_credential.py', 'args': []})[1]
+
+
+def test_in_flight_requests_are_shared_only_within_the_same_client():
+    source = (ROOT / 'frontend' / 'reports-v1' / 'shell' / 'useApi.js').read_text()
+    assert '`${activeClient}|${url}`' in source
+
+
+def test_a_failed_frontend_build_gives_the_server_bundles_back_before_leaving():
+    failure = SCRIPT.split('ERRO no build do frontend', 1)[1].split('exit 1', 1)[0]
+    assert 'devolver_compilados_do_servidor' in failure
+
+
+def test_root_dependencies_are_swapped_in_after_the_install_finishes():
+    """npm ci direto na raiz apagaria o playwright em uso pelo worker de vídeo durante o download."""
+    script = (ROOT / 'build_frontend_fast.sh').read_text()
+    assert 'npm ci --prefix "$preparo"' in script and '\n    npm ci --no-audit' not in script
+    assert script.index('npm ci --prefix "$preparo"') < script.index('mv node_modules .node_modules_anterior')

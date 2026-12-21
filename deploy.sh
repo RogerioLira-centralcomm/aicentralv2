@@ -243,6 +243,8 @@ frontend_build_step() {
     if ! wait "$FRONTEND_PID"; then
         echo "  > ERRO no build do frontend — últimas linhas do log:"
         tail -n 40 "$DEPLOY_LOG" 2>/dev/null || true
+        # O site segue no ar com o que está em static/: sem isto ficaria com os compilados antigos do Git.
+        devolver_compilados_do_servidor
         exit 1
     fi
     echo "  > Build concluído em $((SECONDS - FRONTEND_STARTED))s"

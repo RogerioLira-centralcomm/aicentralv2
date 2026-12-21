@@ -53,7 +53,17 @@ else
 fi
 if [ ! -d "node_modules" ] || [ ! -f "$root_lock_hash_file" ] || [ "$(cat "$root_lock_hash_file")" != "$root_lock_hash" ]; then
     echo "[INFO] Instalando dependências raiz..."
-    npm ci --no-audit --no-fund --prefer-offline --progress=false
+    # Instala numa pasta à parte e troca no fim: o npm ci apaga node_modules antes de baixar, e o worker de vídeo usa o
+    # playwright daqui com o site no ar. (npm install --no-save não serve: mantém a versão antiga mesmo com o lockfile novo.)
+    preparo=".node_modules_preparo"
+    rm -rf "$preparo" .node_modules_anterior
+    mkdir -p "$preparo"
+    cp package.json package-lock.json "$preparo/"
+    if [ -f .npmrc ]; then cp .npmrc "$preparo/"; fi
+    npm ci --prefix "$preparo" --no-audit --no-fund --prefer-offline --progress=false
+    if [ -d "node_modules" ]; then mv node_modules .node_modules_anterior; fi
+    mv "$preparo/node_modules" node_modules
+    rm -rf "$preparo" .node_modules_anterior
     mkdir -p logs
     printf '%s\n' "$root_lock_hash" > "$root_lock_hash_file"
 else

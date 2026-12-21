@@ -4,15 +4,18 @@ Uso: python migrations/run_deploy_migrations.py [--check]
 
 ``--check`` só valida a lista (arquivos existem, sem duplicata acidental) e não executa nada.
 
-Cada passo que termina bem fica anotado na tabela ``deploy_migration_steps`` com o hash do script (e do .sql que ele
-recebe). No deploy seguinte, um passo já anotado com o mesmo hash é pulado sem abrir processo nem conexão: antes, os
+Cada passo que termina bem fica anotado na tabela ``deploy_migration_steps`` com o hash do script, dos
+arquivos e módulos que ele lê e das variáveis do .env que ele usa. No deploy seguinte, um passo já anotado com o mesmo hash é pulado sem abrir processo nem conexão: antes, os
 ~190 passos rodavam inteiros (um Python e uma conexão cada, seeds e backfills incluídos) sempre que qualquer arquivo de
 migrations/ mudava. Um passo novo ou alterado roda; ``FORCE_MIGRATIONS=1`` roda tudo de novo. Sem acesso à tabela
 (banco fora do ar, permissão), roda tudo, como antes.
 """
 
+import ast
+import functools
 import hashlib
 import os
+import re
 import shlex
 import subprocess
 import sys
@@ -69,13 +72,77 @@ def step_keys(steps):
     return keys
 
 
+DATA_NAME = re.compile(r"""['"]([^'"\n]*\.(?:sql|json|csv|py))['"]""")
+ENV_NAME = re.compile(r"""(?:getenv|environ\.get)\(\s*['"]([A-Z0-9_]+)['"]|environ\[\s*['"]([A-Z0-9_]+)['"]""")
+
+
+@functools.lru_cache(maxsize=None)
+def _files_by_name(root):
+    """Arquivos versionados por nome: os scripts citam o .sql/.csv só pelo nome (``with_name``) ou por partes do caminho."""
+    try:
+        listed = subprocess.check_output(["git", "ls-files", "-z"], cwd=root, stderr=subprocess.DEVNULL).decode().split("\0")
+        paths = [root / name for name in listed if name]
+    except (OSError, subprocess.CalledProcessError):
+        paths = [path for path in (root / "migrations").glob("*") if path.is_file()]
+    found = {}
+    for path in paths:
+        if path.suffix in {".sql", ".json", ".csv", ".py"}:
+            found.setdefault(path.name, []).append(path)
+    return found
+
+
+def _imported(source, script, root):
+    """Módulos do repositório que o script importa (vizinhos dele ou do pacote aicentralv2)."""
+    try:
+        tree = ast.parse(source)
+    except SyntaxError:
+        return
+    for node in ast.walk(tree):
+        if isinstance(node, ast.Import):
+            names = [alias.name for alias in node.names]
+        elif isinstance(node, ast.ImportFrom) and node.module and not node.level:
+            names = [node.module, *[f"{node.module}.{alias.name}" for alias in node.names]]
+        else:
+            continue
+        for name in names:
+            relative = Path(*name.split("."))
+            for base in (script.parent, root):
+                for path in (base / relative.with_suffix(".py"), base / relative / "__init__.py"):
+                    if path.is_file():
+                        yield path
+
+
+def step_inputs(step, root=ROOT):
+    """Arquivos de que o passo depende e variáveis de ambiente que ele lê (fora a conexão com o banco).
+
+    Segue scripts e módulos de migrations/ e scripts/; do pacote da aplicação entra só o módulo importado, sem descer
+    nos imports dele. Na dúvida um arquivo a mais entra: rodar de novo um passo idempotente é barato, pular um não é."""
+    pending = [root / step["script"], *[root / "migrations" / arg for arg in step["args"]]]
+    files, variables = set(), set()
+    while pending:
+        path = pending.pop()
+        if path in files or not path.is_file():
+            continue
+        files.add(path)
+        if path.suffix != ".py" or path.parent not in (root / "migrations", root / "scripts"):
+            continue
+        source = path.read_text(encoding="utf-8")
+        variables.update(name for pair in ENV_NAME.findall(source) for name in pair if name and not name.startswith("DB_"))
+        for literal in DATA_NAME.findall(source):
+            pending.extend(_files_by_name(root).get(literal.rsplit("/", 1)[-1], []))
+        pending.extend(_imported(source, path, root))
+    return sorted(files), sorted(variables)
+
+
 def step_digest(step, root=ROOT):
-    """Hash do que o passo executa: o script e, se houver, o arquivo de migrations/ passado como argumento."""
+    """Hash de tudo que muda o resultado do passo: script, argumentos, arquivos e módulos que ele lê e variáveis do .env."""
+    files, variables = step_inputs(step, root)
     digest = hashlib.sha256()
-    for path in [root / step["script"], *[root / "migrations" / arg for arg in step["args"]]]:
-        if path.is_file():
-            digest.update(path.name.encode())
-            digest.update(path.read_bytes())
+    for path in files:
+        digest.update(path.relative_to(root).as_posix().encode())
+        digest.update(path.read_bytes())
+    for name in variables:
+        digest.update(f"{name}={os.getenv(name, '')}".encode())
     digest.update(" ".join(step["args"]).encode())
     return digest.hexdigest()
 

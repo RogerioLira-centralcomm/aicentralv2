@@ -99,8 +99,8 @@ def register(bp, rows):
         """Preview picture of the link: the report's name, or only that it asks for a password."""
         if not token or len(token) > 96: abort(404)
         frozen = bool(rows("""SELECT 1 FROM information_schema.columns WHERE table_schema='public'
-            AND table_name='cadu_connect_report_public_links' AND column_name='password_hash'"""))
-        found = rows(f'''SELECT w.campaign_name,w.document,{'l.password_hash IS NOT NULL' if frozen else 'FALSE'} AS locked
+            AND table_name='cadu_connect_report_workspaces' AND column_name='published_revision'"""))
+        found = rows(f'''SELECT w.id,w.campaign_name,w.document,{'w.published_revision,l.password_hash IS NOT NULL' if frozen else 'FALSE'} AS locked
             FROM cadu_connect_report_public_links l JOIN cadu_connect_report_workspaces w ON w.id=l.report_id
             WHERE l.token=%s AND l.revoked_at IS NULL AND (l.expires_at IS NULL OR l.expires_at > NOW())''', (token,))
         if not found: abort(404)
@@ -108,5 +108,9 @@ def register(bp, rows):
         if report['locked']:
             return og_response('report:locked', lambda: locked_card('Relatório protegido', 'Peça a senha a quem enviou'))
         document = report['document'] or {}
+        if report.get('published_revision'):   # as on the page: what was published, not the draft
+            version = rows('''SELECT snapshot FROM cadu_connect_report_workspace_versions
+                WHERE report_id=%s AND revision=%s''', (report['id'], report['published_revision']))
+            document = ((version[0]['snapshot'] or {}).get('document') if version else None) or document
         subtitle = document.get('brand_name') or document.get('project_name') or 'Resultados da campanha'
         return og_response(f"report:{token}:{report['campaign_name']}", lambda: report_card(report['campaign_name'], subtitle))

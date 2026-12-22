@@ -49,7 +49,9 @@ def _report_client(monkeypatch, locked):
     def rows(sql, params=()):
         if 'information_schema' in sql:
             return [{'x': 1}]
-        return [{'campaign_name': 'Campanha Secreta', 'document': {'brand_name': 'Rede Batista'}, 'locked': locked}] if params == ('ok',) else []
+        if 'workspace_versions' in sql:
+            return [{'snapshot': {'document': {'brand_name': 'Rede Batista'}}}] if params == (5, 3) else []
+        return [{'id': 5, 'published_revision': 3, 'campaign_name': 'Campanha Secreta', 'document': {'brand_name': 'Rascunho'}, 'locked': locked}] if params == ('ok',) else []
     app, bp = Flask(__name__), Blueprint('t', __name__)
     report_public.register(bp, rows)
     app.register_blueprint(bp, url_prefix='/connect')

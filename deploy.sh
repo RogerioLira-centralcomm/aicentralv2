@@ -327,6 +327,7 @@ HEAD_ANTES_PULL="$(git rev-parse HEAD)"
 BUILD_OUTPUT_PATHS=(
     "aicentralv2/static/cadu_auth"
     "aicentralv2/static/cadu_connect/react"
+    "aicentralv2/static/cadu_connect/forecast"
     "aicentralv2/static/cadu_planner/react"
     "aicentralv2/static/cadu_workspace/conversations/react"
     "aicentralv2/static/cadu_workspace/untitled"

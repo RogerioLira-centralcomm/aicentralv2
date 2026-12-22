@@ -4,6 +4,9 @@ import sys
 from pathlib import Path
 
 import psycopg
+from dotenv import load_dotenv
+
+load_dotenv(Path(__file__).resolve().parents[1] / '.env')     # the systemd unit does not carry the DB_* settings
 
 
 def summarize_first(connection):

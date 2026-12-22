@@ -63,6 +63,14 @@ def test_visits_follow_the_conversion_rules_and_leave_robots_out():
     assert found[0]['landing'] == '/pedido/*/obrigado' and found[0]['moved'] and not found[1]['moved']
 
 
+def test_a_day_closes_only_hours_after_midnight_and_actions_are_not_cut(monkeypatch):
+    for hour, day in ((1, 18), (7, 19)):
+        clock = type('Clock', (datetime,), {'now': classmethod(lambda cls, zone, hour=hour: datetime(2026, 12, 20, hour, tzinfo=zone))})
+        monkeypatch.setattr(data, 'datetime', clock)
+        assert data.closed_day() == date(2026, 12, day)
+    assert 'LIMIT' not in data._ALL_ACTIONS_SQL and 'whatsapp_click' in data._ALL_ACTIONS_SQL
+
+
 def test_too_little_data_is_refused_with_what_is_missing():
     visits = site(12)
     with pytest.raises(report.NotEnoughData, match='28 dias medidos.*Nada foi cobrado'):

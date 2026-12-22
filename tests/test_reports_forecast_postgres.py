@@ -174,10 +174,30 @@ def test_public_link_opens_the_frozen_report_until_it_is_turned_off(api, db):
     assert api.get(newer + '/data').status_code == 404
 
 
-def test_daily_summary_matches_the_events_and_is_written_once(db):
+def test_the_link_of_an_older_report_is_shown_and_can_be_turned_off(api, db):
+    fill(db)
+    old = api.post(BASE, json={'site_id': SITE}).json['forecast']['id']
+    path = api.post(f'{BASE}/{old}/share', json={'days': 90}).json['share']['url'].split('localhost')[1]
+    db("UPDATE cadu_reports_forecasts SET data_day=data_day-1")
+    new = api.post(BASE, json={'site_id': SITE}).json['forecast']['id']
+    assert new != old and api.get(f'{BASE}/{new}/share').json['share']['url'].endswith(path)
+    api.delete(f'{BASE}/{new}/share')
+    assert api.get(path).status_code == 404
+
+
+def test_the_report_never_looks_idle_before_its_text(api, db):
+    fill(db)
+    seen, save = [], forecast._save
+    with mock.patch.object(forecast, '_save', lambda key, **fields: (save(key, **fields), seen.append(db('SELECT status,step FROM cadu_reports_forecasts')[0]))):
+        api.post(BASE, json={'site_id': SITE})
+    assert [(row['status'], row['step']) for row in seen] == [('running', 'compute'), ('ready', 'write'), ('ready', 'write'), ('ready', 'done')]
+
+
+def test_daily_summary_matches_the_events_and_is_written_once(db, monkeypatch):
     fill(db, days=20)
     db('DELETE FROM cadu_reports_supertag_events WHERE (occurred_at AT TIME ZONE \'America/Sao_Paulo\')::date=%s', (data.today() - timedelta(days=6),))
     commits = []
+    monkeypatch.setattr(data, 'closed_day', lambda: data.today() - timedelta(days=1))      # whatever the hour the test runs
     assert data.roll_up_all(db, lambda: commits.append(1), lambda: None) == 20 and commits == [1]
     total = db('SELECT SUM(visits) AS visits,SUM(conversions) AS conversions FROM cadu_reports_supertag_daily')[0]
     assert (total['visits'], total['conversions']) == (19 * 12, 19 * 4)

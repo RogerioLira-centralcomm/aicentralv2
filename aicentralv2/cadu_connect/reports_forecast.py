@@ -97,7 +97,8 @@ def _run(app, forecast_id, site, actor, last):
             get_db().rollback()      # reading is over: do not hold the transaction while computing
             _save(forecast_id, step='compute')
             result = report.build(visits, series, site['allowed_host'], site['label'], last)
-            _save(forecast_id, result=result, status='ready', finished_at=datetime.now(timezone.utc))
+            # Ready and writing in one step: between two of them the report would look idle and its text could be asked for (and paid) twice.
+            _save(forecast_id, result=result, status='ready', step='write', finished_at=datetime.now(timezone.utc))
         except Exception as failure:
             get_db().rollback()
             known = isinstance(failure, report.NotEnoughData)
@@ -129,6 +130,18 @@ def _share_body(row):
         return None
     return {'url': f"{request.host_url.rstrip('/')}/connect/public/forecast/{row['share_token']}",
             'expires_at': row['share_expires_at'].isoformat(), 'created_at': row['share_created_at'].isoformat()}
+
+
+def _site_link(row):
+    """The site's link that still opens, whichever report it shows: an older one must be seen here to be turned off."""
+    rows = _rows(f'SELECT share_token,share_created_at,share_expires_at FROM {TABLE} WHERE site_id=%s AND client_id=%s AND share_token IS NOT NULL '
+                 'AND share_expires_at>NOW() ORDER BY share_created_at DESC LIMIT 1', (str(row['site_id']), row['client_id']))
+    return _share_body(rows[0]) if rows else None
+
+
+def _turn_off_links(row):
+    _rows(f'UPDATE {TABLE} SET share_token=NULL,share_created_at=NULL,share_expires_at=NULL WHERE site_id=%s AND client_id=%s AND share_token IS NOT NULL',
+          (str(row['site_id']), row['client_id']))
 
 
 def _shared(token):
@@ -235,7 +248,7 @@ def register(bp):
         selected = _selection()
         if not ready():
             return jsonify(ready=False, share=None)
-        return jsonify(ready=True, share=_share_body(_owned(forecast_id, selected['client_id'])))
+        return jsonify(ready=True, share=_site_link(_owned(forecast_id, selected['client_id'])))
 
     @bp.post('/api/v2/reports/forecast/<uuid:forecast_id>/share')
     @login_required_api
@@ -243,12 +256,14 @@ def register(bp):
         selected = _selection()
         _write_guard(selected)
         _need_ready()
-        if _owned(forecast_id, selected['client_id'])['status'] != 'ready':
+        row = _owned(forecast_id, selected['client_id'])
+        if row['status'] != 'ready':
             abort(409, description='O link fica disponível quando a análise terminar.')
         days = (request.get_json(silent=True) or {}).get('days', 30)
         if days not in SHARE_DAYS:
             abort(400, description='Escolha 7, 30 ou 90 dias.')
-        # A new address replaces the old one, which stops opening.
+        # One link per site: a new address replaces the old one, which stops opening even if it showed an older report.
+        _turn_off_links(row)
         _rows(f'UPDATE {TABLE} SET share_token=%s,share_created_at=NOW(),share_expires_at=%s WHERE id=%s AND client_id=%s',
               (secrets.token_urlsafe(24), datetime.now(timezone.utc) + timedelta(days=days), str(forecast_id), selected['client_id']))
         get_db().commit()
@@ -260,9 +275,7 @@ def register(bp):
         selected = _selection()
         _write_guard(selected)
         _need_ready()
-        _owned(forecast_id, selected['client_id'])
-        _rows(f'UPDATE {TABLE} SET share_token=NULL,share_created_at=NULL,share_expires_at=NULL WHERE id=%s AND client_id=%s',
-              (str(forecast_id), selected['client_id']))
+        _turn_off_links(_owned(forecast_id, selected['client_id']))
         get_db().commit()
         return jsonify(ready=True, share=None)
 

@@ -35,6 +35,10 @@ def device_of(width):
     return 'unknown' if not width or width <= 0 else 'mobile' if width < 768 else 'tablet' if width < 1024 else 'desktop'
 
 
+# The panel keeps the latest 50,000 actions; here a cut would turn the oldest visits into visits that did not convert.
+_ALL_ACTIONS_SQL = _ACTIONS_SQL.rsplit('ORDER BY', 1)[0]
+
+
 def visits_from(visit_rows, action_rows, detail_rows):
     """[one dict per visit]: robots and admin visits left out, origin and conversion exactly as in Conversões."""
     from .reports_flow_base import left_out_reason, visit_platform      # that module reads the panel's: imported when used
@@ -72,10 +76,15 @@ def read_visits(rows_fn, client_id, site_id, first, last):
     from .reports_flow_base import HUMAN_SIGNALS, VISIT_COLUMNS
     scope = {'client': client_id, 'site': str(site_id), 'since': midnight(first) - EDGE, 'until': midnight(last + timedelta(days=1)) + EDGE,
              'human': list(HUMAN_SIGNALS)}
-    visit_sql, action_sql = (sql.replace('@NARROW@', _NARROW).replace('@VISIT@', VISIT_COLUMNS) for sql in (_VISITS_SQL, _ACTIONS_SQL))
+    visit_sql, action_sql = (sql.replace('@NARROW@', _NARROW).replace('@VISIT@', VISIT_COLUMNS) for sql in (_VISITS_SQL, _ALL_ACTIONS_SQL))
     found = visits_from(rows_fn(visit_sql, scope), rows_fn(action_sql, scope), rows_fn(_DETAIL_SQL, scope))
     days = [first + timedelta(days=at) for at in range((last - first).days + 1)]
     return [visit for visit in found if first <= visit['day'] <= last], missing_days(rows_fn(_HOURS_SQL, scope), days)
+
+
+def closed_day():
+    """The last day whose visits are surely over: one that began before midnight may still convert in the first hours."""
+    return (datetime.now(SAO_PAULO) - EDGE).date() - timedelta(days=1)
 
 
 def today():
@@ -101,7 +110,7 @@ def summarize(visits):
 
 def roll_up_site(rows_fn, site, yesterday=None):
     """Summarises every whole day of the site that has no summary yet. The caller commits. Returns the days written."""
-    yesterday = yesterday or today() - timedelta(days=1)
+    yesterday = yesterday or closed_day()
     scope = {'site': str(site['id']), 'client': site['client_id']}
     done = {row['day'] for row in rows_fn('SELECT day FROM cadu_reports_supertag_daily_status WHERE site_id=%(site)s::uuid', scope)}
     begun = rows_fn('''SELECT (MIN(occurred_at) AT TIME ZONE 'America/Sao_Paulo')::date AS day FROM cadu_reports_supertag_events

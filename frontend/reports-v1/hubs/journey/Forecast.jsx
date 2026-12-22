@@ -75,7 +75,7 @@ export function Forecast({csrf}) {
     {finished && <ForecastReport key={finished.id} result={finished.result} reading={finished.reading}
       readingNotice={finished.reading ? null : finished.step === 'write' ? <p className="fc-note" role="status">Escrevendo a leitura…</p>
         : <p className="fc-note">{finished.reading_error || 'A leitura escrita não ficou pronta.'} {home.can_run && <button type="button" className="fc-link" disabled={starting} onClick={() => send(`/forecast/${finished.id}/reading`)}>Escrever de novo</button>}</p>}
-      actions={<><span className="fc-note">Análise: {friendlyDateTime(finished.created_at)}</span><SharePublicLink url={apiUrl(`/forecast/${finished.id}/share`)} csrf={csrf} canEdit={home.can_run} title="Link deste relatório"
-        description="Quem abrir vê este relatório e pode simular. Não gera análises, não gasta créditos e não entra no Reports."/></>}/>}
+      actions={<><span className="fc-note">Análise: {friendlyDateTime(finished.created_at)}</span><SharePublicLink url={apiUrl(`/forecast/${finished.id}/share`)} csrf={csrf} canEdit={home.can_run} title="Link da Previsão"
+        description="Quem abrir vê o relatório do dia em que o link foi criado e pode simular. Para enviar o atual, gere outro. Não gera análises, não gasta créditos e não entra no Reports."/></>}/>}
   </div>;
 }

@@ -1,9 +1,10 @@
 import {useEffect, useState} from 'react';
 import {json} from '../reportsCommon.jsx';
 
-// The icon of each site: the one read at registration, else /favicon.ico, else the one the page declares (read by the
-// server, /site-check). Many sites have no /favicon.ico. The answer is kept in the browser: one reading per host.
-const KEY = 'reports-site-icons';
+// The icon of each site: the one read at registration, else the one the page declares (read by the server, /site-check),
+// else /favicon.ico. That one comes last: some builders leave a blank image there while the real icon is declared.
+// The answer is kept in the browser: one reading per host.
+const KEY = 'reports-site-icons-2';
 const readCache = () => {try {return JSON.parse(localStorage.getItem(KEY)) || {};} catch {return {};}};
 const writeCache = (host, value) => {try {localStorage.setItem(KEY, JSON.stringify({...readCache(), [host]: value}));} catch {/* read again next time */}};
 
@@ -16,12 +17,11 @@ const loads = src => new Promise(resolve => {
 });
 
 async function findIcon(site) {
-  const host = site.allowed_host;
-  for (const src of [site.setup?.favicon, `https://${host}/favicon.ico`]) if (src && await loads(src)) return src;
-  try {
-    const {favicon} = await json(`/connect/api/v2/reports/supertag/site-check?url=${encodeURIComponent(`https://${host}`)}`);
-    return favicon && await loads(favicon) ? favicon : '';
-  } catch {return '';}
+  const host = site.allowed_host, registered = site.setup?.favicon;
+  if (registered && await loads(registered)) return registered;
+  const {favicon} = await json(`/connect/api/v2/reports/supertag/site-check?url=${encodeURIComponent(`https://${host}`)}`).catch(() => ({}));
+  for (const src of [favicon, `https://${host}/favicon.ico`]) if (src && await loads(src)) return src;
+  return '';
 }
 
 /** {host: icon address} for the sites whose icon is already known. */

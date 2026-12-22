@@ -14,7 +14,7 @@ import {PRESETS} from './friendlyDates.js';
 import {ReportsContext, periodDays, periodFilters, readPeriod, readSavedScope, readScope, initialScope, initialSite, saveScope, writePeriod, writeScope} from './shell/context.js';
 import {ContextSelector, PageHeader} from './shell/PageHeader.jsx';
 import {PickerWait, SidebarClient} from './shell/SidebarClient.jsx';
-import {ALL_CUSTOMERS, customerParam, customerSearch, readCustomer, readSavedCustomer, scopeMemoryKey, writeCustomer} from './shell/customerScope.js';
+import {ALL_CUSTOMERS, NO_CUSTOMER, customerParam, customerSearch, readCustomer, readSavedCustomer, scopeMemoryKey, writeCustomer} from './shell/customerScope.js';
 import {PageLoading, lazyPage, retryScreens} from './shell/loading.jsx';
 import {apiUrl, setActiveClient, useApi} from './shell/useApi.js';
 import {DataHealth} from './hubs/overview/DataHealth.jsx';
@@ -85,7 +85,7 @@ const reportIcons = {overview:'home', onboarding:'check', media:'analysis', flow
 const NAV_GROUPS = [
   ['', [['overview', 'Visão geral', 'overview'], ['alerts', 'Alertas', 'alerts']]],
   ['Jornadas', [['flows', 'Fluxos', 'journey/flows'], ['live', 'Ao vivo', 'journey/live'], ['pages', 'Páginas', 'journey/pages'], ['site', 'Comportamento do site', 'journey']]],
-  ['Site', [['sites', 'Sites e domínios', 'supertag'], ['events', 'Eventos', 'events']]],
+  ['Site', [['sites', 'Sites', 'supertag'], ['events', 'Eventos', 'events']]],
   ['Mídia', [['media', 'Resultados', 'media'], ['reports', 'Relatórios', 'reports'], ['data-sources', 'Fontes de dados', 'data-sources']]],
   ['Planejamento', [['forecast', 'Previsão', 'journey/forecast']]],
   ['Configurações', [['accounts', 'Clientes e contas', 'settings/accounts'], ['account', 'Conta', 'settings/profile']]],
@@ -110,7 +110,7 @@ function App() {
   const [period, setPeriodState] = useState(readPeriod);
   const setPeriod = range => {setPeriodState(range); writePeriod(range);};
   const [scope, setScopeState] = useState(readScope);
-  // Everything the header offers (sources, campaigns, sites) belongs to the client chosen in the sidebar.
+  // Everything the header offers (sources, campaigns) belongs to the client chosen in the sidebar.
   const customer = customerParam();
   // A flow opened by its own address (editor) belongs to its own client: the sidebar choice must not hide it.
   const openFlowEntity = route.page === 'flow' && Boolean(route.entity);
@@ -194,15 +194,26 @@ function App() {
     setScopeState({...next, site: linked});
   }, [data?.client?.client_id, data?.ready, customer]);
   const siteRoute = Boolean(data?.ready) && route.scope === 'site';
-  // Sites are loaded on every screen: the sidebar always shows the client's site, the header repeats it where it filters.
-  const [siteList, reloadSites] = useApi(data?.ready ? apiUrl('/supertag/sites', {for_client: data?.client?.client_id, customer_id: customer}) : '');
+  // Sites are loaded on every screen, all the clients' at once: the sidebar lists them under each client, and changing
+  // client or site does not read them again. The screens only ever see the chosen client's.
+  const [siteList, reloadSites] = useApi(data?.ready ? apiUrl('/supertag/sites', {for_client: data?.client?.client_id}) : '');
   // The sidebar keeps the list for every page; entering a site page reads it again so a site just created shows up.
   const firstSiteLoad = useRef(true);
   useEffect(() => {
     if (firstSiteLoad.current) {firstSiteLoad.current = false; return;}
     if (route.scope === 'site') reloadSites();
   }, [route.path]);
-  const sites = (siteList.body?.sites || []).filter(item => !item.revoked_at);
+  const allSites = (siteList.body?.sites || []).filter(item => !item.revoked_at);
+  const sites = allSites.filter(ofCustomer);
+  /** A site chosen in the sidebar brings its client along. */
+  const pickSite = item => {
+    const owner = item.customer_id == null ? NO_CUSTOMER : String(item.customer_id);
+    if (!(data.customers || []).length || readCustomer() === owner) {setScope({...scope, site: item.id}); return;}
+    writeCustomer(owner, item.id);
+    const key = scopeMemoryKey(data.client.client_id);
+    saveScope(key, {account: '', campaign: '', ...readSavedScope(key), site: item.id});
+    setScopeState(current => ({...current, site: item.id}));
+  };
   // The menu badge counts what Alertas would list for the client and site of the sidebar; red when one is high.
   const badgeSite = effectiveSite({customer, site: scope.site, sites});
   const [alertCount, reloadAlertCount] = useApi(data?.ready && (!customer || siteList.body) ? apiUrl('/alerts/count', {for_client: data.client?.client_id, customer_id: customer, site_id: badgeSite}) : '');
@@ -228,7 +239,7 @@ function App() {
       ...(start.locked(id) ? {locked: true} : {href: `${APP_BASE}/${path}${customerSearch()}`, ...(id === 'alerts' && alertBadge ? {badge: alertBadge} : {})})}))}));
   useEffect(() => {
     if (!siteList.body || siteList.loading) return;
-    // Old Super Tag links carry the site in the path (/supertag/sites/<id>); the header picker takes it from there.
+    // Old Super Tag links carry the site in the path (/supertag/sites/<id>); the sidebar picker takes it from there.
     const site = initialSite({urlSite: readScope().site || (route.page === 'supertag' ? route.entity : ''), savedSite: readSavedScope(scopeMemoryKey(data.client.client_id))?.site, sites});
     setScopeState(current => ({...current, site}));
   }, [siteList.body, customer]);
@@ -243,6 +254,8 @@ function App() {
   // In-app links that carry ?scope_site= (alerts, overview) pick that site; read it before the URL is rewritten below.
   useEffect(() => {
     const urlSite = readScope().site;
+    // The address may still name the site of the client that was just left.
+    if (allSites.some(item => item.id === urlSite && !ofCustomer(item))) return;
     if ((route.scope === 'site' || route.bySite) && urlSite && urlSite !== scope.site) setScopeState(current => ({...current, site: urlSite}));
   }, [locationKey]);
   // The selection lives in the address only on the screens it applies to, so shared links keep it and other pages stay clean.
@@ -317,7 +330,7 @@ function App() {
   const waitingForSite = Boolean(data?.ready) && route.scope === 'site' && route.siteRequired && !openFlowEntity && !scope.site
     && !siteList.error && (siteList.loading || !siteList.body || sites.length > 0);
   // A site that is still starting says so once, on top; with no visit at all the empty charts give way to that strip.
-  // Sites e domínios has its own installation area, and Visão geral keeps the media results below the strip.
+  // Sites has its own installation area, and Visão geral keeps the media results below the strip.
   const stageSite = Boolean(data?.ready) && !openFlowEntity && !isFlowEditor && pageSection !== 'supertag' && (route.scope === 'site' || ['overview', 'alerts', 'events'].includes(pageSection))
     ? sites.find(item => item.id === scope.site && item.stage) : null;
   const starting = stageSite?.stage === 'installing' && route.scope === 'site';
@@ -364,12 +377,12 @@ function App() {
       access: () => data.can_manage_access ? <AccessPage data={data} save={save} busy={busy}/> : <Empty message="Seu acesso não permite administrar usuários do Reports neste cliente." />,
     }[pageSection]();
   return <ReportsContext.Provider value={context}><div data-cadu-skin="reports" className={`reports-shell reports-shell--${pageSection}${isFlowEditor?' reports-shell--flow-editor':''}`}>
-    {!isFlowEditor && <SolutionSidebar solution="Super Tag" autoCollapse={TABLET} userName={rootElement.dataset.userName||'Minha conta'} accountLabel={rootElement.dataset.agencyName||'Agência'} userAvatar={rootElement.dataset.userAvatar||''} creditsUrl={rootElement.dataset.creditsUrl} profileUrl={rootElement.dataset.profileUrl} accent="#175cd3" storageKey="reports-sidebar" active={start.blocks(route) ? 'overview' : route.nav} activeSolutionId="connect" solutionLogo={solutionIcons.connect} solutionUrls={solutionUrls} solutionIcons={solutionIcons} groups={groups} onNavigate={(event, href) => navigateOnClick(event, href)} context={({collapsed}) => data ? <SidebarClient clients={data.clients} customers={data.customers} campaigns={data.campaigns} accounts={data.accounts} client={data.client} needsCustomer={Boolean(route.needsCustomer || phoneScoped(route))} collapsed={collapsed}
-      sites={route.bySite && !customer ? [] : sites} site={scope.site} onSiteChange={site => setScope({...scope, site})} waitingSites={siteList.loading && !siteList.body && !(route.bySite && !customer)}/> : error ? null : <div className="rs-sidebar-client"><PickerWait count={collapsed ? 1 : 2}/></div>} />}
+    {!isFlowEditor && <SolutionSidebar solution="Super Tag" autoCollapse={TABLET} userName={rootElement.dataset.userName||'Minha conta'} accountLabel={rootElement.dataset.agencyName||'Agência'} userAvatar={rootElement.dataset.userAvatar||''} creditsUrl={rootElement.dataset.creditsUrl} profileUrl={rootElement.dataset.profileUrl} accent="#175cd3" storageKey="reports-sidebar" active={start.blocks(route) ? 'overview' : route.nav} activeSolutionId="connect" solutionLogo={solutionIcons.connect} solutionUrls={solutionUrls} solutionIcons={solutionIcons} groups={groups} onNavigate={(event, href) => navigateOnClick(event, href)} context={({collapsed}) => data ? <SidebarClient clients={data.clients} customers={data.customers} campaigns={data.campaigns} accounts={data.accounts} client={data.client} needsCustomer={Boolean(route.needsCustomer || phoneScoped(route))} oneSite={Boolean(route.siteRequired)} collapsed={collapsed}
+      sites={allSites} listed={!siteList.error} waiting={Boolean(data.ready) && !siteList.body && !siteList.error} site={scope.site} onSiteChange={pickSite}/> : error ? null : <div className="rs-sidebar-client"><PickerWait/></div>} />}
     <main className="reports-main">
       <>
           {!isFlowEditor && <PageHeader {...(heldSite || noSite ? heldHeader(heldSite) : header)} status={data && !heldSite && !noSite && pageSection === 'overview' && data.ready ? <DataHealth key={`${clientKey}:${customer}`}/> : undefined} activeTab={route.path} actions={!data ? undefined : <OptionalPart key={route.path}><Suspense fallback={null}>{pageSection === 'onboarding' ? <OnboardingHeaderActions/> : pageSection === 'reports' && data.client.role !== 'viewer' ? <NewReportButton/> : pageSection === 'accounts' && data.can_manage_clients ? <NewClientButton/> : null}</Suspense></OptionalPart>}
-            context={<ContextSelector accounts={route.scope === true || route.scope === 'account' ? scopeAccounts : undefined} campaigns={route.scope === true ? scopeCampaigns : undefined} sites={route.scope === 'site' ? sites : undefined} siteRequired={Boolean(route.siteRequired)} showPeriod={Boolean(route.period) && !heldSite && !noSite && !(pageSection === 'pages' && new URLSearchParams(location.search).get('site_id'))}/>}/>}
+            context={<ContextSelector accounts={route.scope === true || route.scope === 'account' ? scopeAccounts : undefined} campaigns={route.scope === true ? scopeCampaigns : undefined} showPeriod={Boolean(route.period) && !heldSite && !noSite && !(pageSection === 'pages' && new URLSearchParams(location.search).get('site_id'))}/>}/>}
           {showFilterBar && <ReportsFilterBar data={scoped} filters={filters} onChange={updateFilters} onRefresh={onRefresh} />}
           <div className="reports-content">{error && <div className="reports-error" role="alert">{error}</div>}<PageErrorBoundary key={`${clientKey}:${route.path}${route.bySite ? `:${customer}:${mediaSite}` : route.page === 'overview' ? `:${customer}` : ''}`}>{route.hub === 'media' && pageSection !== 'campaigns' && !waitingForMediaSite && <UnlinkedNote count={scoped?.unlinkedCampaigns?.length}/>}{(heldSite || stageSite) && (heldSite || stageSite).stage !== 'collecting' && <SiteStage key={(heldSite || stageSite).id} site={heldSite || stageSite} onActive={reloadSites} onLongerPeriod={route.period && periodDays(period) < 90 ? () => setPeriod(PRESETS.find(item => item.id === '90').range()) : null}/>}<Suspense fallback={<PageLoading/>}>{page}</Suspense></PageErrorBoundary></div>
       </>

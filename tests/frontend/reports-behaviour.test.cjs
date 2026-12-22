@@ -27,7 +27,7 @@ const server = http.createServer((req, res) => {
 });
 
 
-const row = {id: SITE, label: 'exemplo.com.br', allowed_host: 'exemplo.com.br', enabled: true, last_event_at: new Date().toISOString()};
+const row = {id: SITE, label: 'exemplo.com.br', allowed_host: 'exemplo.com.br', customer_id: 7, enabled: true, last_event_at: new Date().toISOString()};
 
 async function main() {
   await new Promise(resolve => server.listen(0, '127.0.0.1', resolve));

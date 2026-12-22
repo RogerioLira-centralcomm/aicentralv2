@@ -26,7 +26,7 @@ const server = http.createServer((req, res) => {
 
 const ago = minutes => new Date(Date.now() - minutes * 60000).toISOString();
 const day = offset => ago(offset * 1440).slice(0, 10);
-const siteRow = (id, host) => ({id, label: host, allowed_host: host, enabled: true, last_event_at: ago(5)});
+const siteRow = (id, host) => ({id, label: host, allowed_host: host, customer_id: 7, enabled: true, last_event_at: ago(5)});
 const domainRow = (id, host) => ({site_id: id, label: host, host, enabled: true, metrics: {sessions: 1000, visitors: 900, views: 1200, conversions: 100}, previous: null, change: {},
   daily: [{date: day(2), sessions: 600, conversions: 60}, {date: day(1), sessions: 400, conversions: 40}], top_pages: [], devices: [],
   sources: [{platform: 'meta', label: 'Meta Ads', sessions: 600, conversions: 20}, {platform: 'google', label: 'Google Ads', sessions: 300, conversions: 75}]});
@@ -177,7 +177,8 @@ async function main() {
   await page.close();
 
   // Switching client: nothing of the previous one stays on screen while the new one loads.
-  page = await open({customers: [{id: 1, name: 'Um'}, {id: 2, name: 'Dois'}]});
+  page = await open({customers: [{id: 1, name: 'Um'}, {id: 2, name: 'Dois'}],
+    '/supertag/sites': {sites: [{...siteRow(SITE, 'exemplo.com.br'), customer_id: 1}, {...siteRow(OTHER, 'outro.com.br'), customer_id: 2}]}});
   await page.evaluate(() => {history.pushState({}, '', '/connect/app?customer=1'); dispatchEvent(new PopStateEvent('popstate'));});
   await page.getByText('/matricula').first().waitFor();
   hold = true;

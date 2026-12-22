@@ -30,7 +30,7 @@ test('sidebar groups product areas, not every screen, and icons are distinct', (
   // Visão geral abre o menu; Jornadas (fluxos, ao vivo, páginas) vem antes de Mídia; Alertas vem logo depois da Visão geral.
   assert.match(main, /\['', \[\['overview', 'Visão geral', 'overview'\], \['alerts', 'Alertas', 'alerts'\]\]\]/);
   assert.match(main, /\['Jornadas', \[\['flows', 'Fluxos', 'journey\/flows'\], \['live', 'Ao vivo', 'journey\/live'\]/);
-  assert.match(main, /\['Site', \[\['sites', 'Sites e domínios', 'supertag'\]/);
+  assert.match(main, /\['Site', \[\['sites', 'Sites', 'supertag'\]/);
   assert.doesNotMatch(main, /rs-sidebar-help/);
   assert.match(main, /accounts:'table', account:'users'/);
   const icons = main.match(/const reportIcons = (\{[^}]+\})/)[1].match(/:'([a-z]+)'/g);

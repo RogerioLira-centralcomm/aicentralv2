@@ -11,6 +11,7 @@ import {ReportsTextArea} from './ReportsTextArea.jsx';
 import {ReportsConfirmDialog} from './ReportsConfirmDialog.jsx';
 import {Alert, Callout, Card, DataTable, EmptyNote, Stats} from './ReportsBlocks.jsx';
 import {decimal, integer, json, reportUrl, shortDate} from './reportsCommon.jsx';
+import {useSiteIcons} from './shell/useSiteIcons.js';
 import {useReportsContext} from './shell/context.js';
 import {NewSiteForm} from './NewSiteForm.jsx';
 import {ConnectSite} from './SiteStage.jsx';
@@ -59,29 +60,18 @@ export function siteState(site) {
   return ['Nunca recebeu eventos', 'gray'];
 }
 
-const faviconCache = new Map();
 /** The initial stays until an image really loads, so a failing favicon never shows a broken image. */
 function Favicon({site, size = 'md'}) {
-  const host = site.allowed_host;
-  const [src, setSrc] = useState(() => faviconCache.get(host) ?? `https://${host}/favicon.ico`);
-  const [loaded, setLoaded] = useState(false);
-  const [checked, setChecked] = useState(false);
-  useEffect(() => {setSrc(faviconCache.get(host) ?? `https://${host}/favicon.ico`); setLoaded(false); setChecked(false);}, [host]);
-  const recover = async () => {
-    setLoaded(false);
-    if (checked) {faviconCache.set(host, ''); setSrc(''); return;}
-    setChecked(true);
-    try {const preview = await json(`${API}/site-check?url=${encodeURIComponent(`https://${host}`)}`); faviconCache.set(host, preview.favicon || ''); setSrc(preview.favicon || '');}
-    catch (_) {faviconCache.set(host, ''); setSrc('');}
-  };
+  const src = useSiteIcons([site])[site.allowed_host];
+  const [loaded, setLoaded] = useState('');
   const box = size === 'lg' ? 'size-12 rounded-xl text-md' : 'size-8 rounded-lg text-xs';
   return <span aria-hidden="true" className={`relative flex shrink-0 items-center justify-center overflow-hidden bg-primary font-semibold text-tertiary ring-1 ring-secondary ${box}`}>
-    {(site.label || host).trim().charAt(0).toUpperCase()}
-    {src && <img src={src} alt="" referrerPolicy="no-referrer" onLoad={() => setLoaded(true)} onError={recover} className={`absolute inset-0 m-auto size-1/2 object-contain ${loaded ? '' : 'invisible'}`}/>}
+    {(site.label || site.allowed_host).trim().charAt(0).toUpperCase()}
+    {src && <img src={src} alt="" referrerPolicy="no-referrer" onLoad={() => setLoaded(src)} className={`absolute inset-0 m-auto size-1/2 object-contain ${loaded === src ? '' : 'invisible'}`}/>}
   </span>;
 }
 
-/** Super Tag: the site picked in the header, how it is installed and what it measures. */
+/** Super Tag: the site picked in the sidebar, how it is installed and what it measures. */
 export function SuperTagPage({data}) {
   const {scope} = useReportsContext();
   const selectedId = scope.site;
@@ -111,7 +101,7 @@ export function SuperTagPage({data}) {
     const value = await json(`${API}/sites`);
     setSites(value.sites || []);
   };
-  // The site now lives in the header (?scope_site=); old /supertag/sites/<id> addresses become the plain page.
+  // The site is chosen in the sidebar (?scope_site=); old /supertag/sites/<id> addresses become the plain page.
   useEffect(() => {
     if (!/\/supertag\/sites\//.test(location.pathname)) return;
     history.replaceState(history.state, '', `${reportUrl('supertag')}${location.search}${location.hash}`);
@@ -224,7 +214,7 @@ function SiteHeader({site, hasEvents, onAdd}) {
     <div className="flex flex-wrap items-start justify-between gap-4 px-6 py-5">
       <div className="flex min-w-0 items-center gap-4"><Favicon site={site} size="lg"/>
         <div className="min-w-0"><div className="flex flex-wrap items-center gap-2"><h2 className="truncate text-xl font-semibold text-primary">{site.allowed_host}</h2><BadgeWithDot type="pill-color" size="sm" color={color}>{state}</BadgeWithDot></div>
-          <p className="text-sm text-tertiary">{site.label}</p></div>
+          {site.label !== site.allowed_host && <p className="text-sm text-tertiary">{site.label}</p>}</div>
       </div>
       <div className="flex flex-wrap gap-3">
         <Button size="md" color="secondary" iconTrailing={ArrowUpRight} href={`https://${site.allowed_host}`} target="_blank" rel="noopener noreferrer">Visitar site</Button>

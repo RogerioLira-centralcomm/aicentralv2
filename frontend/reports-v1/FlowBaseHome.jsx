@@ -112,7 +112,7 @@ export function FlowBaseHome({data}) {
   const [state, reload] = useApi(site ? apiUrl(`/flow/sites/${site}/base`, {days}) : '', {keep: true});
   const back = useCallback(() => show(false), []);
   if (!site) return <EmptyState title="Escolha um site" description="O fluxo base é montado com as visitas de um site com Super Tag."
-    action={<ReportsActionButton color="secondary" size="sm" href={reportUrl('supertag')}>Ver sites e domínios</ReportsActionButton>}/>;
+    action={<ReportsActionButton color="secondary" size="sm" href={reportUrl('supertag')}>Ver sites</ReportsActionButton>}/>;
   // A body of another site (the picker changed) is never shown under this one's name.
   const base = state.body?.site?.id === site ? state.body : null;
   const canEdit = data.client.role !== 'viewer';

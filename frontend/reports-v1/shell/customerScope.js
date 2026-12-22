@@ -6,11 +6,13 @@ export const NO_CUSTOMER = 'none';
 
 export const readCustomer = () => new URLSearchParams(location.search).get('customer') || ALL_CUSTOMERS;
 
-export function writeCustomer(value) {
+/** `site`: the site of that client to open with, when it was the site that was chosen. */
+export function writeCustomer(value, site = '') {
   saveView(value || ALL_CUSTOMERS);
   if (value && value !== ALL_CUSTOMERS && value !== NO_CUSTOMER) saveCustomer(value);
   const url = new URL(location.href);
   if (value === ALL_CUSTOMERS || !value) url.searchParams.delete('customer'); else url.searchParams.set('customer', value);
+  if (site) url.searchParams.set('scope_site', site);
   navigate(`${url.pathname}${url.search}${url.hash}`, {replace: true});
 }
 

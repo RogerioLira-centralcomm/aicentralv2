@@ -21,7 +21,7 @@ AREAS = (
     ('/connect/app/media', 'midia', 'Mídia'),
     ('/connect/app/reports', 'relatorios', 'Relatórios'), ('/connect/relatorios', 'relatorios', 'Relatórios'),
     ('/connect/app/alerts', 'alertas', 'Alertas'),
-    ('/connect/app/supertag', 'sites', 'Sites e domínios'),
+    ('/connect/app/supertag', 'sites', 'Sites'),
     ('/connect/app/tools/link-tester', 'link-tester', 'Link Tester'),
     ('/connect/app/data-sources', 'dados', 'Fontes de dados'),
 )

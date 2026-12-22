@@ -9,5 +9,5 @@ export function OverviewSetup({sites, conflicts, connectSite}) {
   if (conflicts) return <EmptyState title="Revise os dados importados" description="Há valores divergentes que precisam de confirmação antes de aparecerem nos relatórios."
     action={<Button size="md" color="primary" href={reportUrl('imports')}>Revisar importações</Button>}/>;
   return <EmptyState title="Nenhum sinal neste período" description="O site está conectado, mas não enviou sinais nas datas escolhidas. Escolha outro período ou confira a instalação da Super Tag."
-    action={<Button size="md" color="secondary" href={reportUrl('supertag')}>Ver Sites e domínios</Button>}/>;
+    action={<Button size="md" color="secondary" href={reportUrl('supertag')}>Ver sites</Button>}/>;
 }

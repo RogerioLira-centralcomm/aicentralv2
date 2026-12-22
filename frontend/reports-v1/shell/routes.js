@@ -61,8 +61,8 @@ export const ROUTES = {
   alerts: {page: 'alerts', bySite: true, nav: 'alerts', title: 'Alertas', description: 'Acompanhe problemas e anomalias que precisam da sua atenção, com responsável e histórico.'},
   'data-sources': {page: 'data-sources', bySite: true, nav: 'data-sources', hub: 'data', customers: true},
   'data-sources/connect': {page: 'monitor', bySite: true, nav: 'data-sources', hub: 'data', scope: 'account'},
-  // Super Tag always shows one site: the header picks it, there is no "all sites" view.
-  supertag: {page: 'supertag', nav: 'sites', title: 'Sites e domínios', description: 'Super Tag de cada site, domínios medidos e saúde da coleta.', scope: 'site', siteRequired: true},
+  // Super Tag always shows one site: the sidebar picks it, there is no "all sites" view.
+  supertag: {page: 'supertag', nav: 'sites', title: 'Sites', description: 'A Super Tag de cada site e a saúde da coleta.', scope: 'site', siteRequired: true},
   events: {page: 'events', bySite: true, nav: 'events', title: 'Eventos', description: 'O que a Super Tag recebe do site: eventos automáticos, personalizados e conversões.', period: true},
   imports: {page: 'imports', bySite: true, nav: 'data-sources', hub: 'data'},
   'tools/link-tester': {page: 'links', nav: 'links', title: 'Link Tester', description: 'Verifique destinos e associe links às campanhas certas.'},

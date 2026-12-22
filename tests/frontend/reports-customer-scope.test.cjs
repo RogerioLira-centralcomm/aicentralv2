@@ -21,7 +21,7 @@ const server = http.createServer((req, res) => {
 });
 const boot = {ready: true, features: {}, csrf: 't', reports: [], link_tests: [], workspace_projects: [], clients: [{client_id: 1, client_name: 'Cliente Teste'}],
   ...fixture.bootstrap, client: {client_id: 1, role: 'admin', client_name: 'Cliente Teste'}, can_manage_clients: true};
-// Sites: o servidor devolve só os do cliente pedido.
+// Sites: o servidor devolve só os do cliente pedido, ou todos quando nenhum é pedido (o menu).
 const SITES = {10: [{id: '11111111-1111-4111-8111-111111111111', allowed_host: 'loja.test', label: 'Loja', customer_id: 10, enabled: true, events_30d: 5}],
   11: [{id: '22222222-2222-4222-8222-222222222222', allowed_host: 'farma.test', label: 'Farma', customer_id: 11, enabled: true, events_30d: 0},
     {id: '33333333-3333-4333-8333-333333333333', allowed_host: 'farma2.test', label: 'Farma 2', customer_id: 11, enabled: true, events_30d: 9}]};
@@ -35,13 +35,13 @@ for (const item of [...boot.campaigns, ...boot.accounts]) item.site_ids = SITE_O
   try {
     const page = await browser.newPage({viewport: {width: 1440, height: 900}});
     page.setDefaultTimeout(8000);
-    const siteCalls = [], errors = [], links = [];
+    const errors = [], links = [];
     page.on('pageerror', error => errors.push(error.message));
     await page.route('**/connect/api/**', route => {
       const url = new URL(route.request().url()), pathname = url.pathname.replace('/connect/api/v2/reports', '');
       if (pathname === '/bootstrap') return route.fulfill({json: boot});
       if (pathname === '/workspace/map') return route.fulfill({json: fixture['/workspace/map']});
-      if (pathname === '/supertag/sites') {siteCalls.push(url.searchParams.get('customer_id')); return route.fulfill({json: {sites: SITES[url.searchParams.get('customer_id')] || []}});}
+      if (pathname === '/supertag/sites') {return route.fulfill({json: {sites: url.searchParams.has('customer_id') ? SITES[url.searchParams.get('customer_id')] || [] : Object.values(SITES).flat()}});}
       if (pathname.endsWith('/sites') && route.request().method() === 'PUT') {
         const body = route.request().postDataJSON();
         links.push({path: pathname, body});
@@ -54,7 +54,7 @@ for (const item of [...boot.campaigns, ...boot.accounts]) item.site_ids = SITE_O
     const base = `http://127.0.0.1:${server.address().port}/connect/app`;
     const campaignOptions = () => page.getByLabel('Campanha', {exact: true}).locator('option').allTextContents();
     const pickClient = async name => {
-      await page.getByRole('button', {name: /^Cliente:/}).click();
+      await page.getByRole('button', {name: /^Site:/}).click();
       await page.getByRole('option', {name: new RegExp(name)}).click();
     };
 
@@ -66,16 +66,16 @@ for (const item of [...boot.campaigns, ...boot.accounts]) item.site_ids = SITE_O
     assert.ok(!options.some(text => text.includes('Bing | Marca')), 'campanha de outro cliente não aparece');
     await page.getByLabel('Campanha', {exact: true}).selectOption({label: 'Search | Marca | BR'});
 
-    if (process.env.WIZARD_SHOTS) {await page.getByRole('button', {name: /^Cliente:/}).click(); await page.screenshot({path: path.join(process.env.WIZARD_SHOTS, 'sidebar-clientes.png')}); await page.keyboard.press('Escape');}
+    if (process.env.WIZARD_SHOTS) {await page.getByRole('button', {name: /^Site:/}).click(); await page.screenshot({path: path.join(process.env.WIZARD_SHOTS, 'sidebar-clientes.png')}); await page.keyboard.press('Escape');}
     // Trocar de cliente troca as listas e mantém a rota.
-    await pickClient('Rede Farma');
+    await pickClient('farma2.test');
     await page.waitForURL(url => url.searchParams.get('customer') === '11');
     await page.waitForFunction(() => [...document.querySelectorAll('select[aria-label="Campanha"] option')].some(option => option.textContent.includes('Bing | Marca')));
     options = await campaignOptions();
     assert.ok(!options.some(text => text.includes('Search | Marca | BR')), 'a campanha do outro cliente some');
 
     // Cada cliente lembra a própria escolha.
-    await pickClient('Loja Verão');
+    await pickClient('loja.test');
     await page.waitForURL(url => url.searchParams.get('customer') === '10');
     await page.waitForFunction(() => document.querySelector('select[aria-label="Campanha"]')?.selectedOptions[0]?.textContent.includes('Search | Marca | BR'));
 
@@ -112,12 +112,10 @@ for (const item of [...boot.campaigns, ...boot.accounts]) item.site_ids = SITE_O
     await page.getByRole('dialog').waitFor({state: 'hidden'});
     assert.deepEqual(links.at(-1).body, {site_ids: []});
 
-    // Site & Jornada: só os sites do cliente, sem "Todos os sites".
+    // Site & Jornada: um site do cliente já aberto, escolhido no menu.
     await page.goto(`${base}/journey/pages?customer=11`);
-    await page.getByLabel('Site', {exact: true}).waitFor();
-    const sites = await page.getByLabel('Site', {exact: true}).locator('option').allTextContents();
-    assert.deepEqual(sites.sort(), ['farma.test', 'farma2.test']);
-    assert.equal(siteCalls.at(-1), '11', 'a lista de sites é pedida já filtrada pelo cliente');
+    await page.getByRole('button', {name: /^Site: farma/}).waitFor();
+    assert.equal(await page.locator('.rs-context').getByLabel('Site').count(), 0, 'o site só se escolhe no menu');
 
     // Cliente sem site: orienta a conectar, não mostra dados de outro.
     await pickClient('Construtora Horizonte');

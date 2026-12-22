@@ -337,7 +337,7 @@ async function main() {
     assert.equal(await page.getByText(/sem ID de 10 dígitos/).count(), 0,
       'contas inválidas desativadas não bloqueiam nem confundem uma integração válida');
 
-    await page.getByRole('link', {name: 'Sites e domínios'}).click();
+    await page.getByRole('link', {name: 'Sites', exact: true}).click();
     await page.getByRole('button', {name: 'Conectar site'}).first().click();
     await page.getByLabel('Endereço do site').fill('https://example.test');
     const newSite = page.getByRole('dialog', {name: 'Novo site'});
@@ -456,7 +456,7 @@ async function main() {
     for (const [section, title] of [
       // Old #section links land on the page's current area (hub title in the header).
       ['overview', 'Visão geral'], ['accounts', 'Clientes e contas'], ['campaigns', 'Resultados de mídia'], ['reports', 'Relatórios'],
-      ['imports', 'Fontes de dados'], ['monitor', 'Fontes de dados'], ['supertag', 'Sites e domínios'],
+      ['imports', 'Fontes de dados'], ['monitor', 'Fontes de dados'], ['supertag', 'Sites'],
       ['flow', 'Fluxos'], ['events', 'Fontes de dados'], ['links', 'Link Tester'],
     ]) {
       await page.goto(`http://127.0.0.1:${address.port}/connect/app?client_id=${clientId}#${section}`);

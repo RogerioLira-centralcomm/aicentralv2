@@ -60,8 +60,8 @@ async function main() {
   };
   const shot = (page, name) => process.env.SCREENSHOT_DIR ? page.screenshot({path: path.join(process.env.SCREENSHOT_DIR, `${name}.png`)}) : null;
   const menu = page => page.locator('.cadu-solution-sidebar__nav a').allInnerTexts();
-  const SHORT = ['Visão geral', 'Sites e domínios', 'Clientes e contas', 'Conta'];
-  const FULL = ['Visão geral', 'Alertas', 'Fluxos', 'Ao vivo', 'Páginas', 'Comportamento do site', 'Sites e domínios', 'Eventos', 'Resultados', 'Relatórios', 'Fontes de dados', 'Previsão', 'Clientes e contas', 'Conta'];
+  const SHORT = ['Visão geral', 'Sites', 'Clientes e contas', 'Conta'];
+  const FULL = ['Visão geral', 'Alertas', 'Fluxos', 'Ao vivo', 'Páginas', 'Comportamento do site', 'Sites', 'Eventos', 'Resultados', 'Relatórios', 'Fontes de dados', 'Previsão', 'Clientes e contas', 'Conta'];
   // The menu is the final one; only `open` are links, the others are named, grey and out of the keyboard's way.
   const locked = async (page, open = SHORT) => {
     assert.deepEqual(await menu(page), FULL);
@@ -93,7 +93,7 @@ async function main() {
   await shot(accounts, 'inicio-clientes-contas');
   await accounts.close();
 
-  // Sites e domínios with other clients' sites on the list still offers to connect this client's own.
+  // Sites with other clients' sites on the list still offers to connect this client's own.
   const domains = await open('supertag?customer=7', {sites: [row({customer_id: 8, stage: null})]});
   await domains.getByRole('button', {name: 'Conectar site'}).click();
   await domains.getByRole('dialog', {name: 'Novo site'}).waitFor();
@@ -190,7 +190,7 @@ async function main() {
   // With media data only the site's own areas wait.
   const media = await open('overview?customer=7', {sites: [collecting], extra: {accounts: [{id: 1, customer_id: 7, name: 'Conta', platform: 'meta'}]}});
   await media.getByRole('timer').waitFor();
-  await locked(media, ['Visão geral', 'Alertas', 'Sites e domínios', 'Resultados', 'Relatórios', 'Fontes de dados', 'Clientes e contas', 'Conta']);
+  await locked(media, ['Visão geral', 'Alertas', 'Sites', 'Resultados', 'Relatórios', 'Fontes de dados', 'Clientes e contas', 'Conta']);
   await media.close();
 
   // What is known, as it really is: a missing file, a reading that failed, one still going on, and a site with no reading at all.

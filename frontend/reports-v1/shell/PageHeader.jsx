@@ -7,8 +7,8 @@ import {APP_BASE, navigateOnClick} from './routes.js';
 import {useReportsContext} from './context.js';
 import {BusyMark} from './loading.jsx';
 
-/** Sources, campaigns or sites of the chosen client, plus the period; the client itself is picked in the sidebar. Kept in the header so the analysed context changes without leaving the page. */
-export function ContextSelector({showPeriod, accounts, campaigns, sites, siteRequired = false}) {
+/** Sources and campaigns of the chosen client, plus the period; the client and the site are picked in the sidebar. Kept in the header so the analysed context changes without leaving the page. */
+export function ContextSelector({showPeriod, accounts, campaigns}) {
   const {period, setPeriod, scope, setScope} = useReportsContext();
   const sources = (accounts || []).filter(item => item.status !== 'disabled');
   const scoped = (campaigns || []).filter(item => !scope.account || String(item.account_id) === scope.account);
@@ -26,11 +26,6 @@ export function ContextSelector({showPeriod, accounts, campaigns, sites, siteReq
             const own = scoped.filter(item => item.account_id === source.id);
             return own.length ? <optgroup key={source.id} label={`${source.name || source.external_id} · ${platformName(source.platform)}`}>{own.map(item => <option key={item.id} value={item.id}>{item.name}</option>)}</optgroup> : null;
           }).concat(scoped.filter(item => !sources.some(source => source.id === item.account_id)).map(item => <option key={item.id} value={item.id}>{item.name}</option>))}
-      </ReportsNativeSelect></label>}
-    {sites && sites.length > 0 && <label className="rs-context__client"><span className="reports-sr-only">Site</span>
-      <ReportsNativeSelect value={scope.site} onChange={event => setScope({...scope, site: event.target.value})} aria-label="Site">
-        {sites.length > 1 && !siteRequired && <option value="">Todos os sites</option>}
-        {sites.map(item => <option key={item.id} value={item.id}>{item.allowed_host || item.label}</option>)}
       </ReportsNativeSelect></label>}
     {showPeriod && period && <ReportsDateRange value={period} onChange={setPeriod}/>}
   </div>;

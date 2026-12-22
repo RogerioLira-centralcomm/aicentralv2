@@ -30,6 +30,12 @@ class ReviewTests(unittest.TestCase):
         self.assertEqual(findings[0]['severity'], 'high')
         self.assertIn('2026-09-03', next(item for item in findings if item['code'] == 'missing_days')['evidence'])
 
+    def test_flow_findings_open_the_flow_of_the_report(self):
+        document = {**FLOW_DOC, 'flow_id': 'abc', 'flow_campaigns': []}
+        findings = report_agents.review_findings(document=document, results=RESULTS, journey=None, duplicate_days=[], unlinked_campaigns=[])
+        links = {item['code']: item['action']['href'] for item in findings if item['code'] in ('flow_without_media', 'journey_missing')}
+        self.assertEqual(links, {'flow_without_media': '/connect/app/flows/abc', 'journey_missing': '/connect/app/flows/abc'})
+
     def test_clean_campaign_report_has_no_findings(self):
         results = {**RESULTS, 'daily': [{'date': f'2026-09-0{day}'} for day in range(1, 6)]}
         self.assertEqual(report_agents.review_findings(document={}, results=results, journey=None, duplicate_days=[], unlinked_campaigns=[]), [])

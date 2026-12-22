@@ -34,6 +34,8 @@ def review_findings(*, document, results, journey, duplicate_days, unlinked_camp
     period = results.get('period') or {}
     totals = results.get('totals')
     flow = document.get('scope') == 'flow'
+    # A tela Fluxos mostra só o fluxo base: o fluxo do relatório abre pelo endereço dele.
+    flow_href = f"/connect/app/flows/{document['flow_id']}" if document.get('flow_id') else '/connect/app/journey/flows'
 
     def add(code, severity, title, evidence, action=None):
         findings.append({'code': code, 'severity': severity, 'title': title, 'evidence': evidence, 'action': action})
@@ -45,7 +47,7 @@ def review_findings(*, document, results, journey, duplicate_days, unlinked_camp
     if flow and not document.get('flow_campaigns'):
         add('flow_without_media', 'high', 'Fluxo sem campanhas ligadas',
             'O relatório não consegue calcular investimento nem custo por conversão do fluxo.',
-            {'kind': 'link', 'label': 'Ligar campanhas ao fluxo', 'href': '/connect/app/journey/flows'})
+            {'kind': 'link', 'label': 'Ligar campanhas ao fluxo', 'href': flow_href})
     if unlinked_campaigns:
         names = ', '.join(row.get('campaign_name') or row.get('campaign_external_id') for row in unlinked_campaigns[:5])
         add('unlinked_campaigns', 'medium', f'{len(unlinked_campaigns)} campanha(s) do Google Ads sem cadastro',
@@ -78,7 +80,7 @@ def review_findings(*, document, results, journey, duplicate_days, unlinked_camp
         if not journey:
             add('journey_missing', 'medium', 'Jornada do fluxo sem dados',
                 'Publique o fluxo e confira a Super Tag para medir entradas e conversões.',
-                {'kind': 'link', 'label': 'Abrir fluxos', 'href': '/connect/app/journey/flows'})
+                {'kind': 'link', 'label': 'Abrir o fluxo', 'href': flow_href})
         else:
             silent = [step['name'] for step in journey.get('steps') or [] if not step.get('sessions')]
             if silent:

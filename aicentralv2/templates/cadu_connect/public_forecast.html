@@ -1,0 +1,20 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="robots" content="noindex,nofollow">
+  <meta name="referrer" content="no-referrer">
+  <title>{{ label }} · Previsão · Super Tag</title>
+  <meta property="og:type" content="website">
+  <meta property="og:site_name" content="Super Tag · Centralcomm">
+  <meta property="og:title" content="{{ label }} · Previsão de tráfego e conversões">
+  <meta property="og:description" content="O que esperar dos próximos dias, por origem, e o que muda com cada melhoria.">
+  <link rel="stylesheet" href="{{ url_for('static', filename='cadu_connect/forecast/app.css') }}?v={{ asset_version }}">
+</head>
+<body>
+  {# The report read through the link: no client, balance, CSRF or address of the logged-in area. #}
+  <div id="forecast-public" data-source="/connect/public/forecast/{{ token }}/data"></div>
+  <script type="module" src="{{ url_for('static', filename='cadu_connect/forecast/app.js') }}?v={{ asset_version }}"></script>
+</body>
+</html>

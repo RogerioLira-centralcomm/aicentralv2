@@ -79,6 +79,7 @@ aicentralv2/static/cadu_connect/react/public-live.js
 aicentralv2/static/cadu_connect/react/public-live.css
 # Ao vivo (Vue): compilado no deploy a partir de frontend/supertag-ao-vivo
 aicentralv2/static/cadu_connect/ao_vivo/
+aicentralv2/static/cadu_connect/forecast/
 aicentralv2/static/cadu_workspace/conversations/react/app.js
 aicentralv2/static/cadu_workspace/conversations/react/app.css
 aicentralv2/static/cadu_workspace/planner/react/app.js

@@ -91,6 +91,8 @@ from .reports_supertag import register as register_reports_supertag
 register_reports_supertag(bp)
 from .reports_supertag_links import register as register_reports_supertag_links
 register_reports_supertag_links(bp)
+from .reports_forecast import register as register_reports_forecast
+register_reports_forecast(bp)
 from .reports_imports import register as register_reports_imports
 register_reports_imports(bp)
 from .reports_access import register as register_reports_access
@@ -124,6 +126,7 @@ def route_guest_connect_pages():
         and not request.path.startswith("/connect/public/live/")
         and not request.path.startswith("/connect/public/flow/")
         and not request.path.startswith("/connect/public/base/")
+        and not request.path.startswith("/connect/public/forecast/")
         and not request.path.startswith("/connect/public/supertag/v1/")
     ):
         return redirect(workspace_public_url(), code=302)

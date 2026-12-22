@@ -1,7 +1,21 @@
 """Delete expired Super Tag events, leads and old rate-limit buckets in bounded batches."""
 import os
+import sys
+from pathlib import Path
 
 import psycopg
+
+
+def summarize_first(connection):
+    """Counts by day stay after the events go. A failure here is reported and does not stop the cleanup: the retention
+    promised to visitors comes first, and each day has 89 days of hourly chances to be summarised."""
+    try:
+        sys.path.insert(0, str(Path(__file__).resolve().parent))
+        from rollup_reports_supertag_daily import roll_up
+        print(f'Summarised {roll_up(connection)} Super Tag days.')
+    except Exception as failure:
+        connection.rollback()
+        print(f'Super Tag daily summary failed: {type(failure).__name__}: {failure}', file=sys.stderr)
 
 
 def main():
@@ -13,6 +27,7 @@ def main():
         port=os.getenv('DB_PORT', '5432'),
     )
     deleted = 0
+    summarize_first(connection)
     try:
         with connection.cursor() as cursor:
             for _ in range(20):

@@ -52,6 +52,7 @@ export const ROUTES = {
   'journey/conversions': {page: 'conversions', nav: 'flows', hub: 'flows', needsCustomer: true, siteRequired: true, period: true, scope: 'site'},
   'journey/heatmap': {page: 'heatmap', nav: 'pages', hub: 'pages', needsCustomer: true, siteRequired: true, period: true, scope: 'site'},
   'journey/live': {page: 'live', nav: 'live', needsCustomer: true, siteRequired: true, scope: 'site', title: 'Ao vivo', description: 'Quem está no site agora e por onde cada pessoa está passando.'},
+  'journey/forecast': {page: 'forecast', nav: 'forecast', needsCustomer: true, siteRequired: true, scope: 'site', title: 'Previsão', description: 'O que esperar de tráfego e conversões, e o que muda com cada melhoria.'},
   reports: {page: 'reports', bySite: true, nav: 'reports', title: 'Relatórios', description: 'Crie, organize e compartilhe análises de campanhas e jornadas.'},
   alerts: {page: 'alerts', bySite: true, nav: 'alerts', title: 'Alertas', description: 'Acompanhe problemas e anomalias que precisam da sua atenção, com responsável e histórico.'},
   'data-sources': {page: 'data-sources', bySite: true, nav: 'data-sources', hub: 'data', customers: true},

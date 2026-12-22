@@ -1,0 +1,145 @@
+{
+ "origins": {
+  "google": {
+   "visits": 5100.5,
+   "conversions": 1142.3
+  },
+  "meta": {
+   "visits": 8890,
+   "conversions": 480.1
+  },
+  "organic": {
+   "visits": 800,
+   "conversions": 70.4
+  }
+ },
+ "gap": {
+  "google": {
+   "gain_per_visit": 0.02108329,
+   "mobile_visits": 3791,
+   "mobile_rate": 0.219995,
+   "desktop_rate": 0.248375
+  },
+  "meta": {
+   "gain_per_visit": 0.05461412,
+   "mobile_visits": 7985,
+   "mobile_rate": 0.052223,
+   "desktop_rate": 0.134615
+  },
+  "organic": {
+   "gain_per_visit": 0.0,
+   "mobile_visits": 449,
+   "mobile_rate": 0.100223,
+   "desktop_rate": 0.073964
+  }
+ },
+ "cases": [
+  {
+   "expected": {
+    "visits": 14790.5,
+    "conversions": 1692.8
+   }
+  },
+  {
+   "media": {
+    "google": 0
+   },
+   "expected": {
+    "visits": 9690.0,
+    "conversions": 550.5
+   }
+  },
+  {
+   "media": {
+    "google": 1.2,
+    "meta": 0.5
+   },
+   "closed": 0.25,
+   "expected": {
+    "visits": 11365.6,
+    "conversions": 1774.16
+   }
+  },
+  {
+   "closed": 0.5,
+   "effects": [
+    2.3,
+    -1.7
+   ],
+   "expected": {
+    "visits": 14790.5,
+    "conversions": 2000.49
+   }
+  },
+  {
+   "media": {
+    "meta": -1
+   },
+   "closed": 9,
+   "expected": {
+    "visits": 5900.5,
+    "conversions": 1320.24
+   }
+  }
+ ],
+ "scale": [
+  [
+   0,
+   0
+  ],
+  [
+   1,
+   20
+  ],
+  [
+   3,
+   45
+  ],
+  [
+   6,
+   65
+  ],
+  [
+   10,
+   80
+  ],
+  [
+   20,
+   100
+  ]
+ ],
+ "scores": {
+  "conversion": [
+   [
+    0,
+    0
+   ],
+   [
+    0.5,
+    10
+   ],
+   [
+    2,
+    33
+   ],
+   [
+    5,
+    58
+   ],
+   [
+    10.97,
+    82
+   ],
+   [
+    14,
+    88
+   ],
+   [
+    60,
+    100
+   ]
+  ],
+  "mobile": 56,
+  "origins": 34
+ }
+}

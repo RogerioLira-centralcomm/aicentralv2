@@ -44,6 +44,7 @@ import {Navigation} from './hubs/journey/Navigation.jsx';
 import {Live} from './hubs/journey/Live.jsx';
 import {Conversions} from './hubs/journey/Conversions.jsx';
 import {Heatmap} from './hubs/journey/Heatmap.jsx';
+import {Forecast} from './hubs/journey/Forecast.jsx';
 import {DataSources} from './hubs/data-sources/DataSources.jsx';
 import {dropClientFromUrl, flowEditorId, reportUrl, json, Empty} from './reportsCommon.jsx';
 import '../cadu-design-system/tokens.css';
@@ -129,11 +130,11 @@ const PHONE = typeof matchMedia === 'function' && matchMedia('(max-width: 760px)
 const phoneScoped = route => PHONE && ['alerts', 'reports'].includes(route.nav);
 const TABLET = typeof matchMedia === 'function' && matchMedia('(min-width: 761px) and (max-width: 1100px)').matches;
 // The Vue Ao vivo (/connect/ao-vivo) left the menu on 2026-12-22; its address still opens.
-const reportIcons = {overview:'home', onboarding:'check', media:'analysis', flows:'branch', live:'pulse', pages:'browser', site:'route', reports:'file', alerts:'alert', 'data-sources':'plugin', sites:'target', events:'calendar', imports:'download', links:'link', customers:'users', accounts:'table', access:'folder'};
+const reportIcons = {overview:'home', onboarding:'check', media:'analysis', flows:'branch', live:'pulse', pages:'browser', site:'route', forecast:'analysis', reports:'file', alerts:'alert', 'data-sources':'plugin', sites:'target', events:'calendar', imports:'download', links:'link', customers:'users', accounts:'table', access:'folder'};
 // Organised by job: follow journeys, read media, deliver, set up measurement, configure (Fase 5 do plano de reorganização).
 const NAV_GROUPS = [
   ['', [['overview', 'Visão geral', 'overview'], ['alerts', 'Alertas', 'alerts']]],
-  ['Jornadas', [['flows', 'Fluxos', 'journey/flows'], ['live', 'Ao vivo', 'journey/live'], ['pages', 'Páginas', 'journey/pages'], ['site', 'Comportamento do site', 'journey']]],
+  ['Jornadas', [['flows', 'Fluxos', 'journey/flows'], ['live', 'Ao vivo', 'journey/live'], ['pages', 'Páginas', 'journey/pages'], ['site', 'Comportamento do site', 'journey'], ['forecast', 'Previsão', 'journey/forecast']]],
   ['Mídia', [['media', 'Mídia', 'media']]],
   ['Entregas', [['reports', 'Relatórios', 'reports']]],
   ['Medição', [['sites', 'Sites e domínios', 'supertag'], ['data-sources', 'Fontes de dados', 'data-sources']]],
@@ -374,6 +375,7 @@ function App() {
       live: () => <Live csrf={data.csrf} canEdit={data.client?.role !== 'viewer'}/>,
       conversions: () => <Conversions/>,
       heatmap: () => <Heatmap data={data}/>,
+      forecast: () => <Forecast csrf={data.csrf}/>,
       reports: () => <ReportsLibrary data={{...scoped, campaigns: [...scoped.campaigns, ...scoped.unlinkedCampaigns]}} save={save} busy={busy}/>,
       alerts: () => <AlertsCenter data={scoped} />,
       'data-sources': () => <DataSources data={scoped}/>,

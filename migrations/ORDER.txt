@@ -287,3 +287,7 @@ migrations/run_sql_migration.py create_reports_site_monitor.sql
 migrations/run_sql_migration.py create_reports_campaign_sites.sql
 # Novo site: leitura inicial, objetivo, andamento da instalação e e-mails (aditivo, idempotente; depende de add_reports_supertag_v1.sql).
 migrations/run_sql_migration.py create_reports_site_setup.sql
+# Super Tag: resumo diário permanente, só contagens (aditivo, idempotente; depois rodar scripts/rollup_reports_supertag_daily.py).
+migrations/run_sql_migration.py create_reports_supertag_daily.sql
+# Super Tag · Previsão: análises, andamento e link público (aditivo, idempotente).
+migrations/run_sql_migration.py create_reports_forecasts.sql

@@ -3,6 +3,7 @@ import {ReportsActionButton as Button} from './ReportsActionButton.jsx';
 import {ReportsDrawer} from './ReportsDrawer.jsx';
 import {ReportsNativeSelect} from './ReportsNativeSelect.jsx';
 import {ReportsFieldInput} from './ReportsFieldInput.jsx';
+/** Client, Workspace and sharing links. Off the screens until the feature opens (decided 2026-12-22); the API stays. */
 export function ReportsRelationships({data,kind,id,name,flow}) {
   const [open,setOpen]=useState(false),[items,setItems]=useState(null),[links,setLinks]=useState([]),[grants,setGrants]=useState([]),[ref,setRef]=useState(''),[email,setEmail]=useState(''),[projectName,setProjectName]=useState(''),[customer,setCustomer]=useState(''),[customerLoaded,setCustomerLoaded]=useState(false),[flowCustomer,setFlowCustomer]=useState(String(flow?.customer_id||'')),[flowCampaign,setFlowCampaign]=useState(String(flow?.campaign_id||'')),[error,setError]=useState(''),[busy,setBusy]=useState(false);
   const projectRequests=useRef(new Map());

@@ -1,10 +1,9 @@
 import {LoadingState} from './shell/primitives.jsx';
 import React, {useState} from 'react';
-import {AlertTriangle, ArrowUpRight, CheckCircle, ChevronRight, Code01, Copy01, Download01, GitBranch01, SearchLg, Send01, BarChart01, Plus, RefreshCw01, Target04, Users01} from '@untitledui/icons';
+import {AlertTriangle, ArrowUpRight, CheckCircle, ChevronRight, Code01, Copy01, Download01, GitBranch01, SearchLg, Send01, BarChart01, Plus, RefreshCw01, Target04} from '@untitledui/icons';
 import {ReportsActionButton} from './ReportsActionButton.jsx';
 import {ReportsFieldInput} from './ReportsFieldInput.jsx';
 import {ReportsTabs} from './ReportsTabs.jsx';
-import {ReportsRelationships} from './ReportsRelationships.jsx';
 import {integer, reportUrl} from './reportsCommon.jsx';
 
 const EVENT_LABELS = {
@@ -172,11 +171,5 @@ export function LinkedFlows({flows, site}) {
       </tr>)}</tbody></table>
       : <p className="st-muted">Nenhum fluxo usa este site ainda.</p>}
     <footer><ReportsActionButton color="link-color" iconTrailing={ChevronRight} href={reportUrl('flow', {site_host: site.allowed_host, flow_view: 'create'})}>Criar fluxo neste site</ReportsActionButton></footer>
-  </section>;
-}
-
-export function AccessCard({data, site}) {
-  return <section className="st-card st-access"><header><span className="st-verify__icon"><Users01 size={20} aria-hidden="true"/></span><div><h3>Acesso ao monitoramento</h3><p>Gerencie quem pode ver os dados deste site na plataforma.</p></div></header>
-    <ReportsRelationships data={data} kind="site" id={site.id} name={site.label}/>
   </section>;
 }

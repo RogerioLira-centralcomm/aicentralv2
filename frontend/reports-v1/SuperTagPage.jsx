@@ -7,13 +7,14 @@ import {CaduTooltip} from '../cadu-design-system/components/CaduTooltip.jsx';
 import {ReportsFieldInput} from './ReportsFieldInput.jsx';
 import {ReportsNativeSelect} from './ReportsNativeSelect.jsx';
 import {ReportsTabs} from './ReportsTabs.jsx';
+import {ReportsTextArea} from './ReportsTextArea.jsx';
 import {ReportsConfirmDialog} from './ReportsConfirmDialog.jsx';
-import {ReportsRelationships} from './ReportsRelationships.jsx';
 import {Alert, Callout, Card, DataTable, EmptyNote, Stats} from './ReportsBlocks.jsx';
 import {decimal, integer, json, reportUrl, shortDate} from './reportsCommon.jsx';
 import {useReportsContext} from './shell/context.js';
 import {NewSiteForm} from './NewSiteForm.jsx';
 import {SuperTagLinks} from './SuperTagLinks.jsx';
+import {OBJECTIVES} from './siteSetup.js';
 
 const API = '/connect/api/v2/reports/supertag';
 const EVENT_LABELS = {page_view: 'Visualização de página', page_leave: 'Saída de página', click: 'Clique', whatsapp_click: 'Clique no WhatsApp', form_submit: 'Envio de formulário',
@@ -465,17 +466,50 @@ function Identity() {
   </div>;
 }
 
-function SiteName({site, disabled, onUpdate}) {
-  const [label, setLabel] = useState(site.label || '');
-  useEffect(() => {setLabel(site.label || '');}, [site.id, site.label]);
-  const clean = label.trim().replace(/\s+/g, ' ');
-  return <Card title="Site" description="Nome usado no Reports e no comentário que delimita o código no site.">
-    <div className="flex flex-col gap-4">
-      <ReportsFieldInput label="Nome da instalação" maxLength={120} disabled={disabled} value={label} onChange={event => setLabel(event.target.value)}/>
-      <div><p className="text-sm font-medium text-secondary">Domínio</p><p className="font-mono text-sm text-primary">{site.allowed_host}</p>
-        <p className="text-xs text-tertiary">Vale também para os subdomínios. Para medir outro domínio, conecte um novo site.</p></div>
-      {!disabled && <span><Button size="sm" color="secondary" isDisabled={!clean || clean === site.label} onPress={() => onUpdate({label: clean})}>Salvar nome</Button></span>}
-    </div>
+const siteForm = site => ({label: site.label || '', description: site.setup?.description || '', objective: site.setup?.objective || '', installer_email: site.setup?.installer_email || ''});
+const oneLine = value => value.trim().replace(/\s+/g, ' ');
+
+/** Administrative data of the site, in one form with one Save. Only what changed is sent. */
+function SiteData({data, site, busy, canEdit, onUpdate}) {
+  const saved = siteForm(site);
+  const [form, setForm] = useState(saved);
+  const [done, setDone] = useState(false);
+  // Saving another card reloads the site: the text being typed here only resets when these values really change.
+  useEffect(() => {setForm(siteForm(site));}, [site.id, saved.label, saved.description, saved.objective, saved.installer_email]);
+  useEffect(() => {setDone(false);}, [site.id]);
+  const edit = field => event => {const {value} = event.target; setDone(false); setForm(current => ({...current, [field]: value}));};
+  const clean = {...form, label: oneLine(form.label), description: oneLine(form.description), installer_email: form.installer_email.trim().toLowerCase()};
+  const changes = Object.fromEntries(Object.entries(clean).filter(([field, value]) => value !== saved[field]));
+  const dirty = Object.keys(changes).length > 0;
+  // Sites older than the form have no objective yet: the name alone can still be saved.
+  const needsObjective = !clean.objective && Object.keys(changes).some(field => field !== 'label');
+  const missing = !clean.label ? 'Informe o nome do site.' : needsObjective ? 'Escolha o objetivo do site.' : '';
+  const disabled = busy || !canEdit;
+  const customer = (data.customers || []).find(item => String(item.id) === String(site.customer_id))?.name;
+  const save = async event => {
+    event.preventDefault();
+    if (disabled || !dirty || missing) return;
+    setDone(await onUpdate(changes));
+  };
+  return <Card title="Dados do site" description="Como o site aparece na plataforma e quem cuida da instalação.">
+    <form className="flex flex-col gap-5" onSubmit={save} noValidate>
+      <ReportsFieldInput label="Nome" maxLength={120} disabled={disabled} value={form.label} onChange={edit('label')}/>
+      <ReportsTextArea label="Descrição" rows={2} maxLength={300} disabled={disabled} value={form.description} onChange={edit('description')}/>
+      <ReportsNativeSelect label="Objetivo" hint="Não altera as regras da aba Conversões." disabled={disabled} value={form.objective} onChange={edit('objective')}>
+        {!saved.objective && <option value="">Escolha o objetivo</option>}
+        {OBJECTIVES.map(([id, name]) => <option key={id} value={id}>{name}</option>)}</ReportsNativeSelect>
+      {canEdit && <ReportsFieldInput label="E-mail de quem instala (opcional)" type="email" autoComplete="off" hint="Contato técnico do site. Salvar não envia nenhum e-mail." maxLength={254} disabled={disabled}
+        value={form.installer_email} onChange={edit('installer_email')}/>}
+      <dl className="grid gap-4 border-t border-secondary pt-5 sm:grid-cols-2">
+        {[['Domínio', site.allowed_host, 'Inclui os subdomínios. Para medir outro domínio, conecte um novo site.'], customer && ['Cliente', customer], ['Conectado em', longDate(site.created_at)]].filter(Boolean).map(([label, value, hint]) =>
+          <div key={label} className={`min-w-0 ${hint ? 'sm:col-span-2' : ''}`}><dt className="text-sm font-medium text-tertiary">{label}</dt><dd className="text-sm font-medium break-words text-primary">{value}</dd>{hint && <p className="text-xs text-tertiary">{hint}</p>}</div>)}
+      </dl>
+      {canEdit && <div className="flex flex-wrap items-center gap-3">
+        <Button type="submit" size="md" color="primary" isDisabled={disabled || !dirty || Boolean(missing)}>Salvar</Button>
+        {dirty && <Button type="button" size="md" color="secondary" isDisabled={busy} onPress={() => setForm(saved)}>Descartar</Button>}
+        <p role="status" className="text-sm text-tertiary">{dirty ? missing : done ? 'Dados salvos.' : ''}</p>
+      </div>}
+    </form>
   </Card>;
 }
 
@@ -484,7 +518,9 @@ function Settings({data, site, busy, canEdit, onUpdate, onRevoke}) {
   const disabled = busy || !canEdit;
   return <div className="grid items-start gap-6 xl:grid-cols-[minmax(0,1fr)_minmax(0,1fr)]">
     <div className="flex flex-col gap-6">
-      <SiteName site={site} disabled={disabled} onUpdate={onUpdate}/>
+      <SiteData data={data} site={site} busy={busy} canEdit={canEdit && !site.revoked_at} onUpdate={onUpdate}/>
+    </div>
+    <div className="flex flex-col gap-6">
       <Card title="Coleta" description="Valem para as próximas visitas e eventos. O que já foi recebido mantém o prazo de quando chegou.">
         <div className="flex flex-col gap-5">
           <div className="grid gap-4 sm:grid-cols-2">
@@ -497,9 +533,6 @@ function Settings({data, site, busy, canEdit, onUpdate, onRevoke}) {
           <p className="text-sm text-tertiary">Visitas da equipe: abra qualquer página do site com {"?interno=true"} no endereço. Aquele navegador deixa de ser medido no domínio inteiro até abrir com {"?interno=false"}, e a tag avisa o GTM do site ({"cadu_interno: true"} no dataLayer) para bloquear pixels nessas visitas. Se a própria Super Tag estiver instalada pelo GTM, esse aviso chega depois dos pixels de visualização de página: nesse caso, use no gatilho dos pixels uma variável JavaScript personalizada que leia {"localStorage.getItem('cadu_interno') === '1'"}.</p>
         </div>
       </Card>
-    </div>
-    <div className="flex flex-col gap-6">
-      <Card title="Acesso ao monitoramento" description="Quem pode ver os dados deste site na plataforma." actions={<ReportsRelationships data={data} kind="site" id={site.id} name={site.label}/>}/>
       {canEdit && !site.revoked_at && <Card title="Revogar instalação" description="Interrompe a coleta neste domínio. Os dados já recebidos continuam no Reports até o fim da retenção.">
         <Button size="md" color="secondary-destructive" isDisabled={busy} onPress={onRevoke}>Revogar instalação</Button>
       </Card>}

@@ -848,7 +848,7 @@ def register(bp):
             site['script_url'] = f'{base}/v1/supertag.js'
             _with_snippets(site)
         from .reports_site_setup import add_stage
-        return jsonify(sites=add_stage(sites, selected['client_id']))
+        return jsonify(sites=add_stage(sites, selected['client_id'], can_edit=selected['role'] != 'viewer'))
 
     @bp.post('/api/v2/reports/supertag/sites')
     @login_required_api
@@ -884,10 +884,11 @@ def register(bp):
     @bp.patch('/api/v2/reports/supertag/sites/<uuid:site_id>')
     @login_required_api
     def supertag_site_update(site_id):
+        from . import reports_site_setup as site_setup
         payload = request.get_json(silent=True) or {}
         if not isinstance(payload, dict) or set(payload) - {'label', 'allowed_host', 'visibility_enabled', 'audience_days', 'retention_days',
                                                          'conversion_rules', 'conversion_defaults', 'form_capture', 'enhanced',
-                                                         'scroll_marks', 'client_id', 'customer_id'}:
+                                                         'scroll_marks', 'client_id', 'customer_id'} - site_setup.EDITABLE:
             abort(400, description='Configuração da Super Tag inválida.')
         selected = _selection(payload)
         _write_guard(selected)
@@ -934,6 +935,7 @@ def register(bp):
             config=%s::jsonb,config_version=config_version+1,customer_id=%s,updated_at=NOW()
             WHERE id=%s RETURNING id,public_id,label,allowed_host,customer_id,enabled,config,config_version,created_at,updated_at,revoked_at''',
             (label, host, json.dumps(config), customer_id, str(site_id)))[0]
+        site_setup.update_setup(selected['client_id'], site_id, payload)
         get_db().commit()
         base = _base_url()
         updated['script_url'] = f'{base}/v1/supertag.js'

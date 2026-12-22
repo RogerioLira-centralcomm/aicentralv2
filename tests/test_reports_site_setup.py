@@ -327,7 +327,9 @@ def test_create_saves_the_setup_once_and_starts_the_monitor(db, client):
     assert again.status_code == 200 and again.get_json()['reused'] is True
     assert db.execute('SELECT objective FROM cadu_reports_site_setup').fetchall() == [{'objective': 'leads'}]
     listed = client.get(API).get_json()['sites'][0]
-    assert listed['stage'] == 'installing' and listed['setup']['objective'] == 'leads' and 'installer_email' not in listed['setup']
+    assert listed['stage'] == 'installing' and listed['setup']['objective'] == 'leads' and listed['setup']['installer_email'] == 'dev@x.com'
+    client.role['role'] = 'viewer'
+    assert 'installer_email' not in client.get(API).get_json()['sites'][0]['setup']
 
 
 def test_older_screens_still_create_a_site_without_setup(db, client):
@@ -399,6 +401,44 @@ def test_worker_warns_once_and_never_old_sites(db, client):
         assert setup.process_setups() == 0
     sent = sorted((call.kwargs['event'], call.kwargs['recipient']) for call in send.call_args_list)
     assert sent == [('connect.site_active', 'ana@sol.com'), ('connect.site_reminder', 'ana@sol.com'), ('connect.site_reminder', 'dev@x.com')]
+
+
+def edit(client, site, body):
+    return client.patch(f'{API}/{site}', json=body, headers={'X-CSRF-Token': 't'})
+
+
+def test_editing_changes_only_what_was_sent_and_keeps_the_conversion_rules(db, client):
+    site = post(client, body=FORM).get_json()['site']
+    assert edit(client, site['id'], {'label': 'Sol Novo', 'objective': 'sales', 'installer_email': ''}).status_code == 200
+    row = db.execute('SELECT * FROM cadu_reports_site_setup').fetchone()
+    assert (row['objective'], row['description'], row['installer_email']) == ('sales', 'Escola', None)
+    listed = client.get(API).get_json()['sites'][0]
+    assert listed['label'] == 'Sol Novo' and listed['config']['conversion_rules'] == site['config']['conversion_rules']
+
+
+@pytest.mark.parametrize('change', [{'objective': 'x'}, {'objective': ['leads']}, {'installer_email': 'nada'}, {'favicon': 'https://x.com/a.png'}])
+def test_editing_refuses_invalid_data(db, client, change):
+    site = post(client, body=FORM).get_json()['site']['id']
+    assert edit(client, site, change).status_code == 400
+    assert db.execute('SELECT objective,installer_email FROM cadu_reports_site_setup').fetchone() == {'objective': 'leads', 'installer_email': 'dev@x.com'}
+
+
+def test_editing_an_old_site_never_sends_an_email(db, client):
+    old = post(client, body={'label': 'Velho', 'allowed_host': 'd.com'}).get_json()['site']['id']
+    assert edit(client, old, {'label': 'Velho 2'}).status_code == 200
+    assert edit(client, old, {'description': 'Loja'}).status_code == 400   # the first time needs the objective
+    assert edit(client, old, {'description': 'Loja', 'objective': 'sales', 'installer_email': 'dev@x.com'}).status_code == 200
+    db.execute("INSERT INTO cadu_reports_supertag_events (site_id,occurred_at) VALUES (%s,NOW())", (old,))
+    db.execute("UPDATE cadu_reports_site_setup SET created_at=NOW()-INTERVAL '4 days'")
+    with client.app.app_context(), mock.patch.object(connector, 'send_cadu_event', return_value={'success': True}) as send:
+        assert setup.process_setups() == 0
+    assert not send.called
+
+
+def test_viewer_cannot_edit(db, client):
+    site = post(client, body=FORM).get_json()['site']['id']
+    client.role['role'] = 'viewer'
+    assert edit(client, site, {'description': 'x'}).status_code == 403
 
 
 def test_worker_gives_up_after_three_failures(db, client):

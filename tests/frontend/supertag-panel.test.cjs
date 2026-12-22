@@ -10,13 +10,13 @@ const {chromium} = require(process.env.PLAYWRIGHT_MODULE || 'playwright');
 const root = path.resolve(__dirname, '../..');
 const SITE = '6f1c2a8e-1b2c-4d3e-8f90-123456789abc';
 const shots = process.env.SUPERTAG_SHOTS || '';
-const site = {id: SITE, public_id: 'pubpanel', label: 'Loja Centro', allowed_host: 'loja.example.test', enabled: true, events_30d: 0, conversions_30d: 0,
+const site = {id: SITE, public_id: 'pubpanel', label: 'Loja Centro', allowed_host: 'loja.example.test', enabled: true, created_at: '2026-10-05T12:00:00Z', events_30d: 0, conversions_30d: 0,
   config: {audience_days: 365, retention_days: 365}, config_version: 1,
   snippet: '<!-- Cadu Super Tag · Loja Centro (loja.example.test) -->\n<script async src="https://reports.example.test/v1/supertag.js" data-cadu-site="pubpanel"></script>\n<!-- End Cadu Super Tag -->',
   snippet_gtm: "<!-- Cadu Super Tag · Loja Centro (loja.example.test) -->\n<script>\n(function (d) {\n  var s = d.createElement('script');\n  s.async = true;\n  s.src = 'https://reports.example.test/v1/supertag.js?id=pubpanel';\n  s.setAttribute('data-cadu-site', 'pubpanel');\n  (d.head || d.getElementsByTagName('head')[0]).appendChild(s);\n})(document);\n</script>\n<!-- End Cadu Super Tag -->"};
 const patches = [];
 
-const html = `<!doctype html><html data-cadu-theme="light" data-cadu-skin="workspace"><head><meta charset="utf-8"><link rel="stylesheet" href="/static/cadu_connect/react/app.css"></head><body class="portal--workspace"><div id="cadu-reports-v1-root" data-workspace-url="#" data-planner-url="#" data-studio-url="#" data-skills-url="#" data-credits-url="/workspace/app/creditos" data-profile-url="/workspace/app/conta?section=perfil" data-user-name="Teste Reports"></div><script type="module" src="/static/cadu_connect/react/app.js"></script></body></html>`;
+const html = `<!doctype html><html data-cadu-theme="light" data-cadu-skin="workspace"><head><meta charset="utf-8"><link rel="stylesheet" href="/static/cadu_connect/react/app.css"><link rel="stylesheet" href="/static/cadu_connect/react/untitled.css"></head><body class="portal--workspace"><div id="cadu-reports-v1-root" data-workspace-url="#" data-planner-url="#" data-studio-url="#" data-skills-url="#" data-credits-url="/workspace/app/creditos" data-profile-url="/workspace/app/conta?section=perfil" data-user-name="Teste Reports"></div><script type="module" src="/static/cadu_connect/react/app.js"></script></body></html>`;
 const server = http.createServer((req, res) => {
   const url = new URL(req.url, 'http://127.0.0.1');
   if (url.pathname.startsWith('/static/cadu_connect/react/')) {
@@ -66,7 +66,10 @@ async function main() {
       patches.push(body);
       const problem = body.conversion_rules && serverRules(body.conversion_rules);
       if (problem) return route.fulfill({status: 400, json: {error: problem, message: problem, code: 'http_400'}});
-      site.config = {...site.config, ...body};
+      const {label, description, objective, installer_email, ...config} = body;
+      if (label) site.label = label;
+      for (const [field, value] of Object.entries({description, objective, installer_email})) if (value !== undefined) site.setup = {...site.setup, [field]: value};
+      site.config = {...site.config, ...config};
       site.config_version += 1;
       return route.fulfill({json: {site}});
     }
@@ -79,7 +82,7 @@ async function main() {
     await tabs.waitFor();
     const labels = await tabs.getByRole('tab').allInnerTexts();
     assert.deepEqual(labels.map(item => item.replace(/\d+$/, '').trim()),
-      ['Visão geral', 'Medição', 'Conversões', 'Identificação', 'Instalação', 'Fluxos', 'Configurações'], 'abas do painel (Atividade só com eventos)');
+      ['Visão geral', 'Medição', 'Links enviados', 'Conversões', 'Identificação', 'Instalação', 'Configurações'], 'abas do painel (Atividade só com eventos)');
     assert.match(await tabs.locator('[data-cadu-tab="conversions"]').getAttribute('class'), /is-active/, 'deep link ?site_tab=conversions abre Conversões');
     await page.getByText('Página de obrigado automática', {exact: true}).waitFor();
     assert.ok(await page.getByText(/alguma parte do endereço começa com obrigad, thank, sucesso ou confirmac/).isVisible(), 'texto da regra automática corrigido');
@@ -137,8 +140,29 @@ async function main() {
     await tabs.getByRole('tab', {name: 'Identificação'}).click();
     await page.getByText('Associar visita a um usuário', {exact: true}).waitFor();
     await tabs.getByRole('tab', {name: 'Configurações'}).click();
-    await page.getByLabel('Nome da instalação').waitFor();
-    if (shots) await page.screenshot({path: path.join(shots, 'supertag-configuracoes.png'), fullPage: true});
+    // One form for the administrative data: only what changed is sent, and the site keeps its domain.
+    const data = page.locator('form').filter({has: page.getByLabel('Nome', {exact: true})});
+    await data.waitFor();
+    assert.equal(await page.getByText(/Vínculos|Workspace|Compartilhar monitoramento|Acesso ao monitoramento/).count(), 0, 'vínculos e compartilhamento fora da tela');
+    const save = data.getByRole('button', {name: 'Salvar'});
+    assert.ok(await save.isDisabled(), 'sem mudança, nada a salvar');
+    await data.getByLabel('Descrição').fill('Loja  de bairro');
+    await data.getByText('Escolha o objetivo do site.').waitFor();
+    assert.ok(await save.isDisabled(), 'site antigo pede o objetivo');
+    await data.getByLabel('Objetivo').selectOption({label: 'Vendas'});
+    await data.getByLabel('E-mail de quem instala (opcional)').fill('Dev@Loja.com');
+    if (shots) for (const width of [1440, 390]) {
+      await page.setViewportSize({width, height: 1000});
+      assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), `sem rolagem horizontal em ${width}px`);
+      await page.screenshot({path: path.join(shots, `supertag-configuracoes-${width}.png`), fullPage: true});
+    }
+    await page.setViewportSize({width: 1440, height: 1000});
+    await save.click();
+    await data.getByText('Dados salvos.').waitFor();
+    assert.deepEqual(patches.at(-1), {description: 'Loja de bairro', objective: 'sales', installer_email: 'dev@loja.com'}, 'só o que mudou');
+    await data.getByLabel('Nome', {exact: true}).fill('Outro');
+    await data.getByRole('button', {name: 'Descartar'}).click();
+    assert.equal(await data.getByLabel('Nome', {exact: true}).inputValue(), 'Loja Centro', 'descartar volta ao salvo');
 
     // A refusal from the server shows its message, not "Falha HTTP 400" (an old rule the server no longer accepts).
     site.config.conversion_rules = [{type: 'event_name', value: 'lead-antigo'}, {type: 'path', match: 'exact', value: '/fim'}];

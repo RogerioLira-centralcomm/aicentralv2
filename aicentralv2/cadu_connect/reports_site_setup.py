@@ -321,6 +321,24 @@ def open_reading(client_id, host, token):
 # --------------------------------------------------------------------------------------------------- saving the setup
 
 FIELDS = {'description', 'objective', 'favicon', 'installer_email', 'reading'}
+EDITABLE = {'description', 'objective', 'installer_email'}
+
+
+def _objective(value):
+    if not isinstance(value, str) or value not in OBJECTIVES:
+        abort(400, description='Escolha o objetivo do site.')
+    return value
+
+
+def _description(value):
+    return ' '.join(str(value or '').split())[:300]
+
+
+def _installer(value):
+    email = str(value or '').strip().lower()
+    if email and (len(email) > 254 or not EMAIL.match(email)):
+        abort(400, description='O e-mail de quem vai instalar é inválido.')
+    return email or None
 
 
 def validate(payload):
@@ -329,14 +347,9 @@ def validate(payload):
         if FIELDS & set(payload):
             abort(400, description='Escolha o objetivo do site.')
         return None
-    if payload['objective'] not in OBJECTIVES:
-        abort(400, description='Escolha o objetivo do site.')
-    email = str(payload.get('installer_email') or '').strip().lower()
-    if email and (len(email) > 254 or not EMAIL.match(email)):
-        abort(400, description='O e-mail de quem vai instalar é inválido.')
     favicon = str(payload.get('favicon') or '').strip()
-    return {'objective': payload['objective'], 'description': ' '.join(str(payload.get('description') or '').split())[:300],
-            'favicon': favicon if len(favicon) <= 1000 and re.match(r'https?://', favicon) else '', 'installer_email': email or None}
+    return {'objective': _objective(payload['objective']), 'description': _description(payload.get('description')),
+            'favicon': favicon if len(favicon) <= 1000 and re.match(r'https?://', favicon) else '', 'installer_email': _installer(payload.get('installer_email'))}
 
 
 def save_setup(selected, site, setup, reading):
@@ -354,6 +367,26 @@ def save_setup(selected, site, setup, reading):
     with get_db().cursor() as cursor:
         sync_auto_pages(cursor, str(site['id']), selected['client_id'], site['allowed_host'],
                         [{'host': site['allowed_host'], 'path': '/', 'label': 'Página inicial'}])
+
+
+def update_setup(client_id, site_id, payload):
+    """Edits the site's administrative data, in the caller's transaction. Conversion rules are never touched here.
+    A site older than the form gets its row with the e-mails already marked as sent, so editing it never sends one."""
+    clean = {'objective': _objective, 'description': _description, 'installer_email': _installer}
+    values = {field: clean[field](payload[field]) for field in clean if field in payload}
+    if not values:
+        return
+    if not setup_ready():
+        abort(503, description='A edição destes dados ainda não está disponível. Tente novamente mais tarde.')
+    changed = _rows(f'''UPDATE cadu_reports_site_setup SET {','.join(f'{field}=%s' for field in values)},updated_at=NOW()
+        WHERE site_id=%s AND client_id=%s RETURNING site_id''', (*values.values(), str(site_id), client_id))
+    if changed:
+        return
+    if 'objective' not in values:
+        abort(400, description='Escolha o objetivo do site.')
+    _rows('''INSERT INTO cadu_reports_site_setup (site_id,client_id,created_by,description,objective,installer_email,
+            installing_email_at,active_email_at,reminder_email_at) VALUES (%s,%s,%s,%s,%s,%s,NOW(),NOW(),NOW())''',
+          (str(site_id), client_id, session.get('user_id'), values.get('description', ''), values['objective'], values.get('installer_email')))
 
 
 # -------------------------------------------------------------------------------------------------- installation state
@@ -426,8 +459,8 @@ def site_stage(site, now=None):
     return 'low' if since and now - since > timedelta(days=30) else 'first'
 
 
-def add_stage(sites, client_id):
-    """stage + setup of each site in the list, for the banner of the site screens."""
+def add_stage(sites, client_id, can_edit=False):
+    """stage + setup of each site in the list. The installer's e-mail only goes to who can edit the site."""
     if not sites:
         return sites
     counts = {str(row['id']): row['sessions'] for row in _rows('''SELECT s.id,
@@ -436,7 +469,7 @@ def add_stage(sites, client_id):
         FROM cadu_reports_supertag_sites s WHERE s.client_id=%s''', (MIN_RELIABLE_SESSIONS, client_id))}
     setups = {}
     if setup_ready():
-        setups = {str(row['site_id']): row for row in _rows('''SELECT site_id,description,objective,favicon,reading,read_at,tag_seen_at,first_event_at,
+        setups = {str(row['site_id']): row for row in _rows('''SELECT site_id,description,objective,favicon,installer_email,reading,read_at,tag_seen_at,first_event_at,
                 (installing_email_at IS NOT NULL) AS email_sent FROM cadu_reports_site_setup WHERE client_id=%s''', (client_id,))}
     monitors = {}
     if _rows("SELECT to_regclass('cadu_reports_site_monitor') IS NOT NULL AS ready")[0]['ready']:
@@ -448,8 +481,9 @@ def add_stage(sites, client_id):
         site['sessions_needed'] = MIN_RELIABLE_SESSIONS
         site['stage'] = site_stage({**site, 'first_event_at': (setup or {}).get('first_event_at')})
         site['setup'] = {key: setup[key] for key in ('description', 'objective', 'favicon', 'read_at', 'tag_seen_at', 'email_sent')} | {
-            'items': (setup['reading'] or {}).get('items')} if setup else None
-    return sites
+            'items': (setup['reading'] or {}).get('items')} | ({'installer_email': setup['installer_email']} if can_edit else {}) if setup else None
+    from .reports_site_collecting import mark_collecting
+    return mark_collecting(sites, client_id)
 
 
 # ------------------------------------------------------------------------------------------------------------ e-mails
@@ -501,7 +535,7 @@ def send_setup_email(kind, site_id):
         people.append((installer, 'Equipe', True))
     # The screens open on the last client used in the browser: without this one, the link could show another client's site.
     customer = f"&customer={site['customer_id']}" if site['customer_id'] else ''
-    path = f"/connect/app/{'journey/live' if kind == 'active' else 'supertag'}?scope_site={site['id']}{customer}"
+    path = f"/connect/app/{'overview' if kind == 'active' else 'supertag'}?scope_site={site['id']}{customer}"
     for address, name, external in people:
         result = {}
         try:
@@ -513,7 +547,7 @@ def send_setup_email(kind, site_id):
                         'REQUESTED_BY': site['creator_name'] or 'A equipe', 'OBJECTIVE': OBJECTIVES[site['objective']],
                         'SUMMARY': reading_summary(site['reading']) if kind == 'installing' else [],
                         'SNIPPET': '' if kind == 'active' else supertag._supertag_snippet(site, base), 'SNIPPET_GTM': '' if kind == 'active' else supertag._supertag_gtm_snippet(site, base),
-                        'CTA_LABEL': '' if external or not base else 'Ver o site ao vivo' if kind == 'active' else 'Acompanhar a instalação',
+                        'CTA_LABEL': '' if external or not base else 'Acompanhar a coleta' if kind == 'active' else 'Acompanhar a instalação',
                         'CTA_URL': '' if external or not base else f'{base}{path}'})
         except Exception:
             current_app.logger.exception('E-mail %s do site %s falhou', kind, site_id)
@@ -576,6 +610,9 @@ def full_reading(client_id, url):
 
 
 def register(bp):
+    from . import reports_site_collecting
+    reports_site_collecting.register(bp)
+
     @bp.get('/api/v2/reports/supertag/site-read')
     @login_required_api
     def supertag_site_read():

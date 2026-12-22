@@ -295,3 +295,5 @@ migrations/run_sql_migration.py create_reports_forecasts.sql
 migrations/run_sql_migration.py create_reports_live_themes.sql
 # Super Tag: código de clique até 512 e total de eventos recusados por dia (idempotente; antes do código da coleta v2).
 migrations/run_sql_migration.py upgrade_reports_supertag_collect_v2.sql
+# Super Tag: e-mail de painel liberado depois das 24 horas (idempotente; depende de create_reports_site_setup.sql; antes do código).
+migrations/run_sql_migration.py add_reports_site_setup_opened_email.sql

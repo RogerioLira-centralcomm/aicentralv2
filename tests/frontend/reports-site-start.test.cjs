@@ -29,6 +29,9 @@ const from = hours => new Date(Date.now() + hours * 3600000).toISOString();
 const row = extra => ({id: SITE, label: 'Data Life', allowed_host: 'datalife.com.br', enabled: true, customer_id: 7, sessions_needed: 30, sessions_30d: 4, setup: null, ...extra});
 const collecting = row({stage: 'collecting', last_event_at: from(0), opens_at: from(18.5)});
 const signals = {collecting: true, now: from(0), first_at: from(-5.5), opens_at: from(18.5), last_at: from(0), signals: 1284,
+  reading: {state: 'done', read_at: from(-6), items: {sitemap: {status: 'ok', pages: 60}, llms: {status: 'ok', links: 120}, analytics: {status: 'ok', ids: ['G-ABC1234567'], via: 'gtm'}, gtm: {status: 'ok', ids: ['GTM-ABC1234']}, pixels: {status: 'ok', names: ['Google Ads', 'Hotjar']}, consent: {status: 'absent'}}},
+  learned: {pages: 14, visits: 43, origins: [{key: 'direct', visits: 25}, {key: 'organic', visits: 17}, {key: 'unknown', visits: 1}], devices: [{key: 'desktop', visits: 30}, {key: 'mobile', visits: 13}],
+    periods: [{pages: 14, origins: 2, devices: 2}, ...Array(3).fill({pages: 0, origins: 0, devices: 0})]},
   kinds: {pages: 210, clicks: 340, scroll: 690, contacts: 12, others: 32}, hours: [40, 180, 320, 260, 390, 94, ...Array(18).fill(0)]};
 
 async function main() {
@@ -58,6 +61,15 @@ async function main() {
   const shot = (page, name) => process.env.SCREENSHOT_DIR ? page.screenshot({path: path.join(process.env.SCREENSHOT_DIR, `${name}.png`)}) : null;
   const menu = page => page.locator('.cadu-solution-sidebar__nav a').allInnerTexts();
   const SHORT = ['Visão geral', 'Sites e domínios', 'Clientes e contas', 'Conta'];
+  const FULL = ['Visão geral', 'Alertas', 'Fluxos', 'Ao vivo', 'Páginas', 'Comportamento do site', 'Sites e domínios', 'Eventos', 'Resultados', 'Relatórios', 'Fontes de dados', 'Previsão', 'Clientes e contas', 'Conta'];
+  // The menu is the final one; only `open` are links, the others are named, grey and out of the keyboard's way.
+  const locked = async (page, open = SHORT) => {
+    assert.deepEqual(await menu(page), FULL);
+    const items = await page.locator('.cadu-solution-sidebar__nav a').evaluateAll(list => list.map(item => ({name: item.innerText, href: item.getAttribute('href'), off: item.getAttribute('aria-disabled'), focus: (item.focus(), document.activeElement === item), color: getComputedStyle(item).color})));
+    for (const item of items) assert.deepEqual([Boolean(item.href), item.off, item.focus], open.includes(item.name) ? [true, null, true] : [false, 'true', false], item.name);
+    assert.deepEqual([...new Set(items.filter(item => item.off).map(item => item.color))], ['rgb(179, 185, 196)']);
+  };
+  const places = page => page.locator('.cadu-solution-sidebar__nav a').evaluateAll(list => list.map(item => [item.innerText, Math.round(item.getBoundingClientRect().top)]));
 
   // No site: connecting it is the only step, on every screen about the site, and media or campaigns are not mentioned.
   for (const address of ['overview?customer=7', 'journey/live?customer=7', 'alerts?customer=7', 'reports?customer=7']) {
@@ -97,7 +109,7 @@ async function main() {
   // Registered, no signal yet.
   const waiting = await open('overview?customer=7', {sites: [row({stage: 'installing', last_event_at: null})]});
   await waiting.getByRole('heading', {name: 'Aguardando a Super Tag'}).waitFor();
-  assert.deepEqual(await menu(waiting), SHORT);
+  await locked(waiting);
   await shot(waiting, 'inicio-instalacao');
   await waiting.close();
 
@@ -112,7 +124,10 @@ async function main() {
   await shot(page, 'inicio-24h');
   await page.waitForTimeout(1200);
   assert.notEqual(await timer.innerText(), before);
-  assert.deepEqual(await menu(page), SHORT);
+  await locked(page);
+  await page.locator('.cadu-solution-sidebar__nav a', {hasText: 'Fluxos'}).click({force: true});
+  assert.ok(page.url().includes('/overview'), 'item bloqueado não navega');
+  const before24h = await places(page);
   assert.ok(!page.calls.some(name => /overview|pages|flow\//.test(name)), page.calls.join(' '));
   const again = () => page.evaluate(() => document.dispatchEvent(new Event('visibilitychange')));
   page.state.collecting = {...signals, signals: 1300}; await again();
@@ -124,7 +139,9 @@ async function main() {
   // The 24 hours end: the app opens by itself.
   page.state.sites = [row({stage: 'first', last_event_at: from(0)})]; page.state.collecting = {collecting: false, now: from(0)}; await again();
   await page.locator('.co').waitFor({state: 'detached'});
-  await page.getByRole('link', {name: 'Fluxos'}).waitFor();
+  await page.locator('.cadu-solution-sidebar__nav a[href]', {hasText: 'Fluxos'}).waitFor();
+  assert.deepEqual(await places(page), before24h, 'nada muda de lugar ao abrir');
+  assert.equal(await page.locator('.cadu-solution-sidebar__nav a.is-locked').count(), 0);
   await page.getByText('Primeiras visitas chegando').waitFor();
   await page.close();
 
@@ -156,7 +173,68 @@ async function main() {
   await phone.getByRole('timer').waitFor();
   assert.ok(await phone.evaluate(() => document.documentElement.scrollWidth <= innerWidth), 'cabe no celular');
   await shot(phone, 'inicio-24h-celular');
+  await phone.getByRole('button', {name: 'Expandir navegação'}).or(phone.getByRole('button', {name: 'Recolher navegação'})).click();
+  await locked(phone);
+  assert.ok(await phone.evaluate(() => document.querySelector('.cadu-solution-sidebar__nav section:last-child').getBoundingClientRect().bottom <= document.querySelector('.cadu-solution-sidebar__footer').getBoundingClientRect().top), 'o rodapé não cobre o menu');
+  await shot(phone, 'menu-24h-celular');
   await phone.close();
+
+  const rail = await open('overview?customer=7', {sites: [collecting], width: 1000});
+  await rail.getByRole('timer').waitFor();
+  assert.equal(await rail.locator('.is-collapsed .cadu-solution-sidebar__nav a.is-locked').count(), 10);
+  await rail.locator('.cadu-solution-sidebar__nav a[aria-label="Fluxos"]').hover();
+  assert.equal(await rail.getByRole('tooltip').innerText(), 'Fluxos');
+  await shot(rail, 'menu-24h-recolhido');
+  await rail.close();
+
+  // With media data only the site's own areas wait.
+  const media = await open('overview?customer=7', {sites: [collecting], extra: {accounts: [{id: 1, customer_id: 7, name: 'Conta', platform: 'meta'}]}});
+  await media.getByRole('timer').waitFor();
+  await locked(media, ['Visão geral', 'Alertas', 'Sites e domínios', 'Resultados', 'Relatórios', 'Fontes de dados', 'Clientes e contas', 'Conta']);
+  await media.close();
+
+  // What is known, as it really is: a missing file, a reading that failed, one still going on, and a site with no reading at all.
+  const known = async change => {
+    const other = await open('overview?customer=7', {sites: [collecting]}); other.state.collecting = {...signals, ...change};
+    await other.reload();
+    const card = other.getByRole('region', {name: 'O que já sabemos do site'}); await card.waitFor();
+    const text = (await card.innerText()).replace(/\s+/g, ' '); await other.close(); return text;
+  };
+  const {items} = signals.reading;
+  const complete = await known({});
+  for (const text of ['Sitemap 60 páginas', 'Encontrado, com 120 links', 'Aviso de cookies Não encontrado', 'Páginas visitadas 14', 'Direto 25, Busca 17', 'Computador 30, Celular 13']) assert.ok(complete.includes(text), `${text} em ${complete}`);
+  assert.ok(!complete.includes('%'), 'só contagens');
+  const without = await known({reading: {state: 'done', read_at: from(-6), items: {...items, sitemap: {status: 'absent'}, llms: {status: 'unverified'}}}});
+  assert.ok(without.includes('Sitemap Não encontrado') && without.includes('llms.txt Não verificado'), without);
+  const failed = await known({reading: {state: 'failed', read_at: null, items: null}});
+  assert.ok(failed.includes('Não foi possível ler o sitemap') && !failed.includes('Não encontrado') && failed.includes('Páginas visitadas 14'), failed);
+  assert.ok((await known({reading: {state: 'reading', read_at: null, items: null}})).includes('Lendo sitemap'));
+  const old = await known({reading: {state: 'none', read_at: null, items: null}, learned: {...signals.learned, pages: 0, visits: 0, origins: [], devices: []}});
+  assert.ok(!old.includes('Na leitura do site') && old.includes('Visitas Ainda não apareceu'), old);
+
+  // Symmetry: the 12th label under its bar, each stretch under its six bars, and labels, numbers and notes on shared lines.
+  for (const width of [1440, 768, 375]) {
+    const even = await open('overview?customer=7', {sites: [collecting], width});
+    await even.getByRole('timer').waitFor();
+    await even.waitForTimeout(400);
+    const at = await even.evaluate(() => {
+      const box = selector => [...document.querySelectorAll(selector)].map(node => node.getBoundingClientRect()), middle = item => (item.left + item.right) / 2;
+      return {bars: box('.co-hours i').map(item => [item.left, middle(item)]), axis: box('.co-axis span').map(middle), periods: box('.co-periods li').map(item => item.left),
+        pair: ['span', 'strong', 'small'].map(tag => box(`.co-pair > div > ${tag}`).map(item => item.top)), left: box('.co-pair > div:last-child > *').map(item => item.left),
+        kinds: box('.co dl dd').map(item => item.top), wide: document.documentElement.scrollWidth > innerWidth};
+    });
+    const near = (one, two, what) => assert.ok(Math.abs(one - two) <= 1, `${width}: ${what} ${one} ${two}`);
+    near(at.axis[1], at.bars[11][1], '12ª');
+    at.pair.forEach((tops, index) => near(tops[0], tops[1], `linha ${index}`));
+    at.left.forEach(left => near(left, at.left[0], 'coluna dos sinais'));
+    if (width > 760) {at.periods.forEach((left, index) => near(left, at.bars[index * 6][0], 'período')); at.kinds.forEach(top => near(top, at.kinds[0], 'totais'));}
+    else {near(at.kinds[0], at.kinds[1], 'totais'); near(at.kinds[2], at.kinds[3], 'totais');}
+    assert.ok(!at.wide, `${width}: sem rolagem lateral`);
+    assert.deepEqual(await even.locator('.co-periods strong').allInnerTexts(), ['Em andamento', 'A seguir', 'A seguir', 'A seguir']);
+    assert.ok((await even.locator('.co-periods li').first().innerText()).includes('Conhecemos 14 páginas, 2 origens e 2 aparelhos.'));
+    if (process.env.SCREENSHOT_DIR) await even.screenshot({path: path.join(process.env.SCREENSHOT_DIR, `aprendizado-${width}.png`), fullPage: true});
+    await even.close();
+  }
 
   // Another site already open: only the new one's own screens wait.
   const both = await open(`journey?customer=7&scope_site=${SITE}`, {sites: [collecting, row({id: `${SITE.slice(0, -1)}2`, allowed_host: 'outro.com.br', stage: null, last_event_at: from(0)})]});

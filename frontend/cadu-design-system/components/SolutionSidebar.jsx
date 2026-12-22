@@ -47,7 +47,8 @@ export function SolutionSidebar({solution, icon, accent, groups = [], active, st
     <nav className="cadu-solution-sidebar__nav" aria-label={`Seções do ${solution}`}>
       {groups.map(group => <section className="cadu-solution-sidebar__group" key={group.label}>
         {group.label && <span className="cadu-solution-sidebar__group-label">{group.label}</span>}
-        {group.items.map(item => <a key={item.id} href={item.href} className={active === item.id ? 'is-active' : ''} aria-current={active === item.id ? 'page' : undefined} aria-label={collapsed ? [item.label, item.badge?.label].filter(Boolean).join(', ') : undefined} data-label={item.label}
+        {group.items.map(item => item.locked ? <a key={item.id} className="is-locked" role="link" aria-disabled="true" aria-label={collapsed ? item.label : undefined} data-label={item.label}
+          onMouseEnter={showTooltip} onMouseLeave={hideTooltip}><Icon name={item.icon || 'file'} size={17}/><span>{item.label}</span></a> : <a key={item.id} href={item.href} className={active === item.id ? 'is-active' : ''} aria-current={active === item.id ? 'page' : undefined} aria-label={collapsed ? [item.label, item.badge?.label].filter(Boolean).join(', ') : undefined} data-label={item.label}
           onMouseEnter={showTooltip} onFocus={showTooltip} onMouseLeave={hideTooltip} onBlur={hideTooltip}
           onClick={event => {hideTooltip(); if (event.detail) event.currentTarget.blur(); setMobileOpen(false); onNavigate?.(event, item.href);}}><Icon name={item.icon || 'file'} size={17}/><span>{item.label}</span>{item.badge && <em className={`cadu-solution-sidebar__badge is-${item.badge.tone}`} title={item.badge.label}>{item.badge.count}</em>}</a>)}
       </section>)}

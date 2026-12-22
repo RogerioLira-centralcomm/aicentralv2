@@ -107,3 +107,7 @@
 .cadu-solution-sidebar__badge.is-danger{background:#d92d20;color:#fff}
 .cadu-solution-sidebar__badge.is-neutral{background:#eaecf0;color:#344054}
 .cadu-solution-sidebar.is-collapsed .cadu-solution-sidebar__badge{position:absolute;top:0;right:0;min-width:15px;padding:0 3px;font-size:9px;line-height:15px}
+
+/* An item that has not opened yet: already in its place, light grey, with no link. Wins over each product's own states. */
+.cadu-solution-sidebar__group a.is-locked{background:transparent!important;color:#b3b9c4!important;cursor:default;transition:none}
+.cadu-solution-sidebar__group a.is-locked svg{color:#cbd0d8!important}

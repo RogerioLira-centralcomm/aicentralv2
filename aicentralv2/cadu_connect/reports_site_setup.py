@@ -14,7 +14,7 @@ from time import monotonic
 from urllib.parse import urljoin, urlparse
 
 import urllib3
-from flask import abort, current_app, jsonify, request, session
+from flask import abort, current_app, has_request_context, jsonify, request, session
 from itsdangerous import BadData, URLSafeTimedSerializer
 from werkzeug.exceptions import BadRequest
 
@@ -37,6 +37,7 @@ READ_SECONDS = 12
 SITEMAP_LIMIT = 5000
 READING_TOKEN_SECONDS = 3600
 REMINDER_AFTER = timedelta(days=3)
+OPENED_LATEST = timedelta(days=7)   # a panel that opened long ago is no news
 MAX_EMAIL_FAILURES = 3
 EMAIL = re.compile(r'^[^@\s,;<>]{1,64}@[^@\s,;<>]{1,185}\.[^@\s,;<>.]{2,}$')
 OBJECTIVES = {'leads': 'Leads', 'sales': 'Vendas', 'whatsapp': 'WhatsApp', 'enrollment': 'Inscrições', 'content': 'Conteúdo'}
@@ -386,8 +387,8 @@ def update_setup(client_id, site_id, payload):
     if 'objective' not in values:
         abort(400, description='Escolha o objetivo do site.')
     _rows('''INSERT INTO cadu_reports_site_setup (site_id,client_id,created_by,description,objective,installer_email,
-            installing_email_at,active_email_at,reminder_email_at,first_event_at)
-        SELECT s.id,%s,%s,%s,%s,%s,NOW(),NOW(),NOW(),
+            installing_email_at,active_email_at,reminder_email_at,opened_email_at,first_event_at)
+        SELECT s.id,%s,%s,%s,%s,%s,NOW(),NOW(),NOW(),NOW(),
             CASE WHEN EXISTS (SELECT 1 FROM cadu_reports_supertag_events e WHERE e.site_id=s.id) THEN s.created_at END
         FROM cadu_reports_supertag_sites s WHERE s.id=%s''',
           (client_id, session.get('user_id'), values.get('description', ''), values['objective'], values.get('installer_email'), str(site_id)))
@@ -523,35 +524,47 @@ def reading_summary(reading):
     return lines
 
 
-SUBJECTS = {'installing': 'Instale a Super Tag em {host}', 'active': '{host} já está recebendo visitas', 'reminder': 'A Super Tag de {host} ainda não recebeu visitas'}
+SUBJECTS = {'installing': 'Instale a Super Tag em {host}', 'active': 'Super Tag conectada em {host}', 'opened': 'O painel de {host} está liberado',
+            'reminder': 'A Super Tag de {host} ainda não recebeu visitas'}
+CTA = {'active': 'Acompanhar a coleta', 'opened': 'Abrir o painel'}
+
+
+def _send(**message):
+    """The global connector, also from the worker: the app's templates read the session, which only exists in a request."""
+    from ..services.cadu_email_connector import send_cadu_event
+    if has_request_context():
+        return send_cadu_event(**message)
+    with current_app.test_request_context('/'):
+        return send_cadu_event(**message)
 
 
 def send_setup_email(kind, site_id):
     """(sent, failed) addresses. The installer may have no account, so their copy never links to the app."""
-    from ..services.cadu_email_connector import send_cadu_event
+    from ..services.brevo_service import product_email_brand
     site = _site_for_email(site_id)
     if not site:
         return [], []
     base, sent, failed = _public_base(), [], []
     creator, installer = site['creator_email'], site['installer_email']
     people = [(creator, site['creator_name'] or 'Equipe', False)] if creator else []
-    if kind != 'active' and installer and installer != (creator or '').lower():
+    connected = kind in CTA
+    if not connected and installer and installer != (creator or '').lower():
         people.append((installer, 'Equipe', True))
     # The screens open on the last client used in the browser: without this one, the link could show another client's site.
     customer = f"&customer={site['customer_id']}" if site['customer_id'] else ''
-    path = f"/connect/app/{'overview' if kind == 'active' else 'supertag'}?scope_site={site['id']}{customer}"
+    path = f"/connect/app/{'overview' if connected else 'supertag'}?scope_site={site['id']}{customer}"
     for address, name, external in people:
         result = {}
         try:
-            result = send_cadu_event(
-                product='connect', event={'installing': 'connect.site_installing', 'active': 'connect.site_active', 'reminder': 'connect.site_reminder'}[kind],
+            result = _send(
+                product='connect', event=f'connect.site_{kind}',
                 template='site-em-instalacao.html', recipient=address, recipient_name=name, client_id=site['client_id'],
                 subject=SUBJECTS[kind].format(host=site['allowed_host']),
-                params={'KIND': kind, 'EXTERNAL': external, 'SITE_NAME': site['label'], 'HOST': site['allowed_host'],
+                params={'BRAND': {**product_email_brand('connect'), 'name': 'Super Tag'}, 'KIND': kind, 'EXTERNAL': external, 'SITE_NAME': site['label'], 'HOST': site['allowed_host'],
                         'REQUESTED_BY': site['creator_name'] or 'A equipe', 'OBJECTIVE': OBJECTIVES[site['objective']],
                         'SUMMARY': reading_summary(site['reading']) if kind == 'installing' else [],
-                        'SNIPPET': '' if kind == 'active' else supertag._supertag_snippet(site, base), 'SNIPPET_GTM': '' if kind == 'active' else supertag._supertag_gtm_snippet(site, base),
-                        'CTA_LABEL': '' if external or not base else 'Acompanhar a coleta' if kind == 'active' else 'Acompanhar a instalação',
+                        'SNIPPET': '' if connected else supertag._supertag_snippet(site, base), 'SNIPPET_GTM': '' if connected else supertag._supertag_gtm_snippet(site, base),
+                        'CTA_LABEL': '' if external or not base else CTA.get(kind, 'Acompanhar a instalação'),
                         'CTA_URL': '' if external or not base else f'{base}{path}'})
         except Exception:
             current_app.logger.exception('E-mail %s do site %s falhou', kind, site_id)
@@ -560,17 +573,22 @@ def send_setup_email(kind, site_id):
 
 
 def _deliver(kind, site_id):
-    """Sends an e-mail already claimed in the database. A total failure gives the claim back, up to MAX_EMAIL_FAILURES."""
+    """Sends an e-mail already claimed in the database. A total failure gives the claim back, up to MAX_EMAIL_FAILURES
+    in a row; the count then starts over, so one e-mail's failures are not charged to the next."""
     sent, failed = send_setup_email(kind, site_id)
-    if not sent:
-        _rows(f'''UPDATE cadu_reports_site_setup SET email_failures=email_failures+1,updated_at=NOW(),
-            {kind}_email_at=CASE WHEN email_failures+1<%s THEN NULL ELSE {kind}_email_at END WHERE site_id=%s''', (MAX_EMAIL_FAILURES, str(site_id)))
+    if sent:
+        _rows('UPDATE cadu_reports_site_setup SET email_failures=0 WHERE site_id=%s AND email_failures>0', (str(site_id),))
+        get_db().commit()
+    else:
+        _rows(f'''UPDATE cadu_reports_site_setup SET email_failures=CASE WHEN email_failures+1<%s THEN email_failures+1 ELSE 0 END,updated_at=NOW(),
+            {kind}_email_at=CASE WHEN email_failures+1<%s THEN NULL ELSE {kind}_email_at END WHERE site_id=%s''', (MAX_EMAIL_FAILURES, MAX_EMAIL_FAILURES, str(site_id)))
         get_db().commit()
     return sent, failed
 
 
 def process_setups():
-    """Worker step: tells who registered the site that the first visit arrived, or reminds once when nothing came in 3 days.
+    """Worker step: tells who registered the site that the tag is connected and, 24 hours later, that the panel is open; or
+    reminds once when nothing came in 3 days.
     The claim is committed before sending, so two workers (or a crash) never send the same e-mail twice."""
     if not setup_ready():
         return 0
@@ -578,16 +596,22 @@ def process_setups():
         FROM (SELECT w.site_id,(SELECT MIN(occurred_at) FROM cadu_reports_supertag_events v WHERE v.site_id=w.site_id AND v.expires_at>NOW()) AS at
               FROM cadu_reports_site_setup w WHERE w.first_event_at IS NULL) e
         WHERE p.site_id=e.site_id AND e.at IS NOT NULL''')
+    from .reports_site_collecting import WAIT
+    now = datetime.now(timezone.utc)
+    # After a long stop of the worker only the news that still holds goes out: "open", never "connected, wait 24 hours".
     active = _rows('''UPDATE cadu_reports_site_setup p SET active_email_at=NOW(),updated_at=NOW() FROM cadu_reports_supertag_sites s
-        WHERE s.id=p.site_id AND s.enabled=TRUE AND s.revoked_at IS NULL AND p.first_event_at IS NOT NULL AND p.active_email_at IS NULL RETURNING p.site_id''')
+        WHERE s.id=p.site_id AND s.enabled=TRUE AND s.revoked_at IS NULL AND p.first_event_at>%s AND p.active_email_at IS NULL RETURNING p.site_id''', (now - WAIT,))
+    opened = _rows('''UPDATE cadu_reports_site_setup p SET opened_email_at=NOW(),active_email_at=COALESCE(p.active_email_at,NOW()),updated_at=NOW()
+        FROM cadu_reports_supertag_sites s WHERE s.id=p.site_id AND s.enabled=TRUE AND s.revoked_at IS NULL
+            AND p.first_event_at<=%s AND p.first_event_at>%s AND p.opened_email_at IS NULL RETURNING p.site_id''', (now - WAIT, now - WAIT - OPENED_LATEST))
     late = _rows('''UPDATE cadu_reports_site_setup p SET reminder_email_at=NOW(),updated_at=NOW() FROM cadu_reports_supertag_sites s
         WHERE s.id=p.site_id AND s.enabled=TRUE AND s.revoked_at IS NULL AND p.first_event_at IS NULL AND p.reminder_email_at IS NULL
-            AND p.created_at<%s RETURNING p.site_id''', (datetime.now(timezone.utc) - REMINDER_AFTER,))
+            AND p.created_at<%s RETURNING p.site_id''', (now - REMINDER_AFTER,))
     get_db().commit()
-    for kind, rows in (('active', active), ('reminder', late)):
+    for kind, rows in (('active', active), ('opened', opened), ('reminder', late)):
         for row in rows:
             _deliver(kind, row['site_id'])
-    return len(active) + len(late)
+    return len(active) + len(opened) + len(late)
 
 
 # ------------------------------------------------------------------------------------------------------------- routes

@@ -228,16 +228,17 @@ def test_look_for_tag(html, containers, expected):
 
 # ---- template
 
-@pytest.mark.parametrize('kind,external', [('installing', False), ('installing', True), ('reminder', True), ('active', False)])
+@pytest.mark.parametrize('kind,external', [('installing', False), ('installing', True), ('reminder', True), ('active', False), ('opened', False)])
 def test_email_template(kind, external):
     app = Flask(__name__, template_folder=str(ROOT / 'aicentralv2' / 'templates'))
     with app.test_request_context():
         html = render_template('emails/externos/site-em-instalacao.html', kind=kind, external=external, site_name='<b>Sol</b>', host='sol.com',
             requested_by='Ana', objective='Leads', summary=[{'label': 'Sitemap', 'value': '2 páginas'}] if kind == 'installing' else [],
-            snippet='<script src="a"></script>', snippet_gtm='<script>b</script>', brand={'icon_url': 'i', 'name': 'Reports', 'accent': '#111'},
+            snippet='<script src="a"></script>', snippet_gtm='<script>b</script>', brand={'icon_url': 'i', 'name': 'Super Tag', 'accent': '#111'},
             cta_label='' if external else 'Ver', cta_url='' if external else 'https://r/x')
     assert '<b>Sol</b>' not in html and '&lt;b&gt;Sol' in html
-    assert ('&lt;script src=' in html) == (kind != 'active') and '<script' not in html
+    assert ('&lt;script src=' in html) == (kind not in ('active', 'opened')) and '<script' not in html
+    assert 'Super Tag' in html and 'Reports' not in html
     assert ('https://r/x' in html) == (not external)
 
 
@@ -251,6 +252,9 @@ CREATE TABLE cadu_reports_supertag_sessions (site_id UUID, session_id UUID, last
 CREATE TABLE cadu_reports_customers (id BIGINT, client_id BIGINT, status TEXT);
 CREATE TABLE tbl_contato_cliente (id_contato_cliente BIGINT, email TEXT, nome_completo TEXT, status BOOLEAN);
 INSERT INTO tbl_contato_cliente VALUES (5,'ana@sol.com','Ana',TRUE);'''
+
+
+OPENED = 'add_reports_site_setup_opened_email.sql'
 
 
 class Uncommitted:
@@ -277,7 +281,7 @@ def db():
     conn.execute(f'CREATE SCHEMA {schema}')
     conn.execute(f'SET search_path TO {schema}')
     conn.execute(STUB)
-    for name in ('create_reports_site_monitor.sql', 'create_reports_site_setup.sql', 'create_reports_site_setup.sql'):
+    for name in ('create_reports_site_monitor.sql', 'create_reports_site_setup.sql', 'create_reports_site_setup.sql', OPENED, OPENED):
         conn.execute((ROOT / 'migrations' / name).read_text())
     fake = Uncommitted(conn)
     try:
@@ -457,6 +461,88 @@ def test_worker_gives_up_after_three_failures(db, client):
     db.execute("INSERT INTO cadu_reports_supertag_events (site_id,occurred_at) VALUES (%s,NOW())", (site,))
     with client.app.app_context(), mock.patch.object(connector, 'send_cadu_event', return_value={'success': False}):
         assert [setup.process_setups() for _ in range(4)] == [1, 1, 1, 0]
+
+
+def visit(db, site, ago='0 hours'):
+    db.execute("INSERT INTO cadu_reports_supertag_events (site_id,occurred_at) VALUES (%s,NOW()-%s::interval)", (site, ago))
+
+
+def later(db, hours):
+    db.execute("UPDATE cadu_reports_site_setup SET first_event_at=first_event_at-%s*INTERVAL '1 hour'", (hours,))
+
+
+def test_connected_then_opened_once_each_even_when_the_tag_reconnects(db, client):
+    site = post(client, body={**FORM, 'customer_id': 9}).get_json()['site']['id']
+    visit(db, site)
+    with client.app.app_context(), mock.patch.object(connector, 'send_cadu_event', return_value={'success': True}) as send:
+        assert [setup.process_setups() for _ in range(2)] == [1, 0]
+        later(db, 23.9)
+        assert setup.process_setups() == 0
+        later(db, 0.2)
+        assert [setup.process_setups() for _ in range(2)] == [1, 0]
+        db.execute('UPDATE cadu_reports_supertag_sites SET enabled=FALSE')
+        db.execute('UPDATE cadu_reports_supertag_sites SET enabled=TRUE')
+        db.execute('DELETE FROM cadu_reports_supertag_events')
+        visit(db, site)
+        assert setup.process_setups() == 0
+    calls = [call.kwargs for call in send.call_args_list]
+    assert [(call['event'], call['recipient'], call['subject']) for call in calls] == [
+        ('connect.site_active', 'ana@sol.com', 'Super Tag conectada em sol.com'), ('connect.site_opened', 'ana@sol.com', 'O painel de sol.com está liberado')]
+    assert calls[1]['params']['CTA_URL'].startswith(f'https://r.test/connect/app/overview?scope_site={site}')
+    assert {call['params']['BRAND']['name'] for call in calls} == {'Super Tag'}
+
+
+def test_opened_email_is_tried_again_and_does_not_pay_for_earlier_failures(db, client):
+    site = post(client, body=FORM).get_json()['site']['id']
+    visit(db, site)
+    with client.app.app_context(), mock.patch.object(connector, 'send_cadu_event', return_value={'success': False}) as send:
+        assert [setup.process_setups() for _ in range(4)] == [1, 1, 1, 0]
+        later(db, 25)
+        assert setup.process_setups() == 1
+        send.side_effect = RuntimeError('fora do ar')
+        assert setup.process_setups() == 1
+        send.side_effect, send.return_value = None, {'success': True}
+        assert [setup.process_setups() for _ in range(2)] == [1, 0]
+
+
+def test_worker_back_after_a_long_stop_only_says_the_panel_is_open(db, client):
+    recent, ancient = (post(client, body={**FORM, 'allowed_host': host}).get_json()['site']['id'] for host in ('a.com', 'b.com'))
+    visit(db, recent, '30 hours')
+    visit(db, ancient, '20 days')
+    with client.app.app_context(), mock.patch.object(connector, 'send_cadu_event', return_value={'success': True}) as send:
+        assert [setup.process_setups() for _ in range(2)] == [1, 0]
+    assert [(call.kwargs['event'], call.kwargs['params']['HOST']) for call in send.call_args_list] == [('connect.site_opened', 'a.com')]
+
+
+def test_sites_with_signals_before_the_deploy_never_get_the_emails(db, client):
+    connected, unseen, waiting = (post(client, body={**FORM, 'allowed_host': host}).get_json()['site']['id'] for host in ('a.com', 'b.com', 'c.com'))
+    db.execute('ALTER TABLE cadu_reports_site_setup DROP COLUMN opened_email_at')
+    db.execute('UPDATE cadu_reports_site_setup SET first_event_at=NOW() WHERE site_id=%s', (connected,))
+    visit(db, unseen)   # arrived, but the worker had not noted it yet
+    migration = (ROOT / 'migrations' / OPENED).read_text()
+    db.execute(migration)
+    visit(db, waiting)
+    db.execute(migration)   # a second run must not silence whoever connected after the first
+    with client.app.app_context(), mock.patch.object(connector, 'send_cadu_event', return_value={'success': True}) as send:
+        assert setup.process_setups() == 1
+        later(db, 25)
+        assert setup.process_setups() == 1
+    assert [(call.kwargs['event'], call.kwargs['params']['HOST']) for call in send.call_args_list] == [('connect.site_active', 'c.com'), ('connect.site_opened', 'c.com')]
+
+
+def test_worker_renders_the_template_outside_a_request():
+    """The app's context processors read the session: in production the worker failed on every e-mail because of it."""
+    from flask import session
+    from aicentralv2.services.brevo_service import BrevoService
+    app = Flask(__name__, template_folder=str(ROOT / 'aicentralv2' / 'templates'))
+    app.config.update(SECRET_KEY='k', CONNECT_URL='https://r.test')
+    app.context_processor(lambda: {'known': 'user_id' in session})
+    site = {'id': 's1', 'client_id': 7, 'customer_id': None, 'public_id': 'p', 'label': 'Sol', 'allowed_host': 'sol.com', 'objective': 'leads',
+            'reading': None, 'installer_email': None, 'creator_email': 'ana@sol.com', 'creator_name': 'Ana'}
+    with app.app_context(), mock.patch.object(setup, '_site_for_email', return_value=site), mock.patch('aicentralv2.email_service.record_workspace_email_event'), \
+            mock.patch.object(BrevoService, 'enviar_email', return_value={'success': True}) as send:
+        assert setup.send_setup_email('opened', 's1') == (['ana@sol.com'], [])
+    assert 'O painel de sol.com está liberado' in send.call_args.kwargs['html_content']
 
 
 def test_reading_saved_with_the_site(db, client):

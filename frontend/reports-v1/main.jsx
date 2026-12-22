@@ -225,7 +225,7 @@ function App() {
   const groups = start.groups(NAV_GROUPS).map(([label, items]) => ({label, items: items
     .filter(([id]) => id !== 'access' || data?.can_manage_access)
     .map(([id, title, path]) => ({id, label: title, icon: reportIcons[id],
-      href: `${APP_BASE}/${path}${customerSearch()}`, ...(id === 'alerts' && alertBadge ? {badge: alertBadge} : {})}))}));
+      ...(start.locked(id) ? {locked: true} : {href: `${APP_BASE}/${path}${customerSearch()}`, ...(id === 'alerts' && alertBadge ? {badge: alertBadge} : {})})}))}));
   useEffect(() => {
     if (!siteList.body || siteList.loading) return;
     // Old Super Tag links carry the site in the path (/supertag/sites/<id>); the header picker takes it from there.

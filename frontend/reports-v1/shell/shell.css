@@ -419,6 +419,8 @@ div.rs-asset-type{cursor:default}
 .rs-picker__text small{overflow:hidden;color:var(--rs-muted);font-size:12px;text-overflow:ellipsis;white-space:nowrap}
 .rs-picker__empty{padding:10px 8px;color:var(--rs-muted);font-size:13px}
 @media (max-width:640px){.rs-context .rs-picker__trigger{width:100%;max-width:none}}
+/* The whole open menu scrolls on a phone: the list keeps its height, so the footer comes after it and never over it. */
+@media(max-width:760px){.reports-shell>.cadu-solution-sidebar.is-mobile-open .cadu-solution-sidebar__nav{flex:1 0 auto}}
 /* Client chooser in the sidebar, below the product logo. */
 .rs-sidebar-client{display:grid;grid-template-columns:minmax(0,1fr);gap:6px;min-width:0}
 .rs-sidebar-client>.rs-picker__trigger{min-width:0}

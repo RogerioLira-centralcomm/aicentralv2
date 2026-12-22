@@ -5,6 +5,7 @@ import {flowBaseSummary} from './flowBaseSummary.js';
 import {ReportsActionButton} from './ReportsActionButton.jsx';
 import {ReportsNativeSelect} from './ReportsNativeSelect.jsx';
 import {reportUrl} from './reportsCommon.jsx';
+import {PlatformConversions, SiteConversions} from './hubs/journey/SiteConversions.jsx';
 import {friendlyAgo} from './friendlyDates.js';
 import {customerParam} from './shell/customerScope.js';
 import {useReportsContext} from './shell/context.js';
@@ -40,33 +41,24 @@ function Overview({base, site, onOpen}) {
         </li>)}
       </ol>
     </Section>
-    <div className="flow-home-pair">
-      <Section title="De onde vêm" description="Origem de cada visita e quanto ela converte">
-        <DataTable label="Origens do fluxo base" rows={data.origins} rowKey={row => row.id} initialSort={{key: 'sessions', dir: 'desc'}} columns={[
-          {key: 'title', label: 'Origem', render: row => <span className="flow-home-origin"><OriginIcon platform={row.platform}/>{row.title}</span>},
-          {key: 'sessions', label: 'Visitas', numeric: true, render: row => n(row.sessions)},
-          {key: 'share', label: 'Participação', sort: row => row.share, render: row => <Bar value={row.share}/>},
-          {key: 'converted', label: 'Converteram', numeric: true, render: row => n(row.converted)},
-          {key: 'rate', label: 'Taxa', numeric: true, render: row => pct(row.rate)},
-        ]}/>
-      </Section>
-      <Section title="O que conta como conversão" description="Visitas que fizeram cada ação e a origem que mais trouxe"
-        action={<AppLink className="rs-link" href={reportUrl('journey/conversions', {customer: customerParam(), scope_site: site})}>Conversões<ArrowRight size={14} aria-hidden="true"/></AppLink>}>
-        <DataTable label="Conversões do fluxo base" rows={data.signals} rowKey={row => row.id} initialSort={{key: 'sessions', dir: 'desc'}}
-          empty={<p className="rs-muted">Nenhuma visita converteu neste período.</p>} columns={[
-            {key: 'title', label: 'Conversão'},
-            {key: 'sessions', label: 'Visitas', numeric: true, render: row => n(row.sessions)},
-            {key: 'share', label: 'Do total', numeric: true, render: row => pct(row.share)},
-            {key: 'top', label: 'Origem principal', sort: row => row.top?.label || '', render: row => row.top ? <span className="flow-home-origin"><OriginIcon platform={row.top.platform}/>{row.top.label}<small>{n(row.top.sessions)}</small></span> : '—'},
-          ]}/>
-      </Section>
-    </div>
+    <SiteConversions base={base} data={data} site={site}/>
+    {base.daily?.length > 0 && <PlatformConversions site={site} start={base.daily[0].day} end={base.daily.at(-1).day} origins={data.origins}/>}
+    <Section className="flow-home-origins" title="De onde vêm" description="% das conversões: parte da origem no total. Taxa: quanto das visitas dela converteu.">
+      <DataTable label="Origens do fluxo base" rows={data.origins} rowKey={row => row.id} initialSort={{key: 'sessions', dir: 'desc'}} columns={[
+        {key: 'title', label: 'Origem', render: row => <span className="flow-home-origin"><OriginIcon platform={row.platform}/>{row.title}</span>},
+        {key: 'sessions', label: 'Visitas', numeric: true, render: row => n(row.sessions)},
+        {key: 'share', label: 'Participação', numeric: true, sort: row => row.share, render: row => <Bar value={row.share}/>},
+        {key: 'converted', label: 'Converteram', numeric: true, render: row => n(row.converted)},
+        {key: 'convertedShare', label: '% das conversões', numeric: true, sort: row => row.convertedShare, render: row => <Bar value={row.convertedShare} tone="is-good"/>},
+        {key: 'rate', label: 'Taxa', numeric: true, sort: row => row.rate, render: row => <Bar value={row.rate}/>},
+      ]}/>
+    </Section>
     <Section title="Por onde entram" description="1ª página da visita: quantas terminam ali e quantas acabam convertendo">
       <DataTable label="Páginas de entrada do fluxo base" rows={data.entries} rowKey={row => row.id} initialSort={{key: 'sessions', dir: 'desc'}} columns={[
         {key: 'title', label: 'Página', render: row => <><strong>{row.type === 'page' ? <AppLink className="flow-home-page" href={page(row)}>{row.title}</AppLink> : row.title}</strong>
           <small className="rs-cell-sub">{row.type === 'page' ? row.path : row.type === 'section' ? `${n(row.page_count)} páginas` : 'as que somam menos visitas'}</small></>},
         {key: 'sessions', label: 'Entradas', numeric: true, render: row => n(row.sessions)},
-        {key: 'share', label: 'Participação', sort: row => row.share, render: row => <Bar value={row.share}/>},
+        {key: 'share', label: 'Participação', numeric: true, sort: row => row.share, render: row => <Bar value={row.share}/>},
         {key: 'exitRate', label: 'Saíram sem ver outra', numeric: true, render: row => pct(row.exitRate)},
         {key: 'converted', label: 'Converteram', numeric: true, render: row => n(row.converted)},
         {key: 'rate', label: 'Taxa', numeric: true, render: row => pct(row.rate)},

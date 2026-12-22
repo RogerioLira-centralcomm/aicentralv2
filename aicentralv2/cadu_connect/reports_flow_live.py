@@ -11,8 +11,8 @@ def _event_origin(event):
         return f"utm:{str(event['utm_source']).lower()}|{str(event.get('utm_campaign') or '').lower()}"
     click = str(event.get('click_id') or '').strip()
     if click:
-        # Mirrors click_origin_sql: fbclid values start with "Iw"; gclid, gbraid and wbraid do not.
-        return 'click:meta' if click.startswith('Iw') else 'click:google'
+        # Mirrors click_origin_sql: fbclid values start with "Iw" (Facebook) or "PA" (Instagram); gclid, gbraid and wbraid do not.
+        return 'click:meta' if click.startswith(('Iw', 'PA')) else 'click:google'
     if event.get('referrer_host'):
         return f"ref:{str(event['referrer_host']).lower()}"
     return None

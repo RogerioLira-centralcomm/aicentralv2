@@ -248,6 +248,8 @@ from .reports_flow_share import register as register_flow_share
 register_flow_share(bp)
 from .reports_flow_base import register as register_flow_base
 register_flow_base(bp)
+from .reports_platform_conversions import register as register_platform_conversions
+register_platform_conversions(bp)
 from .reports_flow_base_share import register as register_flow_base_share
 register_flow_base_share(bp)
 

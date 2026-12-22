@@ -1,7 +1,7 @@
 """Site base flow: every visit counted once, pages that make 80% per column, returning visitors and converting origins."""
 from datetime import datetime, timedelta, timezone
 
-from aicentralv2.cadu_connect.reports_flow_base import build_base, is_robot, visit
+from aicentralv2.cadu_connect.reports_flow_base import build_base, conversions_by_day, is_robot, visit
 
 
 def _visit(platform, pages, returning=False, signals=()):
@@ -64,10 +64,11 @@ def test_the_sites_own_name_is_not_a_page_title():
 
 def test_visit_reads_origin_signals_and_folds_repeated_pages():
     row = {'utm_source': 'google', 'utm_campaign': 'x', 'paths': ['/a/', '/a', '/b?x=1'], 'titles': ['A', 'A', 'B'],
-           'returning': True, 'signals': ['whatsapp_click', 'heartbeat'], 'exits': ['inscricao.example.com', 'instagram.com']}
+           'returning': True, 'actions': [{'event_kind': 'whatsapp_click', 'path': '/a', 'at': 20}, {'event_kind': 'outbound_click', 'path': '/a', 'link_host': 'inscricao.example.com', 'at': 10},
+                       {'event_kind': 'outbound_click', 'path': '/a', 'link_host': 'instagram.com', 'at': 5}]}
     item = visit(row, 'example.com')
     assert [page for page, _ in item['pages']] == ['/a', '/b'] and item['returning'] is True
-    assert 'whatsapp' in item['signals']
+    assert item['signals'] == {'whatsapp', 'signup'}
 
 
 def test_robots_and_the_admin_area_stay_out():
@@ -76,3 +77,48 @@ def test_robots_and_the_admin_area_stay_out():
     assert is_robot({'paths': ['/wp-admin/x'], 'human': True})
     assert is_robot({'paths': ['/a', '/b', '/c'], 'human': False, 'started': now - timedelta(minutes=2), 'ended': now})
     assert not is_robot({'paths': ['/a'], 'human': False, 'started': now, 'ended': now})
+
+
+def _row(**fields):
+    return {'paths': ['/a'], 'titles': ['A'], 'started': datetime(2026, 1, 10, 12, tzinfo=timezone.utc), **fields}
+
+
+def _action(kind, path='/contato', **fields):
+    return {'event_kind': kind, 'path': path, 'at': datetime(2026, 1, 10, 12, 5, tzinfo=timezone.utc).timestamp(), **fields}
+
+
+def test_a_form_and_its_thank_you_page_are_one_conversion():
+    item = visit(_row(actions=[_action('form_submit'), _action('conversion', '/obrigado')]), 'example.com')
+    base = build_base([item])
+    assert item['signals'] == {'form'} and base['totals']['converted'] == 1
+    assert [(node['title'], node['sessions']) for node in base['nodes'] if node['column'] == 'signal'] == [('Enviou formulário', 1)]
+
+
+def test_login_jobs_and_social_exits_are_not_conversions():
+    actions = [_action('form_submit', '/login'), _action('form_submit', '/trabalhe-conosco'), _action('outbound_click', '/', link_host='instagram.com')]
+    assert visit(_row(actions=actions), 'example.com')['signals'] == set()
+
+
+def test_origins_are_read_from_the_whole_domain_and_paid_media_needs_a_paid_link():
+    origin = lambda **fields: visit(_row(**fields), 'www.example.com')['platform']
+    assert origin(referrer_host='connect.themediatrust.com') == 'referral'      # contains "t.co"
+    assert origin(referrer_host='www.carfax.com') == 'referral'                 # contains "x.com"
+    assert origin(referrer_host='t.co') == 'social' and origin(referrer_host='com.linkedin.android') == 'social'
+    assert origin(referrer_host='com.google.android.googlequicksearchbox') == 'organic'
+    assert origin(referrer_host='example.com') == 'unknown'                     # the site itself is not where it came from
+    assert origin(utm_source='ig', utm_medium='paid') == 'meta' and origin(utm_source='facebook') == 'meta'
+    assert origin(utm_source='{site_source_name}', utm_medium='paid_social') == 'meta'      # Meta's macro the ad did not fill in
+    assert origin(utm_source='instagram', utm_medium='bio') == 'social' and origin(utm_source='linkedin', utm_medium='social') == 'social'
+    assert origin(click_id='PAZXh0') == 'meta'                                  # Instagram's fbclid, once read as a gclid
+    assert origin(utm_source='google', utm_medium='cpc') == 'google' and origin(click_id='Cj0abc') == 'google'
+
+
+def test_daily_conversions_add_up_to_the_total_and_keep_empty_days():
+    late = datetime(2026, 1, 11, 2, 30, tzinfo=timezone.utc)      # still January 10 in São Paulo
+    visits = [visit(_row(utm_source='ig', utm_medium='paid', actions=[_action('whatsapp_click', at=late.timestamp()), _action('form_submit', at=late.timestamp() + 9)]), 'example.com'),
+              visit(_row(actions=[_action('whatsapp_click')]), 'example.com'), visit(_row(), 'example.com')]
+    days = conversions_by_day(visits, ['2026-01-09', '2026-01-10', '2026-01-11'])
+    assert [(day['sessions'], day['converted']) for day in days] == [(0, 0), (3, 2), (0, 0)]
+    assert days[1]['types'] == {'form': 1, 'whatsapp': 1}          # one main action per visit
+    assert days[1]['origins'] == {'meta': {'form': 1}, 'direct': {'whatsapp': 1}}
+    assert sum(day['converted'] for day in days) == build_base(visits)['totals']['converted']

@@ -9,6 +9,7 @@ cut from the same visits, but changing them never changes this one.
 Only aggregates leave this module: counts per card and per connection, how many were returning visitors, and which
 origins convert. No visitor, session or path of a person is exposed.
 """
+import re
 import threading
 import time
 from collections import Counter
@@ -19,11 +20,12 @@ from flask import abort, jsonify, request
 
 from ..auth import login_required_api
 from ..db import get_db
-from .reports_flow_generator import exit_role
+from .reports_conversion_panel import TYPE_ORDER, action_type
 from .reports_flow_live import _event_origin
 from .reports_flow_matching import normalize_host
-from .reports_flow_metrics import PLATFORM_LABELS, origin_platform
-from .reports_site_live import HUMAN_SIGNALS, INTERNAL, SIGNALS, SUSPECT_AFTER_SECONDS, SUSPECT_MIN_PAGES, page_key
+from .reports_flow_metrics import PLATFORM_LABELS as ALL_PLATFORMS, origin_platform
+from .reports_journey import _bare_origin_host, _host_origin
+from .reports_site_live import HUMAN_SIGNALS, INTERNAL, SUSPECT_AFTER_SECONDS, SUSPECT_MIN_PAGES, page_key
 from .reports_v1 import _rows, _selection
 
 COVERAGE = 0.8            # pages shown per column: the ones that add up to 80% of the visits reaching it
@@ -35,7 +37,18 @@ MAX_SECTION_CARDS = 3
 DAYS = (7, 30, 90)
 CACHE_SECONDS = 600
 OTHER = 'other'
-SIGNAL_KINDS = {'conversion': 'conversion', 'whatsapp_click': 'whatsapp', 'form_submit': 'form', 'contact_click': 'contact'}
+ACTION_KINDS = ('conversion', 'form_submit', 'whatsapp_click', 'contact_click', 'outbound_click')
+# One name per lead action of the Conversions panel. A form and the thank-you page after it are the same lead.
+SIGNALS = {'form': 'Enviou formulário', 'whatsapp': 'Chamou no WhatsApp', 'signup': 'Foi se inscrever', 'phone': 'Ligou', 'email': 'Mandou e-mail'}
+# 'unknown': the first page we have was opened from the site itself, so where the visit really came from was not recorded.
+PLATFORM_LABELS = {**ALL_PLATFORMS, 'unknown': 'Origem desconhecida'}
+# utm_medium of a post, a profile link or a story: the network brought the visit, but no ad did.
+UNPAID_MEDIUMS = frozenset({'organic', 'organico', 'social', 'social-media', 'social_media', 'bio', 'link_in_bio', 'linkinbio', 'link-in-bio',
+                            'post', 'story', 'stories', 'profile', 'perfil', 'referral'})
+# Meta's own macro for Facebook/Instagram, sent as is when the ad's URL parameter was written with the wrong braces.
+META_MACRO = re.compile(r'^\{+site_source_name\}+$', re.I)
+AD_NETWORKS = ('meta', 'linkedin', 'tiktok')
+ZONE = ZoneInfo('America/Sao_Paulo')
 COLUMNS = [{'key': 'source', 'label': 'Origens'}, {'key': 'p1', 'label': '1ª página'}, {'key': 'p2', 'label': '2ª página'},
            {'key': 'p3', 'label': '3ª página'}, {'key': 'signal', 'label': 'Conversões'}]
 
@@ -72,37 +85,86 @@ def page_title(path, title, generic):
     return name if name and name not in generic else humanize(path)
 
 
-def is_robot(row):
-    """Same reading as Ao vivo: the collector's mark, the site's admin area, or several silent pages."""
+def left_out_reason(row):
+    """Why a session is not a visitor, or '': 'marked' (the collector called it a robot), 'internal' (the site's admin area) or
+    'silent' (several pages and no sign of a person). Same reading as Ao vivo."""
     if row.get('marked'):
-        return True
+        return 'marked'
     paths = row.get('paths') or []
     if any(INTERNAL.search(str(path or '')) for path in paths):
-        return True
+        return 'internal'
     if row.get('human'):
-        return False
+        return ''
     started, ended = row.get('started'), row.get('ended')
     long_enough = started and ended and (ended - started).total_seconds() >= SUSPECT_AFTER_SECONDS
-    return bool(long_enough and len(set(paths)) >= SUSPECT_MIN_PAGES)
+    return 'silent' if long_enough and len(set(paths)) >= SUSPECT_MIN_PAGES else ''
+
+
+def is_robot(row):
+    return bool(left_out_reason(row))
 
 
 def session_signals(row, site_host):
-    found = {SIGNAL_KINDS[kind] for kind in row.get('signals') or [] if kind in SIGNAL_KINDS}
-    if any(exit_role(host, site_host) == 'goal' for host in row.get('exits') or [] if host):
-        found.add('signup')
+    """{lead action: when it first happened} of a session, by the rule of the Conversions panel (login, jobs and the client
+    area are not leads; a form and its thank-you page are one)."""
+    found = {}
+    for action in row.get('actions') or []:
+        outcome = action_type({**action, 'site_host': site_host})
+        if outcome and outcome[0] == 'lead':
+            at = float(action.get('at') or 0)
+            found[outcome[1]] = min(at, found.get(outcome[1], at))
     return found
 
 
+def visit_platform(row, site_host):
+    """The origin of a session. Two readings the event alone cannot give: a referrer that is the site itself says nothing
+    about where the visit came from, and a link in the bio or in a post is the network, not its ads."""
+    origin = _event_origin(row)
+    platform = origin_platform(origin)
+    if str(origin or '').startswith('ref:') and _host_origin(_bare_origin_host(row.get('referrer_host')), _bare_origin_host(site_host)) == 'unknown':
+        return 'unknown'
+    if platform == 'campaign' and META_MACRO.match(str(row.get('utm_source') or '').strip()):
+        platform = 'meta'
+    if platform in AD_NETWORKS and str(row.get('utm_medium') or '').strip().lower() in UNPAID_MEDIUMS:
+        return 'social'
+    return platform
+
+
+def _day(value):
+    return datetime.fromtimestamp(value, ZONE).date().isoformat() if value else None
+
+
 def visit(row, site_host):
-    """One session as the base flow reads it: origin, the first DEPTH distinct pages, returning, signals."""
+    """One session as the base flow reads it: origin, the first DEPTH distinct pages, returning, signals, days."""
     pages, seen = [], set()
     for path, title in zip(row.get('paths') or [], row.get('titles') or []):
         key = page_key(path)
         if key not in seen:
             seen.add(key)
             pages.append((key, title or ''))
-    return {'platform': origin_platform(_event_origin(row)), 'pages': pages, 'returning': bool(row.get('returning')),
-            'signals': session_signals(row, site_host)}
+    signals = session_signals(row, site_host)
+    started = row.get('started')
+    return {'platform': visit_platform(row, site_host), 'pages': pages, 'returning': bool(row.get('returning')),
+            'signals': set(signals), 'day': started.astimezone(ZONE).date().isoformat() if started else None,
+            'converted_day': _day(min(signals.values())) if signals else None}
+
+
+def conversions_by_day(visits, days):
+    """What the charts read. One entry per day, with empty days kept: visits that started and visits that converted, split by
+    the main action (so a day's parts add up to its total) and by origin."""
+    out = {day: {'day': day, 'sessions': 0, 'converted': 0, 'types': {}, 'origins': {}} for day in days}
+    for item in visits:
+        if item.get('day') in out:
+            out[item['day']]['sessions'] += 1
+        entry = out.get(item.get('converted_day'))
+        if not entry:
+            continue
+        kind = next(key for key in TYPE_ORDER if key in item['signals'])
+        entry['converted'] += 1
+        entry['types'][kind] = entry['types'].get(kind, 0) + 1
+        origin = entry['origins'].setdefault(item['platform'], {})
+        origin[kind] = origin.get(kind, 0) + 1
+    return list(out.values())
 
 
 def section_of(path):
@@ -236,6 +298,17 @@ def build_base(visits):
             'edges': sorted(edges.values(), key=lambda item: -item['sessions'])}
 
 
+# What is_robot and visit_platform read of a session, over its events. The Conversions panel selects the same columns, so both
+# screens leave out the same visits and give each one the same origin.
+VISIT_COLUMNS = '''MIN(occurred_at) AS started,MAX(occurred_at) AS ended,
+            (ARRAY_AGG(attribution->>'utm_source' ORDER BY occurred_at,id))[1] AS utm_source,
+            (ARRAY_AGG(attribution->>'utm_medium' ORDER BY occurred_at,id))[1] AS utm_medium,
+            (ARRAY_AGG(attribution->>'utm_campaign' ORDER BY occurred_at,id))[1] AS utm_campaign,
+            (ARRAY_AGG(attribution->>'click_id' ORDER BY occurred_at,id))[1] AS click_id,
+            (ARRAY_AGG(referrer_host ORDER BY occurred_at,id) FILTER (WHERE event_kind='page_view'))[1] AS referrer_host,
+            BOOL_OR(event_kind = ANY(%(human)s)) AS human,
+            BOOL_OR(COALESCE(event_data->>'bot','')<>'') AS marked'''
+
 SESSIONS_SQL = '''WITH ev AS (
         SELECT id,session_id,visitor_id,event_kind,page_path,occurred_at,referrer_host,attribution,event_data
         FROM cadu_reports_supertag_events
@@ -247,16 +320,14 @@ SESSIONS_SQL = '''WITH ev AS (
         SELECT session_id,(ARRAY_AGG(page_path ORDER BY at))[1:8] AS paths,(ARRAY_AGG(COALESCE(title,'') ORDER BY at))[1:8] AS titles
         FROM first_view GROUP BY session_id
     ), sessions AS (
-        SELECT session_id,(ARRAY_AGG(visitor_id))[1] AS visitor_id,MIN(occurred_at) AS started,MAX(occurred_at) AS ended,
-            (ARRAY_AGG(attribution->>'utm_source' ORDER BY occurred_at,id))[1] AS utm_source,
-            (ARRAY_AGG(attribution->>'utm_campaign' ORDER BY occurred_at,id))[1] AS utm_campaign,
-            (ARRAY_AGG(attribution->>'click_id' ORDER BY occurred_at,id))[1] AS click_id,
-            (ARRAY_AGG(referrer_host ORDER BY occurred_at,id) FILTER (WHERE event_kind='page_view'))[1] AS referrer_host,
-            BOOL_OR(event_kind = ANY(%(human)s)) AS human,
-            BOOL_OR(COALESCE(event_data->>'bot','')<>'') AS marked,
-            ARRAY_AGG(DISTINCT event_kind) FILTER (WHERE event_kind = ANY(%(signals)s)) AS signals,
-            ARRAY_AGG(DISTINCT event_data->>'link_host') FILTER (WHERE event_kind='outbound_click') AS exits
+        SELECT session_id,(ARRAY_AGG(visitor_id))[1] AS visitor_id,@VISIT@
         FROM ev GROUP BY session_id
+    ), acts AS (
+        SELECT session_id,JSONB_AGG(JSONB_BUILD_OBJECT('event_kind',event_kind,'path',page_path,'channel',channel,'link_host',link_host,'at',at)) AS actions
+        FROM (SELECT session_id,event_kind,page_path,event_data->>'channel' AS channel,event_data->>'link_host' AS link_host,
+                EXTRACT(EPOCH FROM MIN(occurred_at)) AS at
+            FROM ev WHERE event_kind = ANY(%(actions)s) GROUP BY 1,2,3,4,5) a
+        GROUP BY session_id
     ), firsts AS (
         -- A returning visitor already had an earlier session on this site, inside the site's retention.
         SELECT DISTINCT ON (visitor_id) visitor_id,session_id FROM cadu_reports_supertag_events
@@ -264,21 +335,23 @@ SESSIONS_SQL = '''WITH ev AS (
             AND visitor_id IN (SELECT visitor_id FROM sessions WHERE visitor_id IS NOT NULL)
         ORDER BY visitor_id,occurred_at,id
     )
-    SELECT s.*,p.paths,p.titles,(f.session_id IS NOT NULL AND f.session_id<>s.session_id) AS returning
-    FROM sessions s JOIN paths p USING (session_id) LEFT JOIN firsts f USING (visitor_id)'''
+    SELECT s.*,a.actions,p.paths,p.titles,(f.session_id IS NOT NULL AND f.session_id<>s.session_id) AS returning
+    FROM sessions s JOIN paths p USING (session_id) LEFT JOIN acts a USING (session_id) LEFT JOIN firsts f USING (visitor_id)'''.replace('@VISIT@', VISIT_COLUMNS)
 
 
 def site_base(site, days, now=None):
     now = now or datetime.now(timezone.utc)
-    zone = ZoneInfo('America/Sao_Paulo')
-    start = datetime.combine(now.astimezone(zone).date() - timedelta(days=days - 1), datetime.min.time(), zone)
+    first = now.astimezone(ZONE).date() - timedelta(days=days - 1)
+    start = datetime.combine(first, datetime.min.time(), ZONE)
+    calendar = [(first + timedelta(days=offset)).isoformat() for offset in range(days)]
     rows = _rows(SESSIONS_SQL, {'site': str(site['id']), 'start': start, 'end': now, 'human': list(HUMAN_SIGNALS),
-                                'signals': list(SIGNAL_KINDS)})
+                                'actions': list(ACTION_KINDS)})
     get_db().rollback()
     host = normalize_host(site['allowed_host'])
     people = [visit(row, host) for row in rows if not is_robot(row)]
     return {'status': 'ready', 'site': {'id': str(site['id']), 'host': site['allowed_host'], 'label': site.get('label')},
-            'period_days': days, 'generated_at': now.isoformat(), 'robots': len(rows) - len(people), **build_base(people)}
+            'period_days': days, 'generated_at': now.isoformat(), 'robots': len(rows) - len(people),
+            'daily': conversions_by_day(people, calendar), **build_base(people)}
 
 
 def cached_base(site, days):

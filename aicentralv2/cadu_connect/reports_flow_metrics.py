@@ -6,7 +6,8 @@ import unicodedata
 # Engine id -> (label, registrable domains). Matching is by domain suffix, not substring, so
 # mail.google.com or a site that merely contains "bing." in its name are not search engines.
 SEARCH_ENGINES = {
-    'google': ('Google', ('google.com', 'google.com.br', 'google.pt', 'google.co.uk', 'google.es', 'google.de', 'google.fr', 'google.it', 'google.ca', 'google.com.ar', 'google.com.mx', 'google.cl', 'google.co')),
+    'google': ('Google', ('google.com', 'google.com.br', 'google.pt', 'google.co.uk', 'google.es', 'google.de', 'google.fr', 'google.it', 'google.ca', 'google.com.ar', 'google.com.mx', 'google.cl', 'google.co',
+                          'com.google.android.googlequicksearchbox')),   # the search app on Android
     'bing': ('Bing', ('bing.com',)),
     'yahoo': ('Yahoo', ('yahoo.com', 'search.yahoo.com', 'br.search.yahoo.com')),
     'duckduckgo': ('DuckDuckGo', ('duckduckgo.com',)),
@@ -52,10 +53,10 @@ def search_engine_for_host(host):
 def click_origin_sql(click_id):
     """SQL for the 'click:<platform>' origin of a paid click without UTM, or NULL.
 
-    Mirrors reports_journey.origin_group: fbclid values start with "Iw"; gclid, gbraid and wbraid do not.
+    Mirrors reports_journey.origin_group: fbclid values start with "Iw" (Facebook) or "PA" (Instagram); gclid, gbraid and wbraid do not.
     """
     value = f"BTRIM(COALESCE({click_id},''))"
-    return f"CASE WHEN {value}='' THEN NULL WHEN {value} ~ '^Iw' THEN 'click:meta' ELSE 'click:google' END"
+    return f"CASE WHEN {value}='' THEN NULL WHEN {value} ~ '^(Iw|PA)' THEN 'click:meta' ELSE 'click:google' END"
 
 
 def parse_origin(origin):
@@ -107,7 +108,10 @@ PLATFORM_ALIASES = {
 }
 NODE_PLATFORMS = {'facebook': 'meta', 'instagram': 'meta', 'dv360': 'google', 'organic_search': 'organic',
                   'organic_social': 'social', 'communication': 'email'}
-SOCIAL_HOSTS = ('facebook.', 'instagram.', 'linkedin.', 't.co', 'twitter.', 'x.com', 'tiktok.', 'youtube.', 'pinterest.', 'lnkd.in')
+# Matched by domain, never by substring: 't.co' is inside connect.themediatrust.com and 'x.com' inside carfax.com.
+SOCIAL_DOMAINS = ('facebook.com', 'fb.com', 'fb.me', 'messenger.com', 'instagram.com', 'linkedin.com', 'lnkd.in', 't.co',
+                  'twitter.com', 'x.com', 'tiktok.com', 'youtube.com', 'youtu.be', 'pinterest.com', 'threads.net', 'reddit.com')
+SOCIAL_APPS = ('com.facebook.', 'com.instagram.', 'com.linkedin.', 'com.twitter.', 'com.pinterest.', 'com.google.android.youtube')
 PLATFORM_LABELS = {'direct': 'Acesso direto', 'organic': 'Busca orgânica', 'social': 'Redes sociais', 'referral': 'Outros sites',
                    'google': 'Google Ads', 'meta': 'Meta Ads', 'tiktok': 'TikTok Ads', 'linkedin': 'LinkedIn Ads',
                    'youtube': 'YouTube', 'email': 'E-mail', 'whatsapp': 'WhatsApp', 'sms': 'SMS', 'campaign': 'Outras campanhas',
@@ -127,7 +131,8 @@ def origin_platform(origin):
         return ai_agent_for(value)
     if search_engine_for_host(value):
         return 'organic'
-    if any(token in value for token in SOCIAL_HOSTS):
+    host = value.strip(' .')
+    if host.startswith(SOCIAL_APPS) or any(host == domain or host.endswith('.' + domain) for domain in SOCIAL_DOMAINS):
         return 'social'
     return 'referral'
 

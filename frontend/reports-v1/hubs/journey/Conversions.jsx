@@ -7,6 +7,7 @@ import {apiUrl, useApi} from '../../shell/useApi.js';
 import {customerParam} from '../../shell/customerScope.js';
 import {DataTable, ErrorState, LoadingState, Section} from '../../shell/primitives.jsx';
 import {ConversionPanel} from './ConversionPanel.jsx';
+import {PlatformConversions} from './SiteConversions.jsx';
 import {RemarketingTag} from './RemarketingTag.jsx';
 
 const CONFIRMATION = {rule: 'Página de obrigado ou regra', conversion: 'Conversão registrada pelo site', valid_submit: 'Formulário válido'};
@@ -19,7 +20,8 @@ export function Conversions() {
   const [state, retry] = useApi(apiUrl('/journey/conversion-panel', range));
   const [leadsState, retryLeads] = useApi(apiUrl('/supertag/leads', range));
   return <div className="rs-stack">
-    <ConversionPanel state={state} retry={retry}/>
+    <ConversionPanel state={state} retry={retry} start={period.start} end={period.end}/>
+    {scope.site && <PlatformConversions site={scope.site} start={period.start} end={period.end}/>}
     <LeadsSection state={leadsState} retry={retryLeads}/>
   </div>;
 }

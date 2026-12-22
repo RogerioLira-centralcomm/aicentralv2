@@ -321,7 +321,7 @@ def _traffic(site_id, days):
             WHERE event_kind='page_view' ORDER BY session_id,occurred_at,id)
         SELECT path,LOWER(attribution->>'utm_source') AS utm_source,LOWER(attribution->>'utm_campaign') AS utm_campaign,
             CASE WHEN BTRIM(COALESCE(attribution->>'click_id',''))='' THEN NULL
-                 WHEN attribution->>'click_id' ~ '^Iw' THEN 'click:meta' ELSE 'click:google' END AS click_origin,
+                 WHEN attribution->>'click_id' ~ '^(Iw|PA)' THEN 'click:meta' ELSE 'click:google' END AS click_origin,
             LOWER(referrer_host) AS referrer_host,
             (COALESCE(attribution->>'utm_campaign','') || COALESCE(attribution->>'utm_source','')) ~ '[{]' AS macro,
             COUNT(*)::int AS sessions

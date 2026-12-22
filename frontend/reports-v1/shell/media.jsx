@@ -17,6 +17,8 @@ export function Chart({type = 'bar', labels, values, series, height = 260, horiz
   useEffect(() => {
     const data = series || [{name: 'Total', data: values || []}];
     if (!host.current || !window.ApexCharts || !data[0]?.data?.length) return undefined;
+    // Set here and not only in `responsive`: ApexCharts drops that override when it redraws on a resize, and the dates overlap.
+    const ticks = window.innerWidth <= 640 ? 3 : 6;
     const chart = new window.ApexCharts(host.current, {
     chart: {type, height, stacked, toolbar: {show: false}, animations: {enabled: false}, fontFamily: 'Inter, -apple-system, BlinkMacSystemFont, Segoe UI, Arial, sans-serif'},
       series: data,
@@ -29,7 +31,7 @@ export function Chart({type = 'bar', labels, values, series, height = 260, horiz
       fill: type === 'bar' || type === 'line' ? {type: 'solid', opacity: 1} : {type: 'gradient', opacity: dash ? dash.map(item => item ? 0 : 1) : 1, gradient: {shadeIntensity: 0, opacityFrom: dash ? dash.map(item => item ? 0 : 0.1) : 0.1, opacityTo: 0, stops: [0, 90, 100]}},
       markers: {size: 0, hover: {size: 4}},
       plotOptions: {bar: {horizontal, borderRadius: 5, columnWidth: '44%'}},
-      xaxis: {categories: labels, tickPlacement: 'on', tickAmount: Math.min(6, Math.max(1, (labels?.length || 1) - 1)), labels: {rotate: 0, hideOverlappingLabels: true, style: {colors: '#667085', fontSize: '12px'}}, axisBorder: {show: false}, axisTicks: {show: false}},
+      xaxis: {categories: labels, tickPlacement: 'on', tickAmount: Math.min(ticks, Math.max(1, (labels?.length || 1) - 1)), labels: {rotate: 0, hideOverlappingLabels: true, style: {colors: '#667085', fontSize: '12px'}}, axisBorder: {show: false}, axisTicks: {show: false}},
       yaxis: {labels: {style: {colors: '#667085', fontSize: '12px'}, formatter: value => new Intl.NumberFormat('pt-BR', {notation: 'compact', maximumFractionDigits: 1}).format(value)}, forceNiceScale: true, min: 0},
       tooltip: {theme: 'light', ...(formatter.current ? {y: {formatter: value => value == null ? '—' : formatter.current(value)}} : {})},
       responsive: [{breakpoint: 640, options: {xaxis: {tickAmount: Math.min(3, Math.max(1, (labels?.length || 1) - 1))}}}],

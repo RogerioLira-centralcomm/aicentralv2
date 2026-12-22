@@ -102,7 +102,6 @@ a.flow-base-card.is-link:hover .flow-base-card__open,a.flow-base-card.is-link:fo
 
 /* Overview of the base flow: what Fluxos opens on. */
 .flow-home .is-refreshing{opacity:.55;transition:opacity .15s}
-.flow-home-pair{display:grid;grid-template-columns:minmax(0,1.3fr) minmax(0,1fr);gap:20px;align-items:start}
 .flow-home-depth{list-style:none;margin:0;padding:0;display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:20px}
 .flow-home-depth li{display:grid;gap:4px;min-width:0;font-size:13px;color:#667085}
 .flow-home-depth strong{font-size:22px;line-height:1.2;color:#101828;font-variant-numeric:tabular-nums}
@@ -112,6 +111,9 @@ a.flow-base-card.is-link:hover .flow-base-card__open,a.flow-base-card.is-link:fo
 .flow-home-bar b{display:block;height:100%;border-radius:inherit;background:#2554eb}.flow-home-bar.is-good b{background:#12b76a}
 .flow-home-bar span{min-width:38px;text-align:right;font-variant-numeric:tabular-nums}
 .flow-home-origin{display:inline-flex;align-items:center;gap:8px;white-space:nowrap}.flow-home-origin small{color:#667085}
+.flow-home-origins table{table-layout:fixed;min-width:860px}
+.flow-home-origins :is(th,td,[role=columnheader],[role=gridcell],[role=rowheader]){width:18%}
+.flow-home-origins :is(th,td,[role=columnheader],[role=gridcell],[role=rowheader]):is(:nth-child(2),:nth-child(4)){width:12%}
+.flow-home-origins :is(th,td,[role=columnheader],[role=gridcell],[role=rowheader]):first-child{width:22%}
 .flow-home-page{color:inherit;text-decoration:none}.flow-home-page:hover{color:#2554eb;text-decoration:underline}
-@media (max-width:1280px){.flow-home-pair{grid-template-columns:minmax(0,1fr)}}
 @media (max-width:640px){.flow-home-depth{grid-template-columns:repeat(2,minmax(0,1fr))}}

@@ -4,7 +4,9 @@ import {dayLabel} from '../../friendlyDates.js';
 import {Chart} from '../../shell/media.jsx';
 import {ErrorState, LoadingState, Section} from '../../shell/primitives.jsx';
 import {number} from '../shared.jsx';
+import {OriginIcon} from '../../FlowBase.jsx';
 import {RemarketingTag} from './RemarketingTag.jsx';
+import {fillDays} from './siteConversions.js';
 import './conversion-panel.css';
 
 /**
@@ -21,10 +23,11 @@ export function campaignName(name) {
   return {text: name, hint: name};
 }
 
-function Delta({value, points = false}) {
+function Delta({value, before}) {
   if (value == null) return <small className="rs-conv-delta">sem base anterior</small>;
   const tone = value > 0 ? 'is-up' : value < 0 ? 'is-down' : '';
-  const text = `${value > 0 ? '+' : ''}${Number(value).toLocaleString('pt-BR', {maximumFractionDigits: 1})}${points ? ' p.p.' : '%'}`;
+  if (before != null) return <small className={`rs-conv-delta ${tone}`}>{value > 0 ? '▲ ' : value < 0 ? '▼ ' : ''}antes: {pct(before)}</small>;
+  const text = `${value > 0 ? '+' : ''}${Number(value).toLocaleString('pt-BR', {maximumFractionDigits: 1})}%`;
   return <small className={`rs-conv-delta ${tone}`}>{text} vs. período anterior</small>;
 }
 
@@ -32,7 +35,7 @@ function Scorecards({body, metric, setMetric}) {
   const cards = [
     {key: 'conversions', label: 'Conversões', value: number(body.totals.conversions), delta: <Delta value={body.changes.conversions}/>},
     {key: 'sessions', label: 'Visitas', value: number(body.totals.sessions), delta: <Delta value={body.changes.sessions}/>, chart: false},
-    {key: 'rate', label: 'Taxa de conversão', value: pct(body.totals.rate), delta: <Delta value={body.changes.rate} points/>},
+    {key: 'rate', label: 'Taxa de conversão', value: pct(body.totals.rate), delta: <Delta value={body.changes.rate} before={body.previous.rate}/>},
     ...body.types.filter(({key}) => body.totals.types[key] || body.previous.types[key])
       .map(({key, label}) => ({key, label, value: number(body.totals.types[key]), delta: <Delta value={body.changes.types[key]}/>, color: TYPE_COLORS[key]})),
   ];
@@ -46,15 +49,28 @@ function Scorecards({body, metric, setMetric}) {
   </div>;
 }
 
-function DailyChart({body, metric}) {
-  if (body.daily.length < 2) return null;
-  const labels = body.daily.map(item => dayLabel(item.day));
+/** What the visits leave out, by reason: only the first one was called a robot by the tag. */
+function LeftOut({data}) {
+  if (!data) return null;
+  const parts = [[data.marked, 'com marca de robô'], [data.internal, 'na área administrativa do site'], [data.silent, 'com várias páginas e nenhum sinal de pessoa']].filter(([count]) => count);
+  const since = dayLabel(data.marked_since);
+  return <p className="rs-conv-crm">
+    {data.total > 0 && <><b>{number(data.total)}</b> {data.total === 1 ? 'visita ficou' : 'visitas ficaram'} fora desta conta: {parts.map(([count, label]) => `${number(count)} ${label}`).join(', ')}. </>}
+    {data.partial ? `A marca de robô existe desde ${since}: antes disso, parte dos robôs ainda está nas visitas.`
+      : data.previous_partial ? `A marca de robô existe desde ${since}: o período anterior ainda tem robôs, e a comparação de visitas e taxa fica distorcida.` : ''}
+  </p>;
+}
+
+function DailyChart({body, metric, start, end}) {
+  const daily = fillDays(body.daily, start, end);
+  if (!body.daily.length || daily.length < 2) return null;
+  const labels = daily.map(item => dayLabel(item.day));
   if (metric === 'conversions' || metric === 'rate') {
     const shown = body.types.filter(({key}) => body.totals.types[key]);
-    return <Chart type="bar" stacked height={240} labels={labels} series={shown.map(({key, label}) => ({name: label, data: body.daily.map(item => item.main[key])}))}
+    return <Chart type="bar" stacked height={240} labels={labels} series={shown.map(({key, label}) => ({name: label, data: daily.map(item => item.main[key] || 0)}))}
       colors={shown.map(({key}) => TYPE_COLORS[key])}/>;
   }
-  return <Chart type="area" height={240} labels={labels} values={body.daily.map(item => item[metric] || 0)} colors={[TYPE_COLORS[metric] || '#175cd3']}/>;
+  return <Chart type="area" height={240} labels={labels} values={daily.map(item => item[metric] || 0)} colors={[TYPE_COLORS[metric] || '#175cd3']}/>;
 }
 
 function TypeCells({types, keys}) {
@@ -74,8 +90,8 @@ function OriginTable({body, keys}) {
       return <React.Fragment key={origin.origin}>
         <tr className="is-origin">
           <td>{origin.campaigns.length ? <button type="button" aria-expanded={expanded} onClick={() => toggle(origin.origin)}>
-            {expanded ? <ChevronDown size={16}/> : <ChevronRight size={16}/>}<strong>{origin.label}</strong><small>{origin.campaigns.length} campanhas</small></button>
-            : <span className="rs-conv-origin"><strong>{origin.label}</strong></span>}
+            {expanded ? <ChevronDown size={16}/> : <ChevronRight size={16}/>}<OriginIcon platform={origin.origin}/><strong>{origin.label}</strong><small>{origin.campaigns.length} campanhas</small></button>
+            : <span className="rs-conv-origin"><OriginIcon platform={origin.origin}/><strong>{origin.label}</strong></span>}
             {origin.remarketing?.sessions > 0 && <span className="rs-conv-remarketing"><RemarketingTag/>{number(origin.remarketing.conversions)} conv. em {number(origin.remarketing.sessions)} visitas</span>}</td>
           <td className="is-num">{number(origin.sessions)}</td><td className="is-num"><b>{number(origin.conversions)}</b></td><td className="is-num">{pct(origin.rate)}</td>
           <TypeCells types={origin.types} keys={keys}/>
@@ -150,7 +166,7 @@ function PlacesTable({body}) {
   </table></div>;
 }
 
-export function ConversionPanel({state, retry}) {
+export function ConversionPanel({state, retry, start, end}) {
   const [metric, setMetric] = useState('conversions');
   const [showExcluded, setShowExcluded] = useState(false);
   if (state.error) return <ErrorState message={state.error} onRetry={retry}/>;
@@ -162,9 +178,10 @@ export function ConversionPanel({state, retry}) {
   return <div className="rs-stack">
     <Section title="Conversões" description="Cada visita com formulário enviado, clique no WhatsApp, inscrição, ligação ou e-mail conta uma vez. Login, área administrativa, vagas e portal de alunos não contam.">
       <Scorecards body={body} metric={metric} setMetric={setMetric}/>
+      <LeftOut data={body.left_out}/>
       {crm.length > 0 && <p className="rs-conv-crm">Confirmadas no CRM: {crm.map(item => `${number(item.total)} ${CRM[item.kind] || item.kind}`).join(' · ')}</p>}
       {body.remarketing?.sessions > 0 && <p className="rs-conv-crm rs-conv-remarketing"><RemarketingTag/>{number(body.remarketing.conversions)} de {number(body.totals.conversions)} conversões · {number(body.remarketing.sessions)} visitas · taxa de {pct(body.remarketing.rate)}</p>}
-      <DailyChart body={body} metric={metric}/>
+      <DailyChart body={body} metric={metric} start={start} end={end}/>
       {body.truncated && <p className="rs-muted">Período com muitas ações: contadas as 50.000 mais recentes. Escolha um período menor para o número exato.</p>}
     </Section>
     <Section title="Por origem" description="Primeiro contato da visita. Abra a origem para ver as campanhas (utm_campaign).">

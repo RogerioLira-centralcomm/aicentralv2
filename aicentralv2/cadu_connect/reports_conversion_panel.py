@@ -7,15 +7,15 @@ admin forms, job applications, exits to the client area or to the brand's other 
 import re
 import threading
 import time
-from datetime import timedelta, timezone
+from datetime import date, timedelta, timezone
 
 from flask import jsonify
 
 from ..auth import login_required_api
 from .reports_flow_generator import GOAL_HOST, exit_role
 from .reports_flow_matching import normalize_host
-from .reports_journey import (ORIGIN_LABELS, _CRM_SQL, _PATH, _SCOPE, _customer_scope, _narrowing, _rows, _selection, _site_param,
-                              _window, _window_json, origin_group_sql, previous_window)
+from .reports_journey import (_CRM_SQL, _PATH, _SCOPE, _customer_scope, _narrowing, _rows, _selection, _site_param,
+                              _window, _window_json, previous_window)
 from .reports_page_identity import normalize_path
 from .reports_remarketing import remarketing_sql
 
@@ -32,26 +32,31 @@ ID_SEGMENT = re.compile(r'/([0-9]+|[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{
 SAO_PAULO = timezone(timedelta(hours=-3))
 MAX_ACTIONS = 50000
 
-_FIRSTS = f'''WITH firsts AS (
-    SELECT DISTINCT ON (e.site_id,e.session_id) e.site_id,e.session_id,s.allowed_host AS site_host,e.referrer_host,e.attribution,
-        {_PATH} AS landing
-    {_SCOPE} @NARROW@ AND e.event_kind='page_view'
-    ORDER BY e.site_id,e.session_id,e.occurred_at,e.id
-), origins AS (
-    SELECT site_id,session_id,landing,{origin_group_sql()} AS origin,
-        LOWER(BTRIM(COALESCE(attribution->>'utm_campaign',''))) AS campaign,{remarketing_sql()} AS remarketing
-    FROM firsts
-)'''
-# Visits per origin, campaign and landing page: the denominators of every rate.
-_SESSIONS_SQL = _FIRSTS + '''
-    SELECT origin,campaign,landing,remarketing,COUNT(*)::int AS sessions FROM origins GROUP BY origin,campaign,landing,remarketing'''
-# Every candidate action with its visit's origin; Python decides what is a lead.
-_ACTIONS_SQL = _FIRSTS + f'''
-    SELECT e.site_id,e.session_id,e.event_kind,{_PATH} AS path,e.occurred_at,s.allowed_host AS site_host,
-        e.event_data->>'channel' AS channel,e.event_data->>'link_host' AS link_host,o.origin,o.campaign,o.landing,o.remarketing
-    {_SCOPE.replace('WHERE', 'JOIN origins o ON o.site_id=e.site_id AND o.session_id=e.session_id WHERE', 1)} @NARROW@
+# One row per visit with a page view, with what Fluxos reads to leave robots out and to name the origin (VISIT_COLUMNS).
+_VISITS_SQL = f'''WITH ev AS (
+    SELECT e.id,e.site_id,e.session_id,e.event_kind,e.page_path,{_PATH} AS path,e.occurred_at,e.referrer_host,e.attribution,e.event_data,
+        s.allowed_host AS site_host
+    {_SCOPE} @NARROW@
+), first_view AS (
+    SELECT site_id,session_id,page_path,MIN(occurred_at) AS at FROM ev WHERE event_kind='page_view' GROUP BY site_id,session_id,page_path
+), paths AS (
+    SELECT site_id,session_id,(ARRAY_AGG(page_path ORDER BY at))[1:8] AS paths FROM first_view GROUP BY site_id,session_id
+), landings AS (
+    SELECT DISTINCT ON (site_id,session_id) site_id,session_id,path AS landing,{remarketing_sql()} AS remarketing
+    FROM ev WHERE event_kind='page_view' ORDER BY site_id,session_id,occurred_at,id
+), visits AS (
+    SELECT site_id,session_id,MIN(site_host) AS site_host,@VISIT@
+    FROM ev GROUP BY site_id,session_id
+)
+    SELECT v.*,p.paths,l.landing,l.remarketing
+    FROM visits v JOIN paths p USING (site_id,session_id) JOIN landings l USING (site_id,session_id)'''
+# Every candidate action; Python decides what is a lead and joins it to its visit.
+_ACTIONS_SQL = f'''SELECT e.site_id,e.session_id,e.event_kind,{_PATH} AS path,e.occurred_at,s.allowed_host AS site_host,
+        e.event_data->>'channel' AS channel,e.event_data->>'link_host' AS link_host
+    {_SCOPE} @NARROW@
         AND e.event_kind IN ('conversion','form_submit','whatsapp_click','contact_click','outbound_click')
     ORDER BY e.occurred_at DESC LIMIT {MAX_ACTIONS}'''
+MARKED_SINCE = date(2026, 12, 17)      # the collector started marking robots on this day; older visits carry no mark
 
 # Core Web Vitals measured on the visitors' own pages (the Super Tag sends them with the page_leave of the loaded page).
 _VITALS_SQL = f'''SELECT {_PATH} AS path,e.viewport_width AS width,(e.event_data->>'lcp')::numeric AS lcp,
@@ -160,8 +165,30 @@ def _empty_types():
     return {kind: 0 for kind in TYPE_ORDER}
 
 
+def split_visits(visit_rows, action_rows):
+    """(visits grouped by origin, campaign and landing page; actions with their visit's origin; visits left out by reason).
+    Robots, admin visits and origins follow Fluxos, so both screens give the same rate for the same site and period."""
+    from .reports_flow_base import left_out_reason, visit_platform      # that module reads this one: imported when used
+    visits, groups, left_out = {}, {}, {'marked': 0, 'internal': 0, 'silent': 0}
+    for row in visit_rows:
+        reason = left_out_reason(row)
+        if reason:
+            left_out[reason] += 1
+            continue
+        visit = {'origin': visit_platform(row, normalize_host(row.get('site_host') or '')),
+                 'campaign': str(row.get('utm_campaign') or '').strip().lower(), 'landing': row['landing'], 'remarketing': bool(row.get('remarketing'))}
+        visits[(str(row['site_id']), str(row['session_id']))] = visit
+        key = tuple(visit.values())
+        groups[key] = groups.get(key, 0) + 1
+    sessions = [{'origin': origin, 'campaign': campaign, 'landing': landing, 'remarketing': remarketing, 'sessions': count}
+                for (origin, campaign, landing, remarketing), count in groups.items()]
+    actions = [{**row, **visit} for row in action_rows if (visit := visits.get((str(row['site_id']), str(row['session_id']))))]
+    return sessions, actions, {**left_out, 'total': sum(left_out.values())}
+
+
 def conversion_panel(session_rows, action_rows):
     """Conversions per visit, by type, origin, campaign, landing page, place on the site and day."""
+    from .reports_flow_base import PLATFORM_LABELS      # that module reads this one: imported when used
     sessions_by_origin, sessions_by_campaign, sessions_by_landing = {}, {}, {}
     total_sessions = 0
     remarketing_sessions, remarketing_campaigns = {}, {}     # visits by origin and by (origin, campaign)
@@ -240,7 +267,7 @@ def conversion_panel(session_rows, action_rows):
                                       'rate': rate(info['conversions'], sessions_in), 'types': info['types'],
                                       'remarketing': {'sessions': remarketing_campaigns.get((key, name), 0),
                                                       'conversions': campaign_remarketing.get((key, name), 0)}})
-        origin_rows.append({'origin': key, 'label': ORIGIN_LABELS.get(key, key), 'sessions': sessions,
+        origin_rows.append({'origin': key, 'label': PLATFORM_LABELS.get(key, key), 'sessions': sessions,
                             'conversions': data['conversions'], 'rate': rate(data['conversions'], sessions),
                             'share': rate(data['conversions'], conversions), 'types': data['types'],
                             'remarketing': {'sessions': remarketing_sessions.get(key, 0), 'conversions': remarketing_conversions.get(key, 0)},
@@ -378,25 +405,29 @@ def register(bp):
             hit = _panel_cache.get(key)
             if hit and time.monotonic() - hit[0] < PANEL_CACHE_SECONDS:
                 return jsonify(hit[1])
+        from .reports_flow_base import HUMAN_SIGNALS, VISIT_COLUMNS      # that module reads this one: imported when used
         narrow = _narrowing(site, customer)
-        sessions_sql, actions_sql = (sql.replace('@NARROW@', narrow) for sql in (_SESSIONS_SQL, _ACTIONS_SQL))
-        scope = {'client': selected['client_id'], 'since': since, 'until': until, 'site': site, 'customer': customer}
-        actions = _rows(actions_sql, scope)
-        panel = conversion_panel(_rows(sessions_sql, scope), actions)
+        visits_sql, actions_sql = (sql.replace('@NARROW@', narrow).replace('@VISIT@', VISIT_COLUMNS) for sql in (_VISITS_SQL, _ACTIONS_SQL))
+        scope = {'client': selected['client_id'], 'since': since, 'until': until, 'site': site, 'customer': customer, 'human': list(HUMAN_SIGNALS)}
+        found = _rows(actions_sql, scope)
+        sessions, actions, left_out = split_visits(_rows(visits_sql, scope), found)
+        panel = conversion_panel(sessions, actions)
         vitals = page_vitals(_rows(_VITALS_SQL.replace('@NARROW@', narrow), scope) if panel['places'] else [],
                              [item['place'] for item in panel['places']])
         for item in panel['places']:
             item['vitals'] = vitals.get(item['place'], {})
         previous_since, previous_until = previous_window(since, until)
-        before = conversion_panel(_rows(sessions_sql, {**scope, 'since': previous_since, 'until': previous_until}),
-                                  _rows(actions_sql, {**scope, 'since': previous_since, 'until': previous_until}))['totals']
+        earlier = {**scope, 'since': previous_since, 'until': previous_until}
+        before = conversion_panel(*split_visits(_rows(visits_sql, earlier), _rows(actions_sql, earlier))[:2])['totals']
         now, was = panel['totals'], before
         changes = {'conversions': _change(now['conversions'], was['conversions']), 'sessions': _change(now['sessions'], was['sessions']),
                    'rate': round(now['rate'] - was['rate'], 2) if now['rate'] is not None and was['rate'] is not None else None,
                    'types': {kind: _change(now['types'][kind], was['types'][kind]) for kind in TYPE_ORDER}}
         crm_ready = _rows("SELECT to_regclass('public.cadu_reports_external_conversions') IS NOT NULL AS ready")[0]['ready']
         body = dict(confirmed=_rows(_CRM_SQL, scope) if crm_ready else [], window=_window_json(since, until, days), previous_window=_window_json(previous_since, previous_until, days),
-                    truncated=len(actions) >= MAX_ACTIONS, types=[{'key': key, 'label': TYPES[key]} for key in TYPE_ORDER], previous=before, changes=changes, **panel)
+                    truncated=len(found) >= MAX_ACTIONS,
+                    left_out={**left_out, 'marked_since': MARKED_SINCE.isoformat(), 'partial': since.astimezone(SAO_PAULO).date() < MARKED_SINCE,
+                              'previous_partial': previous_since.astimezone(SAO_PAULO).date() < MARKED_SINCE}, types=[{'key': key, 'label': TYPES[key]} for key in TYPE_ORDER], previous=before, changes=changes, **panel)
         with _panel_lock:
             for stale in [item for item, (at, _) in _panel_cache.items() if time.monotonic() - at > PANEL_CACHE_SECONDS]:
                 _panel_cache.pop(stale, None)

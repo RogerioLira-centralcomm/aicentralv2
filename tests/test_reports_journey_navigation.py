@@ -22,6 +22,7 @@ PERIOD = f'start_date={(_END - timedelta(days=29)).isoformat()}&end_date={_END.i
     (('google', 'organic', None, None, 'exemplo.com.br'), 'organic'),
     ((None, None, 'Cj0KCQjw', None, 'exemplo.com.br'), 'google_ads'),          # gclid without UTM
     ((None, None, 'IwAR0abc', None, 'exemplo.com.br'), 'social'),              # fbclid without UTM
+    ((None, None, 'PAZXh0abc', None, 'exemplo.com.br'), 'social'),             # Instagram's fbclid without UTM
     ((None, None, None, 'www.google.com.br', 'exemplo.com.br'), 'organic'),
     ((None, None, None, 'mail.google.com', 'exemplo.com.br'), 'referral'),     # webmail is not search
     ((None, None, None, 'googleads.g.doubleclick.net', 'exemplo.com.br'), 'google_ads'),
@@ -49,7 +50,7 @@ def test_origin_sql_covers_every_group_and_keeps_percent_signs_out_of_the_query(
     for group in journey.ORIGIN_GROUPS:
         assert f"'{group}'" in sql
     assert '%' not in sql and '{' not in sql
-    assert "->>'click_id'" in sql and "~ '^Iw'" in sql
+    assert "->>'click_id'" in sql and "~ '^(Iw|PA)'" in sql
     assert set(journey.ORIGIN_LABELS) == set(journey.ORIGIN_HINTS) == set(journey.ORIGIN_GROUPS)
 
 

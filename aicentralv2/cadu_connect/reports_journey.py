@@ -11,7 +11,7 @@ from flask import abort, jsonify, request
 
 from ..auth import login_required_api
 from .reports_page_metrics import RETENTION_DAYS, pct
-from .reports_flow_metrics import (AI_AGENTS, NOT_SEARCH, PLATFORM_ALIASES, PLATFORM_LABELS, SEARCH_ENGINES, ai_agent_for, origin_platform, parse_origin,
+from .reports_flow_metrics import (AI_AGENTS, NOT_SEARCH, PLATFORM_ALIASES, PLATFORM_LABELS, SEARCH_ENGINES, SOCIAL_DOMAINS, ai_agent_for, origin_platform, parse_origin,
                                    search_engine_for_host, search_engine_label)
 from .reports_page_identity import normalize_path, sql_normalized_path
 from .reports_pages import EVENT_TABLE, _window
@@ -82,8 +82,7 @@ _SOCIAL_MEDIUMS = frozenset({'social', 'social-media', 'social_media', 'socialme
 _GOOGLE_ADS_DOMAINS = ('googleadservices.com', 'doubleclick.net', 'googlesyndication.com', 'syndicatedsearch.goog')
 _SEARCH_DOMAINS = tuple(domain for _, domains in SEARCH_ENGINES.values() for domain in domains)
 _SEARCH_APPS = ('com.google.android.googlequicksearchbox',)
-_SOCIAL_DOMAINS = ('facebook.com', 'fb.com', 'fb.me', 'messenger.com', 'instagram.com', 'linkedin.com', 'lnkd.in', 't.co',
-                   'twitter.com', 'x.com', 'tiktok.com', 'youtube.com', 'youtu.be', 'pinterest.com', 'threads.net', 'reddit.com')
+_SOCIAL_DOMAINS = SOCIAL_DOMAINS
 
 
 def _bare_origin_host(value):
@@ -126,7 +125,7 @@ def origin_group(utm_source=None, utm_medium=None, click_id=None, referrer_host=
         return 'other'
     click = str(click_id or '').strip()
     if click:
-        return 'social' if click.startswith('Iw') else 'google_ads'   # fbclid values start with "Iw"; gclid-like otherwise
+        return 'social' if click.startswith(('Iw', 'PA')) else 'google_ads'   # fbclid values start with "Iw" (Facebook) or "PA" (Instagram); gclid-like otherwise
     referrer = _bare_origin_host(referrer_host)
     if referrer:
         return _host_origin(referrer, _bare_origin_host(site_host))
@@ -168,7 +167,7 @@ def origin_group_sql(attribution='attribution', referrer='referrer_host', site_h
             f"WHEN {medium} IN ({_sql_in(_ORGANIC_MEDIUMS)}) THEN 'organic' "
             f"WHEN {medium}='referral' OR ({medium}='' AND POSITION('.' IN {source})>0) THEN {_sql_host_origin(_sql_bare(source))} "
             f"ELSE 'other' END "
-            f"WHEN {click}<>'' THEN CASE WHEN {click} ~ '^Iw' THEN 'social' ELSE 'google_ads' END "
+            f"WHEN {click}<>'' THEN CASE WHEN {click} ~ '^(Iw|PA)' THEN 'social' ELSE 'google_ads' END "
             f"WHEN {referrer_bare}<>'' THEN {_sql_host_origin(referrer_bare, site_bare)} "
             f"ELSE 'direct' END")
 

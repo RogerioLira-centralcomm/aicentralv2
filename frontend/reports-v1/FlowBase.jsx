@@ -25,7 +25,7 @@ const TOP = 34;   // below the column names: every column starts here, so the sh
 export const ORIGIN_COLORS = {google: '#1a73e8', meta: '#0866ff', organic: '#34a853', direct: '#667085', referral: '#7a5af8',
   social: '#e1306c', campaign: '#f79009', whatsapp: '#25d366', email: '#2e90fa', sms: '#2e90fa', tiktok: '#101828',
   linkedin: '#0a66c2', youtube: '#ff0000', chatgpt: '#10a37f', gemini: '#1a73e8', claude: '#d97757', perplexity: '#20808d'};
-const ORIGIN_ICONS = {direct: Cursor01, referral: Link01, social: Users01, campaign: Globe01, sms: Mail01};
+const ORIGIN_ICONS = {direct: Cursor01, referral: Link01, social: Users01, campaign: Globe01, sms: Mail01, unknown: HelpCircle};
 const SHOTS_KEY = 'flow-base-shots';
 
 export function OriginIcon({platform}) {

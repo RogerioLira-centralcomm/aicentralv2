@@ -63,7 +63,7 @@ def _public(response):
 
 def public_view(base):
     """What the public page gets: the map and its totals, without the site's internal id."""
-    return {key: value for key, value in base.items() if key != 'site'} | {'host': (base.get('site') or {}).get('host')}
+    return {key: value for key, value in base.items() if key not in ('site', 'daily')} | {'host': (base.get('site') or {}).get('host')}
 
 
 def _view(share):

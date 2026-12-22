@@ -16,7 +16,8 @@ export function flowBaseSummary(base) {
       const reached = sum(column(key), 'sessions');
       return {key, label, sessions: reached, share: share(reached, sessions)};
     }),
-    origins: column('source').map(card => ({...card, share: share(card.sessions, sessions), rate: share(card.converted, card.sessions)})),
+    // convertedShare: the origin's part of all conversions; rate: how many of its own visits converted.
+    origins: column('source').map(card => ({...card, share: share(card.sessions, sessions), convertedShare: share(card.converted, converted), rate: share(card.converted, card.sessions)})),
     entries: first.map(card => ({...card, share: share(card.sessions, sessions), exitRate: share(card.exits, card.sessions), rate: share(card.converted, card.sessions)})),
     signals: column('signal').map(card => ({id: card.id, title: card.title, sessions: card.sessions, share: share(card.sessions, sessions), top: card.by_origin?.[0] || null})),
   };

@@ -29,15 +29,15 @@ export function useSiteIcons(sites) {
   const [icons, setIcons] = useState(readCache);
   const hosts = sites.map(site => site.allowed_host).filter(Boolean).join(' ');
   useEffect(() => {
-    let active = true;
+    // An answer is kept even if the list changed meanwhile: it is keyed by host, so it never lands on another site.
     const known = readCache();
+    setIcons(known);
     sites.filter(site => site.allowed_host && !known[site.allowed_host]).forEach(async site => {
       const icon = await findIcon(site);
       if (!icon) return;  // not kept: the site may gain an icon later
       writeCache(site.allowed_host, icon);
-      if (active) setIcons(current => ({...current, [site.allowed_host]: icon}));
+      setIcons(current => ({...current, [site.allowed_host]: icon}));
     });
-    return () => {active = false;};
   }, [hosts]);
   return icons;
 }

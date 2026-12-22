@@ -66,3 +66,20 @@ def test_only_the_sites_campaigns_count_and_script_and_file_are_never_added(monk
     google, meta = module.platform_conversions(174, 's1', START, END)
     assert asked == [[1], [1], [1]]
     assert (google['source'], google['conversions']) == ('script', 2) and meta['status'] == 'missing'
+
+
+def test_a_file_from_before_the_period_wins_over_a_script_that_starts_after_it(monkeypatch):
+    site = {'id': 's1', 'customer_id': 1, 'allowed_host': 'example.com'}
+    campaigns = [{'id': 1, 'customer_id': 1, 'account_id': 1, 'external_id': 'a'}]
+    monkeypatch.setattr(module, 'load_links', lambda client: build_links([site], [{'id': 1, 'customer_id': 1}], campaigns))
+
+    def rows(sql, params=()):
+        if 'to_regclass' in sql:
+            return [{'daily': True, 'ranges': False}]
+        if 'DISTINCT platform' in sql:
+            return [{'platform': 'google_ads'}]
+        return [_row(date(2026, 2, 1), 2) if 'campaign_daily_metrics' in sql else _row(date(2025, 11, 2), 50)]
+
+    monkeypatch.setattr(module, '_rows', rows)
+    google = module.platform_conversions(174, 's1', START, END)[0]
+    assert (google['source'], google['status'], google['before']['conversions']) == ('import', 'stale', 50)

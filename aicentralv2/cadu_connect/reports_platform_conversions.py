@@ -100,7 +100,9 @@ def platform_conversions(client_id, site_id, start, end):
         by_source = {'script': [row for row in script if row['platform'] == key], 'import': [row for row in imported if row['platform'] == key]}
         # Same order as the overview: the script, and files only when the script has nothing in the period. Never both.
         in_period = [name for name, rows in by_source.items() if any(start <= row['day'] <= end for row in rows)]
-        source = next(iter(in_period or [name for name, rows in by_source.items() if rows]), None)
+        # Nothing in the period: numbers from before it say more than the day the others start.
+        before = [name for name, rows in by_source.items() if any(row['day'] <= end for row in rows)]
+        source = next(iter(in_period or before or [name for name, rows in by_source.items() if rows]), None)
         out.append({'platform': key, 'label': label,
                     **platform_reading(by_source.get(source, []), start, end, key in connected, source, [row for row in ranges if row['platform'] == key])})
     return out

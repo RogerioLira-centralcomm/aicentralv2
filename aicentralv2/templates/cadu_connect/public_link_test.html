@@ -9,6 +9,16 @@
   {% set accent = {'destination': '#3974bd', 'media': '#0e9384', 'agentic': '#7a5af8'}[kind] %}
   {% set kind_label = h.type_label or {'destination': 'Destino e redirecionamentos', 'media': 'Medição de mídia', 'agentic': 'Presença para agentes de IA'}[kind] %}
   <title>{{ h.status_label or 'Diagnóstico de link' }} · Link Tester · Reports</title>
+  <meta property="og:type" content="website">
+  <meta property="og:site_name" content="Super Tag · Centralcomm">
+  <meta property="og:title" content="Diagnóstico de link">
+  <meta property="og:description" content="{{ kind_label }}: como a página responde e o que corrigir.">
+  <meta property="og:image" content="{{ og_image }}">
+  <meta property="og:image:type" content="image/jpeg">
+  <meta property="og:image:width" content="1200">
+  <meta property="og:image:height" content="630">
+  <meta name="twitter:card" content="summary_large_image">
+  <meta name="twitter:image" content="{{ og_image }}">
   <style>
     :root{--accent:{{ accent }};--ink:#152443;--text:#2c3c55;--muted:#62738a;--line:#e6ecf3;--soft:#f5f8fc;--ok:#12b76a;--warn:#f79009;--bad:#f04438;--info:#3974bd;--skip:#98a2b3;
       font-family:Inter,-apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif;color:var(--text);background:var(--soft);font-synthesis:none;text-rendering:optimizeLegibility}

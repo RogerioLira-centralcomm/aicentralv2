@@ -1,6 +1,8 @@
 # Imagens de compartilhamento (og:image) da Super Tag
 
-22/12/2026. Status: aguardando aprovação. Nada implementado.
+**Situação em 22/12/2026:** escolhida a opção B (foto azul ao fundo). Prontos: Ao vivo, Fluxo, Fluxo base, Link Tester, Relatório e Relatório com senha, com nome e telas de cada site montados automaticamente (`reports_public_og.py`). Faltam: link encerrado, Previsão e telas que pedem login.
+
+Plano de 22/12/2026.
 
 ## Situação hoje
 

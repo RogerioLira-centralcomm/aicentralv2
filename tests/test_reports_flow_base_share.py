@@ -36,3 +36,13 @@ def test_screens_only_for_pages_on_the_map(client, monkeypatch):
     monkeypatch.setattr(reports_site_live, 'screen_response', lambda *args: served.append(args[-1]) or Response(b'img', mimetype='image/webp'))
     assert client.get('/connect/public/base/ok/screen?path=/segredo').status_code == 404
     assert client.get('/connect/public/base/ok/screen?path=/a').status_code == 200 and served == ['/a']
+
+
+def test_preview_picture_of_the_link(client, monkeypatch):
+    from aicentralv2.cadu_connect import reports_site_live
+    monkeypatch.setattr(share, '_site', lambda site, owner: {'id': 's', 'label': 'Rede Batista', 'allowed_host': 'example.com'})
+    monkeypatch.setattr(reports_site_live, 'screen_file', lambda *args: None)
+    page = client.get('/connect/public/base/ok').get_data(as_text=True)
+    assert '/connect/public/base/ok/og.jpg?v=' in page and 'summary_large_image' in page
+    assert client.get('/connect/public/base/ok/og.jpg').mimetype == 'image/jpeg'
+    assert client.get('/connect/public/base/nao/og.jpg').status_code == 404

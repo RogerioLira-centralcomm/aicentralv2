@@ -13,7 +13,7 @@ from flask import abort, jsonify, make_response, render_template, request
 from ..auth import login_required_api
 from ..db import get_db
 from .reports_flow_metrics import PLATFORM_LABELS
-from .reports_public_og import absolute, cached_png, live_card, png_response, version
+from .reports_public_og import live_card, og_response, og_url
 from .reports_site_live import (LONG_WINDOWS, PAGE_SIZE, SIGNALS, WINDOWS, bundle_version, day_totals, live_snapshot, page_key,
                                 screen_file, screen_response, site_flow)
 from .reports_site_robots import PERIODS, site_robots
@@ -22,7 +22,6 @@ from .reports_v1 import _rows, _selection, _write_guard
 
 SHARE_DAYS = (7, 30, 90)
 PUBLIC_WINDOW_MINUTES = 30
-OG_SECONDS = 120              # the preview picture of who is online is redrawn every two minutes
 PUBLIC_CACHE_SECONDS = 4       # viewers share one reading; the board runs 15 s behind and reads every 10 s, so it stays under 5
 # Only the periods and pages the screen asks for: any other value would be a new reading of the database.
 PUBLIC_WINDOWS = {str(minutes) for minutes in WINDOWS} | set(LONG_WINDOWS)
@@ -92,16 +91,6 @@ def public_view(snapshot, page_name=lambda path, title: title or path):
             'origins': sorted(origins.values(), key=lambda row: (-row['active'], -row['people'])),
             'pages': sorted(pages.values(), key=lambda row: -row['people'])[:MAX_PAGES],
             'feed': feed[:MAX_FEED]}
-
-
-def _name(path, title):
-    """A page by its title without the site's name after a separator; the address when there is no title."""
-    if title:
-        for separator in (' | ', ' - ', ' – ', ' — '):
-            if separator in title:
-                return title.split(separator)[0].strip() or title
-        return title
-    return 'Início' if path == '/' else path
 
 
 def _share_of(token):
@@ -187,7 +176,7 @@ def register(bp):
         share = _share_of(token)
         if not share:
             abort(404)
-        og = absolute(f"/connect/public/live/{share['token']}/og.png?v={version(OG_SECONDS)}")
+        og = og_url(f"/connect/public/live/{share['token']}")
         response = _public(make_response(render_template(
             'cadu_connect/public_live.html', token=share['token'], host=share['allowed_host'], label=share['label'], og_image=og,
             site={'id': str(share['site_id']), 'name': share['label'] or share['allowed_host'], 'domain': share['allowed_host']},
@@ -238,7 +227,7 @@ def register(bp):
         return _public(jsonify(remembered(('live-public-robots', str(share['site_id']), days),
                                           lambda: site_robots(share['site_id'], int(days)), fresh=60, stale=300)))
 
-    @bp.get('/public/live/<token>/og.png')
+    @bp.get('/public/live/<token>/og.jpg')
     def live_share_og(token):
         share = _share_of(token)
         if not share:
@@ -249,15 +238,15 @@ def register(bp):
             snapshot = live_snapshot({'id': site_id, 'allowed_host': share['allowed_host']}, share['client_id'],
                                      PUBLIC_WINDOW_MINUTES, screen_url=lambda query: f'screen?{query}')
             get_db().rollback()
-            view = public_view(snapshot, _name)
-            screens = {}
-            for index, page in enumerate(view['pages'][:4]):
-                path = parse_qs(urlparse(page.get('image_url') or '').query).get('path', [''])[0]
+            screens = []
+            # The pages with people now, and the home page when nobody is there.
+            paths = [parse_qs(urlparse(page.get('image_url') or '').query).get('path', [''])[0] for page in public_view(snapshot)['pages']]
+            for path in dict.fromkeys([*paths, '/']):
                 found = screen_file(share['client_id'], share['allowed_host'], site_id, path) if path.startswith('/') else None
-                if found is not None:
-                    screens[index] = found  # by position: two pages can share a title
-            return live_card(view, share['label'], share['allowed_host'], screens)
-        return png_response(cached_png(f'live:{site_id}', OG_SECONDS, build), OG_SECONDS)
+                if found is not None and len(screens) < 2:
+                    screens.append(found)
+            return live_card(share['label'], share['allowed_host'], screens)
+        return og_response(f'live:{site_id}', build)
 
     @bp.get('/public/live/<token>/screen')
     def live_share_screen(token):

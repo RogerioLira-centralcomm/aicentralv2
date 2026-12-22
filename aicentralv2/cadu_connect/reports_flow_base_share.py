@@ -11,6 +11,7 @@ from flask import abort, jsonify, make_response, render_template, request
 from ..auth import login_required_api
 from ..db import get_db
 from .reports_flow_base import DAYS, cached_base
+from .reports_public_og import flow_card, og_response, og_url
 from .reports_v1 import _rows, _selection, _write_guard
 
 TABLE = 'cadu_reports_flow_base_shares'
@@ -122,9 +123,23 @@ def register(bp):
         if not share:
             abort(404)
         site = _site(share['site_id'], share['client_id'])
-        response = _public(make_response(render_template('cadu_connect/public_base.html', token=token, host=site['allowed_host'])))
+        response = _public(make_response(render_template('cadu_connect/public_base.html', token=token, host=site['allowed_host'],
+                                                         og_image=og_url(f'/connect/public/base/{token}'))))
         response.headers['Content-Security-Policy'] = CSP
         return response
+
+    @bp.get('/public/base/<token>/og.jpg')
+    def flow_base_share_og(token):
+        share = _share_of(token)
+        if not share:
+            abort(404)
+        site = _site(share['site_id'], share['client_id'])
+
+        def build():
+            from .reports_site_live import screen_file
+            return flow_card('Fluxo do site', site['label'] or site['allowed_host'], site['allowed_host'],
+                             screen_file(share['client_id'], site['allowed_host'], str(site['id']), '/'))
+        return og_response(f"base:{site['id']}", build)
 
     @bp.get('/public/base/<token>/data')
     def flow_base_share_data(token):

@@ -199,16 +199,39 @@ def register(bp):
     def reports_v1_public_link_test(token):
         """Public report: a Reports share token or the uuid of a PHP analysis (its old public link keeps working)."""
         from . import reports_link_history, reports_link_report
+        from .reports_public_og import og_url
         run = reports_link_history.public_run(token)
         if not run:
             abort(404)
-        response = make_response(render_template('cadu_connect/public_link_test.html', report=reports_link_report.build(run)))
+        response = make_response(render_template(
+            'cadu_connect/public_link_test.html', report=reports_link_report.build(run), og_image=og_url(f'/connect/public/link-tests/{token}')))
         response.headers['Cache-Control'] = 'private, no-store'
         response.headers['Content-Security-Policy'] = (
             "default-src 'self'; script-src 'none'; object-src 'none'; base-uri 'none'; "
             "frame-ancestors 'none'; img-src 'self'; style-src 'unsafe-inline'"
         )
         return response
+
+    @bp.get('/public/link-tests/<token>/og.jpg')
+    def reports_v1_public_link_test_og(token):
+        from . import reports_link_history, reports_link_tester
+        from .reports_public_og import link_test_card, og_response
+        run = reports_link_history.public_run(token)
+        if not run:
+            abort(404)
+
+        def build():
+            # Only a picture already on our disk: a preview never downloads one.
+            shots = {}
+            for device in ('desktop', 'mobile'):
+                path = (reports_link_history.legacy_screenshot_file(run['id'].removeprefix('php-'), device) if run['source'] == 'cadu_php'
+                        else reports_link_tester.screenshot_path(token, device))
+                shots[device] = path if path.is_file() else None
+            host = urlparse(run.get('final_url') or run.get('original_url') or '').hostname or 'Link'
+            created = run.get('created_at')
+            when = f'{created:%d/%m/%Y}' if hasattr(created, 'strftime') else ''
+            return link_test_card(host.removeprefix('www.'), f'Teste de {when}' if when else 'Como a página responde', **shots)
+        return og_response(f'link:{token}', build)
 
     @bp.get('/public/link-tests/<token>/screenshot')
     def reports_v1_public_link_test_screenshot(token):

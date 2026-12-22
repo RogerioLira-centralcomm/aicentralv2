@@ -151,3 +151,17 @@ def test_link_page_has_no_address_of_the_logged_in_area(monkeypatch):
     for secret in ('/connect/app', '/connect/api', '/connect/ao-vivo', 'csrf', 'client-id'):
         assert secret not in html
     assert "default-src 'none'" in page.headers['Content-Security-Policy'] and 'noindex' in page.headers['X-Robots-Tag']
+
+
+def test_preview_uses_the_pages_with_people_and_then_the_home_page(monkeypatch):
+    from aicentralv2.cadu_connect import reports_live_share as share, reports_public_og as og
+    client, _ = public_client(monkeypatch)
+    drawn = []
+    monkeypatch.setattr(og, '_cache', {})
+    monkeypatch.setattr(share, 'get_db', lambda: type('Db', (), {'rollback': lambda self: None})())
+    monkeypatch.setattr(share, 'screen_file', lambda client_id, host, site, path: path)
+    monkeypatch.setattr(share, 'live_card', lambda *args: drawn.append(args) or b'jpg')
+    assert '/connect/public/live/tok/og.jpg?v=' in client.get('/connect/public/live/tok').get_data(as_text=True)
+    assert client.get('/connect/public/live/tok/og.jpg').status_code == 200
+    assert drawn == [('Rede "Batista"', 'redebatista.com', ['/cbm', '/'])]
+    assert client.get('/connect/public/live/nao/og.jpg').status_code == 404

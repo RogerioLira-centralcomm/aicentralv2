@@ -143,6 +143,11 @@ def domain_runs(client_id, domain, exclude_id=None, limit=12):
     return [{key: item[key] for key in ('id', 'source', 'mode', 'score', 'status_label', 'created_at', 'author', 'final_url')} for item in items[:limit]]
 
 
+def legacy_screenshot_file(legacy_id, device):
+    from flask import current_app
+    return Path(current_app.instance_path) / 'reports-link-tests' / 'legacy' / f'{int(legacy_id)}-{device}.webp'
+
+
 def legacy_screenshot(client_id, legacy_id, device):
     """Path of our own copy of a PHP print, downloading it once from the stored provider URL. None when unavailable."""
     from flask import current_app
@@ -151,7 +156,7 @@ def legacy_screenshot(client_id, legacy_id, device):
     row = legacy_row(client_id, legacy_id)
     if not row:
         return None
-    target = Path(current_app.instance_path) / 'reports-link-tests' / 'legacy' / f'{int(legacy_id)}-{device}.webp'
+    target = legacy_screenshot_file(legacy_id, device)
     if target.is_file():
         return target
     data = row['analise_completa'] if isinstance(row['analise_completa'], dict) else {}

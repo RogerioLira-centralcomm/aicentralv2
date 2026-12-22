@@ -5,6 +5,7 @@ from flask import abort, redirect, render_template, request, session, url_for
 from ..auth import login_required
 from ..db import get_db
 from .report_sources import authorized_report
+from .reports_public_og import locked_card, og_response, og_url, report_card
 
 
 def register(bp, rows):
@@ -75,7 +76,8 @@ def register(bp, rows):
                     get_db().commit()
                     error = 'Senha incorreta.'
                 status = 429 if report.get('locked') and request.method == 'POST' else 401 if error else 200
-                return render_template('cadu_connect/public_report_password.html', title=report['campaign_name'], error=error), status, headers
+                return render_template('cadu_connect/public_report_password.html', title=report['campaign_name'], error=error,
+                                       og_image=og_url(f'/connect/r/{token}')), status, headers
         snapshot, versions = None, []
         if frozen and report.get('published_revision'):
             versions = [row['revision'] for row in rows('''SELECT revision FROM cadu_connect_report_workspace_versions
@@ -90,4 +92,21 @@ def register(bp, rows):
         from .report_blocks import blocks_of
         return render_template('cadu_connect/public_report.html', report=report, snapshot=snapshot, versions=versions,
                                blocks=[block for block in blocks_of(report['document']) if not block.get('hidden')],
-                               latest=report.get('published_revision'), token=token), 200, headers
+                               latest=report.get('published_revision'), token=token, og_image=og_url(f'/connect/r/{token}')), 200, headers
+
+    @bp.get('/r/<token>/og.jpg')
+    def public_report_og(token):
+        """Preview picture of the link: the report's name, or only that it asks for a password."""
+        if not token or len(token) > 96: abort(404)
+        frozen = bool(rows("""SELECT 1 FROM information_schema.columns WHERE table_schema='public'
+            AND table_name='cadu_connect_report_public_links' AND column_name='password_hash'"""))
+        found = rows(f'''SELECT w.campaign_name,w.document,{'l.password_hash IS NOT NULL' if frozen else 'FALSE'} AS locked
+            FROM cadu_connect_report_public_links l JOIN cadu_connect_report_workspaces w ON w.id=l.report_id
+            WHERE l.token=%s AND l.revoked_at IS NULL AND (l.expires_at IS NULL OR l.expires_at > NOW())''', (token,))
+        if not found: abort(404)
+        report = found[0]
+        if report['locked']:
+            return og_response('report:locked', lambda: locked_card('Relatório protegido', 'Peça a senha a quem enviou'))
+        document = report['document'] or {}
+        subtitle = document.get('brand_name') or document.get('project_name') or 'Resultados da campanha'
+        return og_response(f"report:{token}:{report['campaign_name']}", lambda: report_card(report['campaign_name'], subtitle))

@@ -172,3 +172,5 @@ Decisões tomadas na construção:
 - **Canais (2026-12-22)**: Cinema saiu, porque a Centralcomm nunca rodou; são 7 cartões. Mobilidade usa foto do conjunto Uber do site e
   Geofencing é um mapa animado desenhado em SVG.
 - **Vídeo de até 1 min**: a tela existe nos dois links e só aparece ao cliente com `static/<deck>/apresentacao.mp4` no servidor.
+- **Indicadores (2026-12-22)**: tela nova nas duas apresentações, com um painel por canal (kit, 8) ou por formato (CTV, 5). Fala só de
+  mídia, por isso a Super Tag saiu da tela de relatórios. Os números são de exemplo.

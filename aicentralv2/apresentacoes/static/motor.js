@@ -326,6 +326,42 @@
     ir(destino);
   });
 
+  // ---------- abas (indicadores por canal ou formato): toque, setas do teclado e arrasto no painel ----------
+  document.querySelectorAll('[data-abas]').forEach(function (grupo) {
+    var abas = Array.prototype.slice.call(grupo.querySelectorAll('[role="tab"]'));
+    var lista = grupo.querySelector('[role="tablist"]'), area = grupo.querySelector('.ind-paineis'), atual = 0;
+    grupo.classList.add('com-abas');
+    function abrir(i, focar) {
+      atual = (i + abas.length) % abas.length;
+      abas.forEach(function (aba, k) {
+        var ligada = k === atual;
+        aba.setAttribute('aria-selected', ligada ? 'true' : 'false');
+        aba.tabIndex = ligada ? 0 : -1;
+        document.getElementById(aba.getAttribute('aria-controls')).classList.toggle('ativo', ligada);
+      });
+      var aba = abas[atual];
+      if (focar) aba.focus({preventScroll: true});
+      lista.scrollTo({left: aba.offsetLeft - lista.offsetLeft - (lista.clientWidth - aba.offsetWidth) / 2, behavior: reduz.matches ? 'auto' : 'smooth'});
+    }
+    abas.forEach(function (aba, i) { aba.addEventListener('click', function () { abrir(i); }); });
+    // Com o foco numa aba, ← → trocam de painel em vez de trocar de tela.
+    lista.addEventListener('keydown', function (ev) {
+      if (ev.key !== 'ArrowRight' && ev.key !== 'ArrowLeft') return;
+      ev.preventDefault();
+      abrir(atual + (ev.key === 'ArrowRight' ? 1 : -1), true);
+    });
+    var x0 = null, y0 = 0;
+    area.addEventListener('touchstart', function (ev) {
+      x0 = ev.touches.length === 1 ? ev.touches[0].clientX : null; y0 = ev.touches[0].clientY;
+    }, {passive: true});
+    area.addEventListener('touchend', function (ev) {
+      if (x0 === null) return;
+      var dx = ev.changedTouches[0].clientX - x0, dy = ev.changedTouches[0].clientY - y0;
+      x0 = null;
+      if (Math.abs(dx) > 40 && Math.abs(dx) > Math.abs(dy) * 1.5) abrir(atual + (dx < 0 ? 1 : -1));
+    }, {passive: true});
+  });
+
   // ---------- topo, progresso, índice ----------
   var atualIndice = -1;
   function atualizarTopo() {

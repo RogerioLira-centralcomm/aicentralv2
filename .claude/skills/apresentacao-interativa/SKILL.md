@@ -47,6 +47,8 @@ trechos que andam de lado).
 - Trecho que anda de lado: `<section class="tela horizontal" data-horizontal>` com `.trilho > .cartao` dentro. Use
   no máximo dois por apresentação. No celular e no tablet o dedo arrasta o trilho para os lados (o motor já faz).
 - Números que contam: `<span data-conta="88" data-decimais="0">88</span>` (o valor final já está no HTML).
+- Painéis de indicadores por canal ou formato: dados em `indicadores.py` + `{% include "apresentacoes/_indicadores.html" %}`. Só serviços de mídia,
+  com indicadores do catálogo de estratégias e o aviso "Números de exemplo".
 - Etapas que acendem com a rolagem: `<ol data-etapas>` com um `<li>` por etapa.
 
 ## Movimento

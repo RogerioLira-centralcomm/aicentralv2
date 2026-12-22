@@ -147,3 +147,21 @@ def test_presentation_video_slot(client, slug, monkeypatch):
     pronto = client.get(f'/connect/a/{slug}').get_data(as_text=True)
     assert 'data-apresentacao' in pronto and 'Espaço do vídeo' not in pronto and 'href="#video">Começar' in pronto
     assert arquivo.startswith(f'{slug}/')
+
+
+@pytest.mark.parametrize('slug', ['centralcomm', 'ctv-na-pratica'])
+def test_indicator_dashboards_by_channel_or_format(client, slug):
+    """Cada canal ou formato tem painel próprio, só de mídia, com números marcados como exemplo e pouco texto."""
+    from aicentralv2.apresentacoes.indicadores import INDICADORES
+    html = client.get(f'/connect/a/{slug}').get_data(as_text=True)
+    section = re.search(r'<section[^>]*id="indicadores".*?</section>', html, re.S).group(0)
+    paineis = INDICADORES[slug]['paineis']
+    assert section.count('role="tab"') == section.count('role="tabpanel"') == len(paineis) == len({p['id'] for p in paineis})
+    assert 'Números de exemplo' in section and 'Super Tag' not in section
+    icons = set(re.findall(r'<symbol[^>]*id="(i-[^"]+)"|id="(i-[^"]+)"', html))
+    for p in paineis:
+        assert any(f"i-{p['icone']}" in pair for pair in icons), p['icone']
+        assert len(p['numeros']) == 3 and len(p['formatos']) == 3
+        words = ' '.join([p['pergunta'], p['grafico']['titulo'], *(' '.join(x) for x in p['numeros']), *(' '.join(x) for x in p['formatos'])]).split()
+        assert len(words) <= 40, (p['id'], len(words))
+    assert len({tuple(r for r, _ in p['numeros']) for p in paineis}) == len(paineis), 'cada painel tem indicadores próprios'

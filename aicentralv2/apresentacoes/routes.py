@@ -5,6 +5,8 @@ import os
 
 from flask import Blueprint, abort, current_app, render_template, request, url_for
 
+from .indicadores import INDICADORES
+
 from ..cadu_connect.reports_public_og import og_response, og_url, plans_card
 
 bp = Blueprint(
@@ -108,6 +110,7 @@ def deck(slug):
         slug=slug,
         asset=asset,
         video=video_do_deck(meta, bool(request.args.get("interno"))),
+        indicadores=INDICADORES.get(slug),
         supertag_site=site,
         canonical=url_for("apresentacoes.deck", slug=slug, _external=True),
         og_image=url_for("apresentacoes.static", filename=meta["imagem"], _external=True) if "imagem" in meta else og_url(f"/connect/a/{slug}"),

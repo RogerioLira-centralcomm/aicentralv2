@@ -388,6 +388,9 @@
   </div>
 </section>
 
+{# Indicadores por canal: dashboards de mídia que mudam ao tocar #}
+{% include "apresentacoes/_indicadores.html" %}
+
 {# 11 · Relatórios e Área do Cliente (painel animado, sem dados de cliente) #}
 <section class="tela clara" id="relatorios" data-tela="relatorios" data-nome="Relatórios" data-limite="40">
   <div class="conteudo dupla">
@@ -397,7 +400,7 @@
       <ul class="itens" data-revela style="--atraso:.4s">
         <li>{{ ico('camadas') }}<span><b>Hub de mídia:</b> PI, briefing, entrega e ritmo num só lugar.</span></li>
         <li>{{ ico('grafico') }}<span><b>Reports:</b> resultados ao vivo, por canal.</span></li>
-        <li>{{ ico('alvo') }}<span><b>Super Tag:</b> visitas, leitura e conversões no site.</span></li>
+        <li>{{ ico('alvo') }}<span><b>Por formato:</b> cada peça lida pelo indicador certo.</span></li>
       </ul>
     </div>
     <figure class="painel hub" role="img" aria-label="Painel ilustrativo do hub de mídia: campanhas no ar, PIs ativos, entrega média e a entrega de cada campanha com o ritmo.">

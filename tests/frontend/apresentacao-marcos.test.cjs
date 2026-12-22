@@ -164,6 +164,35 @@ async function swipe(context, page, viewport) {
   assert.equal(await drag(viewport.width * 0.2, 14), '1 de 4', `${viewport.width}px: arrastar para a direita volta`);
 }
 
+async function dashboards(browser) {
+  // Channel/format dashboards: tap, sideways drag and arrow keys switch the panel; only one is visible.
+  const context = await browser.newContext({viewport: {width: 390, height: 844}, isMobile: true, hasTouch: true});
+  await setup(context);
+  const page = await context.newPage();
+  await page.goto(`${origin}/connect/a/ctv-na-pratica?interno=true`);
+  await page.waitForTimeout(400);
+  await page.evaluate(() => window.scrollTo({top: document.querySelector('.ind').getBoundingClientRect().top + scrollY - 80, behavior: 'instant'}));
+  await page.waitForTimeout(900);
+  const open = () => page.evaluate(() => [...document.querySelectorAll('.ind-painel')].filter(p => getComputedStyle(p).visibility === 'visible').map(p => p.id));
+  assert.deepEqual(await open(), ['ind-video']);
+  await page.tap('#aba-pausa');
+  assert.deepEqual(await open(), ['ind-pausa'], 'toque na aba troca o painel');
+  const cdp = await context.newCDPSession(page);
+  const box = await page.locator('.ind-painel.ativo').boundingBox();
+  const y = box.y + 120;
+  await cdp.send('Input.dispatchTouchEvent', {type: 'touchStart', touchPoints: [{x: 300, y}]});
+  for (let x = 280; x >= 140; x -= 20) await cdp.send('Input.dispatchTouchEvent', {type: 'touchMove', touchPoints: [{x, y}]});
+  await cdp.send('Input.dispatchTouchEvent', {type: 'touchEnd', touchPoints: []});
+  assert.deepEqual(await open(), ['ind-inicio'], 'arrastar o painel vai ao próximo');
+  await page.focus('#aba-inicio');
+  const before = await page.evaluate(() => scrollY);
+  await page.keyboard.press('ArrowRight');
+  await page.waitForTimeout(400);
+  assert.deepEqual(await open(), ['ind-interativo'], 'seta troca o painel');
+  assert.equal(await page.evaluate(() => scrollY), before, 'seta na aba não troca de tela');
+  await context.close();
+}
+
 async function reveals(browser, viewport) {
   // Every block must reveal while it is on screen, and nothing may stay hidden after reading to the end.
   const context = await browser.newContext({viewport, isMobile: true, hasTouch: true});
@@ -217,6 +246,7 @@ async function main() {
   await marks(browser);
   await interno(browser);
   await mobile(browser);
+  await dashboards(browser);
   await keyboard(browser);
   await browser.close();
   console.log('apresentacao-marcos: ok');

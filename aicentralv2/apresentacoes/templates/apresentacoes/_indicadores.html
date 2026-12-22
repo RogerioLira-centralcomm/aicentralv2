@@ -1,0 +1,52 @@
+{# Indicadores por canal ou formato. Dados em indicadores.py. Sem JavaScript, os painéis aparecem um embaixo do outro. #}
+<section class="tela escura indicadores" id="indicadores" data-tela="indicadores" data-nome="Indicadores">
+  <div class="conteudo">
+    <p class="selo" data-revela><svg class="ico" aria-hidden="true"><use href="#i-grafico"/></svg> {{ indicadores.selo }}</p>
+    <h2 class="titulo medio" data-palavras>{{ indicadores.titulo }} <em>{{ indicadores.destaque }}</em></h2>
+    <div class="ind" data-abas data-revela style="--atraso:.3s">
+      <div class="ind-abas" role="tablist" aria-label="{{ indicadores.rotulo }}">
+        {% for p in indicadores.paineis %}
+        <button type="button" role="tab" id="aba-{{ p.id }}" aria-controls="ind-{{ p.id }}" aria-selected="{{ 'true' if loop.first else 'false' }}"{% if not loop.first %} tabindex="-1"{% endif %}><svg class="ico" aria-hidden="true"><use href="#i-{{ p.icone }}"/></svg>{{ p.nome }}</button>
+        {% endfor %}
+      </div>
+      <div class="ind-paineis">
+        {% for p in indicadores.paineis %}
+        {% set g = p.grafico %}
+        <article class="ind-painel{% if loop.first %} ativo{% endif %}" role="tabpanel" id="ind-{{ p.id }}" aria-labelledby="aba-{{ p.id }}">
+          <h3>{{ p.pergunta }}</h3>
+          <dl class="ind-numeros">
+            {% for rotulo, valor in p.numeros %}<div><dt>{{ rotulo }}</dt><dd>{{ valor }}</dd></div>{% endfor %}
+          </dl>
+          <figure class="ind-grafico">
+            <figcaption>{{ g.titulo }}</figcaption>
+            {% if g.tipo == 'curva' %}
+            {% set n = g.dados|length %}
+            <div class="g-curva" style="--n:{{ n }}">
+              <svg viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden="true">
+                <polygon class="area" points="{{ 50 / n }},100 {% for r, v in g.dados %}{{ (loop.index0 + 0.5) * 100 / n }},{{ 100 - v * 78 / g.maximo }} {% endfor %}{{ 100 - 50 / n }},100"/>
+                <polyline class="linha" points="{% for r, v in g.dados %}{{ (loop.index0 + 0.5) * 100 / n }},{{ 100 - v * 78 / g.maximo }} {% endfor %}"/>
+              </svg>
+              <ol>{% for r, v in g.dados %}<li style="--h:{{ v * 78 / g.maximo }}"><b>{{ v }}{{ g.sufixo }}</b><span>{{ r }}</span></li>{% endfor %}</ol>
+            </div>
+            {% elif g.tipo == 'colunas' %}
+            <ol class="g-colunas">{% for r, v in g.dados %}<li style="--h:{{ v * 100 / g.maximo }};--i:{{ loop.index0 }}"><b>{{ v }}{{ g.sufixo }}</b><i aria-hidden="true"></i><span>{{ r }}</span></li>{% endfor %}</ol>
+            {% elif g.tipo == 'linhas' %}
+            <ol class="g-linhas">{% for r, v in g.dados %}<li style="--v:{{ v / 100 }};--i:{{ loop.index0 }}"><span>{{ r }}</span><i aria-hidden="true"></i><b>{{ v }}{{ g.sufixo }}</b></li>{% endfor %}</ol>
+            {% else %}
+            <div class="g-calor" role="img" aria-label="Mais inserções à noite e nos dias úteis">
+              <div aria-hidden="true"><span></span>{% for d in g.dias %}<span>{{ d }}</span>{% endfor %}{% for f in g.faixas %}<span>{{ f }}</span>{% for v in g.grade[loop.index0] %}<i class="n{{ v }}"></i>{% endfor %}{% endfor %}</div>
+              <p aria-hidden="true">Menos <i class="n0"></i><i class="n1"></i><i class="n2"></i><i class="n3"></i><i class="n4"></i> Mais</p>
+            </div>
+            {% endif %}
+          </figure>
+          <div class="ind-formatos">
+            <b>{{ 'O que olhar no plano' if p.id == 'plano' else 'O que olhar em cada formato' }}</b>
+            <ul>{% for formato, olhar in p.formatos %}<li><span>{{ formato }}</span><strong>{{ olhar }}</strong></li>{% endfor %}</ul>
+          </div>
+        </article>
+        {% endfor %}
+      </div>
+    </div>
+    <p class="nota ind-nota">Números de exemplo. Os indicadores disponíveis variam por plataforma e contratação.</p>
+  </div>
+</section>

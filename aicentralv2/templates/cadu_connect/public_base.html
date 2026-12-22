@@ -6,6 +6,7 @@
   <meta name="robots" content="noindex,nofollow">
   <meta name="referrer" content="no-referrer">
   <title>Fluxo base · {{ host }} · Super Tag</title>
+  <link rel="icon" href="/connect/public/base/{{ token }}/icon">
   <meta property="og:type" content="website">
   <meta property="og:site_name" content="Super Tag · Centralcomm">
   <meta property="og:title" content="Fluxo base · {{ host }}">
@@ -22,6 +23,8 @@
     *{box-sizing:border-box}body{margin:0}
     header{background:#fff;border-bottom:1px solid var(--line);padding:14px max(20px,calc((100vw - 1500px)/2));display:flex;align-items:center;gap:14px;flex-wrap:wrap}
     header h1{font-size:18px;margin:0;color:var(--ink);display:flex;align-items:center;gap:10px}
+    .brand{flex:0 0 100%;display:flex;align-items:center;gap:8px;font-size:16px;font-weight:600;color:var(--ink)}
+    .brand img{width:28px;height:28px;object-fit:contain}.site-icon{width:24px;height:24px;object-fit:contain;border-radius:4px}
     .pulse{width:10px;height:10px;border-radius:50%;background:var(--ok);box-shadow:0 0 0 0 #12b76a88;animation:pulse 1.8s infinite}
     @keyframes pulse{70%{box-shadow:0 0 0 10px #12b76a00}100%{box-shadow:0 0 0 0 #12b76a00}}
     header small{color:var(--muted);font-size:12px}header .grow{flex:1}
@@ -67,7 +70,8 @@
 </head>
 <body data-token="{{ token }}">
   <header>
-    <h1><i class="pulse" aria-hidden="true"></i><span>Fluxo base · {{ host }}</span></h1>
+    <span class="brand"><img src="{{ url_for('static', filename='images/cadu/products/connect-icon.png') }}" alt="" width="28" height="28">Super Tag</span>
+    <h1><img class="site-icon" src="/connect/public/base/{{ token }}/icon" alt="" width="24" height="24"><i class="pulse" aria-hidden="true"></i><span>Fluxo base · {{ host }}</span></h1>
     <span class="grow"></span>
     <small id="updated">Carregando…</small>
   </header>

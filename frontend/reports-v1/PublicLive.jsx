@@ -25,7 +25,8 @@ export function mount(root) {
     narrow: {customer_id: '', site_id: siteId}, smallSample: false};
   createRoot(root).render(<ReportsContext.Provider value={context}><div data-cadu-skin="reports" className="reports-shell--live public-live">
     <header className="public-live__head">
-      <div><h1>{siteName}</h1><p>Ao vivo{siteName !== siteHost ? ` · ${siteHost}` : ''}</p></div>
+      <span className="public-live__brand"><img src="/static/images/cadu/products/connect-icon.png" alt="" width="28" height="28"/>Super Tag</span>
+      <div><h1><img src={`${publicBase}icon`} alt="" width="24" height="24"/>{siteName}</h1><p>Ao vivo{siteName !== siteHost ? ` · ${siteHost}` : ''}</p></div>
       <small>Link válido até {new Date(expiresAt).toLocaleDateString('pt-BR')}</small>
     </header>
     <main><Live/></main>

@@ -12,6 +12,7 @@ from ..auth import login_required_api
 from ..db import get_db
 from .reports_flow_base import DAYS, cached_base
 from .reports_public_og import flow_card, og_response, og_url
+from .reports_site_icon import icon_response
 from .reports_v1 import _rows, _selection, _write_guard
 
 TABLE = 'cadu_reports_flow_base_shares'
@@ -127,6 +128,13 @@ def register(bp):
                                                          og_image=og_url(f'/connect/public/base/{token}'))))
         response.headers['Content-Security-Policy'] = CSP
         return response
+
+    @bp.get('/public/base/<token>/icon')
+    def flow_base_share_icon(token):
+        share = _share_of(token)
+        if not share:
+            abort(404)
+        return icon_response(_site(share['site_id'], share['client_id'])['allowed_host'])
 
     @bp.get('/public/base/<token>/og.jpg')
     def flow_base_share_og(token):

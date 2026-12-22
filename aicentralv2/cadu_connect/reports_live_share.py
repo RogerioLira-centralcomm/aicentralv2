@@ -14,6 +14,7 @@ from ..auth import login_required_api
 from ..db import get_db
 from .reports_flow_metrics import PLATFORM_LABELS
 from .reports_public_og import live_card, og_response, og_url
+from .reports_site_icon import icon_response
 from .reports_site_live import (LONG_WINDOWS, PAGE_SIZE, SIGNALS, WINDOWS, bundle_version, day_totals, live_snapshot, page_key,
                                 screen_file, screen_response, site_flow)
 from .reports_site_robots import PERIODS, site_robots
@@ -226,6 +227,13 @@ def register(bp):
             abort(400, description='Use 1, 7 ou 30 dias.')
         return _public(jsonify(remembered(('live-public-robots', str(share['site_id']), days),
                                           lambda: site_robots(share['site_id'], int(days)), fresh=60, stale=300)))
+
+    @bp.get('/public/live/<token>/icon')
+    def live_share_icon(token):
+        share = _share_of(token)
+        if not share:
+            abort(404)
+        return icon_response(share['allowed_host'])
 
     @bp.get('/public/live/<token>/og.jpg')
     def live_share_og(token):

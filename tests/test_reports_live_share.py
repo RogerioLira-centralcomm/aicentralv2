@@ -138,7 +138,7 @@ def test_link_refuses_other_periods_and_writes(monkeypatch):
 
 def test_ended_link_reads_nothing(monkeypatch):
     client, calls = public_client(monkeypatch, found=False)
-    for path in ('', '/live', '/live/day', '/live/flow', '/robots', '/screen?path=/', '/og.png'):
+    for path in ('', '/live', '/live/day', '/live/flow', '/robots', '/icon', '/screen?path=/', '/og.png'):
         assert client.get('/connect/public/live/tok' + path).status_code == 404
     assert calls == []
 

@@ -56,6 +56,9 @@ function change(metric, current, previous) {
 
 /** `narrow`: a table cell, where a rate says "era 10,5%" and a missing base is a dash. */
 function Delta({metric, value, before, suffix, narrow}) {
+  const {sample} = useReportsContext();
+  // With a handful of sessions one visit is a rise of 50%: the site's variations wait.
+  if (sample && isSite(metric)) return <small className="ov-delta is-none" aria-label="Poucos dados para comparar">{narrow ? '—' : 'Poucos dados para comparar'}</small>;
   if (value == null || !Number.isFinite(value)) return <small className="ov-delta is-none" aria-label="Sem base de comparação">{narrow ? '—' : 'Sem base de comparação'}</small>;
   const rounded = Math.abs(value) < 0.05 ? 0 : value;
   const tone = !rounded || metric.tone === 'neutral' ? 'neutral' : (rounded > 0) !== (metric.tone === 'inverse') ? 'good' : 'bad';
@@ -251,8 +254,8 @@ function WeekPanel({compare, code}) {
 }
 
 /** The client at a glance: headline numbers, daily trend of campaigns and site, monitored pages and alerts. */
-export function Overview({data}) {
-  const {period, scope} = useReportsContext();
+export function Overview({data, connectSite}) {
+  const {period, scope, sample} = useReportsContext();
   // Everything here is the chosen client's (sidebar picker); the API narrows each list and metric to it.
   const customer_id = customerParam();
   const media = useMedia(period);
@@ -295,9 +298,9 @@ export function Overview({data}) {
     } catch (failure) {setActionError(failure.message);} finally {setBusy('');}
   };
   if (nothing) return <PageLoading hint={FIRST_READ}/>;
-  // Onboarding stays until there is something to read in either media or the site.
+  // Nothing to read in either media or the site.
   if (settled && !summary && !site?.sessions) return <div className="rs-stack">
-    <OverviewSetup data={{...data, campaigns}} sites={sites.body?.sites ?? (sites.error ? null : [])} sources={sources.body?.keys ?? (sources.error ? null : [])} imported={media.conflicts ? {conflicts: media.conflicts} : null}/>
+    <OverviewSetup sites={sites.body?.sites} conflicts={media.conflicts} connectSite={connectSite}/>
   </div>;
   const current = {media: summary?.totals || null, site: site && domains.body.domains.length ? site : null};
   const money = value => currency(value, code);
@@ -308,7 +311,7 @@ export function Overview({data}) {
     {key: 'cost', title: 'Investimento em campanhas por dia', field: 'cost', format: money, metric: byKey.cost, skip: summary.totals.cost == null},
     {key: 'clicks', title: 'Cliques por dia', field: 'clicks', format: integer, metric: byKey.clicks},
     {key: 'conversions', title: 'Conversões (campanhas) por dia', field: 'conversions', format: integer, metric: byKey.conversions},
-  ].filter(item => !item.skip).map(item => ({...item, href: reportUrl('media'), points: daySeries(period.start, period.end, summary.days, item.field),
+  ].filter(item => !item.skip).map(item => ({...item, few: false, href: reportUrl('media'), points: daySeries(period.start, period.end, summary.days, item.field),
     previous: previousMedia.map(row => row[item.field] == null ? null : Number(row[item.field])), total: formatValue(item.metric, item.metric.get(current), code)})) : [];
   const siteCharts = current.site ? [
     {key: 'sessions', title: 'Visitas no site por dia', field: 'sessions', metric: byKey.sessions},
@@ -332,7 +335,7 @@ export function Overview({data}) {
         <PagesBoard state={pagesState} onRetry={retryPages} several={ownSites.length > 1}/>
       </div>
       {current.media && (current.site || domains.error) && <MediaKpis {...kpis}/>}
-      {previousPeriod && <p className="ov-kpis__note">Variação contra {formatRange(previousPeriod.start, previousPeriod.end)}, o período anterior de mesma duração.</p>}
+      {previousPeriod && (current.media || !sample) && <p className="ov-kpis__note">Variação contra {formatRange(previousPeriod.start, previousPeriod.end)}, o período anterior de mesma duração.</p>}
     </>}
     {/* Without this, a failed reading would look like a client with no media. */}
     {settled && media.error && <ErrorState message={`Investimento e campanhas ficaram de fora: ${media.error}`} onRetry={media.retry}/>}

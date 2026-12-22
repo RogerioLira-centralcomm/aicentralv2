@@ -13,6 +13,8 @@ import {Alert, Callout, Card, DataTable, EmptyNote, Stats} from './ReportsBlocks
 import {decimal, integer, json, reportUrl, shortDate} from './reportsCommon.jsx';
 import {useReportsContext} from './shell/context.js';
 import {NewSiteForm} from './NewSiteForm.jsx';
+import {ConnectSite} from './SiteStage.jsx';
+import {customerParam} from './shell/customerScope.js';
 import {SuperTagLinks} from './SuperTagLinks.jsx';
 import {OBJECTIVES} from './siteSetup.js';
 
@@ -133,6 +135,8 @@ export function SuperTagPage({data}) {
   }, [selectedId, data.client.client_id]);
 
   const selected = sites.find(item => item.id === selectedId);
+  // The list brings every client's sites: what counts here is the client chosen in the sidebar.
+  const ownSites = sites.filter(item => !item.revoked_at && (!customerParam() || String(item.customer_id || '') === customerParam()));
   const hasEvents = Number(selected?.events_30d || detail?.site?.events_30d || 0) > 0;
   /** Resolves to true when the action worked; the server's message (never a bare HTTP code) goes to the alert. */
   const run = async action => {setBusy(true); setError(''); try {await action(); return true;} catch (failure) {setError(failure.message); return false;} finally {setBusy(false);}};
@@ -179,10 +183,8 @@ export function SuperTagPage({data}) {
     <div className="flex min-w-0 flex-col gap-6">
       {error && <Alert>{error}</Alert>}
       {notice && <Alert tone="success">{notice}</Alert>}
-      {!selected && !loading && <Card><EmptyNote title={sites.length ? 'Escolha um site' : canEdit ? 'Conecte seu primeiro site' : 'Nenhum site conectado'}>
-        {sites.length ? 'Escolha o site no seletor do cabeçalho para ver instalação e eventos.' : canEdit ? 'Instale a Super Tag para acompanhar visitas, eventos e conversões.' : 'Os sites autorizados para este cliente aparecem aqui.'}
-        {!sites.length && canEdit && <span className="mt-4 block"><Button size="md" color="primary" iconLeading={Plus} onPress={() => setInstallOpen(true)}>Conectar site</Button></span>}
-      </EmptyNote></Card>}
+      {!selected && !loading && !error && (ownSites.length ? <Card><EmptyNote title="Escolha um site">Escolha o site no seletor do cabeçalho para ver instalação e eventos.</EmptyNote></Card>
+        : <ConnectSite onConnect={canEdit ? () => setInstallOpen(true) : null}/>)}
       {selected && <>
         <SiteHeader site={selected} hasEvents={hasEvents} onAdd={canEdit ? () => setInstallOpen(true) : null}/>
         <ReportsTabs label="Áreas do site" value={current} onChange={setTab} items={tabs}/>

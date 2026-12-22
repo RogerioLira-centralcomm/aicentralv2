@@ -8,7 +8,7 @@ export const APP_BASE = '/connect/app';
 /** Hubs that group sections behind tabs. Only these show a second navigation level. */
 export const HUBS = {
   media: {
-    title: 'Mídia', description: 'Investimento, alcance e resultado das campanhas.',
+    title: 'Resultados de mídia', description: 'Investimento, alcance e resultado das campanhas.',
     tabs: [['media', 'Visão geral'], ['media/campaigns', 'Campanhas'], ['media/google-ads', 'Google Ads'], ['media/creatives', 'Criativos']],
   },
   flows: {
@@ -24,8 +24,12 @@ export const HUBS = {
     tabs: [['journey', 'Visão geral'], ['journey/channels', 'Canais'], ['journey/navigation', 'Navegação']],
   },
   data: {
-    title: 'Fontes de dados', description: 'De onde vêm os dados de mídia, CRM e arquivos deste cliente.',
-    tabs: [['data-sources', 'Visão geral'], ['data-sources/connect', 'Conexões e chaves'], ['events', 'Eventos'], ['imports', 'Importações']],
+    title: 'Fontes de dados', description: 'De onde vêm os resultados de mídia: contas de anúncio, arquivos e CRM deste cliente.',
+    tabs: [['data-sources', 'Visão geral'], ['data-sources/connect', 'Conexões e chaves'], ['imports', 'Importações']],
+  },
+  account: {
+    title: 'Conta', description: 'Seu perfil, a equipe, os acessos e a cobrança da sua empresa.',
+    tabs: [['settings/profile', 'Perfil'], ['settings/company', 'Empresa'], ['settings/team', 'Equipe'], ['settings/access', 'Acessos'], ['settings/plan', 'Plano e uso'], ['settings/tokens', 'Tokens'], ['settings/invoices', 'Faturas']],
   },
 };
 
@@ -59,12 +63,13 @@ export const ROUTES = {
   'data-sources/connect': {page: 'monitor', bySite: true, nav: 'data-sources', hub: 'data', scope: 'account'},
   // Super Tag always shows one site: the header picks it, there is no "all sites" view.
   supertag: {page: 'supertag', nav: 'sites', title: 'Sites e domínios', description: 'Super Tag de cada site, domínios medidos e saúde da coleta.', scope: 'site', siteRequired: true},
-  events: {page: 'events', bySite: true, nav: 'data-sources', hub: 'data', period: true},
+  events: {page: 'events', bySite: true, nav: 'events', title: 'Eventos', description: 'O que a Super Tag recebe do site: eventos automáticos, personalizados e conversões.', period: true},
   imports: {page: 'imports', bySite: true, nav: 'data-sources', hub: 'data'},
   'tools/link-tester': {page: 'links', nav: 'links', title: 'Link Tester', description: 'Verifique destinos e associe links às campanhas certas.'},
   'settings/clients': {page: 'accounts', nav: 'accounts', title: 'Clientes e contas', description: 'Clientes e marcas, contas de mídia e campanhas com seus projetos do Workspace.'},
   'settings/accounts': {page: 'accounts', nav: 'accounts', title: 'Clientes e contas', description: 'Clientes e marcas, contas de mídia e campanhas com seus projetos do Workspace.'},
-  'settings/access': {page: 'access', nav: 'access', title: 'Acessos', description: 'Quem pode consultar e operar os dados deste cliente.'},
+  'settings/access': {page: 'access', nav: 'account', hub: 'account'},
+  ...Object.fromEntries(['profile', 'company', 'team', 'plan', 'tokens', 'invoices'].map(section => [`settings/${section}`, {page: 'account', section, nav: 'account', hub: 'account'}])),
 };
 
 /** Old first-level sections and where they live now. */

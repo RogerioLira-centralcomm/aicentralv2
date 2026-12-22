@@ -11,7 +11,7 @@ import {ReportsNativeSelect} from './ReportsNativeSelect.jsx';
 import {FlowPlatformLogo} from './FlowPlatformLogo.jsx';
 import {platformName} from './shell/media.jsx';
 import {json} from './reportsCommon.jsx';
-import {FlowConnectSite} from './FlowConnectSite.jsx';
+import {NewSiteForm} from './NewSiteForm.jsx';
 import {APP_BASE} from './shell/routes.js';
 import {readCustomer, writeCustomer} from './shell/customerScope.js';
 import {SITE_SOURCE} from './shell/siteScope.js';
@@ -178,10 +178,6 @@ function SitesSection({data, current, selected, customers, canEdit, onError}) {
   const nameOf = id => customers.find(item => item.id === id)?.name || '';
   const visible = (sites || []).filter(site => site.customer_id && (selected === ALL || String(site.customer_id) === selected));
   const unassigned = (sites || []).filter(site => !site.customer_id);
-  const connect = async host => {
-    await send(data, '/supertag/sites', 'POST', {label: host, allowed_host: host, customer_id: current.id});
-    setConnecting(false); setVersion(value => value + 1);
-  };
   const assign = async (site, customerId) => {
     if (!customerId) return;
     setWorking(site.id);
@@ -206,7 +202,7 @@ function SitesSection({data, current, selected, customers, canEdit, onError}) {
         <div className="flex items-center gap-2"><h2 className="text-lg font-semibold text-primary">Sites</h2>{sites && <Badge type="pill-color" size="sm" color="brand">{plural(visible.length, 'site', 'sites')}</Badge>}</div>
         <p className="mt-0.5 text-sm text-tertiary">{current ? `Domínios com a Super Tag instalada para ${current.name}.` : 'Domínios com a Super Tag instalada. Cada site pertence a um cliente.'}</p>
       </div>
-      {canEdit && current && <Button size="md" color="primary" iconLeading={Plus} onPress={() => setConnecting(true)}>Site</Button>}
+      {canEdit && current && <Button size="md" color="primary" iconLeading={Plus} onPress={() => setConnecting(true)}>Conectar site</Button>}
     </header>
     {sites === null ? <LoadingState rows={6}/>
       : visible.length ? <ul className="divide-y divide-secondary">{visible.map(site => row(site))}</ul>
@@ -217,7 +213,7 @@ function SitesSection({data, current, selected, customers, canEdit, onError}) {
       <p className="px-6 pt-0.5 text-sm text-tertiary">Atribua cada um a um cliente para que apareça na análise certa.</p>
       <ul className="divide-y divide-secondary">{unassigned.map(site => row(site, assignControl(site)))}</ul>
     </div>}
-    {current && <FlowConnectSite open={connecting} clientId={data.client.client_id} data={null} onConnect={connect} onClose={() => setConnecting(false)}/>}
+    {connecting && <NewSiteForm data={data} onClose={() => setConnecting(false)}/>}
   </section>;
 }
 

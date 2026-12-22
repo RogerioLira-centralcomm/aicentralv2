@@ -1,7 +1,6 @@
-import React, {useState} from 'react';
+import React from 'react';
 import {ReportsActionButton} from '../../ReportsActionButton.jsx';
-import {json, reportUrl} from '../../reportsCommon.jsx';
-import {ReportsNativeSelect} from '../../ReportsNativeSelect.jsx';
+import {reportUrl} from '../../reportsCommon.jsx';
 import {ALL_CUSTOMERS, NO_CUSTOMER, readCustomer} from '../../shell/customerScope.js';
 import {useReportsContext} from '../../shell/context.js';
 import {friendlyAgo, friendlyDateTime} from '../../friendlyDates.js';
@@ -15,19 +14,15 @@ const FILE_STATUS = {applied: ['Aplicado', 'success'], parsed: ['Em revisão', '
 const tone = last => !last ? 'warning' : Date.now() - Date.parse(last) > 48 * 3600e3 ? 'error' : 'success';
 const badge = (label, kind) => <span className={`rs-badge is-${kind}`}>{label}</span>;
 
-/** "De onde os dados vêm?" — every source by category, by client, with status and freshness. Configuration stays on each source's page. */
+/** "De onde os dados vêm?" — media, files and CRM, by client, with status and freshness. Configuration stays on each source's page. */
 export function DataSources({data}) {
   const {narrow} = useReportsContext();
   const [keys, retryKeys] = useApi(apiUrl('/ingest-keys', {...narrow, shared: 1}));
-  const [sites, retrySites] = useApi(apiUrl('/supertag/sites'));
   const [files, retryFiles] = useApi(apiUrl('/imports', narrow));
-  const [working, setWorking] = useState('');
-  const [error, setError] = useState('');
   const customers = (data.customers || []).filter(item => item.status !== 'archived');
   // A ?customer= left over from another account matches nobody: read it as "all", like the header picker does.
   const requested = readCustomer();
   const customer = requested === ALL_CUSTOMERS || requested === NO_CUSTOMER || customers.some(item => String(item.id) === requested) ? requested : ALL_CUSTOMERS;
-  const canEdit = data.client.role !== 'viewer';
   const current = customers.find(item => String(item.id) === customer);
   const nameOf = id => customers.find(item => item.id === id)?.name;
   const inScope = id => customer === ALL_CUSTOMERS || (customer === NO_CUSTOMER ? !id : String(id || '') === customer);
@@ -44,16 +39,8 @@ export function DataSources({data}) {
   const scopedAccounts = accounts.filter(item => inScope(item.customer_id));
   const accountName = (data.clients || []).find(item => String(item.id) === String(data.client.client_id))?.name || '';
   const scopeLabel = current ? current.name : customer === NO_CUSTOMER ? 'sem cliente' : '';
-  const relink = async (site, value) => {
-    setWorking(site.id); setError('');
-    try {
-      await json(`/connect/api/v2/reports/supertag/sites/${site.id}`, {method: 'PATCH', headers: {'Content-Type': 'application/json', 'X-CSRF-Token': data.csrf}, body: JSON.stringify({customer_id: value || null})});
-      retrySites();
-    } catch (failure) {setError(failure.message);} finally {setWorking('');}
-  };
   const accountNote = scopeLabel && <p className="rs-muted rs-sources__note">{narrow.site_id || narrow.customer_id ? `Um arquivo aparece no cliente e no site das campanhas que ele traz; os que ainda não têm campanha aparecem em todos, marcados. O CRM é da conta ${accountName}, igual para todos os clientes.` : `Arquivos e CRM são da conta ${accountName}; em Sem cliente aparecem todos.`}</p>;
   return <div className="rs-stack">
-    {error && <div className="rs-error" role="alert"><div><strong>Não foi possível concluir</strong><p>{error}</p></div></div>}
     <Section title="Mídia" description={`Plataformas de anúncio conectadas e contas cadastradas${scopeLabel ? ` · ${scopeLabel}` : ''}`} action={<ReportsActionButton color="secondary" size="sm" href={reportUrl('data-sources/connect')}>Conectar fonte</ReportsActionButton>}>
       <Async state={keys} onRetry={retryKeys}>
         {() => <DataTable label="Fontes de mídia" rows={media} rowKey={row => row.id}
@@ -70,24 +57,6 @@ export function DataSources({data}) {
           ]}/>}
       </Async>
       {scopedAccounts.length > 0 && <p className="rs-muted">Contas: {[...new Set(scopedAccounts.map(item => platformName(item.platform)))].join(', ')} · <a className="rs-link-inline" href={reportUrl('settings/accounts', current ? {customer: current.id} : {})}>gerenciar contas e conexões</a></p>}
-    </Section>
-    <Section title="Site" description={`Domínios com a Super Tag${scopeLabel ? ` · ${scopeLabel}` : ''}`} action={<ReportsActionButton color="secondary" size="sm" href={reportUrl('supertag')}>Abrir Super Tag</ReportsActionButton>}>
-      <Async state={sites} onRetry={retrySites}>
-        {body => <DataTable label="Sites" rows={body.sites.filter(live).filter(site => inScope(site.customer_id) && (!narrow.site_id || site.id === narrow.site_id))} rowKey={row => row.id}
-          empty={<EmptyState title={scopeLabel ? `Nenhum site de ${scopeLabel}` : 'Nenhum site conectado'} description={scopeLabel ? 'Ligue um site a este cliente na coluna Cliente (em Todos os clientes) ou instale a Super Tag.' : 'Instale a Super Tag para medir visitas, eventos e conversões do site.'}/>} columns={[
-            {key: 'allowed_host', label: 'Domínio', render: row => <a href={reportUrl('supertag', {}, row.id)}>{row.allowed_host}</a>},
-            {key: 'customer', label: 'Cliente', sort: row => nameOf(row.customer_id) || '', render: row => canEdit
-              // Todo site pertence a um cliente: dá para trocar ou atribuir, não para deixar sem.
-              ? <div className="min-w-44"><ReportsNativeSelect size="sm" value={row.customer_id || ''} disabled={working === row.id} aria-label={`Cliente de ${row.allowed_host}`} onChange={event => event.target.value && relink(row, event.target.value)}>
-                {!row.customer_id && <option value="">Atribuir a um cliente</option>}
-                {customers.map(item => <option key={item.id} value={item.id}>{item.name}</option>)}
-              </ReportsNativeSelect></div>
-              : nameOf(row.customer_id) || <span className="rs-muted">Sem cliente</span>},
-            {key: 'events_30d', label: 'Eventos (30 dias)', numeric: true, render: row => number(row.events_30d)},
-            {key: 'last_event_at', label: 'Último evento', render: row => row.last_event_at ? friendlyAgo(row.last_event_at) : '—'},
-            {key: 'status', label: 'Status', sortable: false, render: row => !row.enabled ? badge('Pausada', 'gray') : badge(row.last_event_at ? 'Coletando' : 'Aguardando eventos', row.last_event_at ? 'success' : 'warning')},
-          ]}/>}
-      </Async>
     </Section>
     <Section title="Arquivos" description={`Planilhas e relatórios importados${current ? ` · ${current.name}` : ' pela conta'}`} action={<ReportsActionButton color="secondary" size="sm" href={reportUrl('imports')}>Nova importação</ReportsActionButton>}>
       <Async state={files} onRetry={retryFiles}>

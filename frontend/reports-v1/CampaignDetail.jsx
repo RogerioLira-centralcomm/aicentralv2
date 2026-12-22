@@ -187,7 +187,7 @@ export function CampaignDetail({data, detail, error, tab, setTab, close, filters
       <Stats items={[['Leads', integer(confirmed.find(item => item.conversion_kind === 'lead')?.total), 'Confirmados pelo CRM'], ['Qualificados', integer(confirmed.find(item => item.conversion_kind === 'qualified_lead')?.total), 'Confirmados pelo CRM'],
         ['Vendas', integer(confirmed.find(item => item.conversion_kind === 'sale')?.total), 'Confirmadas pelo CRM']]}/>
       <Card flush title="Confirmações recebidas" description={`CRM · ${period} · somente totais; dados pessoais ficam no CRM.`}>
-        {confirmed.length ? crmTable : <EmptyNote title="Nenhuma confirmação">Conecte o CRM em Mídia › Dados para receber leads e vendas confirmados.</EmptyNote>}
+        {confirmed.length ? crmTable : <EmptyNote title="Nenhuma confirmação">Conecte o CRM em Mídia → Fontes de dados para receber leads e vendas confirmados.</EmptyNote>}
       </Card>
     </>}
 

@@ -29,6 +29,7 @@ import './page-detail.css';
 import './alerts-center.css';
 import './onboarding.css';
 import './site-stage.css';
+import './collecting.css';
 import './date-range.css';
 import './shell/trend.css';
 import './hubs/overview/overview.css';

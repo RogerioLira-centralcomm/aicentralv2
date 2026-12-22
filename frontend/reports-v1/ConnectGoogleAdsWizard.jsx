@@ -142,7 +142,7 @@ function Waiting({keyIds, onReceived}) {
   return <div className="rw__fields">
     <div className="flex items-start gap-3 rounded-xl p-4 ring-1 ring-secondary ring-inset" role="status" aria-live="polite">
       <BadgeWithDot type="pill-color" size="md" color={received ? 'success' : 'warning'}>{received ? 'Dados recebidos' : 'Aguardando primeiro envio'}</BadgeWithDot>
-      <p className="text-sm text-tertiary">{received ? 'O script já enviou os primeiros dados. Veja o resultado em Mídia.' : 'No Google Ads, abra o script e clique em Executar para não esperar o agendamento.'}</p>
+      <p className="text-sm text-tertiary">{received ? 'O script já enviou os primeiros dados. Veja em Mídia → Resultados.' : 'No Google Ads, abra o script e clique em Executar para não esperar o agendamento.'}</p>
     </div>
     <ol className="flex flex-col gap-1 pl-5 text-sm text-secondary" style={{listStyleType: 'decimal'}}>
       <li>Em Ferramentas › Scripts, cole o código e autorize o acesso.</li>

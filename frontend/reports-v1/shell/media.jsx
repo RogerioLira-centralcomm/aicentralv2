@@ -1,18 +1,26 @@
 import React, {useEffect, useRef} from 'react';
 import {Empty} from '../reportsCommon.jsx';
 import {ENTER_MS, calm, useMotion} from './motion.jsx';
+import {useReportsContext} from './context.js';
 
 // Media formatting and the ApexCharts wrapper shared by the overview, the Mídia hub and the campaign detail.
 export const money = (micros, currency) => micros == null || !currency ? '—' : new Intl.NumberFormat('pt-BR', {style: 'currency', currency}).format(micros / 1_000_000);
 export const amount = (value, currency) => value == null || !currency ? '—' : new Intl.NumberFormat('pt-BR', {style: 'currency', currency}).format(Number(value));
 export const platformName = value => ({manual:'Manual',google_ads: 'Google Ads', meta_ads: 'Meta Ads', microsoft_ads: 'Microsoft Ads', other: 'Outra'})[value||'manual'] || String(value).replaceAll('_', ' ');
 
+/** "Poucos dados: 4 de 30 sessões", over what is drawn from the visits of a site that is still starting. */
+export function FewData({sample}) {
+  return sample ? <p className="rs-few" title="Com poucas sessões, uma única visita muda bastante o desenho e os percentuais.">Poucos dados: {sample.sessions} de {sample.needed} sessões</p> : null;
+}
+
 /**
  * One series (`values`) or several (`series: [{name, data}]`), e.g. the period and the comparison period.
  * Optional: `dash` per series ([0, 4] draws the comparison dashed), `colors`, `format` for tooltip values and `legend={false}` when the page draws its own key.
  * `live`: new readings move the same drawing to the new values, and the last point pulses, instead of drawing it again.
+ * `few={false}`: not about the visits of the site, so its lack of data does not matter here.
  */
-export function Chart({type = 'bar', labels, values, series, height = 260, horizontal = false, stacked = false, dash, colors, format, legend = true, live = false}) {
+export function Chart({type = 'bar', labels, values, series, height = 260, horizontal = false, stacked = false, dash, colors, format, legend = true, live = false, few = true}) {
+  const {sample} = useReportsContext();
   const host = useRef(null), made = useRef(null), born = useRef({take: null, at: 0});
   const {enter, take} = useMotion();
   const content = JSON.stringify([labels, values, series]);
@@ -60,5 +68,5 @@ export function Chart({type = 'bar', labels, values, series, height = 260, horiz
     host.current.style.setProperty('--rs-rise-from', `${Math.round(born.current.at - performance.now())}ms`);
     made.current.chart.updateOptions({series: series || [{name: 'Total', data: values || []}], xaxis: {categories: labels}}, false, !calm());
   }, [live, content]);
-  return (series?.[0]?.data?.length || values?.length) ? <div ref={host} className={`reports-chart${live ? ' is-live' : ''}`} /> : <Empty message="O gráfico aparece quando houver dados para esta seleção." />;
+  return (series?.[0]?.data?.length || values?.length) ? <>{few && <FewData sample={sample}/>}<div ref={host} className={`reports-chart${live ? ' is-live' : ''}`} /></> : <Empty message="O gráfico aparece quando houver dados para esta seleção." />;
 }

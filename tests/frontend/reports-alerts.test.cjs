@@ -83,6 +83,7 @@ async function main() {
       if (match[1] === 'resolve') current = {...current, status: 'resolved', resolution: 'manual', resolved_at: '2026-10-01T12:30:00Z'};
       return route.fulfill({json: {ok: true}});
     }
+    if (url.pathname.endsWith('/supertag/sites')) return route.fulfill({json: {sites: [{id: 's1', label: 'Site', allowed_host: 'site.test', enabled: true, last_event_at: '2026-10-01T12:00:00Z'}]}});
     return route.fulfill({json: {}});
   });
 
@@ -99,6 +100,7 @@ async function main() {
   await page.getByRole('button', {name: /Mais filtros \(1\)/}).waitFor();
   assert.equal(lists.at(-1).assigned, 'me', 'o filtro de responsável chega à API');
   await page.getByLabel('Última ocorrência').selectOption('7');
+  for (let wait = 0; wait < 40 && lists.at(-1).seen !== '7'; wait++) await page.waitForTimeout(50);
   assert.equal(lists.at(-1).seen, '7');
   await page.getByLabel('Responsável').selectOption('');
   await page.getByLabel('Última ocorrência').selectOption('');

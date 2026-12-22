@@ -52,3 +52,16 @@ export function SiteStage({site, onLongerPeriod, onActive}) {
     <progress value={site.sessions_30d} max={needed} aria-label="Sessões recebidas"/>
   </section>;
 }
+
+const STEPS = [['Cadastre o endereço', 'Lemos o site e já preenchemos o resto.'], ['Instale a Super Tag', 'Um código, direto no site ou pelo Google Tag Manager.'],
+  ['Reúna 24 horas de sinais', 'Você acompanha a contagem ao vivo e as análises abrem sozinhas.']];
+
+/** A client with no site: connecting one is the first and only step, since every analysis comes from the Super Tag. */
+export function ConnectSite({onConnect}) {
+  return <section className="st st-first untitled-scope" aria-labelledby="st-connect">
+    <div><h2 id="st-connect">Conecte o site para começar</h2>
+      <p>Todas as análises vêm da Super Tag: visitas, páginas, fluxos e conversões.</p></div>
+    <ol>{STEPS.map(([title, text], index) => <li key={title}><i aria-hidden="true">{index + 1}</i><strong>{title}</strong><p>{text}</p></li>)}</ol>
+    {onConnect ? <Button size="lg" color="primary" onPress={onConnect}>Conectar site</Button> : <p>Peça a quem administra a conta para conectar o site.</p>}
+  </section>;
+}

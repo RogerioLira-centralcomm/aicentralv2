@@ -121,7 +121,7 @@ for (const item of [...boot.campaigns, ...boot.accounts]) item.site_ids = SITE_O
 
     // Cliente sem site: orienta a conectar, não mostra dados de outro.
     await pickClient('Construtora Horizonte');
-    await page.getByRole('heading', {name: 'Este cliente ainda não tem um site conectado'}).waitFor();
+    await page.getByRole('heading', {name: 'Conecte o site para começar'}).waitFor();
     await page.getByRole('button', {name: 'Conectar site'}).click();
     await page.getByRole('dialog', {name: 'Novo site'}).waitFor();
     await page.keyboard.press('Escape');
@@ -130,7 +130,7 @@ for (const item of [...boot.campaigns, ...boot.accounts]) item.site_ids = SITE_O
     await page.goto(`${base}/flows/flow-1`);
     await page.waitForTimeout(800);
     assert.equal(new URL(page.url()).searchParams.get('customer'), null);
-    assert.equal(await page.getByRole('heading', {name: 'Este cliente ainda não tem um site conectado'}).count(), 0);
+    assert.equal(await page.getByRole('heading', {name: 'Conecte o site para começar'}).count(), 0);
     errors.length = 0;
 
     // Telas de análise nunca abrem em "todos": sem cliente na URL, volta ao último usado.

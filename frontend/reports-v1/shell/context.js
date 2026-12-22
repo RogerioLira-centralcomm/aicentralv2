@@ -6,7 +6,9 @@ export const ReportsContext = createContext({period: null, setPeriod: () => {}, 
   // Client and (on the screens that follow it) site chosen in the sidebar, ready to spread into an API query.
   narrow: {customer_id: '', site_id: ''},
   // True on the site screens while there are too few sessions for a variation or a rate to mean anything.
-  smallSample: false});
+  smallSample: false,
+  // {sessions, needed} while the site shown has too few sessions: the charts about it say so next to the drawing.
+  sample: null});
 export const useReportsContext = () => useContext(ReportsContext);
 
 const ISO = /^\d{4}-\d{2}-\d{2}$/;

@@ -57,7 +57,7 @@ export function MediaOverview({data}) {
     <Section title="Campanhas ativas" description={`${campaigns.length} de ${data.campaigns.length} cadastradas`}
       action={<AppLink className="rs-link" href={reportUrl('media/campaigns')}>Todas as campanhas<ArrowRight size={14} aria-hidden="true"/></AppLink>}>
       <DataTable label="Campanhas ativas" rows={campaigns} rowKey={row => row.id}
-        empty={<p className="rs-muted">Nenhuma campanha ativa. Cadastre ou reative campanhas em Mídia → Campanhas.</p>} columns={[
+        empty={<p className="rs-muted">Nenhuma campanha ativa. Cadastre ou reative campanhas em Resultados → Campanhas.</p>} columns={[
           {key: 'name', label: 'Campanha', render: row => <AppLink href={reportUrl('campaigns', {campaign_id: row.id})}>{row.name}</AppLink>},
           {key: 'account_name', label: 'Conta'},
           {key: 'platform', label: 'Canal', render: row => platformName(row.platform)},

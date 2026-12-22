@@ -1,6 +1,8 @@
 import React from 'react';
 import {TrendAside} from '../../shell/TrendGrid.jsx';
 import {Count} from '../../shell/motion.jsx';
+import {useReportsContext} from '../../shell/context.js';
+import {FewData} from '../../shell/media.jsx';
 import {number} from '../shared.jsx';
 
 const LIMIT = 4;
@@ -20,10 +22,12 @@ export function originRows({origins, sessions, conversions}) {
  * scale: a green bar longer than the blue one is an origin that converts above the site's average.
  */
 export function OriginResults({site, action}) {
+  const {sample} = useReportsContext();
   const rows = originRows(site);
   const share = (part, total) => total ? 100 * part / total : 0;
   const top = Math.max(1, ...rows.flatMap(row => [share(row.sessions, site.sessions), share(row.conversions, site.conversions)]));
   return <TrendAside title="Tráfego × conversão por origem" action={action}>
+    <FewData sample={sample}/>
     <p className="ov-origins-key"><span><i/>% das visitas</span><span><i className="is-conversions"/>% das conversões</span></p>
     <ul className="ov-origins">{rows.map(row => <li key={row.key}>
       <span title={row.label}>{row.label}</span><small>{row.sessions && row.key !== 'rest' ? `${percent(share(row.conversions, row.sessions))} converte` : ''}</small>

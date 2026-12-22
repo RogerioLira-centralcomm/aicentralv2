@@ -486,7 +486,8 @@ def add_stage(sites, client_id, can_edit=False):
         site['stage'] = site_stage({**site, 'first_event_at': (setup or {}).get('first_event_at')})
         site['setup'] = {key: setup[key] for key in ('description', 'objective', 'favicon', 'read_at', 'tag_seen_at', 'email_sent')} | {
             'items': (setup['reading'] or {}).get('items')} | ({'installer_email': setup['installer_email']} if can_edit else {}) if setup else None
-    return sites
+    from .reports_site_collecting import mark_collecting
+    return mark_collecting(sites, client_id)
 
 
 # ------------------------------------------------------------------------------------------------------------ e-mails
@@ -538,7 +539,7 @@ def send_setup_email(kind, site_id):
         people.append((installer, 'Equipe', True))
     # The screens open on the last client used in the browser: without this one, the link could show another client's site.
     customer = f"&customer={site['customer_id']}" if site['customer_id'] else ''
-    path = f"/connect/app/{'journey/live' if kind == 'active' else 'supertag'}?scope_site={site['id']}{customer}"
+    path = f"/connect/app/{'overview' if kind == 'active' else 'supertag'}?scope_site={site['id']}{customer}"
     for address, name, external in people:
         result = {}
         try:
@@ -550,7 +551,7 @@ def send_setup_email(kind, site_id):
                         'REQUESTED_BY': site['creator_name'] or 'A equipe', 'OBJECTIVE': OBJECTIVES[site['objective']],
                         'SUMMARY': reading_summary(site['reading']) if kind == 'installing' else [],
                         'SNIPPET': '' if kind == 'active' else supertag._supertag_snippet(site, base), 'SNIPPET_GTM': '' if kind == 'active' else supertag._supertag_gtm_snippet(site, base),
-                        'CTA_LABEL': '' if external or not base else 'Ver o site ao vivo' if kind == 'active' else 'Acompanhar a instalação',
+                        'CTA_LABEL': '' if external or not base else 'Acompanhar a coleta' if kind == 'active' else 'Acompanhar a instalação',
                         'CTA_URL': '' if external or not base else f'{base}{path}'})
         except Exception:
             current_app.logger.exception('E-mail %s do site %s falhou', kind, site_id)
@@ -613,6 +614,9 @@ def full_reading(client_id, url):
 
 
 def register(bp):
+    from . import reports_site_collecting
+    reports_site_collecting.register(bp)
+
     @bp.get('/api/v2/reports/supertag/site-read')
     @login_required_api
     def supertag_site_read():

@@ -135,7 +135,7 @@ const READING = {reachable: true, host: 'padaria.test', status: 200, title: 'Pad
       await dialog.getByText('Recebendo visitas', {exact: true}).waitFor();
       assert.equal(await dialog.getByRole('button', {name: 'Verificar agora'}).count(), 0);
       await dialog.getByRole('button', {name: 'Ver o painel'}).click();
-      await page.waitForURL(url => url.pathname === '/connect/app/journey/flows' && url.searchParams.get('scope_site') === SITE.id);
+      await page.waitForURL(url => url.pathname === '/connect/app/overview' && url.searchParams.get('scope_site') === SITE.id);
       assert.equal(calls.filter(call => call.path === '/supertag/sites').length, 1);
       assert.deepEqual(errors, []);
       await page.close();

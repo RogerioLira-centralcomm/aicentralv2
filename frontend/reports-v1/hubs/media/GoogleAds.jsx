@@ -377,7 +377,7 @@ export function GoogleAds({data}) {
   if (state.error) return <ErrorState message={state.error} onRetry={retry}/>;
   if (state.loading && !body) return <PageLoading hint={FIRST_READ}/>;
   if (!body.ready || (!body.accounts.length && !hasAccount)) return <EmptyState title="Google Ads ainda não conectado"
-    description="Gere o script do Google Ads em Mídia → Dados e programe-o para rodar todos os dias. Esta área mostra termos, negativas, palavras-chave e as ações recomendadas."
+    description="Gere o script do Google Ads em Mídia → Fontes de dados e programe-o para rodar todos os dias. Esta área mostra termos, negativas, palavras-chave e as ações recomendadas."
     action={<ReportsActionButton color="primary" size="sm" href={reportUrl('data-sources/connect')}>Conectar Google Ads</ReportsActionButton>}/>;
   const counts = {search_terms: body.counts?.negate || 0, overview: body.recommendations.filter(item => item.severity !== 'low').length, actions: actions.waiting};
   return <div className="rs-stack">

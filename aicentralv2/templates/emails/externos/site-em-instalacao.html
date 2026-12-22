@@ -6,7 +6,7 @@
 <tr><td style="padding:28px">
 {% if kind == 'active' %}
 <h1 style="margin:0 0 10px;font-size:22px;line-height:1.3">{{ site_name }} já está recebendo visitas</h1>
-<p style="margin:0;color:#475467;font-size:15px;line-height:1.6">A Super Tag está funcionando em {{ host }}. As visitas já aparecem no Ao vivo. Com 30 sessões, começamos a comparar períodos e a apontar o que melhorar.</p>
+<p style="margin:0;color:#475467;font-size:15px;line-height:1.6">A Super Tag está funcionando em {{ host }}. Vamos reunir 24 horas de sinais e, depois disso, as análises abrem sozinhas. Até lá, acompanhe a contagem ao vivo.</p>
 {% else %}
 <h1 style="margin:0 0 10px;font-size:22px;line-height:1.3">{% if kind == 'reminder' %}A Super Tag ainda não recebeu visitas{% else %}Instale a Super Tag em {{ host }}{% endif %}</h1>
 <p style="margin:0;color:#475467;font-size:15px;line-height:1.6">{% if kind == 'reminder' %}{{ site_name }} foi cadastrado há 3 dias e nenhuma visita chegou de {{ host }}. Confira se o código abaixo foi publicado. Este é o único lembrete.{% elif external %}{{ requested_by }} cadastrou {{ site_name }} no Cadu Reports e indicou você para instalar o código de medição. Não é preciso ter conta.{% else %}{{ site_name }} foi cadastrado. Falta publicar o código de medição; avisamos por e-mail quando a primeira visita chegar.{% endif %}</p>

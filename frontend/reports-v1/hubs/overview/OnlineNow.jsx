@@ -41,7 +41,7 @@ export function OnlineNow({customer, site, several}) {
             {state.error && <small className="ov-online__stale" role="status">Sem atualizar desde {clock(body.generated_at)}</small>}
           </div>
           <div className="ov-online__chart" role="img" aria-label={`Últimas ${body.hours} horas: ${people(body.people)}, pico de ${number(body.peak)} em ${body.slot_minutes} minutos.`}>
-            <Chart live type="area" height={200} labels={points.map(point => clock(point.at))} series={[{name: 'Pessoas', data: points.map(point => point.people)}]}
+            <Chart live few={false} type="area" height={200} labels={points.map(point => clock(point.at))} series={[{name: 'Pessoas', data: points.map(point => point.people)}]}
               colors={['#175cd3']} format={number} legend={false}/>
           </div>
         </div>}

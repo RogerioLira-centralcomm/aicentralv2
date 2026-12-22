@@ -226,7 +226,7 @@ function ConversionMap({siteId, path, days, client}) {
     {state.loading && <LoadingState rows={7}/>}
     {body && !body.has_data && <Empty message="Nenhuma sessão viu esta página no período."/>}
     {body?.has_data && <>
-      {!body.reliable && <p className="page-detail-warning" role="note">Amostra pequena ({number(body.total)} sessões): os caminhos variam muito com poucas visitas.</p>}
+      {!body.reliable && <p className="page-detail-warning" role="note">Poucos dados nesta página: {number(body.total)} de 30 sessões. Até lá, os caminhos variam muito.</p>}
       <Sankey map={body}/>
       <div className="page-detail-column-heads" aria-hidden="true"><span>Origem</span><span>Esta página</span><span>Próximo passo</span><span>Resultado no site</span></div>
       <h3>Confirmado pelo CRM</h3>
@@ -366,7 +366,7 @@ export function PageDetail({data}) {
     <p className="page-detail-scope" role="status">Super Tag · janela móvel de {body.window.days} dias até {dateTime(body.window.until)} · fuso {body.window.timezone}
       {body.previous_unavailable ? ` · ${body.previous_unavailable}` : ''}</p>
     {!body.has_data && <Empty message="Nenhuma visita registrada para esta página no período. Confira o caminho, o período e se a Super Tag está instalada."/>}
-    {body.has_data && !m.reliable && <p className="page-detail-warning" role="note">Amostra pequena ({number(m.sessions)} sessões): percentuais variam muito com poucas visitas.</p>}
+    {body.has_data && !m.reliable && <p className="page-detail-warning" role="note">Poucos dados nesta página: {number(m.sessions)} de 30 sessões para começar a comparar. Até lá, os percentuais variam muito.</p>}
     {body.has_data && <>
       <section className="page-detail-kpis" id="numeros" aria-label="Números da página">
         <Metric label="Sessões" value={number(m.sessions)} change={change.sessions} hint="Sessões com ao menos uma visualização desta página" trend={line('sessions')} color="#175cd3"/>

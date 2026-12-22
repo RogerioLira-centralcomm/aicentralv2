@@ -59,7 +59,7 @@ async function open(browser, role, url) {
     const sites = page.getByRole('region', {name: 'Sites'});
     assert.ok(await sites.getByText('lojaverao.com.br').isVisible());
     assert.ok(await sites.getByText('1 site sem cliente').isVisible());
-    assert.ok(await sites.getByRole('button', {name: 'Site', exact: true}).isVisible());
+    assert.ok(await sites.getByRole('button', {name: 'Conectar site', exact: true}).isVisible());
     if (shots) await page.screenshot({path: path.join(shots, 'clients-customer.png'), fullPage: true});
     await sites.getByRole('button', {name: 'Ligar a Loja Verão'}).click();
     await page.waitForTimeout(200);
@@ -72,7 +72,7 @@ async function open(browser, role, url) {
     // Todos os clientes: sem "+ Site" (o site precisa de cliente), o solto escolhe o cliente e as marcas livres viram clientes.
     await page.goto(page.url().replace(/\?customer=\d+/, ''));
     await page.getByRole('heading', {name: 'Todos os clientes', level: 2}).waitFor();
-    assert.equal(await sites.getByRole('button', {name: 'Site', exact: true}).count(), 0);
+    assert.equal(await sites.getByRole('button', {name: 'Conectar site', exact: true}).count(), 0);
     assert.ok(await sites.getByText('escolha o cliente na barra lateral').isVisible());
     await sites.getByLabel('Cliente de solto.com.br').selectOption('11');
     await page.waitForTimeout(200);
@@ -123,7 +123,7 @@ async function open(browser, role, url) {
     assert.equal(await viewer.page.getByRole('button', {name: 'Campanha', exact: true}).count(), 0, 'leitura não cadastra');
     assert.equal(await viewer.page.getByRole('button', {name: 'Associar projeto'}).count(), 0, 'leitura não altera vínculos');
     assert.equal(await viewer.page.getByRole('button', {name: 'Novo cliente'}).count(), 0);
-    assert.equal(await viewer.page.getByRole('region', {name: 'Sites'}).getByRole('button', {name: 'Site', exact: true}).count(), 0, 'leitura não cria site');
+    assert.equal(await viewer.page.getByRole('region', {name: 'Sites'}).getByRole('button', {name: 'Conectar site', exact: true}).count(), 0, 'leitura não cria site');
     assert.ok(await viewer.page.getByText('Coleção Verão').isVisible(), 'leitura ainda vê os projetos associados');
     console.log('Clientes e contas: hierarquia, marcas, projetos, cadastros e leitura aprovados');
   } finally {

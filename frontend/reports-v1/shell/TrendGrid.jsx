@@ -14,14 +14,14 @@ export function daySeries(start, end, rows, field) {
 }
 
 /** One small daily chart: the period as an area, the previous period dashed when there is something to compare. */
-export function TrendCard({title, total, points, previous, format, href, height = 150}) {
+export function TrendCard({title, total, points, previous, format, href, height = 150, few}) {
   const labels = points.map(item => dayLabel(item.date));
   const series = [{name: 'Período', data: points.map(item => item.value)}];
   const comparable = previous?.length === points.length && previous.some(value => value);
   if (comparable) series.push({name: 'Anterior', data: previous});
   return <article className="rs-trend">
     <header><h3>{title}</h3>{href ? <AppLink className="rs-trend__total" href={href}><Count text={total}/></AppLink> : <span className="rs-trend__total"><Count text={total}/></span>}</header>
-    <Chart type="area" height={height} labels={labels} series={series} dash={comparable ? [0, 4] : undefined} colors={['#175cd3', '#98a2b3']} format={format} legend={false}/>
+    <Chart type="area" height={height} labels={labels} series={series} dash={comparable ? [0, 4] : undefined} colors={['#175cd3', '#98a2b3']} format={format} legend={false} few={few}/>
   </article>;
 }
 

@@ -60,7 +60,7 @@ function AiSection({ai, days}) {
     <div className="live-bots__charts">
       <div>
         <h3 className="live-bots__h3">Visitas por dia, por assistente</h3>
-        {days > 1 ? <Chart type="bar" stacked height={220} labels={timeline.map(item => dayLabel(item.day))}
+        {days > 1 ? <Chart few={false} type="bar" stacked height={220} labels={timeline.map(item => dayLabel(item.day))}
           series={ai.agents.map(agent => ({name: agent.name, data: timeline.map(item => item[agent.agent] || 0)}))} colors={ai.agents.map(agent => agent.color)}/>
           : <p className="rs-muted">Escolha 7 ou 30 dias para ver a evolução.</p>}
       </div>
@@ -109,7 +109,7 @@ function RobotsSection({body, days}) {
       <div className="live-bots__charts">
         <div>
           <h3 className="live-bots__h3">Sessões por dia, por tipo</h3>
-          {days > 1 ? <Chart type="bar" stacked height={200} labels={timeline.map(item => dayLabel(item.day))}
+          {days > 1 ? <Chart few={false} type="bar" stacked height={200} labels={timeline.map(item => dayLabel(item.day))}
             series={groups.map(group => ({name: group.label, data: timeline.map(item => item[group.group] || 0)}))} colors={groups.map(group => GROUP_COLORS[group.group] || '#98a2b3')}/>
             : <p className="rs-muted">Escolha 7 ou 30 dias para ver a evolução.</p>}
         </div>
@@ -198,7 +198,7 @@ function ServerRobotsSection({site, server, days}) {
       <div className="live-bots__charts">
         <div>
           <h3 className="live-bots__h3">Acessos por dia, por tipo</h3>
-          {days > 1 ? <Chart type="bar" stacked height={200} labels={timeline.map(item => dayLabel(item.day))}
+          {days > 1 ? <Chart few={false} type="bar" stacked height={200} labels={timeline.map(item => dayLabel(item.day))}
             series={server.groups.map(group => ({name: group.label, data: timeline.map(item => item[group.group] || 0)}))} colors={server.groups.map(group => GROUP_COLORS[group.group] || '#98a2b3')}/>
             : <p className="rs-muted">Escolha 7 ou 30 dias para ver a evolução.</p>}
         </div>

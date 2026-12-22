@@ -122,7 +122,7 @@
 .reports-main>.reports-content{padding-top:0}
 /* Content follows the header's width instead of a centered 1280px column. */
 .reports-shell:not(.reports-shell--flow) .reports-content{max-width:none;margin-inline:0}
-.reports-overview-setup,.reports-page-header__inner{max-width:none;margin-inline:0}
+.reports-page-header__inner{max-width:none;margin-inline:0}
 
 @media (max-width:1100px){
   .rs-metrics{grid-template-columns:repeat(min(3,var(--rs-metric-count,4)),minmax(0,1fr))}
@@ -427,9 +427,6 @@ div.rs-asset-type{cursor:default}
 .rs-picker__trigger.is-block .rs-picker__name{flex:1;text-align:left}
 .rs-picker__trigger.is-compact{width:40px;padding:0;justify-content:center;border-color:transparent;background:none}
 .rs-picker__trigger.is-compact .rs-picker__name,.rs-picker__trigger.is-compact>svg{display:none}
-.rs-nosite{display:grid;justify-items:start;gap:8px;max-width:560px;padding:32px;border:1px dashed var(--color-border-primary);border-radius:12px}
-.rs-nosite h2{margin:0;color:var(--color-text-primary);font-size:18px;font-weight:600}
-.rs-nosite p{margin:0 0 8px;color:var(--color-text-tertiary);font-size:14px;line-height:20px}
 /* The popover is rendered outside the app root: give it the app font and the list its own colors. */
 .rs-picker__popover{font-family:Inter,-apple-system,BlinkMacSystemFont,'Segoe UI',Arial,sans-serif}
 /* Ajuda (Conhecer o Reports) no rodapé da lateral e o site do fluxo no cabeçalho do editor. */
@@ -475,6 +472,7 @@ div.rs-asset-type{cursor:default}
 #cadu-reports-v1-root .cadu-solution-sidebar__nav a:focus-visible{outline:2px solid var(--color-border-brand);outline-offset:-2px}
 
 /* Entrada dos números e gráficos (motion.jsx): 5 s, a mesma curva da contagem. */
+.rs-few{align-self:flex-start;justify-self:start;width:fit-content;margin:0 0 8px;padding:2px 8px;border-radius:999px;background:var(--color-bg-warning-primary,#fffaeb);color:var(--color-text-warning-primary,#b54708);font-size:12px;line-height:18px;font-weight:500}
 .rs-count{font-variant-numeric:tabular-nums}
 .reports-chart.is-rising :is(.apexcharts-area-series,.apexcharts-line-series,.apexcharts-bar-series){transform-box:fill-box;transform-origin:50% 100%;animation:rs-rise 5s cubic-bezier(.33,1,.68,1) var(--rs-rise-from,0ms) both}
 .reports-chart.is-live .apexcharts-series-markers .apexcharts-marker{animation:rs-live-point 2s ease-in-out infinite}

@@ -455,7 +455,7 @@ async function main() {
 
     for (const [section, title] of [
       // Old #section links land on the page's current area (hub title in the header).
-      ['overview', 'Visão geral'], ['accounts', 'Clientes e contas'], ['campaigns', 'Mídia'], ['reports', 'Relatórios'],
+      ['overview', 'Visão geral'], ['accounts', 'Clientes e contas'], ['campaigns', 'Resultados de mídia'], ['reports', 'Relatórios'],
       ['imports', 'Fontes de dados'], ['monitor', 'Fontes de dados'], ['supertag', 'Sites e domínios'],
       ['flow', 'Fluxos'], ['events', 'Fontes de dados'], ['links', 'Link Tester'],
     ]) {

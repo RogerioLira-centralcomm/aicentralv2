@@ -15,7 +15,7 @@ const POLL_EVERY = 10000, OPEN_SITE_EVERY = 60000, POLL_FOR = 600000;
 const STATES = {
   waiting: ['Aguardando a tag', 'Conferimos sozinhos. Pode fechar esta tela: avisamos por e-mail quando a primeira visita chegar.'],
   installed: ['Tag instalada', 'Abra o site em outra aba para gerar a primeira visita.'],
-  active: ['Recebendo visitas', 'A instalação está confirmada e o monitoramento começou.'],
+  active: ['Recebendo visitas', 'A instalação está confirmada. Reunimos 24 horas de sinais e as análises abrem sozinhas.'],
 };
 
 function SiteIcon({src, name}) {
@@ -125,7 +125,7 @@ export function NewSiteForm({data, onClose, onSaved, first = false}) {
   const leave = () => {
     if (!saved) onClose?.();
     else if (onSaved) onSaved(saved.site);
-    else location.assign(reportUrl('flows', {customer: saved.site.customer_id || '', scope_site: saved.site.id}));
+    else location.assign(reportUrl('overview', {customer: saved.site.customer_id || '', scope_site: saved.site.id}));
   };
   const dialog = useFullScreenDialog({busy, onClose: leave});
   useEffect(() => {dialog.current?.querySelector('input')?.focus({preventScroll: true});}, []);

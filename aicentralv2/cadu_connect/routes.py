@@ -243,6 +243,8 @@ from .reports_site_setup import register as register_site_setup
 register_site_setup(bp)
 from .reports_first_site import register as register_first_site
 register_first_site(bp)
+from .reports_account import register as register_account
+register_account(bp)
 
 from .reports_flow_pages import register as register_flow_pages
 register_flow_pages(bp)

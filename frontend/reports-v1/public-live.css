@@ -1,12 +1,42 @@
 /* Frame of the public Ao vivo: there is no sidebar or page header around the screen. */
-.public-live{min-height:100vh;box-sizing:border-box;padding:20px 24px 40px;background:#f9fafb;color:#344054;font-family:Inter,-apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif}
+.public-live{min-height:100vh;box-sizing:border-box;padding:12px 24px 40px;background:#f9fafb;color:#344054;font-family:Inter,-apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif}
 .public-live *,.public-live *::before,.public-live *::after{box-sizing:border-box}
-.public-live__head{display:flex;flex-wrap:wrap;align-items:flex-end;justify-content:space-between;gap:4px 16px;margin:0 0 16px}
-.public-live__brand{display:flex;flex:0 0 100%;align-items:center;gap:8px;margin:0 0 12px;font-size:16px;line-height:1.3;font-weight:600;color:#101828}
-.public-live__brand img{width:28px;height:28px;object-fit:contain}
-.public-live__head h1{display:flex;align-items:center;gap:8px;margin:0;font-size:20px;line-height:1.3;font-weight:600;color:#101828}
-.public-live__head h1 img{flex:none;width:24px;height:24px;object-fit:contain;border-radius:4px}
-.public-live__head p{margin:2px 0 0;font-size:14px;color:#475467}
-.public-live__head small{font-size:12px;color:#667085}
 body:has(>#supertag-public-live){margin:0}
-@media(max-width:760px){.public-live{padding:16px 12px 32px}}
+/* The top is one card. Wide: a single row, each number over its label. Narrower: the numbers go to a second row of the card. */
+.public-live__head{display:grid;grid-template:"site tabs brand" auto "summary summary summary" auto/minmax(0,1fr) auto minmax(0,1fr);align-items:center;gap:10px 20px;margin:0 0 12px;padding:10px 16px;min-height:64px;border:1px solid #eaecf0;border-radius:12px;background:#fff}
+.public-live__site{grid-area:site;display:flex;align-items:center;gap:10px;min-width:0}
+.public-live__site>div{min-width:0}
+.public-live__site img{flex:none;width:32px;height:32px;object-fit:contain;border-radius:6px}
+.public-live__head h1{margin:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-size:16px;line-height:1.25;font-weight:600;color:#101828}
+.public-live__head p{margin:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-size:13px;line-height:1.3;color:#475467}
+.public-live__tabs{grid-area:tabs}
+.public-live__brand{grid-area:brand;display:flex;align-items:center;justify-self:end;gap:8px;white-space:nowrap;font-size:14px;line-height:1.3;font-weight:600;color:#101828}
+.public-live__brand img{width:24px;height:24px;object-fit:contain}
+.public-live__summary{grid-area:summary;min-width:0}
+.public-live__summary:empty{display:none}
+.public-live__summary .live-summary{--live-line:#eaecf0;--live-text:#101828;--live-body:#475467;--live-muted:#667085;gap:6px 20px;padding:10px 0 0;border:0;border-top:1px solid #eaecf0;border-radius:0;background:none;font-size:13px;line-height:1.3}
+.public-live__summary .live-summary>span,.public-live__summary .live-summary>button{display:grid;gap:1px;justify-items:start;text-align:left;font-size:13px;line-height:1.3;white-space:nowrap}
+.public-live__summary .live-summary b{margin:0;line-height:1.2}
+.public-live__summary .live-summary__window{display:grid;justify-items:end;gap:2px;margin-left:auto}
+.public-live__summary .live-summary__window label{margin:0}
+.public-live__summary .live-summary__window small{font-size:12px;line-height:1.3}
+.public-live__summary .live-summary__partial,.public-live__summary .live-summary__error{order:1;flex:0 0 100%}
+@media(min-width:1440px){
+  .public-live__head{grid-template:"site tabs summary brand" auto/minmax(0,auto) auto minmax(0,1fr) auto}
+  .public-live__site{max-width:280px}
+  .public-live__brand{grid-column:-2;padding-left:20px;border-left:1px solid #eaecf0;min-height:40px}
+  .public-live__summary .live-summary{padding:0 0 0 20px;border-top:0;border-left:1px solid #eaecf0}
+}
+@media(max-width:760px){
+  .public-live{padding:10px 12px 32px}
+  .public-live__head{grid-template:"site brand" auto "tabs tabs" auto "summary summary" auto/minmax(0,1fr) auto;padding:10px 12px}
+  .public-live__tabs .live-views{display:flex;width:100%}
+  .public-live__tabs .live-views button{flex:1}
+  .public-live__summary .live-summary{display:grid;grid-template-columns:repeat(3,auto);justify-content:space-between;gap:8px 12px}
+  .public-live__summary .live-summary>span,.public-live__summary .live-summary>button{font-size:12px;white-space:normal}
+  .public-live__summary .live-summary__window{grid-column:3;justify-self:end}
+  .public-live__summary .live-summary__window label{font-size:0;gap:0}
+  .public-live__summary .live-summary__window select{font-size:14px}
+  .public-live__summary .live-summary__window small{font-size:11px}
+  .public-live__summary .live-summary__partial,.public-live__summary .live-summary__error{grid-column:1/-1}
+}

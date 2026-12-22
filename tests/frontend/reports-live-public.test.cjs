@@ -76,7 +76,13 @@ async function main() {
     await shot(page, `live-public-${name}.png`);
     assert.equal(await page.locator('.live-page').count(), 1, 'a tela é montada uma vez só');
     assert.equal(await page.locator('.live-summary select').inputValue(), '60', 'abre em 60 minutos');
-    assert.ok(await page.getByText('Link válido até').count(), 'diz até quando o link vale');
+    for (const text of ['Link válido até', 'Configurações']) assert.equal(await page.getByText(text).count(), 0, `sem "${text}"`);
+    const [head, tabs, site, brand, numbers] = await Promise.all(['head', 'tabs .live-views', 'site', 'brand', 'summary .live-summary'].map(part => page.locator(`.public-live__${part}`).boundingBox()));
+    assert.ok(head.height <= ({desktop: 72, phone: 260}[name] || 130), `${name}: o topo é baixo (${Math.round(head.height)}px)`);
+    const middle = box => box.y + box.height / 2;
+    if (name === 'desktop') for (const box of [tabs, site, brand, numbers]) assert.ok(Math.abs(middle(box) - middle(head)) <= 2, 'tudo na mesma linha do cartão');
+    else if (name !== 'phone') assert.ok(Math.abs(tabs.x + tabs.width / 2 - width / 2) <= 1, `${name}: as abas ficam no meio`);
+    assert.ok(Math.abs(site.x - (width - brand.x - brand.width)) <= 1, `${name}: as margens dos dois lados são iguais`);
     assert.deepEqual(await page.locator('a[href]').evaluateAll(list => list.map(link => link.getAttribute('href'))), [], 'nenhum link');
     for (const text of ['Link público', 'Capturar', 'Ver como instalar']) assert.equal(await page.getByText(text).count(), 0, `sem "${text}"`);
     assert.equal(await page.getByRole('tab', {name: 'Vista 3D'}).getAttribute('aria-selected'), 'true', 'abre na vista 3D');
@@ -91,14 +97,8 @@ async function main() {
       await journey.getByRole('button', {name: /Conversões/}).click();
       await page.evaluate(() => scrollTo(0, 0));
     }
-    // The settings of the device work in the link; the look of the site is not there to change.
-    await page.getByRole('button', {name: 'Configurações'}).click();
-    await page.getByRole('switch', {name: 'Som ligado'}).waitFor();
-    assert.equal(await page.getByText('Aparência do site').count() + await page.getByRole('button', {name: 'Salvar'}).count(), 0, 'sem aparência do site no link');
-    await shot(page, `live-public-${name}-settings.png`);
-    await page.getByRole('button', {name: 'Fechar'}).click();
     await page.getByRole('tab', {name: 'Telas'}).click();
-    await page.waitForTimeout(300);
+    await page.waitForTimeout(1000);   // a altura do quadro muda com animação de 0,4 s
     const wide = await page.evaluate(() => document.documentElement.scrollWidth - innerWidth);
     assert.ok(wide <= 1, `${name}: sem rolagem lateral (sobra ${wide}px)`);
     if (touch && !real) {

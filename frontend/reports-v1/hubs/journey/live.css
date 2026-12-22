@@ -18,6 +18,7 @@
 .live-summary label{display:inline-flex;gap:6px;align-items:center;margin-left:auto}
 .live-summary select{border:1px solid #d0d5dd;border-radius:8px;padding:4px 8px;background:#fff}
 .live-summary small{color:var(--live-muted)}
+.live-summary__window{display:contents}
 .live-summary__error{flex-basis:100%;color:#b42318!important}
 
 /* Columns. */

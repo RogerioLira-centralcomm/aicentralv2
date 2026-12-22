@@ -386,7 +386,8 @@ function ShareLive({site, csrf, canEdit}) {
 
 const NOBODY = [];
 
-export function Live({csrf, canEdit = false}) {
+/** tabsSlot and summarySlot: where the public link's header wants Pessoas/Robôs and the numbers; the link has no Configurações. */
+export function Live({csrf, canEdit = false, tabsSlot = null, summarySlot = null}) {
   const {scope} = useReportsContext();
   const [prefs, changePrefs] = useLivePrefs();
   const [win, setWin] = useState(prefs.window);
@@ -470,19 +471,11 @@ export function Live({csrf, canEdit = false}) {
   const here = listed.filter(session => session.active);
   const rows = items => <ul>{items.map(session => <SessionRow key={session.session_id} session={session} selected={session.session_id === chosen?.session_id} onSelect={pick} now={now} pageName={pageName}/>)}</ul>;
   const freshKeys = fresh.map(item => item.id);
-  return <div className="live-page">
-    <div className="live-topbar"><div className="live-views" role="tablist" aria-label="O que ver">
+  const tabs = <div className="live-views" role="tablist" aria-label="O que ver">
       <button type="button" role="tab" aria-selected={view === 'people'} onClick={() => setView('people')}>Pessoas</button>
       <button type="button" role="tab" aria-selected={view === 'robots'} onClick={() => setView('robots')}>Robôs</button>
-    </div>
-    <div className="live-topbar__actions">
-      <button type="button" className="live-button" aria-expanded={settings} onClick={() => (settings ? closeSettings() : setSettings(true))}><Settings01 size={16}/> Configurações</button>
-      {!isPublicLink() && <ShareLive key={scope.site} site={scope.site} csrf={csrf} canEdit={canEdit}/>}</div></div>
-    {settings && savedLook && createPortal(<Suspense fallback={null}>
-      <LiveSettings site={scope.site} csrf={csrf} canEdit={canEdit && !isPublicLink() && !theme.unread} pages={pages} pageName={pageName} theme={look} saved={savedLook} prefs={prefs} onPrefs={changePrefs}
-        soundMode={soundMode} onToggleSound={toggleSound} windows={WINDOW_OPTIONS} onPreviewSound={() => speaker.preview()} onClose={closeSettings}
-        onChange={value => {setDraft(value); setView('people'); setStage('3d');}} onSaved={value => {setTheme(current => (current.site === scope.site ? {site: scope.site, value} : current)); readTheme(); closeSettings();}}/></Suspense>, document.body)}
-    {view === 'people' && <div className="live-summary" role="status">
+    </div>;
+  const summary = <div className="live-summary" role="status">
       {!long && <span><b>{number(body.totals.people_active)}</b> online agora</span>}
       <span><b>{number(totalPeople)}</b> {long ? 'visitas de pessoas' : 'pessoas'} {long ? `· ${windowLabel.toLowerCase()}` : `em ${windowLabel}`}</span>
       <button type="button" className={`live-summary__signal${onlySignals ? ' is-on' : ''}`} aria-pressed={onlySignals} onClick={() => chooseSignals(!onlySignals)}>
@@ -491,10 +484,20 @@ export function Live({csrf, canEdit = false}) {
       {body.totals.people_remarketing > 0 && <span><b>{number(body.totals.people_remarketing)}</b> de remarketing</span>}
       {partial && <small className="live-summary__partial">a lista mostra {body.only_converted ? 'conversões' : 'sessões'} {number(pageFrom)}–{number(pageTo)} de {number(listTotal)}</small>}
       <button type="button" className={`live-summary__robots${view === 'robots' ? ' is-on' : ''}`} onClick={() => setView('robots')}><b>{number(body.totals.robots)}</b> robôs agrupados</button>
-      <label>Janela <select value={win} onChange={event => chooseWindow(event.target.value)}>{WINDOW_OPTIONS.map(([value, label]) => <option key={value} value={value}>{label}</option>)}</select></label>
-      <small>{long ? 'Atualiza a cada 1 min' : 'Atualiza a cada 10 s'}</small>
+      <div className="live-summary__window"><label>Janela <select value={win} onChange={event => chooseWindow(event.target.value)}>{WINDOW_OPTIONS.map(([value, label]) => <option key={value} value={value}>{label}</option>)}</select></label>
+      <small>{long ? 'Atualiza a cada 1 min' : 'Atualiza a cada 10 s'}</small></div>
       {state.error && <small className="live-summary__error" role="alert">Sem atualizar: {state.error}</small>}
-    </div>}
+    </div>;
+  return <div className="live-page">
+    {isPublicLink() ? tabsSlot && createPortal(tabs, tabsSlot) : <div className="live-topbar">{tabs}
+    <div className="live-topbar__actions">
+      <button type="button" className="live-button" aria-expanded={settings} onClick={() => (settings ? closeSettings() : setSettings(true))}><Settings01 size={16}/> Configurações</button>
+      <ShareLive key={scope.site} site={scope.site} csrf={csrf} canEdit={canEdit}/></div></div>}
+    {settings && savedLook && createPortal(<Suspense fallback={null}>
+      <LiveSettings site={scope.site} csrf={csrf} canEdit={canEdit && !theme.unread} pages={pages} pageName={pageName} theme={look} saved={savedLook} prefs={prefs} onPrefs={changePrefs}
+        soundMode={soundMode} onToggleSound={toggleSound} windows={WINDOW_OPTIONS} onPreviewSound={() => speaker.preview()} onClose={closeSettings}
+        onChange={value => {setDraft(value); setView('people'); setStage('3d');}} onSaved={value => {setTheme(current => (current.site === scope.site ? {site: scope.site, value} : current)); readTheme(); closeSettings();}}/></Suspense>, document.body)}
+    {view === 'people' && (isPublicLink() ? summarySlot && createPortal(summary, summarySlot) : summary)}
     {view === 'robots' ? <RobotsPanel site={scope.site}/> : <div className="live-columns">
       <aside className={`live-list${gone.length > 20 ? ' is-dense' : ''}`} aria-label="Pessoas">
         {origins.length > 1 && <div className="live-list__filter">

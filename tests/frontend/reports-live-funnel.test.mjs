@@ -19,6 +19,7 @@ test('each visit stops in the furthest stage it reached', () => {
   assert.equal(stage([view('/curso/inscricao-2027/')]), 2);
   assert.equal(stage([view('/contato/trabalhe-conosco')]), 0, 'quem procura emprego não é cliente');
   assert.equal(stage([view('/matricula/vagas-abertas')]), 2, 'vaga de matrícula não é emprego');
+  ['/cadastro-de-curriculo', '/cadastre-seu-curriculo', '/contato/vagas', '/contato/envie-seu-curriculo'].forEach(path => assert.equal(stage([view(path)]), 0, path));
   assert.equal(stage([view('/proposta-pedagogica')]), 0);
   assert.equal(stage([view('/agenda')]), 0, 'agenda de eventos não é agendamento');
   assert.equal(stage([view('/agendar-visita')]), 2);

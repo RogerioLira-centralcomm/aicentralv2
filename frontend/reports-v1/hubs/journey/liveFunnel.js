@@ -12,8 +12,9 @@ const HALF = 50;
 // Steps that are an action of the person, not a page opening nor an event the site fires on its own.
 const ACTIONS = new Set(['form_submit', 'whatsapp_click', 'outbound_click', 'contact_click', 'file_download']);
 const INTENT = /(^|[/-])(contato|contact|fale-conosco|inscri|inscreva|matricul|cadastr|orcamento|proposta(?!s?-(?:pedagog|educa|curricular))|agend(?:ar|e|amento)|checkout|carrinho|cart(?=[/-]|$)|comprar)/;
-// Who looks for a job is not a customer: the same addresses the conversions leave out (JOBS in reports_conversion_panel.py).
-const JOBS = /(^|\/)(trabalhe-conosco|trabalhe-na-[a-z-]+|carreiras|careers|jobs|vagas-de-emprego|banco-de-talentos)(\/|$)/;
+// Who looks for a job is not a customer: the same addresses the conversions leave out (JOBS in reports_conversion_panel.py),
+// plus sending a CV and the openings under contact. The openings of a school's enrolment (/matricula/vagas) are not jobs.
+const JOBS = /(^|\/)(trabalhe-conosco|trabalhe-na-[a-z-]+|carreiras|careers|jobs|vagas-de-emprego|banco-de-talentos)(\/|$)|cadastr[^/]*[/-]curriculos?(?=[/-]|$)|contato\/([^/]*-)?(curriculos?|vagas)(?=[/-]|$)/;
 
 export const pageKey = path => (String(path || '/').split('?')[0].replace(/\/+$/, '') || '/').toLowerCase();
 const bareHost = value => String(value || '').toLowerCase().replace(/^www\./, '');

@@ -106,7 +106,7 @@ function Install({site, call, gtm, email, onResend, onOpen}) {
  */
 export function NewSiteForm({data, onClose, onSaved, first = false, customerId = ''}) {
   const customers = (data.customers || []).filter(item => item.status !== 'archived');
-  const [form, setForm] = useState(() => ({url: '', label: '', description: '', objective: '', installer: '', customerId: String(customerId || '') || customerParam() || (customers.length === 1 ? String(customers[0].id) : '')}));
+  const [form, setForm] = useState(() => ({url: '', label: '', description: '', objective: '', installer: '', customerId: (customers.some(item => String(item.id) === String(customerId)) ? String(customerId) : '') || customerParam() || (customers.length === 1 ? String(customers[0].id) : '')}));
   const [reading, setReading] = useState(null);
   const [status, setStatus] = useState('idle');
   const [note, setNote] = useState('');

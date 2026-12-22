@@ -46,7 +46,8 @@ _STORE = re.compile(r'''(?:href|action)=["'][^"']*/(?:cart|carrinho|checkout|sac
                     r'''|(?:href|src)=["'](?:https?:)?//[^/"']*(?:cdn\.shopify\.com|vtexassets\.com|nuvemshop|tiendanube|lojaintegrada)'''
                     r'|/wp-content/plugins/woocommerce/', re.I)
 _ENROLLMENT = re.compile(r'inscri[cç]|matr[ií]cul|vestibular|processo seletivo', re.I)
-_LINK = re.compile(r'<(?:a|button)\b[^>]*>.*?</(?:a|button)>', re.I | re.S)
+# Bounded on purpose: without limits, a page full of unclosed links takes minutes to search.
+_LINK = re.compile(r'<(?:a|button)\b[^>]{0,2000}>.{0,1000}?</(?:a|button)>', re.I | re.S)
 # A thank-you page is a short address ("/obrigado", "/contato/obrigado-lead"), never an article that mentions the word.
 _THANKS = re.compile(r'/(?:[\w]+-)?(?:obrigad[oa]|thank-?you|thanks)(?:-\w+)?/?$', re.I)
 _slots = BoundedSemaphore(4)
@@ -60,12 +61,38 @@ class OtherDomain(Exception):
         self.host = host
 
 
+_SEARCHED = ('a', 'button', 'form', 'script', 'title')
+_CUT_TAG = re.compile(r'<(?:a|button|form|script|title|meta|link|iframe)\b[^<>]*(?=<|$)', re.I)
+MAX_BROKEN_TAGS = 300
+
+
+def broken_markup(html):
+    """Hundreds of tags never closed. No real page has that, and the searches made on the page (here and in the Link
+    Tester's inventory) would take minutes on it, so such a page counts as one we could not read."""
+    text = html.lower()
+    return any(text.count(f'<{tag}', text.rfind(f'</{tag}>') + 1) > MAX_BROKEN_TAGS for tag in _SEARCHED) or len(_CUT_TAG.findall(text)) > MAX_BROKEN_TAGS
+
+
+def ascii_address(url):
+    """The address with its host as the network writes it: "ação.com.br" → "xn--ao-siap.com.br"."""
+    text = str(url or '').strip()
+    try:
+        parsed = urlparse(text if '://' in text else f'https://{text}')
+        host = parsed.hostname or ''
+        if host.isascii():
+            return url
+        port = f':{parsed.port}' if parsed.port else ''
+        return parsed._replace(netloc=host.encode('idna').decode() + port).geturl()
+    except ValueError:  # UnicodeError included: the address check answers for a bad one
+        return url
+
+
 def open_page(url, max_bytes=PAGE_MAX_BYTES):
     """The page behind an address, following http→https and www redirects of the same domain. Every hop is checked to be
     public. Raises OtherDomain when it leaves the domain, BadRequest for a bad address, OSError-like for the network."""
     current, asked = url, None
     for _ in range(MAX_REDIRECTS + 1):
-        parsed, host, addresses = supertag._check_site_url(current)
+        parsed, host, addresses = supertag._check_site_url(ascii_address(current))
         asked = asked or host
         if not (_host_allowed(host, asked) or _host_allowed(asked, host)):
             raise OtherDomain(host)
@@ -78,7 +105,9 @@ def open_page(url, max_bytes=PAGE_MAX_BYTES):
             response.max_bytes = max_bytes
             content_type = response.headers.get('Content-Type', '').lower()
             html = b''.join(response.iter_content(16_384)).decode(supertag._html_charset(content_type), errors='replace') if 'html' in content_type else ''
-            return {'url': parsed.geturl(), 'host': host, 'status': response.status_code, 'html': html}
+            html = '' if broken_markup(html) else html
+            # Postgres refuses NUL in text and JSON (a UTF-16 page without charset is full of them).
+            return {'url': parsed.geturl(), 'host': host, 'status': response.status_code, 'html': html.replace('\x00', '')}
         finally:
             response.close()
     raise BadRequest('O endereço redireciona vezes demais. Informe a URL final do site.')
@@ -443,7 +472,7 @@ def send_setup_email(kind, site_id):
     people = [(creator, site['creator_name'] or 'Equipe', False)] if creator else []
     if kind != 'active' and installer and installer != (creator or '').lower():
         people.append((installer, 'Equipe', True))
-    path = f"/connect/ao-vivo/{site['id']}" if kind == 'active' else f"/connect/app/supertag?scope_site={site['id']}"
+    path = f"/connect/app/journey/live?scope_site={site['id']}" if kind == 'active' else f"/connect/app/supertag?scope_site={site['id']}"
     for address, name, external in people:
         result = {}
         try:

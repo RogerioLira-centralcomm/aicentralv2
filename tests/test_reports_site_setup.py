@@ -101,6 +101,31 @@ def test_another_domain_is_reported_not_followed():
     assert failure.value.host == 'outro.com'
 
 
+def test_accented_domain_uses_its_network_name():
+    host = 'ação.com.br'.encode('idna').decode()
+    with network({f'https://{host}/': Reply(body=HTML)}):
+        assert setup.open_page('https://ação.com.br/')['host'] == host
+    assert setup.ascii_address('https://sol.com/a?b=1') == 'https://sol.com/a?b=1'
+
+
+def test_nul_characters_never_reach_the_database():
+    with network({'https://sol.com/': Reply(body='<title>S\x00o\x00l</title>')}):
+        assert '\x00' not in setup.open_page('https://sol.com/')['html']
+
+
+@pytest.mark.parametrize('piece', ['<a>', '<form>', '<script>', '<title>', '<meta ', '<link ', '<iframe ', '<a '])
+def test_a_page_of_unclosed_tags_counts_as_unread_instead_of_freezing(piece):
+    from time import monotonic
+    started = monotonic()
+    with network({'https://sol.com/': Reply(body=piece * (900_000 // len(piece)))}):
+        reading = setup.read_site('https://sol.com/')
+    assert reading['reachable'] is False and monotonic() - started < 5
+
+
+def test_an_ordinary_page_is_not_taken_for_broken():
+    assert not setup.broken_markup('<title>Sol</title>' + '<li><a href="/x">x</a></li>' * 5000 + '<meta name="a" content="b">' * 900 + '<script>for(i=0;i<9;i++){}</script>' * 500)
+
+
 def test_private_address_is_refused():
     from werkzeug.exceptions import BadRequest
     with pytest.raises(BadRequest):

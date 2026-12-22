@@ -239,6 +239,7 @@ function checks({site, verify, hasEvents}) {
   if (hasEvents) code = ['Confirmado pelos eventos', 'success'];
   else if (verify?.tag_in_html) code = ['Encontrado no site', 'success'];
   else if (verify?.tag_in_gtm) code = ['Encontrado no GTM', 'success'];
+  else if (verify?.redirect_to) code = ['Redireciona para outro domínio', 'warning'];
   else if (verify && !verify.reachable) code = ['O site não respondeu', 'error'];
   else if (verify?.gtm_detected) code = ['Fora do contêiner publicado do GTM', 'warning'];
   else if (verify) code = ['Não encontrado no HTML', 'error'];
@@ -284,6 +285,7 @@ function VerifyCard({hasEvents, verify, verifying, onVerify}) {
   if (hasEvents) result = <Callout tone="success">Eventos chegando: a instalação está funcionando.</Callout>;
   else if (verify?.tag_in_gtm) result = <Callout tone="success">Código encontrado no contêiner publicado do Google Tag Manager. Os eventos aparecem depois da primeira visita.</Callout>;
   else if (verify?.tag_in_html) result = <Callout tone="success">Código encontrado na página inicial. Os eventos aparecem depois da primeira visita.</Callout>;
+  else if (verify?.redirect_to) result = <Callout tone="warning">O site redireciona para {verify.redirect_to}. Conecte esse endereço para medir as visitas de lá.</Callout>;
   else if (verify && !verify.reachable) result = <Callout tone="error">O site não respondeu{verify.status ? ` (HTTP ${verify.status})` : ''}. Confira se ele está no ar e tente de novo.</Callout>;
   else if (verify) result = <Callout tone="warning">{verify.gtm_detected ? GTM_VERIFY_NOTE : 'O código não foi encontrado no HTML da página inicial. Confira se ele foi publicado em todas as páginas.'}</Callout>;
   return <Card title="Verificar instalação" description="Procura o código na página inicial e no contêiner do Google Tag Manager, e confere se já chegaram eventos.">

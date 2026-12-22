@@ -16,7 +16,7 @@ test('Fluxos opens on the base flow only; drawn flows keep just their own addres
   assert.doesNotMatch(page, /<FlowsIndex/);
   assert.match(read('frontend/reports-v1/shell/routes.js'), /'journey\/flows': \{[^}]*scope: 'site'/);
   // No other screen offers to create a flow.
-  for (const file of ['SuperTagPage.jsx', 'EventsPage.jsx', 'NewSiteWizard.jsx', 'hubs/journey/Navigation.jsx', 'hubs/data/EventDetail.jsx', 'hubs/overview/Overview.jsx']) {
+  for (const file of ['SuperTagPage.jsx', 'EventsPage.jsx', 'NewSiteForm.jsx', 'hubs/journey/Navigation.jsx', 'hubs/data/EventDetail.jsx', 'hubs/overview/Overview.jsx']) {
     assert.doesNotMatch(read(`frontend/reports-v1/${file}`), /Criar fluxo|Usar em um fluxo|Mapear em Fluxos|\/flow\/flows/, file);
   }
 });

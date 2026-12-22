@@ -117,6 +117,11 @@ const READING = {reachable: true, host: 'padaria.test', status: 200, title: 'Pad
       state.verify = {state: 'installed', live: true, reachable: true, tag_in_gtm: true};
       await dialog.getByRole('button', {name: 'Verificar agora'}).click();
       await dialog.getByText('Tag instalada', {exact: true}).waitFor();
+      // A conferência silenciosa (só banco) não apaga o que a abertura do site encontrou.
+      state.verify = {state: 'waiting', live: false};
+      await page.waitForResponse(response => response.url().includes('live=0'), {timeout: 15000});
+      await page.waitForTimeout(200);
+      assert.equal(await dialog.getByText('Tag instalada', {exact: true}).count(), 1);
       state.verify = {state: 'active', live: true};
       await dialog.getByRole('button', {name: 'Verificar agora'}).click();
       await dialog.getByText('Recebendo visitas', {exact: true}).waitFor();

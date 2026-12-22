@@ -35,8 +35,8 @@ function Install({site, call, gtm, email, onResend, onOpen}) {
   const verify = useCallback(async live => {
     try {
       const result = await json(`${API}/sites/${site.id}/verify-install${live ? '' : '?live=0'}`);
-      // The quiet check does not open the site, so it never erases what the last opening said about it.
-      setCheck(current => live ? result : {...current, ...result}); setFailure('');
+      // The quiet check does not open the site: only a first visit is news over what the last opening found.
+      setCheck(current => live || !current?.live || result.state === 'active' ? result : current); setFailure('');
       return result.state;
     } catch (error) {if (live) setFailure(error.message); return null;}
   }, [site.id]);

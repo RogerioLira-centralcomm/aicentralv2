@@ -400,10 +400,10 @@ def live_snapshot(site, client_id, minutes, screen_url=None, window=None, offset
 
     def read_census():
         from .reports_swr import remembered
-        if minutes <= 60:
-            return window_census(site, start, end, since, now)
-        # The pages of one long window share this reading.
-        return remembered(('live-census', str(site['id']), window), lambda: window_census(site, start, end, since, now), fresh=60, stale=300)
+        # Every screen and page of one window share this reading; a busy minute window is refreshed every 10 s by each screen.
+        fresh, stale = (10, 20) if minutes <= 60 else (60, 300)
+        return remembered(('live-census', str(site['id']), window or str(minutes)), lambda: window_census(site, start, end, since, now),
+                          fresh=fresh, stale=stale)
     census = read_census() if minutes > 60 or converted or offset else None
     # Sessions seen in the window, read whole (up to 12 hours back) so each path starts at the landing page.
     events = _rows(f'''WITH recent AS (

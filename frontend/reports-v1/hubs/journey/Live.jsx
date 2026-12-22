@@ -393,7 +393,10 @@ export function Live({csrf, canEdit = false}) {
   const [onlySignals, setOnlySignals] = useState(false);
   const [robotsOpen, setRobotsOpen] = useState(false);
   const [view, setView] = useState('people');
-  const [state, retry] = useApi(scope.site ? apiUrl(`/supertag/sites/${scope.site}/live`, long ? {window: win, offset, ...(onlySignals ? {converted: 1} : {})} : {minutes: win, offset}) : '');
+  const kept = useRef({reading: '', body: null});
+  // When the window has more visits than one page, the server lists the converted ones: the loaded page holds only part of them.
+  const serverSignals = onlySignals && (long || Boolean(kept.current.body?.window_totals));
+  const [state, retry] = useApi(scope.site ? apiUrl(`/supertag/sites/${scope.site}/live`, {...(long ? {window: win} : {minutes: win}), offset, ...(serverSignals ? {converted: 1} : {})}) : '');
   // The site's flows say which pages are intent; without them (or if they fail) the funnel goes by the address.
   const [flowState] = useApi(scope.site && (long || stage === '3d') ? apiUrl(`/supertag/sites/${scope.site}/live/flow`) : '');
   const siteHost = state.body?.site?.host;
@@ -404,9 +407,8 @@ export function Live({csrf, canEdit = false}) {
   useEffect(() => {setLimit(LIST_STEP);}, [scope.site, win, offset, origin, onlySignals]);
   const chooseWindow = value => {setWin(value); setOffset(0); setSelected('');};
   // A refresh that fails keeps the last reading on screen; another site or window starts clean.
-  const reading = `${scope.site}:${win}:${offset}:${long && onlySignals}`;
+  const reading = `${scope.site}:${win}:${offset}:${serverSignals}`;
   // Right after a switch the hook still holds the previous answer: only a new one belongs to the current choice.
-  const kept = useRef({reading: '', body: null});
   if (state.body && state.body !== kept.current.body) kept.current = {reading, body: state.body};
   const body = kept.current.reading === reading ? kept.current.body : null;
   const people = body?.sessions || NOBODY, robots = body?.robots || NOBODY;
@@ -441,8 +443,7 @@ export function Live({csrf, canEdit = false}) {
   // The window has more visits than the page loaded: the totals are of the whole window, the list and the cards of the loaded ones.
   const partial = Boolean(body.window_totals && (body.truncated || (body.offset || 0) > 0));
   const totalPeople = body.window_totals?.people ?? body.totals.people;
-  // Long windows ask the server for the converted visits, so the list holds all of them and not only the ones already loaded.
-  const chooseSignals = value => {setOnlySignals(value); if (long) {setOffset(0); setSelected('');}};
+  const chooseSignals = value => {setOnlySignals(value); if (long || body.window_totals) {setOffset(0); setSelected('');}};
   const listTotal = body.only_converted ? body.totals.people_with_signal : body.window_totals?.sessions;
   const morePages = body.truncated, pageFrom = (body.offset || 0) + 1, pageTo = (body.offset || 0) + people.length + robots.length;
   const here = listed.filter(session => session.active);
@@ -512,7 +513,7 @@ export function Live({csrf, canEdit = false}) {
         : <aside className="live-signals" aria-label="Conversões ao vivo">
         <h2>{long ? 'Conversões da janela' : 'Conversões ao vivo'} <span>{number(body.totals.people_with_signal)}</span></h2>
         <p className="live-sr" role="status">{fresh.length ? `${fresh.length === 1 ? 'Nova conversão' : `${fresh.length} novas conversões`}: ${fresh.map(item => SIGNALS_SHORT[item.kind]).join(', ')}` : ''}</p>
-        {long && partial && !onlySignals && <button type="button" className="live-button" onClick={() => chooseSignals(true)}>Ver todas as conversões</button>}
+        {partial && !onlySignals && <button type="button" className="live-button" onClick={() => chooseSignals(true)}>Ver todas as conversões</button>}
         <RisingSignals sessions={people} now={now} onSelect={pick} pageName={pageName} fresh={freshKeys}/>
       </aside>}
     </div>}

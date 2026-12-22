@@ -135,6 +135,12 @@ async function main() {
   if (process.env.SCREENSHOT_DIR) await page.screenshot({path: path.join(process.env.SCREENSHOT_DIR, 'journey.png')});
   await journey.getByRole('button', {name: /Conversões/}).click();
   await page.locator('.live-results').waitFor();
+  // A busy minute window has more visits than one page too: the converted ones also come from the server.
+  await open();
+  await page.locator('.live-summary select').selectOption('60');
+  await page.getByRole('button', {name: 'Ver todas as conversões'}).click();
+  await summary.getByText('a lista mostra conversões 1–12 de 1.692').waitFor();
+  assert.ok(asked.at(-1).includes('converted=1') && asked.at(-1).includes('minutes=60'));
   converted = 0;
   total = 0;
   people = [];

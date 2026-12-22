@@ -78,6 +78,21 @@ def test_long_window_shows_the_totals_of_the_window_and_lists_only_who_converted
         assert 'ANY(%s)' in asked[0][0] and ['s1', 's2'] in asked[0][1]
 
 
+def test_busy_minute_window_shares_one_census_between_screens(monkeypatch):
+    from aicentralv2.cadu_connect import reports_site_live as live
+    from flask import Flask
+    counted = []
+    monkeypatch.setattr(live, '_rows', lambda sql, params=(): [])
+    monkeypatch.setattr(live, 'window_census', lambda *args: counted.append(1) or {
+        'sessions': 420, 'people': 410, 'robots': 10, 'returning': 5, 'converted': ['s1'], 'remarketing': 0})
+    app = Flask(__name__)
+    with app.app_context():
+        site = {'id': 'busy-site', 'allowed_host': 'escola.com.br'}
+        for _ in range(3):
+            assert live.live_snapshot(site, 7, 60, converted=True)['totals']['people_with_signal'] == 1
+    assert len(counted) == 1
+
+
 def test_a_long_visit_keeps_its_conversion():
     from aicentralv2.cadu_connect.reports_site_live import MAX_STEPS, session_steps
     event = lambda index, kind, path: {'event_kind': kind, 'page_path': path, 'occurred_at': NOW + timedelta(seconds=index)}

@@ -9,7 +9,7 @@ from zoneinfo import ZoneInfo
 
 from .reports_conversion_panel import (EXCLUDED, MAX_ACTIONS, TYPE_ORDER, TYPES, VITAL_MIN_SAMPLES, VITAL_RANGES, action_type,
                                        page_pattern, page_vitals)
-from .reports_flow_metrics import PLATFORM_LABELS, click_origin_sql, origin_platform
+from .reports_flow_metrics import PLATFORM_LABELS, origin_platform, origin_sql
 from .reports_page_identity import sql_normalized_path
 from .reports_page_metrics import MIN_RELIABLE_SESSIONS, pct
 
@@ -37,8 +37,7 @@ LEAD_ACTIONS_SQL = f'''
 TREND_VISITS_SQL = f'''
     WITH {_VISITS_CTE}, pv AS (
         SELECT e.session_id,
-            (ARRAY_AGG(COALESCE(NULLIF('utm:'||LOWER(COALESCE(e.attribution->>'utm_source','')),'utm:'),
-                {click_origin_sql("e.attribution->>'click_id'")},NULLIF('ref:'||COALESCE(e.referrer_host,''),'ref:')) ORDER BY e.occurred_at,e.id))[1] AS origin,
+            (ARRAY_AGG({origin_sql('e.')} ORDER BY e.occurred_at,e.id))[1] AS origin,
             (ARRAY_AGG({_NORM_E} ORDER BY e.occurred_at DESC,e.id DESC))[1] AS last_np
         FROM {EVENT_TABLE} e JOIN ps ON ps.session_id=e.session_id
         WHERE e.site_id=%(site)s AND e.expires_at>NOW() AND e.event_kind='page_view'

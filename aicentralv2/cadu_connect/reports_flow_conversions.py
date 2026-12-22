@@ -17,7 +17,7 @@ from ..auth import login_required_api
 from .reports_flow_history import matched_events_cte, node_match_json, norm_host_sql
 from .reports_flow_matching import OUTBOUND_PREFIX
 from .reports_flow_lifecycle import is_measured
-from .reports_flow_metrics import PLATFORM_LABELS, click_origin_sql, origin_platform
+from .reports_flow_metrics import PLATFORM_LABELS, origin_platform, origin_sql
 from .reports_page_identity import normalize_host, normalize_path, sql_normalized_path
 from .reports_v1 import _rows, _selection
 
@@ -33,10 +33,9 @@ MIN_RATE_CONVERSIONS = 10  # conversions in the period before any rate is compar
 TOP_PATHS = 10
 STEP_KINDS = ('page_view', 'conversion', 'error_view', 'form_submit', 'whatsapp_click', 'page_leave')
 
-_ORIGIN = ("COALESCE('utm:'||NULLIF(LOWER(utm_source),'')||'|'||COALESCE(LOWER(utm_campaign),''),"
-           + click_origin_sql('click_id') + ",'ref:'||NULLIF(LOWER(referrer_host),''))")
+_ORIGIN = origin_sql(columns=True)
 _COLUMNS = ('e.id,e.session_id,e.visitor_id,e.occurred_at,e.event_kind,e.event_name,e.page_host,e.page_path,'
-            'e.duration_ms,e.utm_source,e.utm_campaign,e.click_id,e.referrer_host,e.flow_revision')
+            'e.duration_ms,e.utm_source,e.utm_medium,e.utm_campaign,e.click_id,e.referrer_host,e.flow_revision')
 
 
 def conversion_node_ids(config):

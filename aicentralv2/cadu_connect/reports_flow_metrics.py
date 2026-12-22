@@ -50,26 +50,18 @@ def search_engine_for_host(host):
     return None
 
 
-def click_origin_sql(click_id):
-    """SQL for the 'click:<platform>' origin of a paid click without UTM, or NULL.
-
-    Mirrors reports_journey.origin_group: fbclid values start with "Iw" (Facebook) or "PA" (Instagram); gclid, gbraid and wbraid do not.
-    """
-    value = f"BTRIM(COALESCE({click_id},''))"
-    return f"CASE WHEN {value}='' THEN NULL WHEN {value} ~ '^(Iw|PA)' THEN 'click:meta' ELSE 'click:google' END"
-
-
 def parse_origin(origin):
     """(kind, source_or_host, campaign) of an encoded origin; kind is None for direct access.
 
-    Kinds: 'utm' (utm_source and campaign), 'click' (a paid click id without UTM) and 'ref' (referrer host).
+    Kinds: 'utm' (utm_source and campaign), 'post' (the same, from a post, bio or story of an ad network), 'click' (a paid click id
+    without UTM) and 'ref' (referrer host).
     """
     if not origin:
         return None, '', ''
     kind, _, value = str(origin).partition(':')
-    if kind == 'utm':
+    if kind in ('utm', 'post'):
         source, _, campaign = value.partition('|')
-        return 'utm', source.lower(), campaign.lower()
+        return kind, source.lower(), campaign.lower()
     return kind, value.lower(), ''
 
 
@@ -120,14 +112,53 @@ PLATFORM_LABELS = {'direct': 'Acesso direto', 'organic': 'Busca orgânica', 'soc
 # utm_medium of a post, a profile link or a story: the network brought the visit, but no ad did.
 UNPAID_MEDIUMS = frozenset({'organic', 'organico', 'social', 'social-media', 'social_media', 'bio', 'link_in_bio', 'linkinbio', 'link-in-bio',
                             'post', 'story', 'stories', 'profile', 'perfil', 'referral'})
+# Meta's own macro for Facebook/Instagram, sent as is ({{site_source_name}}) when the ad's URL parameter was mistyped.
+META_SOURCE_MACRO = 'site_source_name'
+_AD_NETWORK_SOURCES = frozenset().union(*(PLATFORM_ALIASES[key] for key in ('meta', 'linkedin', 'tiktok')))
+
+
+def encode_origin(source=None, medium=None, click_id=None, referrer=None, campaign=None):
+    """Origin of a session from its first page view, in the form parse_origin reads. Mirrored in SQL by origin_sql (keep both in step).
+
+    fbclid values start with "Iw" (Facebook) or "PA" (Instagram); gclid, gbraid and wbraid do not.
+    """
+    source, medium, click = str(source or '').strip().lower(), str(medium or '').strip().lower(), str(click_id or '').strip()
+    from_meta_click = click.startswith(('Iw', 'PA'))
+    if medium in UNPAID_MEDIUMS and (source in _AD_NETWORK_SOURCES or source.strip('{}') == META_SOURCE_MACRO or (not source and from_meta_click)):
+        return f"post:{source or 'meta'}|{str(campaign or '').lower()}"
+    if source:
+        return f"utm:{source}|{str(campaign or '').lower()}"
+    if click:
+        return 'click:meta' if from_meta_click else 'click:google'
+    return f'ref:{str(referrer).lower()}' if referrer else None
+
+
+def origin_sql(prefix='', columns=False):
+    """SQL twin of encode_origin. Reads the `attribution` JSON of the site's events, or the utm_* columns of the flow events
+    (`columns`), the only ones that keep the campaign: it tells the drawn origins of a channel apart. `prefix` is the alias, as 'e.'."""
+    field = (lambda name: f"{prefix}{name}") if columns else (lambda name: f"{prefix}attribution->>'{name}'")
+    source, medium = (f"LOWER(BTRIM(COALESCE({field(name)},'')))" for name in ('utm_source', 'utm_medium'))
+    click = f"BTRIM(COALESCE({field('click_id')},''))"
+    campaign = f"||'|'||LOWER(COALESCE({field('utm_campaign')},''))" if columns else ''
+    listed = lambda values: ','.join(f"'{value}'" for value in sorted(values))
+    return (f"CASE WHEN {medium} IN ({listed(UNPAID_MEDIUMS)}) AND ({source} IN ({listed(_AD_NETWORK_SOURCES)}) "
+            f"OR BTRIM({source},CHR(123)||CHR(125))='{META_SOURCE_MACRO}' OR ({source}='' AND {click} ~ '^(Iw|PA)')) "
+            f"THEN 'post:'||COALESCE(NULLIF({source},''),'meta'){campaign} "
+            f"WHEN {source}<>'' THEN 'utm:'||{source}{campaign} "
+            f"WHEN {click} ~ '^(Iw|PA)' THEN 'click:meta' WHEN {click}<>'' THEN 'click:google' "
+            f"ELSE 'ref:'||NULLIF(LOWER({prefix}referrer_host),'') END")
 
 
 def origin_platform(origin):
-    """Platform of a session origin encoded as 'utm:<source>[|<campaign>]' or 'ref:<host>'; no origin means direct access."""
+    """Platform of a session origin as encode_origin writes it; no origin means direct access."""
     kind, value, _ = parse_origin(origin)
     if kind is None:
         return 'direct'
+    if kind == 'post':
+        return 'social'
     if kind == 'utm':
+        if value.strip('{}') == META_SOURCE_MACRO:
+            return 'meta'
         return next((platform for platform, aliases in PLATFORM_ALIASES.items() if value in aliases), 'campaign')
     if kind == 'click':
         return value if value in ('google', 'meta') else 'campaign'
@@ -172,7 +203,7 @@ def resolve_source(origin, candidates):
         engine = search_engine_for_host(value)
         matches = [node for node in candidates if node_search_engines(node) is None or engine in node_search_engines(node)]
         return matches[0] if len(matches) == 1 else None
-    if kind != 'utm':
+    if kind not in ('utm', 'post'):
         return candidates[0] if len(candidates) == 1 else None
     scored = []
     for node in candidates:

@@ -2,20 +2,12 @@
 from datetime import timedelta
 from .reports_flow_lifecycle import is_outbound
 from .reports_flow_matching import match_flow_node, normalize_host, normalize_path
-from .reports_flow_metrics import PLATFORM_LABELS, origin_platform, resolve_source, sources_by_platform
+from .reports_flow_metrics import PLATFORM_LABELS, encode_origin, origin_platform, resolve_source, sources_by_platform
 
 
 def _event_origin(event):
     """Same encoding the journey query uses, so live and journey agree on where a session came from."""
-    if event.get('utm_source'):
-        return f"utm:{str(event['utm_source']).lower()}|{str(event.get('utm_campaign') or '').lower()}"
-    click = str(event.get('click_id') or '').strip()
-    if click:
-        # Mirrors click_origin_sql: fbclid values start with "Iw" (Facebook) or "PA" (Instagram); gclid, gbraid and wbraid do not.
-        return 'click:meta' if click.startswith(('Iw', 'PA')) else 'click:google'
-    if event.get('referrer_host'):
-        return f"ref:{str(event['referrer_host']).lower()}"
-    return None
+    return encode_origin(event.get('utm_source'), event.get('utm_medium'), event.get('click_id'), event.get('referrer_host'), event.get('utm_campaign'))
 
 
 def build_live_snapshot(events, nodes, edges, now, session_limit=100):

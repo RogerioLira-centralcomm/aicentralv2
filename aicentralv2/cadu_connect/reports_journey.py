@@ -11,7 +11,7 @@ from flask import abort, jsonify, request
 
 from ..auth import login_required_api
 from .reports_page_metrics import RETENTION_DAYS, pct
-from .reports_flow_metrics import (AI_AGENTS, NOT_SEARCH, PLATFORM_ALIASES, PLATFORM_LABELS, SEARCH_ENGINES, SOCIAL_DOMAINS, UNPAID_MEDIUMS, ai_agent_for, origin_platform, parse_origin,
+from .reports_flow_metrics import (AI_AGENTS, META_SOURCE_MACRO, NOT_SEARCH, PLATFORM_ALIASES, PLATFORM_LABELS, SEARCH_ENGINES, SOCIAL_DOMAINS, UNPAID_MEDIUMS, ai_agent_for, origin_platform, origin_sql, parse_origin,
                                    search_engine_for_host, search_engine_label)
 from .reports_page_identity import normalize_path, sql_normalized_path
 from .reports_pages import EVENT_TABLE, _window
@@ -75,8 +75,6 @@ ORIGIN_HINTS = {
 }
 _GOOGLE_SOURCES = frozenset(PLATFORM_ALIASES['google'])
 _META_SOURCES = frozenset(PLATFORM_ALIASES['meta'])
-# Meta's own macro for Facebook/Instagram, sent as is ({{site_source_name}}) when the ad's URL parameter was mistyped.
-_META_MACRO = 'site_source_name'
 _SOCIAL_SOURCES = frozenset(set().union(*(PLATFORM_ALIASES[key] for key in ('meta', 'tiktok', 'linkedin', 'youtube')))
                             | {'twitter', 'x', 'pinterest', 'threads', 'reddit', 'kwai'})
 _AI_DOMAINS = tuple(domain for _, domains, _ in AI_AGENTS.values() for domain in domains)
@@ -114,7 +112,7 @@ def _host_origin(host, site_host=''):
 def _from_meta(source, click):
     """Same reading as visit_platform (Fluxos): Meta by UTM, or by fbclid when no source was sent.
     fbclid values start with "Iw" (Facebook) or "PA" (Instagram)."""
-    return source in _META_SOURCES or source.strip('{}') == _META_MACRO or (not source and click.startswith(('Iw', 'PA')))
+    return source in _META_SOURCES or source.strip('{}') == META_SOURCE_MACRO or (not source and click.startswith(('Iw', 'PA')))
 
 
 def origin_group(utm_source=None, utm_medium=None, click_id=None, referrer_host=None, site_host=None):
@@ -172,7 +170,7 @@ def origin_group_sql(attribution='attribution', referrer='referrer_host', site_h
     medium = f"LOWER(BTRIM(COALESCE({attribution}->>'utm_medium','')))"
     click = f"BTRIM(COALESCE({attribution}->>'click_id',''))"
     referrer_bare, site_bare = _sql_bare(referrer), _sql_bare(site_host)
-    meta = (f"{source} IN ({_sql_in(_META_SOURCES)}) OR BTRIM({source},CHR(123)||CHR(125))='{_META_MACRO}' "
+    meta = (f"{source} IN ({_sql_in(_META_SOURCES)}) OR BTRIM({source},CHR(123)||CHR(125))='{META_SOURCE_MACRO}' "
             f"OR ({source}='' AND {click} ~ '^(Iw|PA)')")
     return (f"CASE WHEN {meta} THEN CASE WHEN {medium} IN ({_sql_in(UNPAID_MEDIUMS)}) THEN 'social' ELSE 'meta_ads' END WHEN {source}<>'' OR {medium}<>'' THEN CASE "
             f"WHEN {source} IN ({_sql_in(_AI_SOURCES)}) THEN 'ai' "
@@ -437,8 +435,7 @@ _CONV_DAILY_SQL = f'''
 _CONV_ORIGINS_SQL = f'''
     WITH firsts AS (
         SELECT e.site_id,e.session_id,
-            (ARRAY_AGG(COALESCE(NULLIF('utm:'||LOWER(COALESCE(e.attribution->>'utm_source','')),'utm:'),
-                NULLIF('ref:'||COALESCE(e.referrer_host,''),'ref:')) ORDER BY e.occurred_at,e.id))[1] AS origin
+            (ARRAY_AGG({origin_sql('e.')} ORDER BY e.occurred_at,e.id))[1] AS origin
         {_SCOPE} AND e.event_kind='page_view' GROUP BY e.site_id,e.session_id
     ), converted AS (
         SELECT DISTINCT e.site_id,e.session_id {_SCOPE} AND e.event_kind='conversion'

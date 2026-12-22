@@ -10,7 +10,7 @@ import uuid
 from flask import abort, jsonify, request
 
 from ..auth import login_required_api
-from .reports_flow_metrics import PLATFORM_LABELS, origin_platform
+from .reports_flow_metrics import PLATFORM_LABELS, origin_platform, origin_sql
 from .reports_flow_matching import normalize_host
 from .reports_v1 import _rows, _selection
 
@@ -319,13 +319,10 @@ def _traffic(site_id, days):
     landings = _rows(base + ''', landing AS (
             SELECT DISTINCT ON (session_id) session_id,path,attribution,referrer_host FROM people
             WHERE event_kind='page_view' ORDER BY session_id,occurred_at,id)
-        SELECT path,LOWER(attribution->>'utm_source') AS utm_source,LOWER(attribution->>'utm_campaign') AS utm_campaign,
-            CASE WHEN BTRIM(COALESCE(attribution->>'click_id',''))='' THEN NULL
-                 WHEN attribution->>'click_id' ~ '^(Iw|PA)' THEN 'click:meta' ELSE 'click:google' END AS click_origin,
-            LOWER(referrer_host) AS referrer_host,
+        SELECT path,LOWER(attribution->>'utm_source') AS utm_source,@ORIGIN@ AS origin,
             (COALESCE(attribution->>'utm_campaign','') || COALESCE(attribution->>'utm_source','')) ~ '[{]' AS macro,
             COUNT(*)::int AS sessions
-        FROM landing GROUP BY 1,2,3,4,5,6''', params)
+        FROM landing GROUP BY 1,2,3,4'''.replace('@ORIGIN@', origin_sql()), params)
     transitions = _rows(base + ''', steps AS (
             SELECT session_id,path,LAG(path) OVER (PARTITION BY session_id ORDER BY occurred_at,id) AS prev
             FROM people WHERE event_kind='page_view')
@@ -349,17 +346,9 @@ META_MACROS = ('site_source_name', 'placement', 'adset.name', 'ad.name')
 
 
 def _platform(row):
-    if row.get('utm_source') and '{' in row['utm_source'] and any(macro in row['utm_source'] for macro in META_MACROS):
-        return 'meta'
-    if row.get('utm_source'):
-        origin = f"utm:{row['utm_source']}|{row.get('utm_campaign') or ''}"
-    elif row.get('click_origin'):
-        origin = row['click_origin']
-    elif row.get('referrer_host'):
-        origin = f"ref:{row['referrer_host']}"
-    else:
-        origin = None
-    return origin_platform(origin)
+    platform = origin_platform(row.get('origin'))
+    source = row.get('utm_source') or ''
+    return 'meta' if platform == 'campaign' and '{' in source and any(macro in source for macro in META_MACROS) else platform
 
 
 def register(bp):

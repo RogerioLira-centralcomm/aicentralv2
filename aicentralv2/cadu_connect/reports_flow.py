@@ -26,7 +26,7 @@ from .reports_flow_validation import MAX_FLOW_PAGES, SUGGESTED_FLOW_PAGES, valid
 from .reports_flow_lifecycle import NODE_STATUSES, is_measured, is_outbound, measured_nodes, node_status, target_host, normalize_forecast, normalize_media, normalize_segment, normalize_spec
 from .reports_flow_stage import normalize_stage
 from .reports_flow_history import CONFIGURED_NODES_SQL, matched_events_cte, node_match_condition, node_match_json, publications_in_period
-from .reports_flow_metrics import SEARCH_ENGINE_IDS, click_origin_sql, apply_engagement, apply_session_bounds, edge_observation, origin_landings, origin_summary, outside_landings
+from .reports_flow_metrics import SEARCH_ENGINE_IDS, apply_engagement, apply_session_bounds, edge_observation, origin_landings, origin_sql, origin_summary, outside_landings
 
 MAX_TAG_EVENTS_PER_MINUTE = 1200
 MAX_DISCOVERY_PAGES = 60
@@ -980,10 +980,9 @@ def flow_journey(flow, client_id, days, args=None, site_wide=False):
     visits_cte=matched_events_cte(
         where+extra,
         'e.id,e.session_id,e.occurred_at,e.event_kind,e.event_name,e.page_host,e.page_path,e.duration_ms,'
-        'e.utm_source,e.utm_campaign,e.click_id,e.referrer_host,e.flow_revision')+""", visits AS (
+        'e.utm_source,e.utm_medium,e.utm_campaign,e.click_id,e.referrer_host,e.flow_revision')+""", visits AS (
         SELECT id,session_id,occurred_at,node_id,
-            COALESCE('utm:'||NULLIF(LOWER(utm_source),'')||'|'||COALESCE(LOWER(utm_campaign),''),
-                """+click_origin_sql('click_id')+""",'ref:'||NULLIF(LOWER(referrer_host),'')) AS origin
+            """+origin_sql(columns=True)+""" AS origin
         FROM mapped
         WHERE event_kind IN ('page_view','conversion','error_view')
             OR (node_id IS NOT NULL AND event_kind NOT IN ('heartbeat','page_leave'))
@@ -1701,7 +1700,7 @@ def register(bp):
         generated_at = datetime.now(timezone.utc)
         if selected_flow and not selected_flow.get('historical_view') and selected_flow['status'] == 'published':
             from .reports_flow_live import build_live_snapshot
-            recent = _rows(f"""SELECT id,session_id,page_host,page_path,event_kind,referrer_host,utm_source,utm_campaign,click_id,
+            recent = _rows(f"""SELECT id,session_id,page_host,page_path,event_kind,referrer_host,utm_source,utm_medium,utm_campaign,click_id,
                     {"event_name" if has_event_name else "NULL::text"} AS event_name,occurred_at
                 FROM cadu_reports_flow_events
                 WHERE client_id=%s AND tag_id=%s AND flow_revision=%s
@@ -2422,7 +2421,7 @@ def register(bp):
                            active_window_seconds=90, next_cursor=since or None)
         if flow['status'] != 'published' or flow.get('revoked_at') or revision is None:
             return jsonify(**unavailable)
-        events = _rows("""SELECT id,visitor_id,session_id,page_host,page_path,event_kind,event_name,occurred_at,flow_revision,utm_source,utm_campaign,click_id,referrer_host
+        events = _rows("""SELECT id,visitor_id,session_id,page_host,page_path,event_kind,event_name,occurred_at,flow_revision,utm_source,utm_medium,utm_campaign,click_id,referrer_host
             FROM cadu_reports_flow_events WHERE client_id=%s
               AND tag_id=%s AND flow_revision IS NOT NULL
               AND occurred_at>NOW()-INTERVAL '15 minutes' AND occurred_at<=NOW()

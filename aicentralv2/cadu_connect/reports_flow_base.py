@@ -9,7 +9,6 @@ cut from the same visits, but changing them never changes this one.
 Only aggregates leave this module: counts per card and per connection, how many were returning visitors, and which
 origins convert. No visitor, session or path of a person is exposed.
 """
-import re
 import threading
 import time
 from collections import Counter
@@ -23,7 +22,7 @@ from ..db import get_db
 from .reports_conversion_panel import TYPE_ORDER, action_type
 from .reports_flow_live import _event_origin
 from .reports_flow_matching import normalize_host
-from .reports_flow_metrics import PLATFORM_LABELS as ALL_PLATFORMS, UNPAID_MEDIUMS, origin_platform
+from .reports_flow_metrics import PLATFORM_LABELS as ALL_PLATFORMS, origin_platform
 from .reports_journey import DEVICE_SQL, _bare_origin_host, _host_origin
 from .reports_site_live import HUMAN_SIGNALS, INTERNAL, SUSPECT_AFTER_SECONDS, SUSPECT_MIN_PAGES, page_key
 from .reports_v1 import _rows, _selection
@@ -45,8 +44,6 @@ PLATFORM_LABELS = {**ALL_PLATFORMS, 'unknown': 'Origem desconhecida'}
 # A Google link that is not an ad: the Business Profile and other tagged free links.
 ORGANIC_MEDIUMS = frozenset({'organic', 'organico', 'seo'})
 # Meta's own macro for Facebook/Instagram, sent as is when the ad's URL parameter was written with the wrong braces.
-META_MACRO = re.compile(r'^\{+site_source_name\}+$', re.I)
-AD_NETWORKS = ('meta', 'linkedin', 'tiktok')
 ZONE = ZoneInfo('America/Sao_Paulo')
 COLUMNS = [{'key': 'source', 'label': 'Origens'}, {'key': 'p1', 'label': '1ª página'}, {'key': 'p2', 'label': '2ª página'},
            {'key': 'p3', 'label': '3ª página'}, {'key': 'signal', 'label': 'Conversões'}]
@@ -116,8 +113,8 @@ def session_signals(row, site_host):
 
 
 def visit_platform(row, site_host):
-    """The origin of a session. Two readings the event alone cannot give: a referrer that is the site itself says nothing
-    about where the visit came from, and a link in the bio or in a post is the network, not its ads."""
+    """The origin of a session. The site tells one more thing than the event alone: a referrer that is the site
+    itself says nothing about where the visit came from."""
     origin = _event_origin(row)
     platform = origin_platform(origin)
     medium = str(row.get('utm_medium') or '').strip().lower()
@@ -127,10 +124,6 @@ def visit_platform(row, site_host):
             return 'google' if group == 'google_ads' else group
     if platform == 'google' and medium in ORGANIC_MEDIUMS:
         return 'organic'
-    if platform == 'campaign' and META_MACRO.match(str(row.get('utm_source') or '').strip()):
-        platform = 'meta'
-    if platform in AD_NETWORKS and medium in UNPAID_MEDIUMS:
-        return 'social'
     return platform
 
 

@@ -34,6 +34,7 @@ export function aiAgentFor(value) {
 export function classifyOrigin(label) {
   const value = bare(label);
   if (!value || value === 'website') return 'direct';
+  if (value.replace(/[{}]/g, '') === 'site_source_name') return 'meta'; // Meta's own macro, left unfilled in the ad
   const agent = aiAgentFor(value);
   if (agent) return agent;
   const named = Object.keys(ALIASES).find(id => ALIASES[id].includes(value));

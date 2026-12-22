@@ -62,9 +62,9 @@ def test_no_traffic_means_no_proposal():
 
 def test_meta_macro_in_the_source_still_counts_as_meta():
     from aicentralv2.cadu_connect.reports_flow_generator import _platform
-    assert _platform({'utm_source': '{site_source_name}'}) == 'meta'
-    assert _platform({'utm_source': '{{site_source_name}}'}) == 'meta'
-    assert _platform({'utm_source': 'parceiro'}) == 'campaign'
+    assert _platform({'utm_source': '{site_source_name}', 'origin': 'utm:{site_source_name}'}) == 'meta'
+    assert _platform({'utm_source': '{{placement}}', 'origin': 'utm:{{placement}}'}) == 'meta'
+    assert _platform({'utm_source': 'parceiro', 'origin': 'utm:parceiro'}) == 'campaign'
 
 
 def test_confirmation_pages_and_goal_hosts_are_strict():

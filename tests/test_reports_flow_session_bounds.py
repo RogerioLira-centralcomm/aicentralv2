@@ -8,6 +8,8 @@ class SessionBoundsTests(unittest.TestCase):
         self.assertEqual(origin_platform(None), 'direct')
         self.assertEqual(origin_platform('utm:google'), 'google')
         self.assertEqual(origin_platform('utm:instagram'), 'meta')
+        self.assertEqual(origin_platform('utm:{site_source_name}|x'), 'meta')
+        self.assertEqual(origin_platform('post:instagram|x'), 'social')
         self.assertEqual(origin_platform('utm:parceiro'), 'campaign')
         self.assertEqual(origin_platform('ref:www.google.com.br'), 'organic')
         self.assertEqual(origin_platform('ref:l.facebook.com'), 'social')

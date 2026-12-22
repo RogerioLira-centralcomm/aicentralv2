@@ -101,11 +101,12 @@ function Install({site, call, gtm, email, onResend, onOpen}) {
  * "Novo site": the one screen where a site is registered, the first of an account or the tenth. It asks for the address;
  * reading it opens the rest already filled, and saving opens the installation in the same place. Nothing the person typed
  * is ever replaced, and a site we cannot read can still be saved. The client is asked only when there is more than one.
+ * `customerId`: the client of what asked for the site (a flow), which may not be the one in the sidebar.
  * `first` changes no element of the screen: only the addresses it calls (the account has no access yet) and where "Sair" goes.
  */
-export function NewSiteForm({data, onClose, onSaved, first = false}) {
+export function NewSiteForm({data, onClose, onSaved, first = false, customerId = ''}) {
   const customers = (data.customers || []).filter(item => item.status !== 'archived');
-  const [form, setForm] = useState(() => ({url: '', label: '', description: '', objective: '', installer: '', customerId: customerParam() || (customers.length === 1 ? String(customers[0].id) : '')}));
+  const [form, setForm] = useState(() => ({url: '', label: '', description: '', objective: '', installer: '', customerId: String(customerId || '') || customerParam() || (customers.length === 1 ? String(customers[0].id) : '')}));
   const [reading, setReading] = useState(null);
   const [status, setStatus] = useState('idle');
   const [note, setNote] = useState('');

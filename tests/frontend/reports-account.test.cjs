@@ -82,16 +82,23 @@ async function main() {
   page.refuse = 'Pacote indisponível.';
   await page.getByRole('button', {name: 'Confirmar compra', exact: true}).click();
   await page.getByRole('dialog').getByText('Pacote indisponível.').waitFor();
+  // Another package starts clean: the refusal of the first one is not its own.
+  await page.getByRole('button', {name: 'Cancelar'}).click();
+  await page.getByRole('button', {name: 'Comprar'}).nth(0).click();
+  await page.getByRole('dialog').getByText('Pacote indisponível.').waitFor({state: 'detached'});
+  await page.getByRole('button', {name: 'Confirmar compra', exact: true}).click();
+  await page.getByRole('dialog').getByText('Pacote indisponível.').waitFor();
   page.refuse = '';
   await page.getByRole('button', {name: 'Confirmar compra', exact: true}).click();
   await page.getByText('Compra registrada').waitFor();
-  const [first, second] = page.posts.map(([, body]) => JSON.parse(body));
-  assert.equal(first.package_slug, 'b'); assert.equal(first.idempotency_key, second.idempotency_key);
+  const [first, second, third] = page.posts.map(([, body]) => JSON.parse(body));
+  assert.deepEqual([first.package_slug, second.package_slug], ['b', 'a']); assert.notEqual(first.idempotency_key, second.idempotency_key);
+  assert.equal(second.idempotency_key, third.idempotency_key);
 
   // Team: a role only changes after the confirmation.
   await tabs.getByRole('link', {name: 'Equipe', exact: true}).click();
   await page.getByRole('button', {name: 'Desativar'}).click();
-  assert.equal(page.posts.length, 2);
+  assert.equal(page.posts.length, 3);
   await page.getByRole('button', {name: 'Desativar pessoa'}).click();
   await page.getByText('Equipe atualizada.').waitFor();
   assert.equal(page.posts.at(-1)[0], '/account/equipe/8/status'); assert.match(page.posts.at(-1)[1], /_csrf[\s\S]*tok/);

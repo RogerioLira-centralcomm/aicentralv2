@@ -133,10 +133,10 @@ const REQUEST = {approved: 'Tokens liberados', pending: 'Aguardando confirmaçã
 const requestRows = items => (items || []).map(item => [item.id, `#${item.id} · ${item.package_name}`, day(item.created_at), item.billing_mode === 'postpaid' ? 'Pós-pago' : 'Antecipado', money(item.price_brl), REQUEST[item.status] || item.status]);
 const REQUEST_COLUMNS = ['Pedido', 'Data', 'Cobrança', 'Valor', 'Situação'];
 
-function Tokens({account, send, busy, error}) {
+function Tokens({account, send, busy, error, clearError}) {
   const [order, setOrder] = useState(null);
   const usage = account.usage || {}, allowance = usage.allowance || {}, extras = usage.extras || {};
-  const choose = pack => setOrder({pack, key: crypto.randomUUID ? crypto.randomUUID() : `${Date.now()}-${Math.random().toString(16).slice(2)}`});
+  const choose = pack => {clearError(); setOrder({pack, key: crypto.randomUUID ? crypto.randomUUID() : `${Date.now()}-${Math.random().toString(16).slice(2)}`});};
   const buy = async event => {
     event.preventDefault();
     const form = new FormData(event.currentTarget);
@@ -217,6 +217,6 @@ export function AccountPage({section, csrf}) {
   if (!body) return error ? <div className="untitled-scope"><Alert>{error}</Alert></div> : <PageLoading/>;
   return <div className="untitled-scope flex flex-col gap-6">
     {error && <Alert>{error}</Alert>}{notice && <Alert tone="success">{notice}</Alert>}
-    <Section key={section === 'team' ? 'team' : saved} account={body.account} admin={body.admin} userId={body.user_id} send={send} busy={busy} error={error}/>
+    <Section key={section === 'team' ? 'team' : saved} account={body.account} admin={body.admin} userId={body.user_id} send={send} busy={busy} error={error} clearError={() => setError('')}/>
   </div>;
 }

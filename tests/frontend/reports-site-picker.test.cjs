@@ -35,7 +35,7 @@ async function main() {
   const origin = `http://127.0.0.1:${server.address().port}`;
   const browser = await chromium.launch({headless: true, ...(process.env.CHROME_PATH ? {executablePath: process.env.CHROME_PATH} : {})});
   const errors = [];
-  const open = async (address, {sites = SITES, customers = CUSTOMERS, failed = false, declared = '', width = 1440} = {}) => {
+  const open = async (address, {sites = SITES, customers = CUSTOMERS, accounts = [], failed = false, declared = '', width = 1440} = {}) => {
     const page = await browser.newPage({viewport: {width, height: 900}, reducedMotion: 'reduce'});
     page.setDefaultTimeout(8000);
     page.on('pageerror', error => errors.push(error.message));
@@ -44,7 +44,7 @@ async function main() {
     await page.route('**/connect/api/v2/reports/**', route => {
       const url = new URL(route.request().url()), name = url.pathname.replace('/connect/api/v2/reports', '');
       if (name === '/bootstrap') return route.fulfill({json: {ready: true, client: {client_id: 1, client_name: 'Agência', role: 'admin'}, csrf: 'x', clients: [{id: 1, name: 'Agência'}], customers,
-        accounts: [], campaigns: [], reports: [], link_tests: [], workspace_projects: [], features: {}}});
+        accounts, campaigns: [], reports: [], link_tests: [], workspace_projects: [], features: {}}});
       if (name === '/supertag/sites') {
         if (failed) return route.fulfill({status: 500, json: {error: 'fora'}});
         const customer = url.searchParams.get('customer_id');
@@ -132,6 +132,29 @@ async function main() {
   assert.deepEqual((await rows(loose)).slice(0, 5), ['Todos os clientes', 'Loja Verão', 'loja.test', 'Sem cliente', 'solto.test']);
   await loose.locator('.rs-picker__list').getByRole('option', {name: 'solto.test'}).click(); await shown(loose, 'solto.test');
   await loose.close();
+  // Screens that show everything while no client is chosen never name one site.
+  for (const area of ['alerts', 'data-sources']) {
+    const whole = await open(area, {sites: [SITES[0]], customers: [CUSTOMERS[0]]});
+    await shown(whole, 'Todos os clientes'); await trigger(whole).click();
+    await whole.locator('.rs-picker__list').getByRole('option', {name: 'loja.test'}).click();
+    await settled(whole, '7', id(1)); await shown(whole, 'loja.test');
+    await whole.close();
+    const nobody = await open(area, {sites: [site(4, 'solto.test', null)], customers: []});
+    await shown(nobody, 'Todos os sites');
+    await nobody.close();
+  }
+  // "Sem cliente" never shows the site of a client.
+  const none = await open('settings/accounts?customer=none', {accounts: [{id: 1, customer_id: null, name: 'Conta solta', platform: 'meta', account_kind: 'advertiser', status: 'active'}]});
+  await shown(none, 'Sem cliente');
+  await none.close();
+  // A site that gets a client moves in the menu without reopening the page.
+  const moving = [SITES[0], site(4, 'solto.test', null)];
+  const moved = await open('settings/accounts?customer=7', {sites: moving});
+  await shown(moved, 'loja.test'); moving[1].customer_id = 9;
+  await moved.evaluate(() => dispatchEvent(new Event('reports-sites-changed')));
+  await trigger(moved).click();
+  await moved.waitForFunction(() => [...document.querySelectorAll('.rs-picker__group')].map(item => item.textContent).join() === 'Loja Verão,Cliente Novo,Sem site');
+  await moved.close();
   // The list failed: the clients are still there.
   const failed = await open('settings/accounts?customer=7', {failed: true});
   await shown(failed, 'Loja Verão'); await trigger(failed).click();

@@ -181,7 +181,7 @@ function SitesSection({data, current, selected, customers, canEdit, onError}) {
   const assign = async (site, customerId) => {
     if (!customerId) return;
     setWorking(site.id);
-    try {await send(data, `/supertag/sites/${site.id}`, 'PATCH', {customer_id: Number(customerId)}); setVersion(value => value + 1);}
+    try {await send(data, `/supertag/sites/${site.id}`, 'PATCH', {customer_id: Number(customerId)}); setVersion(value => value + 1); dispatchEvent(new Event('reports-sites-changed'));}
     catch (failure) {onError(failure.message);} finally {setWorking('');}
   };
   const row = (site, action) => <li key={site.id} className="flex flex-wrap items-center gap-3 px-6 py-3">

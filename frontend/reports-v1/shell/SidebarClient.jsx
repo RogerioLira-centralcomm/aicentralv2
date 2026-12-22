@@ -13,33 +13,35 @@ const CLIENT = 'client:';
  * The one chooser under the product logo: every site this person can open, under the name of its client. Picking a site
  * picks its client. A client with no site yet stays reachable at the end of the list, by name only.
  * Screens that analyse a single client (`needsCustomer`) or a single site (`oneSite`) have no "all" option.
+ * `bySite` screens only filter by a site that has a client: with no client chosen they show everything, and so says the menu.
  * With several accounts (tenants) a second, smaller select above switches the account.
  */
-export function SidebarClient({clients = [], customers = [], client, needsCustomer, oneSite = false, collapsed, campaigns = [], accounts = [], sites = [], listed = true, waiting = false, site = '', onSiteChange}) {
+export function SidebarClient({clients = [], customers = [], client, needsCustomer, oneSite = false, bySite = false, collapsed, campaigns = [], accounts = [], sites = [], listed = true, waiting = false, site = '', onSiteChange}) {
   const {switchClient} = useReportsContext();
   const [opened, setOpened] = useState(false);
   const active = customers.filter(item => item.status !== 'archived');
   const requested = readCustomer();
   const owner = active.some(item => String(item.id) === requested) ? requested : '';
-  const ofOwner = item => !owner || String(item.customer_id ?? '') === owner;
+  const everything = bySite && !needsCustomer && !owner;
+  const ofOwner = item => owner ? String(item.customer_id ?? '') === owner : requested !== NO_CUSTOMER || oneSite || item.customer_id == null;
   const current = sites.find(item => item.id === site && ofOwner(item));
   // The icons of the other sites are only looked for once the list is opened.
   const icons = useSiteIcons(opened ? sites : current ? [current] : []);
   const option = (item, group) => ({id: item.id, name: item.allowed_host || item.label, logo: icons[item.allowed_host], group});
   const sitesOf = id => sites.filter(item => String(item.customer_id ?? '') === id);
   const withSites = active.filter(item => sitesOf(String(item.id)).length), without = active.filter(item => !withSites.includes(item));
-  const loose = needsCustomer && active.length ? [] : sites.filter(item => item.customer_id == null);
-  const looseMedia = !needsCustomer && !loose.length && active.length > 0 && [...accounts, ...campaigns].some(item => item.customer_id == null);
-  const showAll = !needsCustomer && !oneSite && active.length > 1;
+  const loose = bySite || needsCustomer && active.length ? [] : sites.filter(item => item.customer_id == null);
+  const looseMedia = !needsCustomer && !bySite && !loose.length && active.length > 0 && [...accounts, ...campaigns].some(item => item.customer_id == null);
+  const showAll = !needsCustomer && !oneSite && (active.length > 1 || everything && (active.length > 0 || sites.length > 0));
   const rest = listed ? 'Sem site' : 'Clientes';
   const items = [
-    ...(showAll ? [{id: ALL_CUSTOMERS, name: 'Todos os clientes', plain: true}] : []),
+    ...(showAll ? [{id: ALL_CUSTOMERS, name: active.length ? 'Todos os clientes' : 'Todos os sites', plain: true}] : []),
     ...withSites.flatMap(item => sitesOf(String(item.id)).map(entry => option(entry, item.name))),
     ...loose.map(item => option(item, active.length ? 'Sem cliente' : '')),
     ...without.map(item => ({id: `${CLIENT}${item.id}`, name: item.name, plain: true, group: rest})),
     ...(looseMedia ? [{id: `${CLIENT}${NO_CUSTOMER}`, name: 'Sem cliente', plain: true, group: rest}] : []),
   ];
-  const value = showAll && requested === ALL_CUSTOMERS ? ALL_CUSTOMERS
+  const value = showAll && (everything || requested === ALL_CUSTOMERS) ? ALL_CUSTOMERS
     : current ? current.id : `${CLIENT}${owner || (requested === NO_CUSTOMER ? NO_CUSTOMER : '')}`;
   const pick = id => {
     if (id === ALL_CUSTOMERS) writeCustomer(ALL_CUSTOMERS);

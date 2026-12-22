@@ -203,6 +203,11 @@ function App() {
     if (firstSiteLoad.current) {firstSiteLoad.current = false; return;}
     if (route.scope === 'site') reloadSites();
   }, [route.path]);
+  // A site that changed client (Clientes e contas) moves in the menu too.
+  useEffect(() => {
+    addEventListener('reports-sites-changed', reloadSites);
+    return () => removeEventListener('reports-sites-changed', reloadSites);
+  }, [reloadSites]);
   const allSites = (siteList.body?.sites || []).filter(item => !item.revoked_at);
   const sites = allSites.filter(ofCustomer);
   /** A site chosen in the sidebar brings its client along. */
@@ -377,7 +382,7 @@ function App() {
       access: () => data.can_manage_access ? <AccessPage data={data} save={save} busy={busy}/> : <Empty message="Seu acesso não permite administrar usuários do Reports neste cliente." />,
     }[pageSection]();
   return <ReportsContext.Provider value={context}><div data-cadu-skin="reports" className={`reports-shell reports-shell--${pageSection}${isFlowEditor?' reports-shell--flow-editor':''}`}>
-    {!isFlowEditor && <SolutionSidebar solution="Super Tag" autoCollapse={TABLET} userName={rootElement.dataset.userName||'Minha conta'} accountLabel={rootElement.dataset.agencyName||'Agência'} userAvatar={rootElement.dataset.userAvatar||''} creditsUrl={rootElement.dataset.creditsUrl} profileUrl={rootElement.dataset.profileUrl} accent="#175cd3" storageKey="reports-sidebar" active={start.blocks(route) ? 'overview' : route.nav} activeSolutionId="connect" solutionLogo={solutionIcons.connect} solutionUrls={solutionUrls} solutionIcons={solutionIcons} groups={groups} onNavigate={(event, href) => navigateOnClick(event, href)} context={({collapsed}) => data ? <SidebarClient clients={data.clients} customers={data.customers} campaigns={data.campaigns} accounts={data.accounts} client={data.client} needsCustomer={Boolean(route.needsCustomer || phoneScoped(route))} oneSite={Boolean(route.siteRequired)} collapsed={collapsed}
+    {!isFlowEditor && <SolutionSidebar solution="Super Tag" autoCollapse={TABLET} userName={rootElement.dataset.userName||'Minha conta'} accountLabel={rootElement.dataset.agencyName||'Agência'} userAvatar={rootElement.dataset.userAvatar||''} creditsUrl={rootElement.dataset.creditsUrl} profileUrl={rootElement.dataset.profileUrl} accent="#175cd3" storageKey="reports-sidebar" active={start.blocks(route) ? 'overview' : route.nav} activeSolutionId="connect" solutionLogo={solutionIcons.connect} solutionUrls={solutionUrls} solutionIcons={solutionIcons} groups={groups} onNavigate={(event, href) => navigateOnClick(event, href)} context={({collapsed}) => data ? <SidebarClient clients={data.clients} customers={data.customers} campaigns={data.campaigns} accounts={data.accounts} client={data.client} needsCustomer={Boolean(route.needsCustomer || phoneScoped(route))} oneSite={Boolean(route.siteRequired)} bySite={Boolean(route.bySite)} collapsed={collapsed}
       sites={allSites} listed={!siteList.error} waiting={Boolean(data.ready) && !siteList.body && !siteList.error} site={scope.site} onSiteChange={pickSite}/> : error ? null : <div className="rs-sidebar-client"><PickerWait/></div>} />}
     <main className="reports-main">
       <>

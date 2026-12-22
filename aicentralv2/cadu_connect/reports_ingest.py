@@ -12,6 +12,7 @@ from flask import abort, jsonify, request, session
 from ..auth import login_required_api
 from ..cadu_family import context
 from ..db import get_db
+from .reports_campaign_sites import media_scope, site_campaign_ids
 from .reports_v1 import _column_exists, _customer_scope, _ready, _rows, _selection, _write_guard
 
 
@@ -183,19 +184,24 @@ def register(bp):
         selected = _selection()
         if not _ready():
             return jsonify(keys=[])
-        customer = _customer_scope(selected)
+        media = media_scope(selected)
+        # CRM keys have no media account: they serve the whole account, and the sources screens ask for them with ?shared=1.
+        shared = request.args.get('shared') == '1'
         # A key belongs to a client through the media accounts it is bound to or allowed to write.
         keys = _rows('''SELECT k.id,k.label,k.source_kind,k.allowed_account_ids,k.bound_account_id,k.manager_external_id,k.created_at,k.last_used_at,k.revoked_at
                 FROM cadu_reports_ingest_keys k WHERE k.client_id=%s
-                AND (%s::bigint IS NULL OR EXISTS (SELECT 1 FROM cadu_reports_accounts a
-                    WHERE a.client_id=k.client_id AND a.customer_id=%s
+                AND (%s::bigint[] IS NULL OR (%s AND k.bound_account_id IS NULL AND COALESCE(cardinality(k.allowed_account_ids),0)=0)
+                    OR EXISTS (SELECT 1 FROM cadu_reports_accounts a
+                    WHERE a.client_id=k.client_id AND a.id=ANY(%s::bigint[])
                     AND (a.external_id=k.bound_account_id OR a.external_id=ANY(k.allowed_account_ids))))
-                ORDER BY k.created_at DESC''', (selected['client_id'], customer, customer))
+                ORDER BY k.created_at DESC''', (selected['client_id'], media.open_accounts, shared, media.open_accounts))
         runs = _rows('''SELECT id,source_kind,status,record_count,period_start,period_end,
                 created_at,finished_at,metadata FROM cadu_reports_source_runs
                 WHERE client_id=%s AND source_kind <> 'google_ads_engine_v2_chunk'
+                AND (%s::bigint[] IS NULL OR regexp_replace(COALESCE(metadata->>'account_id',''),'\\D','','g') IN
+                    (SELECT regexp_replace(a.external_id,'\\D','','g') FROM cadu_reports_accounts a WHERE a.id=ANY(%s::bigint[])))
                 ORDER BY created_at DESC LIMIT 20''',
-                (selected['client_id'],))
+                (selected['client_id'], media.open_accounts, media.open_accounts))
         return jsonify(keys=keys, runs=runs)
 
     @bp.post('/api/v2/reports/ingest-keys')
@@ -484,8 +490,11 @@ def register(bp):
                     abort(400, description=f'{field} inválido.')
                 filters += f' AND {column}=%s'
                 params.append(value)
-        customer = _customer_scope(selected)
-        if customer:
+        customer, site_campaigns = _customer_scope(selected), site_campaign_ids(selected)
+        if site_campaigns is not None:  # the site already says whose campaigns they are
+            filters += ' AND c.id=ANY(%s::bigint[])'
+            params.append(site_campaigns)
+        elif customer:
             filters += ' AND c.customer_id=%s'
             params.append(customer)
         joins = '''JOIN cadu_reports_campaigns c ON c.id=m.campaign_id

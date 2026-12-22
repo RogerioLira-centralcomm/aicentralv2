@@ -14,6 +14,7 @@ from flask import abort, jsonify, request
 
 from ..auth import login_required_api
 from .reports_management import workspace_items
+from .reports_campaign_sites import media_scope
 from .reports_v1 import _column_exists, _rows, _selection, _write_guard
 
 FORMATS = {
@@ -208,6 +209,12 @@ def register(bp):
             FROM cx_studio_sessions s
             WHERE s.metadata->>'origin'='cadu_reports' AND s.metadata->>'reports_client_id'=%s
             ORDER BY s.created_at DESC LIMIT 60''', (str(selected['client_id']),))
+        media = media_scope(selected)
+        if media.site or media.customer:
+            mine = media.campaigns if media.site else [row['id'] for row in _rows(
+                'SELECT id FROM cadu_reports_campaigns WHERE client_id=%s AND customer_id=%s', (selected['client_id'], media.customer))]
+            allowed = {str(value) for value in mine}
+            rows = [row for row in rows if row['campaign_id'] in allowed]
         from ..product_domains import product_url
         for row in rows:
             query = {'studio_session_id': row['id'], 'creative_client_id': row['creative_client_id']}

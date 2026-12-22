@@ -25,6 +25,9 @@ const boot = {ready: true, features: {}, csrf: 't', reports: [], link_tests: [],
 const SITES = {10: [{id: '11111111-1111-4111-8111-111111111111', allowed_host: 'loja.test', label: 'Loja', customer_id: 10, enabled: true, events_30d: 5}],
   11: [{id: '22222222-2222-4222-8222-222222222222', allowed_host: 'farma.test', label: 'Farma', customer_id: 11, enabled: true, events_30d: 0},
     {id: '33333333-3333-4333-8333-333333333333', allowed_host: 'farma2.test', label: 'Farma 2', customer_id: 11, enabled: true, events_30d: 9}]};
+// O servidor diz de qual site é cada campanha e conta: as do cliente 11 são do segundo site dele.
+const SITE_OF = {10: SITES[10][0].id, 11: SITES[11][1].id};
+for (const item of [...boot.campaigns, ...boot.accounts]) item.site_ids = SITE_OF[item.customer_id] ? [SITE_OF[item.customer_id]] : [];
 
 (async () => {
   await new Promise(resolve => server.listen(0, '127.0.0.1', resolve));
@@ -32,13 +35,19 @@ const SITES = {10: [{id: '11111111-1111-4111-8111-111111111111', allowed_host: '
   try {
     const page = await browser.newPage({viewport: {width: 1440, height: 900}});
     page.setDefaultTimeout(8000);
-    const siteCalls = [], errors = [];
+    const siteCalls = [], errors = [], links = [];
     page.on('pageerror', error => errors.push(error.message));
     await page.route('**/connect/api/**', route => {
       const url = new URL(route.request().url()), pathname = url.pathname.replace('/connect/api/v2/reports', '');
       if (pathname === '/bootstrap') return route.fulfill({json: boot});
       if (pathname === '/workspace/map') return route.fulfill({json: fixture['/workspace/map']});
       if (pathname === '/supertag/sites') {siteCalls.push(url.searchParams.get('customer_id')); return route.fulfill({json: {sites: SITES[url.searchParams.get('customer_id')] || []}});}
+      if (pathname.endsWith('/sites') && route.request().method() === 'PUT') {
+        const body = route.request().postDataJSON();
+        links.push({path: pathname, body});
+        Object.assign(boot.campaigns.find(item => pathname === `/campaigns/${item.id}/sites`), {site_ids: body.site_ids, site_source: body.site_ids.length ? 'manual' : ''});
+        return route.fulfill({json: {site_ids: body.site_ids}});
+      }
       if (pathname === '/journey/navigation') return route.fulfill({json: {pages: [], origin_groups: []}});
       return route.fulfill({json: {}});
     });
@@ -69,6 +78,38 @@ const SITES = {10: [{id: '11111111-1111-4111-8111-111111111111', allowed_host: '
     await pickClient('Loja Verão');
     await page.waitForURL(url => url.searchParams.get('customer') === '10');
     await page.waitForFunction(() => document.querySelector('select[aria-label="Campanha"]')?.selectedOptions[0]?.textContent.includes('Search | Marca | BR'));
+
+    // Mídia segue o site: um link com o outro site do cliente abre nele, e a campanha do primeiro não aparece.
+    await page.goto(`${base}/media/campaigns?customer=11&scope_site=${SITES[11][0].id}`);
+    await page.getByText('Nenhuma campanha cadastrada para este site').waitFor();
+    assert.equal(new URL(page.url()).searchParams.get('scope_site'), SITES[11][0].id, 'o site do link continua no endereço');
+    await page.goto(`${base}/media/campaigns?customer=11&scope_site=${SITES[11][1].id}`);
+    await page.locator('.reports-campaign-link', {hasText: 'Bing | Marca'}).waitFor();
+
+    // Campanha sem site: aviso só no próprio cliente, e escolher o site grava o vínculo manual.
+    const loose = boot.campaigns.find(item => item.customer_id === 11);
+    Object.assign(loose, {site_ids: [], site_source: ''});
+    boot.features = {...boot.features, campaign_sites: true}; boot.media_sites = Object.values(SITES).flat();
+    await page.goto(`${base}/media/campaigns?customer=10`);
+    await page.locator('.reports-campaign-link').first().waitFor();
+    assert.equal(await page.getByText('Sem site vinculado').count(), 0, 'o aviso de um cliente não aparece em outro');
+    await page.goto(`${base}/media/campaigns?customer=11`);
+    await page.getByRole('heading', {name: /Sem site vinculado/}).waitFor();
+    if (process.env.WIZARD_SHOTS) await page.screenshot({path: path.join(process.env.WIZARD_SHOTS, 'sem-site.png')});
+    await page.getByLabel(`Site de ${loose.name}`).selectOption({label: 'farma.test'});
+    await page.waitForFunction(() => !document.body.innerText.includes('Sem site vinculado'));
+    assert.deepEqual(links, [{path: `/campaigns/${loose.id}/sites`, body: {site_ids: [SITES[11][0].id]}}]);
+
+    // Clientes e contas: a edição mostra a escolha manual e desmarcar volta ao automático.
+    await page.goto(`${base}/settings/accounts?customer=11`);
+    await page.getByRole('button', {name: `Editar ${loose.name}`}).click();
+    const box = page.getByRole('dialog').getByLabel('farma.test', {exact: true});
+    assert.ok(await box.isChecked());
+    if (process.env.WIZARD_SHOTS) await page.screenshot({path: path.join(process.env.WIZARD_SHOTS, 'editar.png')});
+    await box.uncheck();
+    await page.getByRole('dialog').getByRole('button', {name: 'Salvar'}).click();
+    await page.getByRole('dialog').waitFor({state: 'hidden'});
+    assert.deepEqual(links.at(-1).body, {site_ids: []});
 
     // Site & Jornada: só os sites do cliente, sem "Todos os sites".
     await page.goto(`${base}/journey/pages?customer=11`);

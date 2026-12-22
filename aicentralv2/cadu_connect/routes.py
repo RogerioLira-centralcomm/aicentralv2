@@ -67,6 +67,8 @@ from .reports_pages import register as register_reports_pages
 register_reports_pages(bp)
 from .reports_journey import register as register_reports_journey
 register_reports_journey(bp)
+from .reports_campaign_sites import register as register_reports_campaign_sites
+register_reports_campaign_sites(bp)
 from .reports_media_performance import register as register_reports_media_performance
 register_reports_media_performance(bp)
 from .reports_overview import register as register_reports_overview

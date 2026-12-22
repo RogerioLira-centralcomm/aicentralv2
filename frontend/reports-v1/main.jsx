@@ -9,9 +9,11 @@ import {CampaignDetail} from './CampaignDetail.jsx';
 import {SuperTagPage} from './SuperTagPage.jsx';
 import {CAMPAIGN_STATUS, ClientsAccounts, NewClientButton, Status as CampaignStatus, channelLabel} from './ClientsAccounts.jsx';
 import {UnlinkedGoogleCampaigns} from './GoogleCampaignLinks.jsx';
+import {CampaignsWithoutSite, DetectedCampaigns, UnlinkedNote} from './CampaignSites.jsx';
+import {effectiveSite, narrowData} from './shell/siteScope.js';
 import {SharedReports} from './SharedReports.jsx';
 import {HelpCircle} from '@untitledui/icons';
-import React, {useEffect, useMemo, useRef, useState} from 'react';
+import React, {useContext, useEffect, useMemo, useRef, useState} from 'react';
 import {createRoot} from 'react-dom/client';
 import {SolutionSidebar} from '../cadu-design-system/components/SolutionSidebar.jsx';
 import {Button as UntitledButton} from '../cadu-design-system/untitled-kit/button.tsx';
@@ -99,9 +101,11 @@ function Campaigns({data, save, busy, filters, refreshRevision}) {
   const openCampaign = item => {setCampaignId(String(item.id));setTab('overview');history.pushState(null,'',campaignUrl({id:item.id}));};
   const changeCampaignTab = value => {setTab(value);history.replaceState(history.state,'',campaignUrl({view:value}));};
   const closeCampaign = () => {setCampaignId('');setCampaignDetail(null);setDetailError('');history.replaceState(history.state,'',campaignUrl({id:'',view:''}));};
+  const {narrow} = useContext(ReportsContext);
   if (campaignId) return <CampaignDetail data={data} detail={campaignDetail} error={detailError} tab={tab} setTab={changeCampaignTab} close={closeCampaign} filters={filters} refreshRevision={refreshRevision} save={save} busy={busy} updateDetail={setCampaignDetail} />;
   return <section className="reports-campaigns-page reports-campaigns-list-page">
-    <UnlinkedGoogleCampaigns save={save} busy={busy} clientId={data.client.client_id} revision={refreshRevision}/>
+    <UnlinkedGoogleCampaigns save={save} busy={busy} clientId={data.client.client_id} revision={refreshRevision} narrow={narrow}/>
+    <CampaignsWithoutSite data={data} save={save} busy={busy}/>
     <article className="reports-panel">
     <div className="reports-panel-head"><div><h2>Campanhas <small>{visibleCampaigns.length} de {data.campaigns.length}</small></h2><p>Abra uma campanha para ver desempenho, criativos e jornada.</p></div>
       <UntitledButton size="sm" color="secondary" href={`${APP_BASE}/settings/accounts`}>Gerenciar em Clientes e contas</UntitledButton></div>
@@ -111,8 +115,9 @@ function Campaigns({data, save, busy, filters, refreshRevision}) {
       <td>{channelLabel(item.channel_type || item.objective) || '—'}</td>
       <td><div style={{display: 'flex', gap: '4px', flexWrap: 'wrap'}}>{(item.tags || []).map(tag => <span key={tag} style={{display: 'inline-flex', alignItems: 'center', padding: '2px 8px', fontSize: '12px', backgroundColor: '#f0f0f0', borderRadius: '4px', color: '#666'}}>{tag}</span>)}</div></td>
       <td><CampaignStatus map={CAMPAIGN_STATUS} value={item.status}/></td></tr>)}</tbody></table></div>
-      : <Empty message={data.campaigns.length ? 'Nenhuma campanha corresponde aos filtros desta página.' : 'Nenhuma campanha ainda. Cadastre em Clientes e contas ou sincronize uma conta de mídia.'} />}
-  </article></section>;
+      : <Empty message={data.campaigns.length ? 'Nenhuma campanha corresponde aos filtros desta página.' : narrow.site_id ? 'Nenhuma campanha cadastrada para este site. Conecte uma conta de mídia ou vincule uma campanha existente ao site.' : 'Nenhuma campanha ainda. Cadastre em Clientes e contas ou sincronize uma conta de mídia.'} />}
+  </article>
+    <DetectedCampaigns revision={refreshRevision}/></section>;
 }
 
 // No tablet o menu abre recolhido (só ícones) para sobrar espaço à página; a preferência salva no desktop não muda.
@@ -221,13 +226,17 @@ function App() {
   }, [data?.ready, data?.customers, locationKey]);
   const solutionUrls={workspace:rootElement.dataset.workspaceUrl,planner:rootElement.dataset.plannerUrl,studio:rootElement.dataset.studioUrl,connect:location.pathname+location.search,skills:rootElement.dataset.skillsUrl};
   const solutionIcons={workspace:'/static/images/cadu/products/cadu-icon.png',planner:'/static/images/cadu/products/planner-icon.png',studio:'/static/images/cadu/products/studio-icon.png',connect:'/static/images/cadu/products/connect-icon.png',skills:'/static/images/cadu/products/skills-icon.png'};
+  const openedLink = useRef(true);
   // Once a client's data is in: reopen the last source/campaign used, or the only one there is.
   useEffect(() => {
     if (!data?.ready || !data.client?.client_id) return;
     const next = initialScope({urlScope: readScope(), saved: readSavedScope(scopeMemoryKey(data.client.client_id)),
       accounts: (data.accounts || []).filter(ofCustomer), campaigns: (data.campaigns || []).filter(ofCustomer)});
     // The site follows the new advertiser's own list; account and campaign come back from what this advertiser last used.
-    setScopeState(current => ({...next, site: ''}));
+    // On open, the site of the link stays: clearing it here also erased it from the address before the site list arrived.
+    const linked = openedLink.current ? readScope().site : '';
+    openedLink.current = false;
+    setScopeState({...next, site: linked});
   }, [data?.client?.client_id, data?.ready, customer]);
   const siteRoute = Boolean(data?.ready) && route.scope === 'site';
   // Sites are loaded on every screen: the sidebar always shows the client's site, the header repeats it where it filters.
@@ -256,24 +265,30 @@ function App() {
   // In-app links that carry ?scope_site= (alerts, overview) pick that site; read it before the URL is rewritten below.
   useEffect(() => {
     const urlSite = readScope().site;
-    if (route.scope === 'site' && urlSite && urlSite !== scope.site) setScopeState(current => ({...current, site: urlSite}));
+    if ((route.scope === 'site' || route.bySite) && urlSite && urlSite !== scope.site) setScopeState(current => ({...current, site: urlSite}));
   }, [locationKey]);
   // The selection lives in the address only on the screens it applies to, so shared links keep it and other pages stay clean.
   useEffect(() => {
     if (!data?.ready) return;
-    writeScope(route.scope === true ? {account: scope.account, campaign: scope.campaign, site: ''}
-      : route.scope === 'account' ? {account: scope.account, campaign: '', site: ''}
+    writeScope(route.bySite ? {account: route.scope ? scope.account : '', campaign: route.scope === true ? scope.campaign : '', site: customer ? scope.site : ''}
       : route.scope === 'site' ? {account: '', campaign: '', site: scope.site} : {account: '', campaign: '', site: ''});
   }, [scope, locationKey, data?.ready]);
+  // The site Mídia, Relatórios, Alertas and Fontes are narrowed to ('' while it loads, or with "todos os clientes").
+  const mediaSite = route.bySite ? effectiveSite({customer, site: scope.site, sites}) : '';
+  const scoped = useMemo(() => data?.ready && route.bySite ? narrowData(data, {customer, site: mediaSite}) : data, [data, route.bySite, customer, mediaSite]);
+  // Mídia, Relatórios, Alertas and Fontes follow the site of the sidebar: they wait for it like the site screens do.
+  const waitingForMediaSite = Boolean(data?.ready) && route.bySite && Boolean(customer) && !mediaSite
+    && !siteList.error && (siteList.loading || !siteList.body || sites.length > 0);
+  const narrow = useMemo(() => ({customer_id: customer, site_id: mediaSite}), [customer, mediaSite]);
   // Source and campaign lists follow the page: Google Ads lists what its scripts saw (registered or not),
   // the other Mídia pages list registered campaigns. Managers (MCC) hold no metrics, so they are never a source.
   const googleRoute = route.path === 'media/google-ads';
-  const [googleScope] = useApi(googleRoute && data?.ready ? apiUrl('/google-ads/scope', {client_id: data?.client?.client_id}) : '');
-  const scopeAccounts = (googleRoute ? (googleScope.body?.accounts || []).filter(item => !customer || customerAccountIds.has(String(item.id))) : (data?.accounts || []).filter(item => item.account_kind !== 'manager' && ofCustomer(item)));
-  const scopeCampaigns = googleRoute ? (googleScope.body?.campaigns || []).filter(item => !customer || customerAccountIds.has(String(item.account_id))) : (data?.campaigns || []).filter(ofCustomer);
+  const [googleScope] = useApi(googleRoute && data?.ready ? apiUrl('/google-ads/scope', {client_id: data?.client?.client_id, ...narrow}) : '');
+  const scopeAccounts = (googleRoute ? (googleScope.body?.accounts || []).filter(item => !customer || customerAccountIds.has(String(item.id))) : (scoped?.accounts || []).filter(item => item.account_kind !== 'manager' && ofCustomer(item) && (route.scope !== true || !mediaSite || item.site_ids?.includes(mediaSite))));
+  const scopeCampaigns = googleRoute ? (googleScope.body?.campaigns || []).filter(item => !customer || customerAccountIds.has(String(item.account_id))) : (scoped?.campaigns || []).filter(ofCustomer);
   // A choice made on one page is carried to the other: map it to the same campaign there, or clear it when there is none.
   useEffect(() => {
-    if (!data?.ready || route.scope !== true || (googleRoute && !googleScope.body)) return;
+    if (!data?.ready || route.scope !== true || waitingForMediaSite || (googleRoute && !googleScope.body)) return;
     const composite = /^\d+:\d+$/.test(scope.campaign);
     let next = scope;
     if (googleRoute && scope.campaign && !composite) {
@@ -289,9 +304,13 @@ function App() {
     const campaignOk = !next.campaign || scopeCampaigns.some(item => String(item.id) === next.campaign);
     if (!accountOk || !campaignOk) next = {...next, account: accountOk ? next.account : '', campaign: ''};
     if (next.account !== scope.account || next.campaign !== scope.campaign) setScope(next);
-  }, [route.path, scope.account, scope.campaign, data?.ready, googleScope.body, data?.campaigns]);
+  }, [route.path, scope.account, scope.campaign, data?.ready, googleScope.body, scoped]);
+  // Conexões e chaves only narrows by account: one that is not on this site leaves the header.
+  useEffect(() => {
+    if (route.scope === 'account' && mediaSite && scope.account && !scopeAccounts.some(item => String(item.id) === scope.account)) setScopeState(current => ({...current, account: '', campaign: ''}));
+  }, [route.path, scope.account, scoped]);
   const onRefresh = () => {setRefreshRevision(value => value + 1); load(data?.client?.client_id);};
-  const context = useMemo(() => ({period, setPeriod, switchClient, scope, setScope}), [period, scope, data?.client?.client_id]);
+  const context = useMemo(() => ({period, setPeriod, switchClient, scope, setScope, narrow}), [period, scope, narrow, data?.client?.client_id]);
   if(data?.shared)return <SharedReports key={data.client.client_id} data={data}/>;
   const hub = route.hub ? HUBS[route.hub] : null;
   const library = pageSection === 'imports' && new URLSearchParams(location.search).get('view') === 'library';
@@ -308,17 +327,17 @@ function App() {
     && !siteList.error && (siteList.loading || !siteList.body || sites.length > 0);
   const page = !data ? <LoadingState rows={4} label="Carregando Super Tag…"/>
     : !data.ready ? <Empty message="A base de Reports V1 ainda precisa da migração de dados." />
-    : waitingForSite ? <LoadingState rows={4} label="Carregando o site…"/>
+    : waitingForSite || waitingForMediaSite ? <LoadingState rows={4} label="Carregando o site…"/>
     : customerHasNoSite ? <section className="untitled-scope rs-nosite"><h2>Este cliente ainda não tem um site conectado</h2><p>Fluxos, Ao vivo e Páginas mostram o que as pessoas fazem no site do cliente escolhido. Conecte o site e instale a Super Tag para começar.</p>{data.client.role !== 'viewer' && <UntitledButton size="md" color="primary" onPress={() => setSiteWizard(true)}>Adicionar site, fluxo e Super Tag</UntitledButton>}</section>
     : {
       overview: () => <Overview data={data}/>,
       onboarding: () => <Onboarding data={data} save={save} busy={busy} reload={() => load(data.client.client_id)}/>,
-      media: () => <MediaOverview data={data}/>,
-      campaigns: () => <Campaigns data={data} save={save} busy={busy} filters={filters} refreshRevision={refreshRevision} />,
-      'google-ads': () => <GoogleAds data={data}/>,
-      creatives: () => <MediaCreatives data={data}/>,
+      media: () => <MediaOverview data={scoped}/>,
+      campaigns: () => <Campaigns data={scoped} save={save} busy={busy} filters={filters} refreshRevision={refreshRevision} />,
+      'google-ads': () => <GoogleAds data={scoped}/>,
+      creatives: () => <MediaCreatives data={scoped}/>,
       content: () => <Contents/>,
-      monitor: () => <MediaData data={data} save={save} busy={busy}/>,
+      monitor: () => <MediaData data={scoped} save={save} busy={busy}/>,
       journey: () => <JourneyOverview data={data}/>,
       flow: () => <Flow data={data} save={save} busy={busy} filters={filters} refreshRevision={refreshRevision} />,
       pages: () => <PageDetail data={data} />,
@@ -327,9 +346,9 @@ function App() {
       live: () => <Live csrf={data.csrf} canEdit={data.client?.role !== 'viewer'}/>,
       conversions: () => <Conversions/>,
       heatmap: () => <Heatmap data={data}/>,
-      reports: () => <ReportsLibrary data={data} save={save} busy={busy}/>,
-      alerts: () => <AlertsCenter data={data} />,
-      'data-sources': () => <DataSources data={data}/>,
+      reports: () => <ReportsLibrary data={{...scoped, campaigns: [...scoped.campaigns, ...scoped.unlinkedCampaigns]}} save={save} busy={busy}/>,
+      alerts: () => <AlertsCenter data={scoped} />,
+      'data-sources': () => <DataSources data={scoped}/>,
       supertag: () => <SuperTagPage data={data}/>,
       events: () => <EventsPage data={data} filters={filters} refreshRevision={refreshRevision} />,
       imports: () => <ImportsPage data={data} reloadBootstrap={() => load(data.client.client_id)} focusLibrary={library} />,
@@ -339,13 +358,13 @@ function App() {
     }[pageSection]();
   return <ReportsContext.Provider value={context}><div data-cadu-skin="reports" className={`reports-shell reports-shell--${pageSection}${isFlowEditor?' reports-shell--flow-editor':''}`}>
     {!isFlowEditor && <SolutionSidebar solution="Super Tag" autoCollapse={TABLET} userName={rootElement.dataset.userName||'Minha conta'} accountLabel={rootElement.dataset.agencyName||'Agência'} userAvatar={rootElement.dataset.userAvatar||''} creditsUrl={rootElement.dataset.creditsUrl} profileUrl={rootElement.dataset.profileUrl} accent="#175cd3" storageKey="reports-sidebar" active={route.nav} activeSolutionId="connect" solutionLogo={solutionIcons.connect} solutionUrls={solutionUrls} solutionIcons={solutionIcons} groups={groups} onNavigate={(event, href) => href.startsWith('/connect/ao-vivo') ? false : navigateOnClick(event, href)} footer={<a className="rs-sidebar-help" href={`${APP_BASE}/onboarding`} onClick={event => navigateOnClick(event, `${APP_BASE}/onboarding`)} aria-current={route.nav === 'onboarding' ? 'page' : undefined} title="Conhecer o Reports" aria-label="Conhecer o Reports"><HelpCircle size={16} aria-hidden="true"/><span>Conhecer o Reports</span></a>} context={({collapsed}) => data ? <SidebarClient clients={data.clients} customers={data.customers} campaigns={data.campaigns} accounts={data.accounts} client={data.client} needsCustomer={Boolean(route.needsCustomer || phoneScoped(route))} collapsed={collapsed}
-      sites={sites} site={scope.site} onSiteChange={site => setScope({...scope, site})}/> : null} />}
+      sites={route.bySite && !customer ? [] : sites} site={scope.site} onSiteChange={site => setScope({...scope, site})}/> : null} />}
     <main className="reports-main">
       <>
           {data && !isFlowEditor && <PageHeader {...header} activeTab={route.path} actions={pageSection === 'onboarding' ? <OnboardingHeaderActions/> : pageSection === 'reports' && data.client.role !== 'viewer' ? <NewReportButton/> : pageSection === 'accounts' && data.can_manage_clients ? <NewClientButton/> : undefined}
             context={<ContextSelector accounts={route.scope === true || route.scope === 'account' ? scopeAccounts : undefined} campaigns={route.scope === true ? scopeCampaigns : undefined} sites={route.scope === 'site' ? sites : undefined} siteRequired={Boolean(route.siteRequired)} showPeriod={Boolean(route.period) && !(pageSection === 'pages' && new URLSearchParams(location.search).get('site_id'))}/>}/>}
-          {showFilterBar && <ReportsFilterBar data={data} filters={filters} onChange={updateFilters} onRefresh={onRefresh} />}
-          <div className="reports-content">{error && <div className="reports-error" role="alert">{error}</div>}<PageErrorBoundary key={`${clientKey}:${route.path}`}>{page}</PageErrorBoundary></div>
+          {showFilterBar && <ReportsFilterBar data={scoped} filters={filters} onChange={updateFilters} onRefresh={onRefresh} />}
+          <div className="reports-content">{error && <div className="reports-error" role="alert">{error}</div>}<PageErrorBoundary key={`${clientKey}:${route.path}${route.bySite ? `:${customer}:${mediaSite}` : ''}`}>{route.hub === 'media' && pageSection !== 'campaigns' && !waitingForMediaSite && <UnlinkedNote count={scoped?.unlinkedCampaigns?.length}/>}{page}</PageErrorBoundary></div>
       </>
     </main>
     {siteWizard && <NewSiteWizard data={data} onClose={() => setSiteWizard(false)}/>}

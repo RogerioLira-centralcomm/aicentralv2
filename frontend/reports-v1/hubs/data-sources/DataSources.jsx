@@ -3,6 +3,7 @@ import {ReportsActionButton} from '../../ReportsActionButton.jsx';
 import {json, reportUrl} from '../../reportsCommon.jsx';
 import {ReportsNativeSelect} from '../../ReportsNativeSelect.jsx';
 import {ALL_CUSTOMERS, NO_CUSTOMER, readCustomer} from '../../shell/customerScope.js';
+import {useReportsContext} from '../../shell/context.js';
 import {friendlyAgo, friendlyDateTime} from '../../friendlyDates.js';
 import {apiUrl, useApi} from '../../shell/useApi.js';
 import {platformName} from '../../shell/media.jsx';
@@ -16,9 +17,10 @@ const badge = (label, kind) => <span className={`rs-badge is-${kind}`}>{label}</
 
 /** "De onde os dados vêm?" — every source by category, by client, with status and freshness. Configuration stays on each source's page. */
 export function DataSources({data}) {
-  const [keys, retryKeys] = useApi(apiUrl('/ingest-keys'));
+  const {narrow} = useReportsContext();
+  const [keys, retryKeys] = useApi(apiUrl('/ingest-keys', {...narrow, shared: 1}));
   const [sites, retrySites] = useApi(apiUrl('/supertag/sites'));
-  const [files, retryFiles] = useApi(apiUrl('/imports'));
+  const [files, retryFiles] = useApi(apiUrl('/imports', narrow));
   const [working, setWorking] = useState('');
   const [error, setError] = useState('');
   const customers = (data.customers || []).filter(item => item.status !== 'archived');
@@ -49,7 +51,7 @@ export function DataSources({data}) {
       retrySites();
     } catch (failure) {setError(failure.message);} finally {setWorking('');}
   };
-  const accountNote = scopeLabel && <p className="rs-muted rs-sources__note">Arquivos e CRM ainda são da conta {accountName}, sem separação por cliente; por isso aparecem iguais em todos os filtros.</p>;
+  const accountNote = scopeLabel && <p className="rs-muted rs-sources__note">{narrow.site_id ? `Um arquivo aparece no site das campanhas que ele traz; os que ainda não têm campanha aparecem em todos, marcados. O CRM é da conta ${accountName}, igual em todos os sites.` : `Arquivos e CRM são da conta ${accountName}, sem separação por cliente; por isso aparecem iguais em todos os filtros.`}</p>;
   return <div className="rs-stack">
     {error && <div className="rs-error" role="alert"><div><strong>Não foi possível concluir</strong><p>{error}</p></div></div>}
     <Section title="Mídia" description={`Plataformas de anúncio conectadas e contas cadastradas${scopeLabel ? ` · ${scopeLabel}` : ''}`} action={<ReportsActionButton color="secondary" size="sm" href={reportUrl('data-sources/connect')}>Conectar fonte</ReportsActionButton>}>
@@ -71,7 +73,7 @@ export function DataSources({data}) {
     </Section>
     <Section title="Site" description={`Domínios com a Super Tag${scopeLabel ? ` · ${scopeLabel}` : ''}`} action={<ReportsActionButton color="secondary" size="sm" href={reportUrl('supertag')}>Abrir Super Tag</ReportsActionButton>}>
       <Async state={sites} onRetry={retrySites}>
-        {body => <DataTable label="Sites" rows={body.sites.filter(live).filter(site => inScope(site.customer_id))} rowKey={row => row.id}
+        {body => <DataTable label="Sites" rows={body.sites.filter(live).filter(site => inScope(site.customer_id) && (!narrow.site_id || site.id === narrow.site_id))} rowKey={row => row.id}
           empty={<EmptyState title={scopeLabel ? `Nenhum site de ${scopeLabel}` : 'Nenhum site conectado'} description={scopeLabel ? 'Ligue um site a este cliente na coluna Cliente (em Todos os clientes) ou instale a Super Tag.' : 'Instale a Super Tag para medir visitas, eventos e conversões do site.'}/>} columns={[
             {key: 'allowed_host', label: 'Domínio', render: row => <a href={reportUrl('supertag', {}, row.id)}>{row.allowed_host}</a>},
             {key: 'customer', label: 'Cliente', sort: row => nameOf(row.customer_id) || '', render: row => canEdit
@@ -91,7 +93,7 @@ export function DataSources({data}) {
       <Async state={files} onRetry={retryFiles}>
         {body => <DataTable label="Arquivos importados" limit={10} rows={body.imports || []} rowKey={row => row.id}
           empty={<EmptyState title="Nenhum arquivo importado" description="Envie CSV, XLSX ou capturas de relatório para incluir mídia sem integração."/>} columns={[
-            {key: 'original_name', label: 'Arquivo', render: row => <><strong>{row.original_name}</strong><small className="rs-cell-sub">{(row.file_kind || '').toUpperCase()}</small></>},
+            {key: 'original_name', label: 'Arquivo', render: row => <><strong>{row.original_name}</strong><small className="rs-cell-sub">{[(row.file_kind || '').toUpperCase(), row.without_campaign && 'sem campanha vinculada'].filter(Boolean).join(' · ')}</small></>},
             {key: 'created_at', label: 'Enviado', render: row => friendlyDateTime(row.created_at)},
             {key: 'row_count', label: 'Registros', numeric: true, render: row => number(row.applied_count ?? row.row_count)},
             {key: 'status', label: 'Status', sortable: false, render: row => {const [label, kind] = FILE_STATUS[row.status] || [row.status, 'gray']; return badge(label, kind);}},

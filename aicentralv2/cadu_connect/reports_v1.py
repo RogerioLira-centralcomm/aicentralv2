@@ -310,6 +310,8 @@ def register(bp):
                 {'(SELECT l.expires_at FROM cadu_connect_report_public_links l WHERE l.report_id=w.id AND l.revoked_at IS NULL) AS link_expires_at,' if links_ready else 'NULL AS link_expires_at,'}w.updated_at,{published_sql} AS published FROM cadu_connect_report_workspaces w
                 WHERE w.client_id=%s ORDER BY {'w.pinned DESC,' if _published_ready() else ''}w.updated_at DESC LIMIT 60''', params)
             if reports_ready else [])
+        from .reports_campaign_sites import decorate
+        campaign_sites_ready, media_sites = decorate(selected['client_id'], accounts, campaigns, reports)
         link_tests_ready = _rows("SELECT to_regclass('public.cadu_reports_link_test_runs') IS NOT NULL AS ready")[0]['ready']
         link_tests = (_rows('''SELECT r.id,r.mode,r.original_url,r.final_url,r.score,r.status_label,r.public_token,
                 r.created_at,r.account_id,r.media_campaign_id,r.report_workspace_id,
@@ -334,7 +336,7 @@ def register(bp):
             if host and host not in seen and re.fullmatch(r'[a-z0-9.-]+', host):
                 seen.add(host)
                 sites.append({'host': host, 'url': f'https://{host}/', 'label': row['label'] or host})
-        return jsonify(ready=True, features={'flows_workspace_v2': str(selected['client_id'],) in os.environ.get('REPORTS_FLOWS_WORKSPACE_V2_CLIENTS','').split(',') or os.environ.get('REPORTS_FLOWS_WORKSPACE_V2_CLIENTS') == '*'}, client=selected, clients=clients, csrf=session['family_csrf'],
+        return jsonify(ready=True, media_sites=media_sites, features={'campaign_sites': campaign_sites_ready, 'flows_workspace_v2': str(selected['client_id'],) in os.environ.get('REPORTS_FLOWS_WORKSPACE_V2_CLIENTS','').split(',') or os.environ.get('REPORTS_FLOWS_WORKSPACE_V2_CLIENTS') == '*'}, client=selected, clients=clients, csrf=session['family_csrf'],
                        can_manage_access=selected['role'] == 'admin',
                        can_manage_clients=selected['role'] == 'admin',
                        customers=_rows('SELECT id,name,status FROM cadu_reports_customers WHERE client_id=%s ORDER BY name',params),

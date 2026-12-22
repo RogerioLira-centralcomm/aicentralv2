@@ -12,6 +12,7 @@ import {json} from './reportsCommon.jsx';
 import {platformName} from './shell/media.jsx';
 import {FlowPlatformLogo} from './FlowPlatformLogo.jsx';
 import {apiUrl, useApi} from './shell/useApi.js';
+import {useReportsContext} from './shell/context.js';
 
 const KINDS = [['all', 'Todos'], ['pinned', 'Principais'], ['published', 'Publicados'], ['draft', 'Rascunhos']];
 const PAGE = 12;
@@ -160,6 +161,7 @@ export function ReportsLibraryList({data, save, onOpen}) {
   const [view, setView] = useState(readView);
   const [page, setPage] = useState(0);
   const canEdit = data.client.role !== 'viewer';
+  const {narrow} = useReportsContext();
   const [previewState, retryPreviews] = useApi(apiUrl('/workspaces/previews'));
   const [coverFor, setCoverFor] = useState(null);
   const [coverNote, setCoverNote] = useState('');
@@ -176,7 +178,9 @@ export function ReportsLibraryList({data, save, onOpen}) {
     const account = (data.accounts || []).find(row => String(row.id) === String(entry?.account_id ?? item.account_id));
     const customer = (data.customers || []).find(row => String(row.id) === String(entry?.customer_id ?? account?.customer_id));
     const scope = scopeOf(item);
-    const origin = scope === 'flow' ? `Fluxo · ${item.flow_name || 'sem nome'}` : scope === 'campaign' ? [account ? platformName(account.platform) : null, customer?.name || entry?.name].filter(Boolean).join(' · ') || 'Campanha' : 'Independente';
+    const base = scope === 'flow' ? `Fluxo · ${item.flow_name || 'sem nome'}` : scope === 'campaign' ? [account ? platformName(account.platform) : null, customer?.name || entry?.name].filter(Boolean).join(' · ') || 'Campanha' : 'Independente';
+    // It shows on every site of the client until its campaign gets one.
+    const origin = narrow.site_id && !(item.site_ids || []).length ? `${base} · Sem site vinculado` : base;
     const fallback = scope === 'flow' ? 'Jornada do fluxo com a mídia das campanhas que levam tráfego a ele.' : scope === 'campaign' ? `Resultado de mídia da campanha ${entry?.name || 'vinculada'}.` : 'Relatório sem vínculo, com as evidências que você montar.';
     return {scope, origin, summary: item.summary?.trim() || fallback};
   };

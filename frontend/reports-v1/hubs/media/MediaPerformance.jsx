@@ -16,8 +16,8 @@ const status = value => {const [label, tone] = STATUS[value] || [value || '—',
 /** "O que está funcionando dentro das campanhas?" — the Google Ads detail the engine already collects every day. */
 export function MediaPerformance({views: allowed, hideSettings = false} = {}) {
   const views = allowed ? VIEWS.filter(([key]) => allowed.includes(key)) : VIEWS;
-  const {period} = useReportsContext();
-  const [state, retry] = useApi(apiUrl('/media/performance', {start_date: period.start, end_date: period.end}));
+  const {period, narrow} = useReportsContext();
+  const [state, retry] = useApi(apiUrl('/media/performance', {start_date: period.start, end_date: period.end, ...narrow}));
   const [view, setView] = useState(views[0][0]);
   if (state.error) return <ErrorState message={state.error} onRetry={retry}/>;
   if (state.loading && !state.body) return <LoadingState rows={8}/>;

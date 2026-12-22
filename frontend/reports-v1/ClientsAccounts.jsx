@@ -13,6 +13,7 @@ import {json} from './reportsCommon.jsx';
 import {FlowConnectSite} from './FlowConnectSite.jsx';
 import {APP_BASE} from './shell/routes.js';
 import {readCustomer, writeCustomer} from './shell/customerScope.js';
+import {SITE_SOURCE} from './shell/siteScope.js';
 import {NewClientWizard} from './NewClientWizard.jsx';
 
 const API = '/connect/api/v2/reports';
@@ -369,7 +370,7 @@ function HierarchyTable({data, accounts, campaigns, query, platform, showInactiv
     <div role="gridcell" className="flex min-w-0 items-center gap-2" style={{paddingLeft: depth * 28 + 32}}>
       <div className="min-w-0">
         <a href={`${APP_BASE}/media/campaigns/${campaign.id}`} className="block truncate text-sm font-medium text-primary hover:text-brand-secondary hover:underline">{campaign.name}</a>
-        <p className="truncate text-xs text-tertiary">{[channelLabel(campaign.channel_type || campaign.objective), !campaign.account_id && 'Campanha manual', showClient && customerName(campaign.customer_id)].filter(Boolean).join(' · ') || 'Campanha'}</p>
+        <p className="truncate text-xs text-tertiary">{[channelLabel(campaign.channel_type || campaign.objective), !campaign.account_id && 'Campanha manual', !campaign.site_ids?.length && (data.media_sites || []).some(site => site.customer_id === campaign.customer_id) && 'Sem site vinculado', showClient && customerName(campaign.customer_id)].filter(Boolean).join(' · ') || 'Campanha'}</p>
       </div>
     </div>
     <span role="gridcell" className="truncate font-mono text-xs text-tertiary">{campaign.external_id || '—'}</span>
@@ -524,11 +525,15 @@ function CampaignDrawer({open, campaign, data, save, reload, busy, customerId, c
     if (!open) return;
     setError('');
     const tags = campaign?.metadata?.tags || [];
-    setForm(campaign ? {customer_id: String(campaign.customer_id || ''), account_id: String(campaign.account_id || ''), name: campaign.name, external_id: campaign.external_id || '', objective: campaign.objective || '', channel_type: campaign.channel_type || '', tags: tags.join(', '), project: ''} : emptyCampaign(customerId));
+    setForm(campaign ? {customer_id: String(campaign.customer_id || ''), account_id: String(campaign.account_id || ''), name: campaign.name, external_id: campaign.external_id || '', objective: campaign.objective || '', channel_type: campaign.channel_type || '', tags: tags.join(', '), project: '', sites: campaign.site_source === 'manual' ? campaign.site_ids : []} : emptyCampaign(customerId));
   }, [open, campaign, customerId]);
   const set = patch => setForm(previous => ({...previous, ...patch}));
   const advertisers = data.accounts.filter(item => item.account_kind === 'advertiser' && item.status !== 'disabled' && String(item.customer_id || '') === form.customer_id);
   const locked = Boolean(campaign?.account_id);
+  const sites = (data.media_sites || []).filter(item => String(item.customer_id || '') === form.customer_id);
+  const savedSites = campaign?.site_source === 'manual' ? campaign.site_ids : [];
+  const automatic = campaign?.site_source && campaign.site_source !== 'manual'
+    ? `${sites.filter(item => campaign.site_ids.includes(item.id)).map(item => item.allowed_host).join(', ')} (${SITE_SOURCE[campaign.site_source]})` : '';
   const brands = new Set(brandRefs);
   const projects = useMemo(() => {
     const list = workspace?.projects || [];
@@ -541,6 +546,8 @@ function CampaignDrawer({open, campaign, data, save, reload, busy, customerId, c
       const payload = {name: form.name, objective: form.objective, channel_type: form.channel_type, account_id: form.account_id || null, external_id: form.external_id, tags};
       const result = campaign ? await save(`/campaigns/${campaign.id}`, payload, false, 'PATCH') : await save('/campaigns', {...payload, customer_id: form.customer_id || null}, false);
       const id = campaign?.id || result.campaign?.id;
+      const chosen = form.sites || [];
+      if (campaign && [...chosen].sort().join() !== [...savedSites].sort().join()) await save(`/campaigns/${campaign.id}/sites`, {site_ids: chosen}, false, 'PUT');
       if (id && form.project === 'new') await send(data, `/workspace/campaign/${id}/create-project`, 'POST', {name: form.name, idempotency_key: crypto.randomUUID()});
       else if (id && form.project) await send(data, `/workspace/campaign/${id}`, 'POST', {project_ref: form.project});
       await reload();
@@ -567,6 +574,11 @@ function CampaignDrawer({open, campaign, data, save, reload, busy, customerId, c
         <ReportsFieldInput label="Tipo de canal" maxLength={64} value={form.channel_type} onChange={event => set({channel_type: event.target.value})} placeholder="Ex.: pesquisa, social"/>
       </div>
       <ReportsFieldInput label="Tags" value={form.tags} onChange={event => set({tags: event.target.value})} placeholder="Separe por vírgula: marca-a, outono, urgente" hint="Organize campanhas em grupos personalizados."/>
+      {campaign && sites.length > 0 && <fieldset disabled={!data.features?.campaign_sites} style={{border: 0, margin: 0, padding: 0, minWidth: 0}}><legend className="mb-1 text-sm font-medium text-secondary">Site da campanha</legend>
+        <div className="flex flex-col gap-2">{sites.map(site => <label key={site.id} className="flex items-center gap-2 text-sm text-secondary"><input type="checkbox" className="size-4 accent-brand-600" checked={(form.sites || []).includes(site.id)}
+          onChange={event => set({sites: event.target.checked ? [...(form.sites || []), site.id] : form.sites.filter(item => item !== site.id)})}/>{site.allowed_host}</label>)}</div>
+        <p className="mt-1 text-sm text-tertiary">{!data.features?.campaign_sites ? 'A escolha manual fica disponível depois da próxima atualização do sistema.' : (form.sites || []).length ? 'Desmarque todos para voltar ao vínculo automático.' : automatic ? `Automático: ${automatic}.` : 'Sem site vinculado. Marque o site para onde a campanha leva.'}</p>
+      </fieldset>}
       {workspace && !campaign && <ReportsNativeSelect label="Projeto do Workspace" value={form.project} onChange={event => set({project: event.target.value})} hint="Opcional. Você também pode associar depois, direto na lista.">
         <option value="">Não associar agora</option>
         <option value="new">Criar projeto com o nome da campanha</option>

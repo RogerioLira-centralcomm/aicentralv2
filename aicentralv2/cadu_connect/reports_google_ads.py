@@ -16,7 +16,8 @@ from .reports_google_ads_actions import recommendation_actions
 from . import reports_google_ads_negatives as negative_review
 from .reports_google_ads_rules import RULES, build_recommendations, keyword_conflicts, term_action
 from ..db import get_db
-from .reports_v1 import _column_exists, _rows, _selection, _write_guard
+from .reports_campaign_sites import campaign_key, load_links, media_scope, site_param
+from .reports_v1 import _column_exists, _customer_scope, _rows, _selection, _write_guard
 
 SUMMARY_KIND = 'google_ads_engine_v2'
 CHUNK_KIND = 'google_ads_engine_v2_chunk'
@@ -27,7 +28,13 @@ _M = '''SUM(x.impressions)::bigint AS impressions,SUM(x.clicks)::bigint AS click
 # Optional narrowing to one media account / one campaign (header selector); both params are None when everything is wanted.
 _AF = '(%(account)s::int IS NULL OR {t}account_id=%(account)s)'
 _CF = '(%(campaign)s::text IS NULL OR {t}campaign_external_id::text=%(campaign)s)'
-_SCOPE_X = _AF.format(t='x.') + ' AND ' + _CF.format(t='x.')
+# Site/advertiser narrowing (reports_campaign_sites.MediaScope): accounts and "account:campaign" keys; None = not narrowed.
+_SF = ('(%(accounts)s::bigint[] IS NULL OR {t}account_id=ANY(%(accounts)s::bigint[])) AND '
+       "(%(keys)s::text[] IS NULL OR {t}account_id::text||':'||{t}campaign_external_id::text=ANY(%(keys)s::text[]))")
+# Negatives kept in a shared list or in the account have no campaign of their own and act on every campaign of it.
+_SF_NEGATIVES = _SF.replace('IS NULL OR {t}account_id::text', 'IS NULL OR {t}campaign_external_id IS NULL OR {t}account_id::text')
+EVERYTHING = {'account': None, 'campaign': None, 'accounts': None, 'keys': None}
+_SCOPE_X = _AF.format(t='x.') + ' AND ' + _CF.format(t='x.') + ' AND ' + _SF.format(t='x.')
 _P = 'x.client_id=%(client)s AND x.metric_date BETWEEN %(start)s AND %(end)s AND ' + _SCOPE_X
 
 _ACCOUNTS_SQL = '''SELECT a.id,a.name,a.external_id,a.currency,a.status,
@@ -44,6 +51,7 @@ _ACCOUNTS_SQL = '''SELECT a.id,a.name,a.external_id,a.currency,a.status,
     FROM cadu_reports_accounts a
     WHERE a.client_id=%(client)s AND a.platform='google_ads' AND a.account_kind='advertiser' AND a.status<>'disabled'
         AND (%(account)s::int IS NULL OR a.id=%(account)s)
+        AND (%(accounts)s::bigint[] IS NULL OR a.id=ANY(%(accounts)s::bigint[]))
     ORDER BY a.name'''
 
 _CAMPAIGNS_SQL = f'''SELECT x.account_id,x.campaign_external_id,
@@ -54,7 +62,7 @@ _CAMPAIGNS_SQL = f'''SELECT x.account_id,x.campaign_external_id,
 _SETTINGS_SQL = '''SELECT account_id,campaign_external_id,campaign_name,status,serving_status,channel_type,
         bidding_strategy_type,budget_micros,budget_shared{targets}
     FROM cadu_reports_gads_campaign_settings WHERE client_id=%(client)s AND removed_at IS NULL
-        AND ''' + _AF.format(t='') + ' AND ' + _CF.format(t='')
+        AND ''' + _AF.format(t='') + ' AND ' + _CF.format(t='') + ' AND ' + _SF.format(t='')
 # Month-to-date and recent pace per campaign, independent of the period on screen.
 _PACING_SQL = '''SELECT x.account_id,x.campaign_external_id,
         SUM(x.cost_micros) FILTER (WHERE x.metric_date>=%(month_start)s)::bigint AS mtd_cost_micros,
@@ -103,11 +111,12 @@ _NEGATIVES_SQL = '''SELECT n.id,n.account_id,n.level,n.campaign_external_id,n.ca
         n.first_seen_at,n.last_seen_at,n.removed_at
     FROM cadu_reports_gads_negative_keywords n
     WHERE n.client_id=%(client)s AND (n.removed_at IS NULL OR n.removed_at > NOW() - INTERVAL '30 days')
-        AND ''' + _AF.format(t='n.') + ' AND ' + _CF.format(t='n.') + '''
+        AND ''' + _AF.format(t='n.') + ' AND ' + _CF.format(t='n.') + ' AND ' + _SF_NEGATIVES.format(t='n.') + '''
     ORDER BY n.removed_at NULLS FIRST,n.level,n.shared_set_name,n.campaign_name,n.keyword_text'''
 _CURRENCY_SQL = '''SELECT DISTINCT COALESCE(currency,'') AS currency FROM cadu_reports_accounts
     WHERE client_id=%(client)s AND platform='google_ads' AND account_kind='advertiser' AND status<>'disabled'
-        AND (%(account)s::int IS NULL OR id=%(account)s) '''
+        AND (%(account)s::int IS NULL OR id=%(account)s)
+        AND (%(accounts)s::bigint[] IS NULL OR id=ANY(%(accounts)s::bigint[])) '''
 
 # Every campaign the Google Ads scripts have seen (registered or not) with the ids the selector needs.
 _SCOPE_INDEX_SQL = '''SELECT s.account_id,s.campaign_external_id::text AS campaign_external_id,s.campaign_name,s.status,
@@ -214,9 +223,11 @@ def _scope():
     mode = request.args.get('compare') if request.args.get('compare') in ('previous', 'year') else 'previous'
     before_start, before_end = _comparison(start, end, mode)
     account, campaign = _narrowing(selected['client_id'])
+    media = media_scope(selected)
+    narrowed = {'account': account, 'campaign': campaign, 'accounts': media.accounts, 'keys': media.keys}
     return selected, {'client': selected['client_id'], 'start': start, 'end': end, 'summary': SUMMARY_KIND, 'chunk': CHUNK_KIND,
-                      'compare': mode, 'account': account, 'campaign': campaign}, \
-        {'client': selected['client_id'], 'start': before_start, 'end': before_end, 'account': account, 'campaign': campaign}
+                      'compare': mode, **narrowed}, \
+        {'client': selected['client_id'], 'start': before_start, 'end': before_end, **narrowed}
 
 
 def _currency(scope):
@@ -415,7 +426,16 @@ def register(bp):
         selected = _selection()
         if not _ready():
             return jsonify(campaigns=[])
+        site, customer = site_param(selected), _customer_scope(selected)
         rows = _rows(_UNLINKED_SQL, {'client': selected['client_id']})
+        if site or customer:
+            links = load_links(selected['client_id'])
+            owner = next((item['customer_id'] for item in links.sites if item['id'] == site), customer) if site else customer
+            for row in rows:
+                row['site_ids'] = links.by_key.get(campaign_key(row['account_id'], row['campaign_external_id']), [])
+            # A campaign no site could be found for still shows to its own advertiser, never to another one.
+            rows = [row for row in rows if site in row['site_ids'] or (
+                (not site or not row['site_ids']) and links.account_customers.get(row['account_id']) == owner)]
         for row in rows:
             row['campaign_external_id'] = str(row['campaign_external_id'])
             row['last_seen'] = row['last_seen'].isoformat() if row.get('last_seen') else None
@@ -428,11 +448,14 @@ def register(bp):
         selected = _selection()
         if not _ready():
             return jsonify(accounts=[], campaigns=[])
+        media = media_scope(selected)
         accounts = [{'id': row['id'], 'name': row['name'], 'external_id': row['external_id'], 'platform': 'google_ads', 'status': row['status']}
-                    for row in _rows(_ACCOUNTS_SQL, {'client': selected['client_id'], 'summary': SUMMARY_KIND, 'chunk': CHUNK_KIND, 'account': None})]
+                    for row in _rows(_ACCOUNTS_SQL, {'client': selected['client_id'], 'summary': SUMMARY_KIND, 'chunk': CHUNK_KIND, 'account': None, 'accounts': media.accounts})]
         campaigns = [{'id': f"{row['account_id']}:{row['campaign_external_id']}", 'account_id': row['account_id'], 'name': row['campaign_name'],
                       'status': row['status'], 'linked_id': row['linked_id']}
-                     for row in _rows(_SCOPE_INDEX_SQL, {'client': selected['client_id']})]
+                     for row in _rows(_SCOPE_INDEX_SQL, {'client': selected['client_id']})
+                     if (media.accounts is None or row['account_id'] in media.accounts)
+                     and (media.keys is None or campaign_key(row['account_id'], row['campaign_external_id']) in media.keys)]
         return jsonify(accounts=accounts, campaigns=campaigns)
 
     @bp.get('/api/v2/reports/google-ads/summary')

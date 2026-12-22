@@ -8,6 +8,7 @@ import {ReportsNativeSelect} from './ReportsNativeSelect.jsx';
 import {ReportsTextArea} from './ReportsTextArea.jsx';
 import {Alert, Callout, Card, DateField, DrawerActions, EmptyNote} from './ReportsBlocks.jsx';
 import {json, shortDate} from './reportsCommon.jsx';
+import {useReportsContext} from './shell/context.js';
 import {ReportResults} from './ReportResults.jsx';
 import {CREATE_EVENT, ReportsLibraryList} from './ReportsLibraryList.jsx';
 import {ReportBlocksEditor, blocksOf} from './ReportBlocksEditor.jsx';
@@ -50,13 +51,14 @@ function CreateDrawer({open, data, save, busy, onClose}) {
   const [flows, setFlows] = useState(null);
   const [flowError, setFlowError] = useState('');
   const [google, setGoogle] = useState([]);
-  useEffect(() => {if (open) loadUnlinkedGoogleCampaigns().then(setGoogle).catch(() => setGoogle([]));}, [open]);
+  const {narrow} = useReportsContext();
+  useEffect(() => {if (open) loadUnlinkedGoogleCampaigns(narrow).then(setGoogle).catch(() => setGoogle([]));}, [open]);
   const pickedGoogle = form.media_campaign_id.startsWith('gads:') ? google[Number(form.media_campaign_id.slice(5))] : null;
   useEffect(() => {if (open) {setForm({campaign_name: '', media_campaign_id: '', flow_id: ''}); setScope('campaign');}}, [open]);
   // Flows load only when the flow scope is picked: the list comes from the Fluxos area.
   useEffect(() => {
     if (!open || scope !== 'flow' || flows) return;
-    json(`${API}/flow`).then(value => setFlows((value.flows || []).filter(item => !item.archived_at))).catch(failure => {setFlows([]); setFlowError(failure.message);});
+    json(`${API}/flow`).then(value => setFlows((value.flows || []).filter(item => !item.archived_at && (!narrow.site_id || !item.site_id || item.site_id === narrow.site_id)))).catch(failure => {setFlows([]); setFlowError(failure.message);});
   }, [open, scope]);
   const submit = async event => {
     event.preventDefault();

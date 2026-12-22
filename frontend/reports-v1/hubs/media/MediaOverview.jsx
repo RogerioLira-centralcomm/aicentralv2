@@ -13,10 +13,10 @@ const STATUS = {ENABLED: 'Ativa', PAUSED: 'Pausada', REMOVED: 'Removida', active
 
 /** "Como está minha operação de mídia?" — totals, the daily curve, channels and the campaigns to open next. */
 export function MediaOverview({data}) {
-  const {period, scope} = useReportsContext();
+  const {period, scope, narrow} = useReportsContext();
   const media = useMedia(period, scope);
   // Same comparison the Visão geral uses: the previous window of equal length, daily, for the dashed line.
-  const [compare] = useApi(apiUrl('/overview/compare', {start_date: period.start, end_date: period.end, account_id: scope.account, campaign_id: scope.campaign}));
+  const [compare] = useApi(apiUrl('/overview/compare', {start_date: period.start, end_date: period.end, account_id: scope.account, campaign_id: scope.campaign, ...narrow}));
   if (media.loading) return <div className="rs-stack"><LoadingState rows={2}/><LoadingState rows={6}/></div>;
   if (media.error) return <ErrorState message={media.error} onRetry={media.retry}/>;
   const summary = media.summary;

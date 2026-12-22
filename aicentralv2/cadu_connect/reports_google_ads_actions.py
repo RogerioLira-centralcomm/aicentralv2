@@ -15,6 +15,7 @@ from ..auth import login_required_api
 from ..db import get_db
 from .reports_ingest import _google_id
 from .reports_ingest_v2 import _authenticate, _authorize_scope
+from .reports_campaign_sites import media_scope
 from .reports_v1 import _rows, _selection, _write_guard
 
 SOURCE_KIND = 'google_ads_actions'
@@ -387,15 +388,19 @@ def register(bp):
         _expire(selected['client_id'])
         get_db().commit()
         now = datetime.now(timezone.utc)
+        media = media_scope(selected)
+        mine = lambda account_id: media.accounts is None or account_id in media.accounts
         accounts = []
         for row in _rows(_ACCOUNTS_SQL, {'client': selected['client_id'], 'kind': SOURCE_KIND}):
+            if not mine(row['id']):
+                continue
             expected = next_run(row['last_poll_at'], row['previous_poll_at'], now)
             accounts.append({'account_id': row['id'], 'name': row['name'], 'external_id': row['external_id'], 'has_key': row['has_key'],
                              'last_poll_at': _iso(row['last_poll_at']), 'next_run_at': _iso(expected),
                              'engine_version': row['engine_version'], 'outdated': bool(row['engine_version']) and _version(row['engine_version']) < _version(ENGINE_VERSION),
                              'allow_writes': row['allow_writes'] if row['last_poll_at'] else None, 'preview': row['preview'],
                              'limits': _limits_for(selected['client_id'], re.sub(r'\D', '', row['external_id'] or ''))})
-        return jsonify(ready=True, actions=[_public(row) for row in _rows(_LIST_SQL, (selected['client_id'],))], accounts=accounts,
+        return jsonify(ready=True, actions=[_public(row) for row in _rows(_LIST_SQL, (selected['client_id'],)) if mine(row['account_id'])], accounts=accounts,
                        schedule_minutes=SCHEDULE_MINUTES, latest_version=ENGINE_VERSION, limits=DEFAULT_LIMITS, server_time=now.isoformat())
 
     @bp.post('/api/v2/reports/google-ads/actions')

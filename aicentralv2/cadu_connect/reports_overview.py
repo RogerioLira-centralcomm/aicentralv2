@@ -14,6 +14,7 @@ from flask import abort, jsonify, request
 from ..auth import login_required_api
 from .reports_page_metrics import RETENTION_DAYS
 from .reports_pages import EVENT_TABLE
+from .reports_campaign_sites import media_scope
 from .reports_v1 import _customer_scope, _ready, _rows, _selection
 
 ZONE = ZoneInfo('America/Sao_Paulo')
@@ -40,7 +41,11 @@ _IMPORT_SQL = '''SELECT m.metric_date AS date,m.metric_key,COALESCE(m.currency,'
     GROUP BY m.metric_date,m.metric_key,COALESCE(m.currency,'')'''
 
 
-def _site_sql(windows, customer=None):
+def _site_filter(customer=None, site=None):
+    return (' AND s.customer_id=%(customer)s' if customer else '') + (' AND s.id=%(site)s::uuid' if site else '')
+
+
+def _site_sql(windows, customer=None, site=None):
     """One pass over the events: distinct sessions/visitors and conversions per window, plus the previous period by day."""
     columns = []
     for key in windows:
@@ -50,7 +55,7 @@ def _site_sql(windows, customer=None):
         columns.append(f"COUNT(*) FILTER (WHERE e.event_kind='conversion' AND {inside})::bigint AS {key}_conversions")
     return f'''SELECT {",".join(columns)}
         FROM {EVENT_TABLE} e JOIN cadu_reports_supertag_sites s ON s.id=e.site_id
-        WHERE s.client_id=%(client)s AND s.revoked_at IS NULL AND e.expires_at>NOW(){' AND s.customer_id=%(customer)s' if customer else ''}
+        WHERE s.client_id=%(client)s AND s.revoked_at IS NULL AND e.expires_at>NOW(){_site_filter(customer, site)}
             AND e.occurred_at>=%(since)s AND e.occurred_at<%(until)s'''
 
 
@@ -174,9 +179,14 @@ def register(bp):
         serial = {key: {'start': first.isoformat(), 'end': last.isoformat()} for key, (first, last) in windows.items()}
         filters, scope = _scope_filters()
         customer = _customer_scope(selected)
-        if customer:
+        site_scope = media_scope(selected) if request.args.get('site_id') else None
+        if customer and not site_scope:
             filters += ' AND c.customer_id=%(customer)s'
             scope['customer'] = customer
+        if site_scope:  # the site already says whose campaigns they are
+            customer = None
+            filters += ' AND c.id=ANY(%(site_campaigns)s::bigint[])'
+            scope['site_campaigns'] = site_scope.campaigns
         empty = {'currency': None, 'media_source': None, 'windows': serial, 'media': None, 'site': None,
                  'previous_daily': {'media': [], 'site': []}}
         if not _ready():
@@ -196,20 +206,22 @@ def register(bp):
             oldest = today - timedelta(days=RETENTION_DAYS - 1)
             live = {key: value for key, value in windows.items() if value[0] >= oldest}
             if live:
-                site_params = {'client': selected['client_id'], **({'customer': customer} if customer else {})}
+                site_id = site_scope.site if site_scope else None
+                narrowed = {**({'customer': customer} if customer else {}), **({'site': site_id} if site_id else {})}
+                site_params = {'client': selected['client_id'], **narrowed}
                 for key, (first, last) in live.items():
                     site_params[f'{key}_since'], site_params[f'{key}_until'] = _bounds(first, last)
                 site_params['since'] = min(site_params[f'{key}_since'] for key in live)
                 site_params['until'] = max(site_params[f'{key}_until'] for key in live)
                 # Event readings through a one-minute cache (key = query + client + windows).
                 from .reports_swr import remembered_rows
-                row = (remembered_rows(_rows, _site_sql(live, customer), site_params) or [{}])[0]
+                row = (remembered_rows(_rows, _site_sql(live, customer, site_id), site_params) or [{}])[0]
                 site = {key: ({field: int(row.get(f'{key}_{field}') or 0) for field in SITE_FIELDS} if key in live else None)
                         for key in WINDOW_KEYS}
                 if 'period_previous' in live:
                     since, until = _bounds(previous_first, previous_last)
-                    site_daily = remembered_rows(_rows, _SITE_DAILY_SQL.format(customer_filter=' AND s.customer_id=%(customer)s' if customer else ''),
-                                       {'client': selected['client_id'], 'since': since, 'until': until, **({'customer': customer} if customer else {})})
+                    site_daily = remembered_rows(_rows, _SITE_DAILY_SQL.format(customer_filter=_site_filter(customer, site_id)),
+                                       {'client': selected['client_id'], 'since': since, 'until': until, **narrowed})
         previous_days = [previous_first + timedelta(days=offset) for offset in range((previous_last - previous_first).days + 1)]
         return jsonify(
             currency=currency, media_source=source, windows=serial,

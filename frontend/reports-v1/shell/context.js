@@ -2,7 +2,9 @@
 import {createContext, useContext} from 'react';
 import {PRESETS, addDays, matchPreset, todayIso} from '../friendlyDates.js';
 
-export const ReportsContext = createContext({period: null, setPeriod: () => {}, switchClient: () => {}, scope: {account: '', campaign: '', site: ''}, setScope: () => {}});
+export const ReportsContext = createContext({period: null, setPeriod: () => {}, switchClient: () => {}, scope: {account: '', campaign: '', site: ''}, setScope: () => {},
+  // Client and (on the screens that follow it) site chosen in the sidebar, ready to spread into an API query.
+  narrow: {customer_id: '', site_id: ''}});
 export const useReportsContext = () => useContext(ReportsContext);
 
 const ISO = /^\d{4}-\d{2}-\d{2}$/;

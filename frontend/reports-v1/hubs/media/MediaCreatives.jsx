@@ -67,9 +67,9 @@ function AssetTypes({portfolio: [state], onPick}) {
  * and credits are handled.
  */
 export function MediaCreatives({data}) {
-  const {scope, period} = useReportsContext();
+  const {scope, period, narrow} = useReportsContext();
   // One portfolio request feeds both the account table and the asset cards.
-  const portfolio = useApi(apiUrl('/assets/portfolio', {start_date: period.start, end_date: period.end}));
+  const portfolio = useApi(apiUrl('/assets/portfolio', {start_date: period.start, end_date: period.end, ...narrow}));
   const [mode, setMode] = useState(() => (new URLSearchParams(location.search).get('campaign') ? 'generate' : ''));
   // The header's source/campaign narrows which campaigns can be picked here.
   const campaigns = data.campaigns.filter(item => (!scope.account || String(item.account_id) === scope.account) && (!scope.campaign || String(item.id) === scope.campaign)).sort((a, b) => Number(ACTIVE.includes(b.status)) - Number(ACTIVE.includes(a.status)));
@@ -82,7 +82,7 @@ export function MediaCreatives({data}) {
   const [format, setFormat] = useState('feed');
   const [angle, setAngle] = useState('benefit');
   const [context, retryContext] = useApi(campaignId ? apiUrl(`/creatives/campaigns/${campaignId}`, {format, angle}) : '');
-  const [sessions, retrySessions] = useApi(apiUrl('/creatives/sessions'));
+  const [sessions, retrySessions] = useApi(apiUrl('/creatives/sessions', narrow));
   const [prompt, setPrompt] = useState('');
   const [edited, setEdited] = useState(false);
   const [brandRef, setBrandRef] = useState('');

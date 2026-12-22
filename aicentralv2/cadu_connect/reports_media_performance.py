@@ -8,6 +8,8 @@ from datetime import date, timedelta
 from flask import abort, jsonify, request
 
 from ..auth import login_required_api
+from .reports_campaign_sites import media_scope
+from .reports_google_ads import _SF
 from .reports_v1 import _rows, _selection
 
 TOP = 50
@@ -16,7 +18,7 @@ TABLES = ('cadu_reports_gads_ad_group_daily', 'cadu_reports_gads_keyword_daily',
 SECTION_TABLE = {'ad_groups': TABLES[0], 'keywords': TABLES[1], 'search_terms': TABLES[2], 'devices': TABLES[3], 'landing_pages': TABLES[4]}
 _SUMS = '''SUM(x.impressions)::bigint AS impressions,SUM(x.clicks)::bigint AS clicks,SUM(x.cost_micros)::bigint AS cost_micros,
     SUM(x.conversions)::numeric AS conversions,SUM(x.conversion_value_micros)::bigint AS conversion_value_micros'''
-_WHERE = 'x.client_id=%(client)s AND x.metric_date>=%(start)s AND x.metric_date<=%(end)s'
+_WHERE = 'x.client_id=%(client)s AND x.metric_date>=%(start)s AND x.metric_date<=%(end)s AND ' + _SF.format(t='x.')
 
 _SQL = {
     'ad_groups': f'''SELECT x.campaign_name,x.ad_group_name,(ARRAY_AGG(x.ad_group_status ORDER BY x.metric_date DESC))[1] AS status,{_SUMS}
@@ -39,9 +41,10 @@ _SQL = {
 _SETTINGS_SQL = '''SELECT s.campaign_name,s.status,s.serving_status,s.channel_type,s.bidding_strategy_type,s.budget_micros,s.budget_shared,
         a.currency,s.updated_at
     FROM cadu_reports_gads_campaign_settings s JOIN cadu_reports_accounts a ON a.id=s.account_id
-    WHERE s.client_id=%(client)s AND s.removed_at IS NULL ORDER BY s.budget_micros DESC NULLS LAST,s.campaign_name LIMIT 100'''
+    WHERE s.client_id=%(client)s AND s.removed_at IS NULL AND ''' + _SF.format(t='s.') + ''' ORDER BY s.budget_micros DESC NULLS LAST,s.campaign_name LIMIT 100'''
 _CURRENCY_SQL = '''SELECT DISTINCT COALESCE(a.currency,'') AS currency FROM cadu_reports_accounts a
-    WHERE a.client_id=%(client)s AND a.platform='google_ads' AND a.status<>'disabled' '''
+    WHERE a.client_id=%(client)s AND a.platform='google_ads' AND a.status<>'disabled'
+        AND (%(accounts)s::bigint[] IS NULL OR a.id=ANY(%(accounts)s::bigint[])) '''
 
 
 def _period():
@@ -63,7 +66,8 @@ def register(bp):
         selected = _selection()
         start, end = _period()
         exists = _rows('SELECT ' + ','.join(f"to_regclass('public.{name}') IS NOT NULL AS {name}" for name in TABLES))[0]
-        scope = {'client': selected['client_id'], 'start': start, 'end': end}
+        media = media_scope(selected)
+        scope = {'client': selected['client_id'], 'start': start, 'end': end, 'accounts': media.accounts, 'keys': media.keys}
         sections = {key: _rows(sql, scope) if exists[SECTION_TABLE[key]] else [] for key, sql in _SQL.items()}
         currencies = [row['currency'] for row in _rows(_CURRENCY_SQL, scope) if row['currency']]
         currency = currencies[0] if len(set(currencies)) == 1 else None

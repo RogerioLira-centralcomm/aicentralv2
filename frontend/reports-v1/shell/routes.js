@@ -32,15 +32,16 @@ export const HUBS = {
  * path → page. `page` is the key App renders; `nav` is the sidebar item kept active;
  * `needsCustomer` screens always show one client (the sidebar picker has no "all" there);
  * `period` shows the global period picker in the header; `scope` adds the header picker
- * (true: source + campaign, 'account': source only, 'site': Super Tag site).
+ * (true: source + campaign, 'account': source only, 'site': Super Tag site);
+ * `bySite` screens show only the campaigns, accounts, reports and alerts of the site chosen in the sidebar.
  */
 export const ROUTES = {
   overview: {page: 'overview', nav: 'overview', needsCustomer: true, title: 'Visão geral', description: 'Saúde dos dados, resultados e próxima ação.', period: true},
   onboarding: {page: 'onboarding', nav: 'onboarding', title: 'Conhecer o Reports', description: 'Um passeio pelas áreas e a preparação do seu ambiente.'},
-  media: {page: 'media', nav: 'media', hub: 'media', needsCustomer: true, period: true, scope: true},
-  'media/campaigns': {page: 'campaigns', nav: 'media', hub: 'media', needsCustomer: true, period: true},
-  'media/google-ads': {page: 'google-ads', nav: 'media', hub: 'media', needsCustomer: true, period: true, scope: true},
-  'media/creatives': {page: 'creatives', nav: 'media', hub: 'media', needsCustomer: true, period: true, scope: true},
+  media: {page: 'media', bySite: true, nav: 'media', hub: 'media', needsCustomer: true, period: true, scope: true},
+  'media/campaigns': {page: 'campaigns', bySite: true, nav: 'media', hub: 'media', needsCustomer: true, period: true},
+  'media/google-ads': {page: 'google-ads', bySite: true, nav: 'media', hub: 'media', needsCustomer: true, period: true, scope: true},
+  'media/creatives': {page: 'creatives', bySite: true, nav: 'media', hub: 'media', needsCustomer: true, period: true, scope: true},
   journey: {page: 'journey', nav: 'site', hub: 'site', needsCustomer: true, siteRequired: true, period: true, scope: 'site'},
   'journey/flows': {page: 'flow', nav: 'flows', hub: 'flows', needsCustomer: true, siteRequired: true, scope: 'site'},
   'journey/pages': {page: 'pages', nav: 'pages', hub: 'pages', needsCustomer: true, siteRequired: true, period: true, scope: 'site'},
@@ -50,10 +51,10 @@ export const ROUTES = {
   'journey/conversions': {page: 'conversions', nav: 'flows', hub: 'flows', needsCustomer: true, siteRequired: true, period: true, scope: 'site'},
   'journey/heatmap': {page: 'heatmap', nav: 'pages', hub: 'pages', needsCustomer: true, siteRequired: true, period: true, scope: 'site'},
   'journey/live': {page: 'live', nav: 'live', needsCustomer: true, siteRequired: true, scope: 'site', title: 'Ao vivo', description: 'Quem está no site agora e por onde cada pessoa está passando.'},
-  reports: {page: 'reports', nav: 'reports', title: 'Relatórios', description: 'Crie, organize e compartilhe análises de campanhas e jornadas.'},
-  alerts: {page: 'alerts', nav: 'alerts', title: 'Alertas', description: 'Acompanhe problemas e anomalias que precisam da sua atenção, com responsável e histórico.'},
-  'data-sources': {page: 'data-sources', nav: 'data-sources', hub: 'data', customers: true},
-  'data-sources/connect': {page: 'monitor', nav: 'data-sources', hub: 'data', scope: 'account'},
+  reports: {page: 'reports', bySite: true, nav: 'reports', title: 'Relatórios', description: 'Crie, organize e compartilhe análises de campanhas e jornadas.'},
+  alerts: {page: 'alerts', bySite: true, nav: 'alerts', title: 'Alertas', description: 'Acompanhe problemas e anomalias que precisam da sua atenção, com responsável e histórico.'},
+  'data-sources': {page: 'data-sources', bySite: true, nav: 'data-sources', hub: 'data', customers: true},
+  'data-sources/connect': {page: 'monitor', bySite: true, nav: 'data-sources', hub: 'data', scope: 'account'},
   // Super Tag always shows one site: the header picks it, there is no "all sites" view.
   supertag: {page: 'supertag', nav: 'sites', title: 'Sites e domínios', description: 'Super Tag de cada site, domínios medidos e saúde da coleta.', scope: 'site', siteRequired: true},
   events: {page: 'events', nav: 'data-sources', hub: 'data', period: true},

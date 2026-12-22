@@ -65,8 +65,8 @@ def evaluate_google_ads(client_id, today, analysis, sync, now, disabled=frozense
     start = end - timedelta(days=PERIOD_DAYS - 1)
     span = (end - start).days + 1
     scope = {'client': client_id, 'start': start, 'end': end, 'summary': gads.SUMMARY_KIND, 'chunk': gads.CHUNK_KIND, 'compare': 'previous',
-             'account': None, 'campaign': None}
-    previous = {'client': client_id, 'start': start - timedelta(days=span), 'end': start - timedelta(days=1), 'account': None, 'campaign': None}
+             **gads.EVERYTHING}
+    previous = {'client': client_id, 'start': start - timedelta(days=span), 'end': start - timedelta(days=1), **gads.EVERYTHING}
     grouped = findings_by_rule(analysis(scope, previous)['recommendations'])
     for rule, findings in grouped.items():
         # A rule the client turned off is synced empty, so its open alerts close instead of lingering.

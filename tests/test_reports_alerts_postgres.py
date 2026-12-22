@@ -13,6 +13,7 @@ import pytest
 from flask import Blueprint, Flask
 
 from aicentralv2.cadu_connect import reports_alerts as alerts
+from aicentralv2.cadu_connect.reports_campaign_sites import MediaScope
 from aicentralv2.cadu_connect import reports_flow_monitor as monitor
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -26,7 +27,7 @@ CREATE TABLE tbl_contato_cliente(id_contato_cliente BIGINT PRIMARY KEY, nome_com
 CREATE TABLE cadu_reports_supertag_events(site_id UUID, occurred_at TIMESTAMPTZ, expires_at TIMESTAMPTZ, session_id TEXT, event_kind TEXT);
 CREATE TABLE cadu_reports_site_tags(id UUID PRIMARY KEY, allowed_host TEXT);
 CREATE TABLE cadu_reports_flow_registry(id UUID PRIMARY KEY, client_id BIGINT, customer_id BIGINT, tag_id UUID, name TEXT, status TEXT, monitor_enabled BOOL,
-    monitor_status TEXT, monitor_checked_at TIMESTAMPTZ, monitor_interval_minutes INT, monitor_down_since TIMESTAMPTZ);
+    monitor_status TEXT, monitor_checked_at TIMESTAMPTZ, monitor_interval_minutes INT, monitor_down_since TIMESTAMPTZ, site_id UUID);
 CREATE TABLE cadu_reports_flow_monitor_checks(id BIGSERIAL PRIMARY KEY, flow_id UUID, client_id BIGINT, status TEXT, checked_at TIMESTAMPTZ, pages JSONB);
 '''
 PAGE = {'host': 'loja.com', 'path': '/orcamento', 'label': 'Orçamento', 'duration_ms': 400, 'http_status': 200}
@@ -83,6 +84,15 @@ def finding(rule, key, **extra):
     return {'rule': rule, 'subject_key': key, 'severity': 'high', 'title': f'T {key}', 'summary': 's', 'evidence': [], 'page_path': None, **extra}
 
 
+def _scope(selected):
+    """Advertiser 1 owns the site and the media account 1; advertiser 2 has neither."""
+    from flask import request
+    customer, site = int(request.args.get('customer_id') or 0) or None, request.args.get('site_id') or None
+    mine = ['1:77'] if site == SITE else []
+    return MediaScope(customer=customer, site=site, open_accounts=[1] if customer == 1 or site == SITE else [] if customer or site else None,
+                      open_keys=mine if site else None)
+
+
 @pytest.fixture
 def api(db):
     app = Flask(__name__)
@@ -95,7 +105,7 @@ def api(db):
         s['user_id'] = USER
     with app.app_context(), mock.patch.object(alerts, '_rows', db), mock.patch.object(alerts, 'get_db'), mock.patch.object(alerts, 'notify_opened'), \
          mock.patch.object(alerts, 'login_required_api', lambda f: f), mock.patch.object(alerts, '_write_guard'), \
-         mock.patch.object(alerts, '_customer_scope', lambda selected: int(__import__('flask').request.args.get('customer_id') or 0) or None), \
+         mock.patch.object(alerts, 'media_scope', _scope), \
          mock.patch.object(alerts, '_selection', return_value={'client_id': CLIENT, 'role': 'admin', 'user_id': USER}):
         yield http
 
@@ -121,7 +131,7 @@ def test_listing_filters_summary_and_monitors_run_on_the_real_schema(api, db):
         alerts.sync_findings({'id': SITE, 'client_id': CLIENT}, 'page_down', [finding('page_down', '/a', page_path='/a', channel='site', kind='incident',
                              impact={'value': 'erro 500', 'unit': 'text', 'label': 'página fora do ar'})], NOW)
         alerts.sync_findings({'id': SITE, 'client_id': CLIENT}, 'device_conversion_low', [finding('device_conversion_low', 'd', severity='low', channel='site', kind='opportunity')], NOW)
-        alerts.sync_findings({'id': None, 'client_id': CLIENT}, 'gads_cap_reached', [finding('gads_cap_reached', 'c', channel='google_ads', kind='incident')], NOW)
+        alerts.sync_findings({'id': None, 'client_id': CLIENT}, 'gads_cap_reached', [finding('gads_cap_reached', 'cap_reached:1:77', channel='google_ads', kind='incident')], NOW)
     get = lambda url: api.get('/connect/api/v2/reports' + url)
     body = get('/alerts').get_json()
     assert body['total'] == 2 and {a['channel'] for a in body['alerts']} == {'site', 'google_ads'}
@@ -129,10 +139,11 @@ def test_listing_filters_summary_and_monitors_run_on_the_real_schema(api, db):
     assert get('/alerts?kind=opportunity').get_json()['total'] == 1
     assert get('/alerts?channel=google_ads&severity=high&q=c').get_json()['total'] == 1
     assert get('/alerts?q=%25').get_json()['total'] == 0                    # a literal percent sign, not a wildcard
-    assert get('/alerts?customer_id=2').get_json()['total'] == 1            # another advertiser: only the client-level alert remains
+    assert get('/alerts?customer_id=2').get_json()['total'] == 0            # another advertiser: neither its site nor its media account
+    assert get('/alerts?customer_id=1').get_json()['total'] == 2
     summary = get('/alerts/summary').get_json()
     assert summary['tabs'] == {'incidents': 2, 'monitors': 2, 'opportunities': 1} and summary['uptime'] == 50.0
-    assert get('/alerts/summary?customer_id=2').get_json()['tabs'] == {'incidents': 1, 'monitors': 0, 'opportunities': 0}
+    assert get('/alerts/summary?customer_id=2').get_json()['tabs'] == {'incidents': 0, 'monitors': 0, 'opportunities': 0}
     # The "UTI": one row per monitored URL with its vital signs, and the 90-day heatmap fed by the daily summary.
     day = datetime.datetime.now(datetime.timezone.utc)
     for status in ('online', 'offline', 'online'):
@@ -233,3 +244,18 @@ def test_settings_filters_muting_and_the_estimated_impact_run_on_the_real_schema
     titles = lambda query: sorted(item['rule'] for item in get('/alerts?' + query).get_json()['alerts'])
     assert titles('assigned=me') == ['conversion_drop'] and 'conversion_drop' not in titles('assigned=none') and len(titles('assigned=none')) == 2
     assert 'conversion_anomaly' not in titles('seen=7') and 'conversion_anomaly' in titles('seen=30') and 'conversion_anomaly' in titles('')
+
+
+def test_the_site_of_the_menu_narrows_site_and_google_ads_alerts(api, db):
+    other = str(uuid.uuid4())
+    with mock.patch.object(alerts, 'notify_opened'):
+        alerts.sync_findings({'id': SITE, 'client_id': CLIENT}, 'page_down', [finding('page_down', '/a', page_path='/a', channel='site', kind='incident')], NOW)
+        alerts.sync_findings({'id': None, 'client_id': CLIENT}, 'gads_script_stale', [finding('gads_script_stale', f'script_stale:{account}', channel='google_ads', kind='incident') for account in (1, 2)], NOW)
+        alerts.sync_findings({'id': None, 'client_id': CLIENT}, 'gads_campaign_without_conversion', [finding('gads_campaign_without_conversion', f'campaign_without_conversion:1:{campaign}',
+                             channel='google_ads', kind='incident') for campaign in (77, 78)], NOW)
+    get = lambda url: api.get('/connect/api/v2/reports' + url).get_json()
+    titles = {a['title'] for a in get(f'/alerts?site_id={SITE}')['alerts']}
+    assert titles == {'T /a', 'T script_stale:1', 'T campaign_without_conversion:1:77'}     # not account 2, not the campaign of another site
+    assert get(f'/alerts/summary?site_id={SITE}')['tabs']['incidents'] == 3
+    assert get(f'/alerts?site_id={other}')['total'] == 0 and get('/alerts')['total'] == 5
+    assert len(get(f'/alerts/monitors?site_id={SITE}')['monitors']) == 1 and get(f'/alerts/monitors?site_id={other}')['monitors'] == []

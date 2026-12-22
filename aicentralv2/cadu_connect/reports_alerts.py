@@ -8,6 +8,7 @@ import csv
 import io
 import json
 import os
+import re
 import time
 import uuid
 from datetime import datetime, timedelta, timezone
@@ -24,7 +25,8 @@ from .reports_alert_rules import (RULES, SILENT_AFTER_HOURS, anomaly_findings, c
                                   page_down_findings, tech_conversion_findings)
 from .reports_alert_vitals import HEAT_DAYS, PULSE, attach_heat, summarize, url_vitals
 from .reports_page_identity import sql_normalized_path
-from .reports_v1 import _customer_scope, _rows, _selection, _write_guard
+from .reports_campaign_sites import media_scope
+from .reports_v1 import _rows, _selection, _write_guard
 
 NOTIFY_COOLDOWN = timedelta(hours=24)
 NOTIFY_BURST_LIMIT = 5   # e-mails per client per hour; the rest stay visible in the center
@@ -518,6 +520,16 @@ _BULK_ACTIONS = ('acknowledge', 'investigate', 'resolve')
 _LIST_COLUMNS = '''a.id,a.rule,a.channel,a.kind,a.severity,a.status,a.resolution,a.title,a.summary,a.evidence,a.impact,a.page_path,a.occurrences,
     a.assigned_to,u.nome_completo AS assigned_name,a.acknowledged_at,a.investigating_at,a.silenced_until,a.first_seen_at,a.last_seen_at,a.resolved_at,
     a.site_id,s.label AS site_label,s.allowed_host,a.metrics,a.series,a.impacted_urls,a.causes,a.recommendations'''
+# Which alerts a site (or only its advertiser) sees. Alerts of a site follow the site. Google Ads alerts have none: they follow
+# the media account in their key ("rule:account:…"), and the campaign too when the rule is about one campaign.
+_CAMPAIGN_RULES = ('gads_campaign_without_conversion', 'gads_budget_limited')
+_ALERT_SCOPE = '''((a.site_id IS NOT NULL AND (%(site)s::uuid IS NULL OR a.site_id=%(site)s::uuid) AND (%(customer)s::bigint IS NULL OR s.customer_id=%(customer)s))
+        OR (a.site_id IS NULL AND (a.channel<>'google_ads' OR ((%(accounts)s::text[] IS NULL OR split_part(a.subject_key,':',2)=ANY(%(accounts)s::text[]))
+            AND (%(keys)s::text[] IS NULL OR NOT a.rule=ANY(%(campaign_rules)s)
+                OR split_part(a.subject_key,':',2)||':'||split_part(a.subject_key,':',3)=ANY(%(keys)s::text[]))))))'''
+# The list builds its WHERE with positional parameters: the same clause, and the order its values go in.
+_ALERT_SCOPE_NAMES = re.findall(r'%\((\w+)\)s', _ALERT_SCOPE)
+_ALERT_SCOPE_LIST = re.sub(r'%\(\w+\)s', '%s', _ALERT_SCOPE)
 _STATUS_WHERE = {'active': "a.status<>'resolved'", 'investigating': "a.status='investigating'", 'resolved': "a.status='resolved'", 'all': 'TRUE'}
 _FROM = '''FROM cadu_reports_alerts a LEFT JOIN cadu_reports_supertag_sites s ON s.id=a.site_id
     LEFT JOIN tbl_contato_cliente u ON u.id_contato_cliente=a.assigned_to'''
@@ -529,8 +541,8 @@ _UPTIME_SQL = '''
            COUNT(*) FILTER (WHERE c.checked_at<%(now)s-INTERVAL '7 days') AS all_before
     FROM cadu_reports_flow_monitor_checks c JOIN cadu_reports_flow_registry f ON f.id=c.flow_id
     WHERE c.client_id=%(client)s AND c.checked_at>=%(now)s-INTERVAL '14 days'
-        AND (%(customer)s::bigint IS NULL OR f.customer_id=%(customer)s)'''
-_COUNTS_SQL = '''
+        AND (%(customer)s::bigint IS NULL OR f.customer_id=%(customer)s) AND (%(site)s::uuid IS NULL OR f.site_id=%(site)s::uuid)'''
+_COUNTS_SQL = f'''
     SELECT COUNT(*) FILTER (WHERE a.kind='incident' AND a.status<>'resolved') AS incidents,
            COUNT(*) FILTER (WHERE a.kind='incident' AND a.status='investigating') AS investigating,
            COUNT(*) FILTER (WHERE a.kind='opportunity' AND a.status<>'resolved') AS opportunities,
@@ -539,24 +551,26 @@ _COUNTS_SQL = '''
            COUNT(*) FILTER (WHERE a.kind='incident' AND a.resolved_at>=%(day)s) AS resolved_today,
            COUNT(*) FILTER (WHERE a.kind='incident' AND a.resolved_at>=%(day)s-INTERVAL '1 day' AND a.resolved_at<%(day)s) AS resolved_yesterday
     FROM cadu_reports_alerts a LEFT JOIN cadu_reports_supertag_sites s ON s.id=a.site_id
-    WHERE a.client_id=%(client)s AND (%(customer)s::bigint IS NULL OR a.site_id IS NULL OR s.customer_id=%(customer)s)'''
-_LOST_SQL = '''
+    WHERE a.client_id=%(client)s AND {_ALERT_SCOPE}'''
+_LOST_SQL = f'''
     SELECT a.rule,a.metrics FROM cadu_reports_alerts a LEFT JOIN cadu_reports_supertag_sites s ON s.id=a.site_id
     WHERE a.client_id=%(client)s AND a.kind='incident' AND a.status<>'resolved' AND a.rule IN ('conversion_drop','conversion_anomaly')
-        AND a.last_seen_at>=%(now)s-INTERVAL '7 days' AND (%(customer)s::bigint IS NULL OR a.site_id IS NULL OR s.customer_id=%(customer)s)'''
+        AND a.last_seen_at>=%(now)s-INTERVAL '7 days' AND {_ALERT_SCOPE}'''
 _MONITOR_COUNT_SQL = '''
     SELECT (SELECT COALESCE(SUM(jsonb_array_length(c.pages)),0)
             FROM cadu_reports_flow_registry f
             CROSS JOIN LATERAL (SELECT pages FROM cadu_reports_flow_monitor_checks WHERE flow_id=f.id ORDER BY checked_at DESC LIMIT 1) c
-            WHERE f.client_id=%(c)s AND f.status='published' AND f.monitor_enabled=TRUE AND (%(customer)s::bigint IS NULL OR f.customer_id=%(customer)s))
+            WHERE f.client_id=%(c)s AND f.status='published' AND f.monitor_enabled=TRUE AND (%(customer)s::bigint IS NULL OR f.customer_id=%(customer)s)
+                AND (%(site)s::uuid IS NULL OR f.site_id=%(site)s::uuid))
          + (SELECT COUNT(*) FROM cadu_reports_supertag_sites WHERE client_id=%(c)s AND enabled=TRUE AND revoked_at IS NULL
-                AND (%(customer)s::bigint IS NULL OR customer_id=%(customer)s)) AS n'''
+                AND (%(customer)s::bigint IS NULL OR customer_id=%(customer)s) AND (%(site)s::uuid IS NULL OR id=%(site)s::uuid)) AS n'''
 # One row per (flow, check): the last PULSE checks of every monitored flow, newest first.
 _MONITOR_CHECKS_SQL = f'''
     SELECT f.id::text AS flow_id,f.name,t.allowed_host,c.checked_at,c.pages
     FROM cadu_reports_flow_registry f JOIN cadu_reports_site_tags t ON t.id=f.tag_id
     CROSS JOIN LATERAL (SELECT checked_at,pages FROM cadu_reports_flow_monitor_checks WHERE flow_id=f.id ORDER BY checked_at DESC LIMIT {PULSE}) c
     WHERE f.client_id=%s AND f.status='published' AND f.monitor_enabled=TRUE AND (%s::bigint IS NULL OR f.customer_id=%s)
+        AND (%s::uuid IS NULL OR f.site_id=%s::uuid)
     ORDER BY f.id,c.checked_at DESC'''
 _MONITOR_DAILY_SQL = '''
     SELECT flow_id::text AS flow_id,host,path,day,checks,online,duration_ms_sum FROM cadu_reports_flow_monitor_daily
@@ -565,12 +579,19 @@ _MONITOR_SITES_SQL = '''
     SELECT s.id::text AS id,s.label,s.allowed_host,MAX(e.occurred_at) AS last_event_at,
         COUNT(e.*) FILTER (WHERE e.occurred_at>=NOW()-INTERVAL '24 hours') AS events_24h
     FROM cadu_reports_supertag_sites s LEFT JOIN cadu_reports_supertag_events e ON e.site_id=s.id AND e.expires_at>NOW()
-    WHERE s.client_id=%s AND s.enabled=TRUE AND s.revoked_at IS NULL AND (%s::bigint IS NULL OR s.customer_id=%s) GROUP BY s.id ORDER BY lower(s.label),s.id'''
+    WHERE s.client_id=%s AND s.enabled=TRUE AND s.revoked_at IS NULL AND (%s::bigint IS NULL OR s.customer_id=%s) AND (%s::uuid IS NULL OR s.id=%s::uuid) GROUP BY s.id ORDER BY lower(s.label),s.id'''
 _HEALTH_ORDER = {'down': 0, 'warning': 1, 'unknown': 2, 'ok': 3}
 
 
 def _pct(part, whole):
     return round(100 * int(part) / int(whole), 1) if whole else None
+
+
+def _scope_params(selected):
+    """Parameters of _ALERT_SCOPE (and of the monitors' site filter) from ?site_id= and ?customer_id=."""
+    media = media_scope(selected)
+    return {'site': media.site, 'customer': None if media.site else media.customer, 'keys': media.open_keys, 'campaign_rules': list(_CAMPAIGN_RULES),
+            'accounts': None if media.open_accounts is None else [str(value) for value in media.open_accounts]}
 
 
 def _filters(selected):
@@ -581,10 +602,9 @@ def _filters(selected):
         abort(400, description='Filtro inválido.')
     if (channel and channel not in CHANNELS) or (severity and severity not in SEVERITIES):
         abort(400, description='Filtro inválido.')
-    customer = _customer_scope(selected)
-    # Alerts without a site belong to the client as a whole (Google Ads, Meta, reports), so a customer filter never hides them.
-    where = ['a.client_id=%s', 'a.kind=%s', _STATUS_WHERE[status], '(%s::bigint IS NULL OR a.site_id IS NULL OR s.customer_id=%s)']
-    params = [selected['client_id'], kind, customer, customer]
+    scope = _scope_params(selected)
+    where = ['a.client_id=%s', 'a.kind=%s', _STATUS_WHERE[status], _ALERT_SCOPE_LIST]
+    params = [selected['client_id'], kind, *(scope[name] for name in _ALERT_SCOPE_NAMES)]
     if channel:
         where.append('a.channel=%s')
         params.append(channel)
@@ -641,15 +661,15 @@ def register(bp):
         selected = _selection()
         now = datetime.now(timezone.utc)
         today = now.astimezone(ZoneInfo('America/Sao_Paulo')).replace(hour=0, minute=0, second=0, microsecond=0)
-        customer = _customer_scope(selected)
-        counts = _rows(_COUNTS_SQL, {'client': selected['client_id'], 'now': now, 'day': today, 'customer': customer})[0]
-        uptime = _rows(_UPTIME_SQL, {'client': selected['client_id'], 'now': now, 'customer': customer})[0]
-        monitors = _rows(_MONITOR_COUNT_SQL, {'c': selected['client_id'], 'customer': customer})[0]['n']
+        scope = _scope_params(selected)
+        counts = _rows(_COUNTS_SQL, {'client': selected['client_id'], 'now': now, 'day': today, **scope})[0]
+        uptime = _rows(_UPTIME_SQL, {'client': selected['client_id'], 'now': now, **scope})[0]
+        monitors = _rows(_MONITOR_COUNT_SQL, {'c': selected['client_id'], **scope})[0]['n']
         resolved_today, resolved_yesterday = int(counts['resolved_today']), int(counts['resolved_yesterday'])
         value = client_settings.conversion_value(load_settings(selected['client_id']))
         # Page-level and site-level conversion alerts describe the same lost conversions from two angles, so the larger total is used, never their sum.
         lost_by_rule = {}
-        for row in _rows(_LOST_SQL, {'client': selected['client_id'], 'now': now, 'customer': customer}):
+        for row in _rows(_LOST_SQL, {'client': selected['client_id'], 'now': now, **scope}):
             lost_by_rule[row['rule']] = lost_by_rule.get(row['rule'], 0.0) + sum(
                 max(0.0, float(metric['previous']) - float(metric['value'])) for metric in row['metrics'] or []
                 if metric.get('label') == 'Conversões' and metric.get('previous') is not None and metric.get('value') is not None)
@@ -670,10 +690,11 @@ def register(bp):
     def reports_alert_monitors():
         """The "UTI": vital signs of every monitored URL, plus the Super Tag collection of each site."""
         selected = _selection()
-        customer = _customer_scope(selected)
+        scope = _scope_params(selected)
+        narrowed = (selected['client_id'], scope['customer'], scope['customer'], scope['site'], scope['site'])
         now = datetime.now(timezone.utc)
         flows = {}
-        for row in _rows(_MONITOR_CHECKS_SQL, (selected['client_id'], customer, customer)):
+        for row in _rows(_MONITOR_CHECKS_SQL, narrowed):
             flow = flows.setdefault(row['flow_id'], ({'id': row['flow_id'], 'name': row['name'], 'allowed_host': row['allowed_host']}, []))
             flow[1].append({'checked_at': row['checked_at'], 'pages': row['pages']})
         urls = sorted((item for flow, checks in flows.values() for item in url_vitals(flow, checks)),
@@ -682,7 +703,7 @@ def register(bp):
             today = now.astimezone(ZoneInfo('America/Sao_Paulo')).date()
             attach_heat(urls, _rows(_MONITOR_DAILY_SQL, (list(flows), today, today, HEAT_DAYS)), today)
         collection = []
-        for row in _rows(_MONITOR_SITES_SQL, (selected['client_id'], customer, customer)):
+        for row in _rows(_MONITOR_SITES_SQL, narrowed):
             hours = (now - row['last_event_at']).total_seconds() / 3600 if row['last_event_at'] else None
             health = 'unknown' if hours is None else 'warning' if hours >= SILENT_AFTER_HOURS else 'ok'
             collection.append({'kind': 'collection', 'id': row['id'], 'name': row['label'], 'target': row['allowed_host'], 'health': health,

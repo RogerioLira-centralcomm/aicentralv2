@@ -2,6 +2,7 @@ import React, {useEffect, useState} from 'react';
 import {Button as UntitledButton} from '../cadu-design-system/untitled-kit/button.tsx';
 import {CAMPAIGN_STATUS, Status as CampaignStatus, channelLabel} from './ClientsAccounts.jsx';
 import {json, Empty} from './reportsCommon.jsx';
+import {apiUrl} from './shell/useApi.js';
 
 const BIDDING_OBJECTIVE = {
   MAXIMIZE_CONVERSIONS: 'Conversões', TARGET_CPA: 'Conversões com CPA alvo', MAXIMIZE_CONVERSION_VALUE: 'Valor de conversão',
@@ -10,7 +11,7 @@ const BIDDING_OBJECTIVE = {
 };
 
 /** Unlinked Google Ads campaigns of this client (sent by the script, not in Reports yet). */
-export const loadUnlinkedGoogleCampaigns = () => json('/connect/api/v2/reports/google-ads/unlinked-campaigns').then(value => value.campaigns || []);
+export const loadUnlinkedGoogleCampaigns = (narrow = {}) => json(apiUrl('/google-ads/unlinked-campaigns', narrow)).then(value => value.campaigns || []);
 
 /** Creates the Reports campaign from everything the script already knows: account, real id, name, channel and objective. */
 export const createFromGoogle = (save, row, reload = true) => save('/campaigns', {
@@ -19,11 +20,11 @@ export const createFromGoogle = (save, row, reload = true) => save('/campaigns',
 }, reload);
 
 /** Google Ads campaigns the script already sends but that have no Reports campaign yet: create them with the real ids. */
-export function UnlinkedGoogleCampaigns({save, busy, clientId, revision, emptyMessage = '', onCountChange}) {
+export function UnlinkedGoogleCampaigns({save, busy, clientId, revision, emptyMessage = '', onCountChange, narrow = {}}) {
   const [rows, setRows] = useState([]);
   const [error, setError] = useState('');
-  const load = () => loadUnlinkedGoogleCampaigns().then(value => {setRows(value); setError(''); onCountChange?.(value.length);}).catch(failure => {setError(failure.message); onCountChange?.(0);});
-  useEffect(() => {load();}, [clientId, revision]);
+  const load = () => loadUnlinkedGoogleCampaigns(narrow).then(value => {setRows(value); setError(''); onCountChange?.(value.length);}).catch(failure => {setError(failure.message); onCountChange?.(0);});
+  useEffect(() => {load();}, [clientId, revision, narrow.customer_id, narrow.site_id]);
   const create = async list => {
     // Only the last one reloads the page data, so the new campaigns show up in the list below at once.
     try {

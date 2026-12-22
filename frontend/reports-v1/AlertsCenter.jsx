@@ -12,7 +12,6 @@ import {Table} from '../cadu-design-system/untitled-kit/table.tsx';
 import './alerts-center.css';
 import {apiUrl, useApi} from './shell/useApi.js';
 import {useReportsContext} from './shell/context.js';
-import {customerParam} from './shell/customerScope.js';
 
 const SEVERITY = {high: 'Alta', medium: 'Média', low: 'Baixa'};
 const STATUS = {open: 'Ativo', acknowledged: 'Reconhecido', investigating: 'Em investigação', silenced: 'Silenciado', resolved: 'Resolvido'};
@@ -253,8 +252,8 @@ const GADS_SEVERITY = {high: ['Alta', 'error'], medium: ['Média', 'warning']};
 
 /** Google Ads findings computed from the data the script sends; each one opens the object in Mídia → Google Ads. */
 function GoogleAdsAlerts() {
-  const {period} = useReportsContext();
-  const [state] = useApi(apiUrl('/google-ads/summary', {start_date: period.start, end_date: period.end}));
+  const {period, narrow} = useReportsContext();
+  const [state] = useApi(apiUrl('/google-ads/summary', {start_date: period.start, end_date: period.end, ...narrow}));
   const items = (state.body?.recommendations || []).filter(item => item.severity !== 'low');
   if (!state.body?.ready || !items.length) return null;
   const href = link => reportUrl('media/google-ads', {view: link?.tab || 'overview', filter: link?.filter || ''});
@@ -273,7 +272,7 @@ const STATUS_FILTERS = [['active', 'Todos os status'], ['investigating', 'Em inv
 /** One list of alerts (occurrences or opportunities) with search, filters, paging, bulk actions and the detail panel. */
 function AlertsList({kind, data, onChanged}) {
   const client = data.client.client_id;
-  const customer_id = customerParam();
+  const {customer_id, site_id} = useReportsContext().narrow;
   const [filters, setFilters] = useState({q: '', channel: '', severity: '', status: 'active', assigned: '', seen: ''});
   const [moreOpen, setMoreOpen] = useState(false);
   const [search, setSearch] = useState('');
@@ -282,12 +281,12 @@ function AlertsList({kind, data, onChanged}) {
   const [openId, setOpenId] = useState('');
   const [busy, setBusy] = useState(false);
   const [notice, setNotice] = useState('');
-  const query = {kind, customer_id, q: filters.q, channel: filters.channel, severity: filters.severity, status: filters.status, assigned: filters.assigned, seen: filters.seen};
+  const query = {kind, customer_id, site_id, q: filters.q, channel: filters.channel, severity: filters.severity, status: filters.status, assigned: filters.assigned, seen: filters.seen};
   const latest = useRef(0);
   const load = useCallback(() => { const mine = ++latest.current; return json(apiUrl('/alerts', {...query, per_page: 200}))
     .then(body => { if (mine === latest.current) setState({loading: false, error: '', body}); }).catch(failure => { if (mine === latest.current) setState({loading: false, error: failure.message, body: null}); }); },
   // eslint-disable-next-line react-hooks/exhaustive-deps
-  [client, kind, customer_id, filters]);
+  [client, kind, customer_id, site_id, filters]);
   useEffect(() => { setState(current => ({...current, loading: true})); load(); }, [load]);
   useEffect(() => { const timer = setTimeout(() => setFilters(current => current.q === search.trim() ? current : {...current, q: search.trim()}), 300); return () => clearTimeout(timer); }, [search]);
   useEffect(() => { setSelected(new Set()); }, [kind, filters]);
@@ -420,7 +419,8 @@ function UrlCard({url}) {
 }
 
 function MonitorsList({client}) {
-  const [state] = useApi(apiUrl('/alerts/monitors', {customer_id: customerParam()}));
+  const {narrow} = useReportsContext();
+  const [state] = useApi(apiUrl('/alerts/monitors', narrow));
   const [vital, setVital] = useState('all');
   const [search, setSearch] = useState('');
   const body = state.body;
@@ -535,7 +535,8 @@ export function AlertsCenter({data}) {
   const [summary, setSummary] = useState(null);
   const [settingsOpen, setSettingsOpen] = useState(false);
   const [revision, setRevision] = useState(0);
-  const loadSummary = useCallback(() => json(apiUrl('/alerts/summary', {customer_id: customerParam()})).then(setSummary).catch(() => setSummary(null)), [client]);
+  const {narrow} = useReportsContext();
+  const loadSummary = useCallback(() => json(apiUrl('/alerts/summary', narrow)).then(setSummary).catch(() => setSummary(null)), [client, narrow.customer_id, narrow.site_id]);
   useEffect(() => { loadSummary(); }, [loadSummary]);
   const tabs = summary?.tabs;
   return <div className="alerts-center">

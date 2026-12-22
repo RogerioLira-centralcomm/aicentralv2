@@ -26,7 +26,10 @@ const COMPARE = {previous: 'vs período anterior', year: 'vs mesmo período do a
 const change = (now, before) => before ? (Number(now || 0) - Number(before)) * 100 / Number(before) : null;
 const LIVE = ['approved', 'sent', 'applied'];
 // The header's source/campaign choice travels with every Google Ads request.
-const narrow = scope => ({scope_account: scope.account, scope_campaign: scope.campaign});
+const useNarrow = () => {
+  const {scope, narrow} = useReportsContext();
+  return {scope_account: scope.account, scope_campaign: scope.campaign, ...narrow};
+};
 const ACTION_ORDER = ['negate', 'add_keyword', 'review', 'covered', 'excluded', 'added', 'keep'];
 // A recommendation is settled once its change is waiting, being applied or applied; anything else can be approved again.
 const liveAction = (actions, item) => actions.byRecommendation.get(item.id) || item.queued || null;
@@ -181,8 +184,7 @@ function Campaigns({body, money, onEditGoal, compare, onCompare}) {
 }
 
 function SearchTerms({period, initialFilter, actions, onApply}) {
-  const {scope: media} = useReportsContext();
-  const [state, retry] = useApi(apiUrl('/google-ads/search-terms', {start_date: period.start, end_date: period.end, ...narrow(media)}));
+  const [state, retry] = useApi(apiUrl('/google-ads/search-terms', {start_date: period.start, end_date: period.end, ...useNarrow()}));
   const [filter, setFilter] = useState(initialFilter || 'all');
   const [match, setMatch] = useState('EXACT');
   const [selected, setSelected] = useState(() => new Set());
@@ -244,7 +246,7 @@ function SearchTerms({period, initialFilter, actions, onApply}) {
 }
 
 function Keywords({period}) {
-  const [state, retry] = useApi(apiUrl('/google-ads/keywords', {start_date: period.start, end_date: period.end, ...narrow(useReportsContext().scope)}));
+  const [state, retry] = useApi(apiUrl('/google-ads/keywords', {start_date: period.start, end_date: period.end, ...useNarrow()}));
   if (state.error) return <ErrorState message={state.error} onRetry={retry}/>;
   if (state.loading && !state.body) return <LoadingState rows={8}/>;
   const money = value => currency(value, state.body.currency);
@@ -274,7 +276,7 @@ function finalVerdict(row, review, minimum) {
 }
 
 function Negatives({period, actions, onApply}) {
-  const query = {start_date: period.start, end_date: period.end, ...narrow(useReportsContext().scope)};
+  const query = {start_date: period.start, end_date: period.end, ...useNarrow()};
   const [state, retry] = useApi(apiUrl('/google-ads/negatives', query));
   const [scope, setScope] = useState('');
   const [selected, setSelected] = useState(() => new Set());
@@ -350,7 +352,7 @@ function Negatives({period, actions, onApply}) {
 
 /** "O Google Ads está bem aproveitado?" — the engine v2 data as an optimized Google Ads report. */
 export function GoogleAds({data}) {
-  const {period, scope} = useReportsContext();
+  const {period} = useReportsContext();
   const initial = new URLSearchParams(location.search);
   const [view, setView] = useState(VIEWS.some(([key]) => key === initial.get('view')) ? initial.get('view') : 'overview');
   const [termFilter, setTermFilter] = useState(initial.get('filter') || '');
@@ -358,7 +360,7 @@ export function GoogleAds({data}) {
   const [editing, setEditing] = useState(null);
   const [applying, setApplying] = useState(null);
   const actions = useGoogleAdsActions(data);
-  const [state, retry] = useApi(apiUrl('/google-ads/summary', {start_date: period.start, end_date: period.end, compare, ...narrow(scope)}));
+  const [state, retry] = useApi(apiUrl('/google-ads/summary', {start_date: period.start, end_date: period.end, compare, ...useNarrow()}));
   const changeCompare = value => {
     setCompare(value);
     const url = new URL(location.href); value === 'previous' ? url.searchParams.delete('compare') : url.searchParams.set('compare', value);

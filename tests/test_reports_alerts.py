@@ -6,6 +6,7 @@ import pytest
 from flask import Blueprint, Flask
 
 from aicentralv2.cadu_connect import reports_alerts as alerts
+from aicentralv2.cadu_connect.reports_campaign_sites import MediaScope
 from aicentralv2.cadu_connect.reports_alert_rules import (
     CONSECUTIVE_FAILURES, RULES, campaign_page_findings, channel_entry_findings, collection_absent_findings, conversion_drop_findings,
     page_down_findings, tech_conversion_findings)
@@ -352,7 +353,7 @@ def test_bulk_applies_to_each_live_alert_and_counts_the_ones_it_skips(client):
 
 def test_listing_validates_filters_before_touching_the_database(client):
     with mock.patch.object(alerts, '_selection', return_value={'client_id': 7, 'role': 'admin', 'user_id': 42}), \
-         mock.patch.object(alerts, '_customer_scope', return_value=None), mock.patch.object(alerts, '_rows') as rows:
+         mock.patch.object(alerts, 'media_scope', return_value=MediaScope()), mock.patch.object(alerts, '_rows') as rows:
         for query in ('channel=tiktok', 'severity=critical', 'status=nope', 'kind=other', 'per_page=7', 'page=abc'):
             assert client.get(f'/connect/api/v2/reports/alerts?{query}').status_code == 400, query
         rows.assert_not_called()
@@ -814,7 +815,7 @@ def test_the_analyze_route_stores_the_text_in_the_history_and_refuses_viewers():
 
 def test_the_extra_filters_are_validated_and_become_parameters():
     http, seen = settings_client(), []
-    with mock.patch.object(alerts, '_selection', return_value={'client_id': 7, 'role': 'admin', 'user_id': 42}), mock.patch.object(alerts, '_customer_scope', return_value=None), \
+    with mock.patch.object(alerts, '_selection', return_value={'client_id': 7, 'role': 'admin', 'user_id': 42}), mock.patch.object(alerts, 'media_scope', return_value=MediaScope()), \
          mock.patch.object(alerts, '_rows', lambda sql, params=(): seen.append((sql, params)) or [{'n': 0}]):
         for bad in ('assigned=other', 'seen=3', 'seen=x'):
             assert http.get(f'/connect/api/v2/reports/alerts?{bad}').status_code == 400, bad
@@ -841,7 +842,7 @@ def test_the_estimated_impact_needs_a_conversion_value_and_counts_only_lost_conv
             if 'jsonb_array_length' in sql:
                 return [{'n': 0}]
             return [{'up_now': 0, 'all_now': 0, 'up_before': 0, 'all_before': 0}]
-        with mock.patch.object(alerts, '_selection', return_value={'client_id': 7, 'role': 'admin', 'user_id': 42}), mock.patch.object(alerts, '_customer_scope', return_value=None), \
+        with mock.patch.object(alerts, '_selection', return_value={'client_id': 7, 'role': 'admin', 'user_id': 42}), mock.patch.object(alerts, 'media_scope', return_value=MediaScope()), \
              mock.patch.object(alerts, '_rows', rows), mock.patch.object(alerts, 'load_settings', return_value={'_client': {'enabled': True, 'notify': True, 'params': {'conversion_value': value}}} if value else {}):
             return http.get('/connect/api/v2/reports/alerts/summary').get_json()
     body = run(100)

@@ -18,6 +18,7 @@ from ..db import get_db
 from .report_sources import prepare_image
 from .reports_import_parser import (ALIASES, FIELD_BY_HEADER, MAX_FILE_BYTES,
                                     normalized_header, normalized_platform, parse_record, read_export)
+from .reports_campaign_sites import site_campaign_ids
 from .reports_v1 import _customer_scope, _rows, _selection, _write_guard
 
 logger = logging.getLogger(__name__)
@@ -754,8 +755,11 @@ def register(bp):
                     abort(400, description=f'{field} inválido.')
                 filters += f' AND {column}=%s'
                 params.append(number)
-        customer = _customer_scope(selected)
-        if customer:
+        customer, site_campaigns = _customer_scope(selected), site_campaign_ids(selected)
+        if site_campaigns is not None:  # the site already says whose campaigns they are
+            filters += ' AND c.id=ANY(%s::bigint[])'
+            params.append(site_campaigns)
+        elif customer:
             filters += ' AND c.customer_id=%s'
             params.append(customer)
         rows = _rows('''SELECT p.metric_date,p.metric_key,p.currency,a.platform,
@@ -814,10 +818,16 @@ def register(bp):
         selected = _selection()
         if not _ready():
             return jsonify(ready=False, imports=[])
-        batches = _rows('''SELECT id,original_name,file_kind,status,platform_hint,row_count,applied_count,
-            created_at FROM cadu_reports_import_files
-            WHERE client_id=%s ORDER BY created_at DESC LIMIT 60''',
-            (selected['client_id'],))
+        # A file belongs to a site through the campaigns of its rows; one with no campaign yet shows everywhere, marked as such.
+        site_campaigns = site_campaign_ids(selected)
+        batches = _rows('''SELECT f.id,f.original_name,f.file_kind,f.status,f.platform_hint,f.row_count,f.applied_count,f.created_at,
+                NOT EXISTS (SELECT 1 FROM cadu_reports_import_rows r WHERE r.import_id=f.id AND r.campaign_id IS NOT NULL) AS without_campaign
+            FROM cadu_reports_import_files f
+            WHERE f.client_id=%s AND (%s::bigint[] IS NULL
+                OR EXISTS (SELECT 1 FROM cadu_reports_import_rows r WHERE r.import_id=f.id AND r.campaign_id=ANY(%s::bigint[]))
+                OR NOT EXISTS (SELECT 1 FROM cadu_reports_import_rows r WHERE r.import_id=f.id AND r.campaign_id IS NOT NULL))
+            ORDER BY f.created_at DESC LIMIT 60''',
+            (selected['client_id'], site_campaigns, site_campaigns))
         custom_ready = _rows("SELECT to_regclass('public.cadu_reports_import_custom_values') IS NOT NULL AS ready")[0]['ready']
         custom_metrics = _rows('''SELECT DISTINCT ON (campaign_id,channel,metric_key,
                 metric_label,unit,currency,metric_date,dimensions)

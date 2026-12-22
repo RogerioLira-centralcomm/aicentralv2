@@ -63,8 +63,9 @@ def summarize(rows):
 
 
 def first_reading(setup, now):
-    """What was read of the site when it was registered: done, reading, failed, or none (registered before the form)."""
-    if not setup:
+    """What was read of the site when it was registered: done, reading, failed, or none (registered before the form;
+    editing such a site creates its record with the reminder already marked, at the same instant)."""
+    if not setup or (not setup['reading'] and setup['reminder_email_at'] == setup['created_at']):
         return {'state': 'none', 'items': None, 'read_at': None}
     reading = setup['reading'] or {}
     state = 'done' if reading.get('items') else 'reading' if now - setup['created_at'] < READING_GRACE else 'failed'

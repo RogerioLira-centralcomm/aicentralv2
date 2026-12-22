@@ -601,7 +601,8 @@ def process_setups():
     # After a long stop of the worker only the news that still holds goes out: "open", never "connected, wait 24 hours".
     active = _rows('''UPDATE cadu_reports_site_setup p SET active_email_at=NOW(),updated_at=NOW() FROM cadu_reports_supertag_sites s
         WHERE s.id=p.site_id AND s.enabled=TRUE AND s.revoked_at IS NULL AND p.first_event_at>%s AND p.active_email_at IS NULL RETURNING p.site_id''', (now - WAIT,))
-    opened = _rows('''UPDATE cadu_reports_site_setup p SET opened_email_at=NOW(),active_email_at=COALESCE(p.active_email_at,NOW()),updated_at=NOW()
+    opened = _rows('''UPDATE cadu_reports_site_setup p SET opened_email_at=NOW(),active_email_at=COALESCE(p.active_email_at,NOW()),updated_at=NOW(),
+            email_failures=CASE WHEN p.active_email_at IS NULL THEN 0 ELSE p.email_failures END
         FROM cadu_reports_supertag_sites s WHERE s.id=p.site_id AND s.enabled=TRUE AND s.revoked_at IS NULL
             AND p.first_event_at<=%s AND p.first_event_at>%s AND p.opened_email_at IS NULL RETURNING p.site_id''', (now - WAIT, now - WAIT - OPENED_LATEST))
     late = _rows('''UPDATE cadu_reports_site_setup p SET reminder_email_at=NOW(),updated_at=NOW() FROM cadu_reports_supertag_sites s

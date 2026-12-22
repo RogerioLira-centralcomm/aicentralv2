@@ -505,6 +505,15 @@ def test_opened_email_is_tried_again_and_does_not_pay_for_earlier_failures(db, c
         assert [setup.process_setups() for _ in range(2)] == [1, 0]
 
 
+def test_opened_email_has_its_three_attempts_when_connected_was_still_failing(db, client):
+    site = post(client, body=FORM).get_json()['site']['id']
+    visit(db, site)
+    with client.app.app_context(), mock.patch.object(connector, 'send_cadu_event', return_value={'success': False}):
+        assert [setup.process_setups() for _ in range(2)] == [1, 1]
+        later(db, 25)
+        assert [setup.process_setups() for _ in range(4)] == [1, 1, 1, 0]
+
+
 def test_worker_back_after_a_long_stop_only_says_the_panel_is_open(db, client):
     recent, ancient = (post(client, body={**FORM, 'allowed_host': host}).get_json()['site']['id'] for host in ('a.com', 'b.com'))
     visit(db, recent, '30 hours')

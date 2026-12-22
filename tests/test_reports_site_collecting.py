@@ -50,11 +50,12 @@ ITEMS = {'sitemap': {'status': 'absent'}, 'llms': {'status': 'unverified'}}
 
 
 @pytest.mark.parametrize('setup,state', [
-    (None, 'none'), ({'reading': {'items': ITEMS}, 'read_at': NOW, 'created_at': NOW}, 'done'),
+    (None, 'none'), ({'reading': None, 'read_at': None, 'created_at': NOW - timedelta(days=1), 'reminder_email_at': NOW - timedelta(days=1)}, 'none'),
+    ({'reading': {'items': ITEMS}, 'read_at': NOW, 'created_at': NOW}, 'done'),
     ({'reading': None, 'read_at': None, 'created_at': NOW - timedelta(seconds=30)}, 'reading'),
     ({'reading': None, 'read_at': None, 'created_at': NOW - timedelta(minutes=5)}, 'failed')])
 def test_reading_says_what_really_happened(setup, state):
-    found = collecting.first_reading(setup, NOW)
+    found = collecting.first_reading(setup and {'reminder_email_at': None, **setup}, NOW)
     assert found['state'] == state and found['items'] == (ITEMS if state == 'done' else None)
 
 

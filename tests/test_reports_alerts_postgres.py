@@ -25,7 +25,7 @@ CREATE TABLE cadu_reports_supertag_sites(id UUID PRIMARY KEY, client_id BIGINT, 
     enabled BOOL DEFAULT TRUE, revoked_at TIMESTAMPTZ);
 CREATE TABLE tbl_contato_cliente(id_contato_cliente BIGINT PRIMARY KEY, nome_completo TEXT, email TEXT, status BOOL);
 CREATE TABLE cadu_reports_supertag_events(site_id UUID, occurred_at TIMESTAMPTZ, expires_at TIMESTAMPTZ, session_id TEXT, event_kind TEXT);
-CREATE TABLE cadu_reports_site_tags(id UUID PRIMARY KEY, allowed_host TEXT);
+CREATE TABLE cadu_reports_site_tags(id UUID PRIMARY KEY, allowed_host TEXT, revoked_at TIMESTAMPTZ);
 CREATE TABLE cadu_reports_flow_registry(id UUID PRIMARY KEY, client_id BIGINT, customer_id BIGINT, tag_id UUID, name TEXT, status TEXT, monitor_enabled BOOL,
     monitor_status TEXT, monitor_checked_at TIMESTAMPTZ, monitor_interval_minutes INT, monitor_down_since TIMESTAMPTZ, site_id UUID);
 CREATE TABLE cadu_reports_flow_monitor_checks(id BIGSERIAL PRIMARY KEY, flow_id UUID, client_id BIGINT, status TEXT, checked_at TIMESTAMPTZ, pages JSONB);
@@ -65,7 +65,7 @@ def db():
     cur.execute("INSERT INTO tbl_contato_cliente VALUES (%s,'Apolo Lira','a@x.com',TRUE)", (USER,))
     cur.execute("INSERT INTO cadu_reports_supertag_events VALUES (%s,NOW()-INTERVAL '1 hour',NOW()+INTERVAL '1 day','s0','page_view')", (SITE,))
     tag, flow = str(uuid.uuid4()), str(uuid.uuid4())
-    cur.execute("INSERT INTO cadu_reports_site_tags VALUES (%s,'loja.com')", (tag,))
+    cur.execute("INSERT INTO cadu_reports_site_tags(id,allowed_host) VALUES (%s,'loja.com')", (tag,))
     cur.execute("INSERT INTO cadu_reports_flow_registry VALUES (%s,%s,1,%s,'Fluxo A','published',TRUE,'offline',NOW(),5,NOW())", (flow, CLIENT, tag))
     pages = lambda status, code: json.dumps([{**PAGE, 'status': status, 'http_status': code}])
     cur.execute("INSERT INTO cadu_reports_flow_monitor_checks(flow_id,client_id,status,checked_at,pages) VALUES (%s,%s,'online',NOW(),%s),(%s,%s,'offline',NOW()-INTERVAL '5 minutes',%s)",
@@ -159,6 +159,9 @@ def test_listing_filters_summary_and_monitors_run_on_the_real_schema(api, db):
     board = get('/alerts/pages').get_json()
     assert board['summary'] == {'critical': 0, 'attention': 1, 'stale': 0, 'stable': 0, 'total': 1} and board['pages'][0]['reason'] == 'unstable'
     assert get('/alerts/pages?customer_id=2').get_json()['pages'] == []
+    db('UPDATE cadu_reports_site_tags SET revoked_at=NOW()')
+    assert get('/alerts/pages').get_json()['pages'] == []                    # its monitor stopped: nothing left to keep up to date
+    db('UPDATE cadu_reports_site_tags SET revoked_at=NULL')
     csv_body = get('/alerts/export').data.decode()
     assert csv_body.startswith('﻿Alerta,') and 'google_ads' in csv_body
     ids = [a['id'] for a in body['alerts']]

@@ -55,6 +55,7 @@ async function main() {
   const origin = `http://127.0.0.1:${server.address().port}`;
   const browser = await chromium.launch({headless: true, ...(process.env.CHROME_PATH ? {executablePath: process.env.CHROME_PATH} : {})});
   const errors = [], calls = [];
+  let hold = false;
   const open = async (changes = {}, viewport = {width: 1440, height: 1000}) => {
     const page = await browser.newPage({viewport});
     page.setDefaultTimeout(10000);
@@ -65,7 +66,8 @@ async function main() {
       const name = new URL(route.request().url()).pathname.replace('/connect/api/v2/reports', '');
       calls.push(`${route.request().method()} ${name}`);
       if (name === '/bootstrap') return route.fulfill({json: {ready: true, client: {client_id: 1, client_name: 'Cliente', role: 'admin'}, csrf: 'x',
-        clients: [{id: 1, name: 'Cliente'}], accounts: [], campaigns: [], reports: [], link_tests: [], workspace_projects: [], features: {}}});
+        clients: [{id: 1, name: 'Cliente'}], customers: changes.customers || [], accounts: [], campaigns: [], reports: [], link_tests: [], workspace_projects: [], features: {}}});
+      if (hold && new URL(route.request().url()).searchParams.get('customer_id') === '2') return undefined;   // never answers
       if (answers[name] === 'fail') return route.fulfill({status: 500, json: {error: 'falhou'}});
       return route.fulfill({json: answers[name] || {}});
     });
@@ -107,7 +109,7 @@ async function main() {
   assert.equal(await page.locator('.ov-pages__problems').count(), 0);
   assert.equal(await page.locator('.ov-kpis__row .ov-kpi').count(), 5, 'com mídia, a faixa de campanhas vem abaixo');
   await shot(page, 'overview-media');
-  has(await page.locator('.ov-kpis__grid').innerText(), 'Gerar previsão', 'Nenhum alerta de queda aberto');
+  has(await page.locator('.ov-kpis__grid').innerText(), 'Gerar previsão', 'Nenhuma perda medida nos alertas abertos');
   has(await page.locator('.ov-datahealth').innerText(), '1 fonte atrasada');
   await page.close();
 
@@ -120,10 +122,25 @@ async function main() {
   has(await page.locator('.ov-kpis__grid').innerText(), 'Não foi possível ler os alertas', 'Previsão indisponível');
   await page.close();
 
+  page = await open({'/alerts/pages': board([pageRow('pdf', 'critical', {reason: 'offline', http_status: 200})])});
+  has(await page.locator('.ov-pages').innerText(), 'responde, mas não com uma página');
+  await page.close();
+
   page = await open({'/alerts/pages': board([]), '/supertag/sites': {sites: [siteRow(SITE, 'exemplo.com.br'), siteRow(OTHER, 'outro.com.br')]},
     '/pages/domains': {domains: [domainRow(SITE, 'exemplo.com.br'), domainRow(OTHER, 'outro.com.br')]}});
   has(await page.locator('.ov-pages').innerText(), 'Nenhuma página monitorada ainda');
   has(await page.locator('.ov-kpis__grid').innerText(), 'Escolher site');
+  await page.close();
+
+  // Switching client: nothing of the previous one stays on screen while the new one loads.
+  page = await open({customers: [{id: 1, name: 'Um'}, {id: 2, name: 'Dois'}]});
+  await page.evaluate(() => {history.pushState({}, '', '/connect/app?customer=1'); dispatchEvent(new PopStateEvent('popstate'));});
+  await page.getByText('/matricula').first().waitFor();
+  hold = true;
+  await page.evaluate(() => {history.pushState({}, '', '/connect/app?customer=2'); dispatchEvent(new PopStateEvent('popstate'));});
+  await page.getByText('/matricula').first().waitFor({state: 'detached'});
+  assert.equal(await page.locator('.ov-datahealth').count(), 0, 'o selo espera as fontes do novo cliente');
+  hold = false;
   await page.close();
 
   for (const width of [390, 820]) {

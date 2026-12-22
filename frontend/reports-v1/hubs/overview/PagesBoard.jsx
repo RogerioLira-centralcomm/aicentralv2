@@ -12,7 +12,8 @@ const seconds = ms => `${(ms / 1000).toLocaleString('pt-BR', {maximumFractionDig
 const percent = value => `${value.toLocaleString('pt-BR', {maximumFractionDigits: 1})}%`;
 
 export const pageReason = page => ({
-  offline: page.http_status ? `fora do ar (erro ${page.http_status})` : 'fora do ar',
+  // The monitor also marks as offline an address that answers without an HTML page: that is not an error code.
+  offline: page.http_status >= 400 ? `fora do ar (erro ${page.http_status})` : page.http_status >= 200 && page.http_status < 300 ? 'responde, mas não com uma página' : 'fora do ar',
   degraded: 'resposta com problema',
   unstable: `instável: ${percent(page.uptime ?? 0)} no ar nas últimas leituras`,
   slow: `lenta: ${seconds(page.average_ms ?? 0)} em média`,

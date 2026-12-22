@@ -174,15 +174,16 @@ function atRiskCard(state) {
   if (lost == null) return {...card, value: '—', detail: state.loading ? 'Lendo alertas…' : 'Sem leitura dos alertas'};
   const rounded = Math.round(lost);
   return rounded > 0 ? {...card, value: number(rounded), tone: 'bad', detail: 'a menos, nos alertas de queda abertos'}
-    : {...card, value: '0', detail: 'Nenhum alerta de queda aberto'};
+    : {...card, value: '0', detail: 'Nenhuma perda medida nos alertas abertos'};
 }
 
 /** The last analysis made in Previsão. It is only read here: a new one costs credits and starts there, by choice. */
 function forecastCard(state, site, several) {
   const card = {label: 'Previsão em 30 dias', href: reportUrl('journey/forecast', {scope_site: site?.id})};
   if (!site) return {...card, value: 'Escolher site', text: true, detail: 'A previsão é feita por site'};
-  if (state.error || state.body?.ready === false) return {...card, value: '—', detail: 'Previsão indisponível agora'};
-  if (!state.body) return {...card, value: '—', detail: state.loading ? 'Lendo previsão…' : 'Sem leitura da previsão'};
+  if (state.error || (!state.loading && state.body?.ready === false)) return {...card, value: '—', detail: 'Previsão indisponível agora'};
+  // While another site loads, useApi still holds the previous one's answer: it must not show under the new name.
+  if (state.loading || !state.body) return {...card, value: '—', detail: 'Lendo previsão…'};
   const month = state.body.latest?.result?.forecast?.horizons?.['30']?.conversions;
   if (month) return {...card, value: number(Math.round(month.total)),
     detail: `${number(Math.round(month.range80[0]))} a ${number(Math.round(month.range80[1]))} conversões · dados até ${dayLabel(state.body.latest.data_day)}${several ? ` · ${site.allowed_host}` : ''}`};

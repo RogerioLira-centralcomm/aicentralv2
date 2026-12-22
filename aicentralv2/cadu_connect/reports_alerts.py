@@ -590,7 +590,7 @@ _MONITOR_COUNT_SQL = '''
                 AND (%(customer)s::bigint IS NULL OR customer_id=%(customer)s) AND (%(site)s::uuid IS NULL OR id=%(site)s::uuid)) AS n'''
 # One row per (flow, check): the last PULSE checks of every monitored flow, newest first.
 _MONITOR_CHECKS_SQL = f'''
-    SELECT f.id::text AS flow_id,f.name,t.allowed_host,f.monitor_interval_minutes,c.checked_at,c.pages
+    SELECT f.id::text AS flow_id,f.name,t.allowed_host,f.monitor_interval_minutes,t.revoked_at IS NOT NULL AS tag_revoked,c.checked_at,c.pages
     FROM cadu_reports_flow_registry f JOIN cadu_reports_site_tags t ON t.id=f.tag_id
     CROSS JOIN LATERAL (SELECT checked_at,pages FROM cadu_reports_flow_monitor_checks WHERE flow_id=f.id ORDER BY checked_at DESC LIMIT {PULSE}) c
     WHERE f.client_id=%s AND f.status='published' AND f.monitor_enabled=TRUE AND (%s::bigint IS NULL OR f.customer_id=%s)
@@ -727,6 +727,8 @@ def register(bp):
         scope = _scope_params(selected)
         flows = {}
         for row in _rows(_MONITOR_CHECKS_SQL, (selected['client_id'], scope['customer'], scope['customer'], scope['site'], scope['site'])):
+            if row['tag_revoked']:      # the monitor no longer reads these flows: their old checks would stay as stale forever
+                continue
             flow = flows.setdefault(row['flow_id'], ({'id': row['flow_id'], 'name': row['name'], 'allowed_host': row['allowed_host'],
                                                       'interval': row['monitor_interval_minutes']}, []))
             flow[1].append({'checked_at': row['checked_at'], 'pages': row['pages']})

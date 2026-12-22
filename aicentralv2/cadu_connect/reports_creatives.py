@@ -202,19 +202,19 @@ def register(bp):
         selected = _selection()
         if not _exists('cx_studio_sessions'):
             return jsonify(sessions=[])
+        media = media_scope(selected)
+        mine = None
+        if media.site or media.customer:
+            mine = [str(value) for value in (media.campaigns if media.site else [row['id'] for row in _rows(
+                'SELECT id FROM cadu_reports_campaigns WHERE client_id=%s AND customer_id=%s', (selected['client_id'], media.customer))])]
         rows = _rows('''SELECT s.id::text AS id,s.client_id AS creative_client_id,s.title,s.status,s.created_at,s.updated_at,
                 s.metadata->>'reports_campaign_id' AS campaign_id,s.metadata->>'reports_campaign_name' AS campaign_name,
                 s.metadata->>'workspace_project_ref' AS project_ref,s.metadata->>'format_key' AS format_key,
                 (SELECT a.asset_url FROM cx_studio_assets a WHERE a.id=s.active_asset_id AND a.deleted_at IS NULL) AS image_url
             FROM cx_studio_sessions s
             WHERE s.metadata->>'origin'='cadu_reports' AND s.metadata->>'reports_client_id'=%s
-            ORDER BY s.created_at DESC LIMIT 60''', (str(selected['client_id']),))
-        media = media_scope(selected)
-        if media.site or media.customer:
-            mine = media.campaigns if media.site else [row['id'] for row in _rows(
-                'SELECT id FROM cadu_reports_campaigns WHERE client_id=%s AND customer_id=%s', (selected['client_id'], media.customer))]
-            allowed = {str(value) for value in mine}
-            rows = [row for row in rows if row['campaign_id'] in allowed]
+                AND (%s::text[] IS NULL OR s.metadata->>'reports_campaign_id'=ANY(%s::text[]))
+            ORDER BY s.created_at DESC LIMIT 60''', (str(selected['client_id']), mine, mine))
         from ..product_domains import product_url
         for row in rows:
             query = {'studio_session_id': row['id'], 'creative_client_id': row['creative_client_id']}

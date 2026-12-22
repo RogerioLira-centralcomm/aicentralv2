@@ -522,9 +522,12 @@ _LIST_COLUMNS = '''a.id,a.rule,a.channel,a.kind,a.severity,a.status,a.resolution
     a.site_id,s.label AS site_label,s.allowed_host,a.metrics,a.series,a.impacted_urls,a.causes,a.recommendations'''
 # Which alerts a site (or only its advertiser) sees. Alerts of a site follow the site. Google Ads alerts have none: they follow
 # the media account in their key ("rule:account:…"), and the campaign too when the rule is about one campaign.
-_CAMPAIGN_RULES = ('gads_campaign_without_conversion', 'gads_budget_limited')
+# gads_device_cpa compares devices across all accounts (its key is the device), so it shows for everyone.
+_CAMPAIGN_RULES = tuple(f'gads_{rule}' for rule in (
+    'campaign_without_conversion', 'budget_limited', 'flight_ended', 'cap_reached', 'pacing_over', 'pacing_under',
+    'cpa_above_target', 'target_mismatch', 'roas_below_target', 'conversion_goal_risk'))
 _ALERT_SCOPE = '''((a.site_id IS NOT NULL AND (%(site)s::uuid IS NULL OR a.site_id=%(site)s::uuid) AND (%(customer)s::bigint IS NULL OR s.customer_id=%(customer)s))
-        OR (a.site_id IS NULL AND (a.channel<>'google_ads' OR ((%(accounts)s::text[] IS NULL OR split_part(a.subject_key,':',2)=ANY(%(accounts)s::text[]))
+        OR (a.site_id IS NULL AND (a.channel<>'google_ads' OR a.rule='gads_device_cpa' OR ((%(accounts)s::text[] IS NULL OR split_part(a.subject_key,':',2)=ANY(%(accounts)s::text[]))
             AND (%(keys)s::text[] IS NULL OR NOT a.rule=ANY(%(campaign_rules)s)
                 OR split_part(a.subject_key,':',2)||':'||split_part(a.subject_key,':',3)=ANY(%(keys)s::text[]))))))'''
 # The list builds its WHERE with positional parameters: the same clause, and the order its values go in.

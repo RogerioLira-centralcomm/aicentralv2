@@ -26,7 +26,8 @@ export function narrowData(data, {customer, site}) {
     campaigns: site ? campaigns.filter(item => inSite(item, site)) : campaigns,
     unlinkedCampaigns: site ? campaigns.filter(withoutSite) : [],
     accounts: (data.accounts || []).filter(item => accounts.includes(item) || parents.has(String(item.id))),
-    reports: (data.reports || []).filter(visible),
+    // An independent report has no client at all: it shows everywhere, or whoever created it would not find it.
+    reports: (data.reports || []).filter(item => item.customer_id == null || visible(item)),
   };
 }
 

@@ -6,7 +6,7 @@ const sites = [{id: 'a', customer_id: 1}, {id: 'b', customer_id: 1}, {id: 'c', c
 const data = {
   accounts: [{id: 9, customer_id: null, account_kind: 'manager', site_ids: []}, {id: 10, customer_id: 1, parent_account_id: 9, site_ids: ['a']}, {id: 11, customer_id: 1, site_ids: []}, {id: 20, customer_id: 2, site_ids: ['c']}],
   campaigns: [{id: 1, customer_id: 1, site_ids: ['a']}, {id: 2, customer_id: 1, site_ids: ['b']}, {id: 3, customer_id: 1, site_ids: []}, {id: 4, customer_id: 2, site_ids: []}],
-  reports: [{id: 1, customer_id: 1, site_ids: ['a']}, {id: 2, customer_id: 1, site_ids: ['b']}, {id: 3, customer_id: 1, site_ids: []}, {id: 4, customer_id: 2, site_ids: ['c']}],
+  reports: [{id: 1, customer_id: 1, site_ids: ['a']}, {id: 2, customer_id: 1, site_ids: ['b']}, {id: 3, customer_id: 1, site_ids: []}, {id: 4, customer_id: 2, site_ids: ['c']}, {id: 5, customer_id: null, site_ids: []}],
 };
 const ids = list => list.map(item => item.id);
 
@@ -21,12 +21,12 @@ test('the site cuts campaigns and lists the ones without a site apart', () => {
   assert.deepEqual(ids(cut.campaigns), [1]);
   assert.deepEqual(ids(cut.unlinkedCampaigns), [3]);
   assert.deepEqual(ids(cut.accounts), [9, 10, 11]);
-  assert.deepEqual(ids(cut.reports), [1, 3]);
+  assert.deepEqual(ids(cut.reports), [1, 3, 5]);
 });
 
 test("another client's unlinked campaign never shows", () => {
   const cut = narrowData(data, {customer: '2', site: 'c'});
-  assert.deepEqual([ids(cut.campaigns), ids(cut.unlinkedCampaigns), ids(cut.accounts), ids(cut.reports)], [[], [4], [20], [4]]);
+  assert.deepEqual([ids(cut.campaigns), ids(cut.unlinkedCampaigns), ids(cut.accounts), ids(cut.reports)], [[], [4], [20], [4, 5]]);
 });
 
 test('a client with no site keeps everything of its own; no client keeps everything', () => {

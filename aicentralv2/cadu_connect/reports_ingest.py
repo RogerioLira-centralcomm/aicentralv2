@@ -198,10 +198,10 @@ def register(bp):
         runs = _rows('''SELECT id,source_kind,status,record_count,period_start,period_end,
                 created_at,finished_at,metadata FROM cadu_reports_source_runs
                 WHERE client_id=%s AND source_kind <> 'google_ads_engine_v2_chunk'
-                AND (%s::bigint[] IS NULL OR regexp_replace(COALESCE(metadata->>'account_id',''),'\\D','','g') IN
+                AND (%s::bigint[] IS NULL OR (%s AND COALESCE(metadata->>'account_id','')='') OR regexp_replace(COALESCE(metadata->>'account_id',''),'\\D','','g') IN
                     (SELECT regexp_replace(a.external_id,'\\D','','g') FROM cadu_reports_accounts a WHERE a.id=ANY(%s::bigint[])))
                 ORDER BY created_at DESC LIMIT 20''',
-                (selected['client_id'], media.open_accounts, media.open_accounts))
+                (selected['client_id'], media.open_accounts, shared, media.open_accounts))
         return jsonify(keys=keys, runs=runs)
 
     @bp.post('/api/v2/reports/ingest-keys')

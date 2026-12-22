@@ -5,6 +5,7 @@ import {ReportsConfirmDialog} from '../../ReportsConfirmDialog.jsx';
 import {reportUrl} from '../../reportsCommon.jsx';
 import {friendlyAgo, friendlyDateTime} from '../../friendlyDates.js';
 import {apiUrl} from '../../shell/useApi.js';
+import {useReportsContext} from '../../shell/context.js';
 import {json} from '../../reportsCommon.jsx';
 import {EmptyState, ErrorState, LoadingState, Section} from '../../shell/primitives.jsx';
 import './google-ads-actions.css';
@@ -47,11 +48,14 @@ function readNotify() {
  * change the script applied (toast on screen, browser notification when the person turned it on).
  */
 export function useGoogleAdsActions(data) {
+  const {narrow} = useReportsContext();
   const [state, setState] = useState({loading: true, error: '', body: null});
   const [toasts, setToasts] = useState([]);
   const [notify, setNotify] = useState(readNotify);
   const offset = useRef(0);
   const known = useRef(null);
+  const latest = useRef(narrow);
+  latest.current = narrow;
   const notifyRef = useRef(notify);
   notifyRef.current = notify;
 
@@ -66,7 +70,8 @@ export function useGoogleAdsActions(data) {
 
   const load = useCallback(async () => {
     try {
-      const body = await json(apiUrl('/google-ads/actions'));
+      const body = await json(apiUrl('/google-ads/actions', narrow));
+      if (latest.current !== narrow) return;   // a late answer about the previous site
       offset.current = body.server_time ? Date.parse(body.server_time) - Date.now() : 0;
       const previous = known.current;
       known.current = new Map(body.actions.map(item => [item.id, item.status]));
@@ -83,9 +88,10 @@ export function useGoogleAdsActions(data) {
       }
       setState({loading: false, error: '', body});
     } catch (failure) {
+      if (latest.current !== narrow) return;
       setState(current => ({...current, loading: false, error: failure.message}));
     }
-  }, [announce]);
+  }, [announce, narrow]);
 
   const waiting = (state.body?.actions || []).filter(item => OPEN.includes(item.status)).length;
   useEffect(() => {load();}, [load, data.client.client_id]);

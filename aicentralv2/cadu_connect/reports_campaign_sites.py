@@ -44,14 +44,16 @@ def site_for_host(host, sites):
 
 def resolve(customer_id, sites, hosts=(), manual=()):
     """(site ids, how the link was found) for one campaign. ``sites`` are the live sites of the account."""
-    own = [site for site in sites if customer_id is None or site['customer_id'] == customer_id]
+    if customer_id is None:  # no advertiser, no site: the screens would count it without listing it
+        return [], ''
+    own = [site for site in sites if site['customer_id'] == customer_id]
     chosen = [site['id'] for site in own if site['id'] in manual]
     if chosen:
         return chosen, 'manual'
     if hosts:
         found = sorted({site['id'] for host in hosts if (site := site_for_host(host, own))})
         return found, 'landing' if found else ''
-    if customer_id is not None and len(own) == 1:
+    if len(own) == 1:
         return [own[0]['id']], 'single_site'
     return [], ''
 
@@ -276,7 +278,8 @@ def register(bp):
             abort(400, description='Escolha o site.')
         since, until = _window()
         rows = remembered_rows(_rows, _detected_sql(), {'client': selected['client_id'], 'site': site, 'since': since, 'until': until})
-        known = {campaign_name_key(value) for row in _rows('SELECT name,external_id FROM cadu_reports_campaigns WHERE client_id=%s', (selected['client_id'],))
+        known = {campaign_name_key(value) for row in _rows('''SELECT name,external_id FROM cadu_reports_campaigns
+                WHERE client_id=%s AND customer_id=(SELECT customer_id FROM cadu_reports_supertag_sites WHERE id=%s)''', (selected['client_id'], site))
                  for value in (row['name'], row['external_id']) if value}
         found = merge_detected([row for row in rows if row['origin'] in DETECTED_ORIGINS], known)
         return jsonify(campaigns=found[:DETECTED_LIMIT], total=len(found))
@@ -301,7 +304,7 @@ def register(bp):
             abort(404, description='Campanha não encontrada nesta conta.')
         if wanted:
             allowed = _rows('''SELECT id FROM cadu_reports_supertag_sites WHERE client_id=%s AND revoked_at IS NULL AND id=ANY(%s::uuid[])
-                AND (%s::bigint IS NULL OR customer_id=%s)''', (selected['client_id'], wanted, campaign[0]['customer_id'], campaign[0]['customer_id']))
+                AND customer_id=%s''', (selected['client_id'], wanted, campaign[0]['customer_id']))
             if len(allowed) != len(wanted):
                 abort(400, description='Escolha sites do mesmo cliente da campanha.')
         _rows(f'DELETE FROM {TABLE} WHERE campaign_id=%s AND client_id=%s RETURNING site_id', (campaign_id, selected['client_id']))

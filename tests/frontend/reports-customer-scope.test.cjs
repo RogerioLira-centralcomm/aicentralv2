@@ -104,7 +104,8 @@ for (const item of [...boot.campaigns, ...boot.accounts]) item.site_ids = SITE_O
     await page.goto(`${base}/settings/accounts?customer=11`);
     await page.getByRole('button', {name: `Editar ${loose.name}`}).click();
     const box = page.getByRole('dialog').getByLabel('farma.test', {exact: true});
-    assert.ok(await box.isChecked());
+    // The drawer fills in the saved values right after it opens: wait for them (a wrong value still fails, by timeout).
+    await page.getByRole('dialog').getByRole('checkbox', {name: 'farma.test', exact: true, checked: true}).waitFor({timeout: 5000});
     if (process.env.WIZARD_SHOTS) await page.screenshot({path: path.join(process.env.WIZARD_SHOTS, 'editar.png')});
     await box.uncheck();
     await page.getByRole('dialog').getByRole('button', {name: 'Salvar'}).click();

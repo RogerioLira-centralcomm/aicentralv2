@@ -32,7 +32,7 @@ def test_landing_pages_can_point_to_several_sites():
 def test_only_site_is_used_when_no_landing_page_is_known():
     assert links.resolve(2, SITES) == (['c'], 'single_site')
     assert links.resolve(1, SITES) == ([], '')          # two sites and no evidence: nobody guesses
-    assert links.resolve(None, [OUTRA]) == ([], '')     # no advertiser: the only site proves nothing
+    assert links.resolve(None, [OUTRA], {'outra.com'}) == ([], '')     # no advertiser: the only site proves nothing
 
 
 def test_ads_to_an_unmeasured_domain_leave_the_campaign_without_a_site():

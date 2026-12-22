@@ -253,9 +253,11 @@ def test_the_site_of_the_menu_narrows_site_and_google_ads_alerts(api, db):
         alerts.sync_findings({'id': None, 'client_id': CLIENT}, 'gads_script_stale', [finding('gads_script_stale', f'script_stale:{account}', channel='google_ads', kind='incident') for account in (1, 2)], NOW)
         alerts.sync_findings({'id': None, 'client_id': CLIENT}, 'gads_campaign_without_conversion', [finding('gads_campaign_without_conversion', f'campaign_without_conversion:1:{campaign}',
                              channel='google_ads', kind='incident') for campaign in (77, 78)], NOW)
+        alerts.sync_findings({'id': None, 'client_id': CLIENT}, 'gads_cap_reached', [finding('gads_cap_reached', 'cap_reached:1:78:total', channel='google_ads', kind='incident')], NOW)
+        alerts.sync_findings({'id': None, 'client_id': CLIENT}, 'gads_device_cpa', [finding('gads_device_cpa', 'device_cpa:MOBILE', channel='google_ads', kind='incident')], NOW)
     get = lambda url: api.get('/connect/api/v2/reports' + url).get_json()
     titles = {a['title'] for a in get(f'/alerts?site_id={SITE}')['alerts']}
-    assert titles == {'T /a', 'T script_stale:1', 'T campaign_without_conversion:1:77'}     # not account 2, not the campaign of another site
-    assert get(f'/alerts/summary?site_id={SITE}')['tabs']['incidents'] == 3
-    assert get(f'/alerts?site_id={other}')['total'] == 0 and get('/alerts')['total'] == 5
+    assert titles == {'T /a', 'T script_stale:1', 'T campaign_without_conversion:1:77', 'T device_cpa:MOBILE'}     # not account 2, not the campaign of another site
+    assert get(f'/alerts/summary?site_id={SITE}')['tabs']['incidents'] == 4
+    assert get(f'/alerts?site_id={other}')['total'] == 1 and get('/alerts')['total'] == 7
     assert len(get(f'/alerts/monitors?site_id={SITE}')['monitors']) == 1 and get(f'/alerts/monitors?site_id={other}')['monitors'] == []

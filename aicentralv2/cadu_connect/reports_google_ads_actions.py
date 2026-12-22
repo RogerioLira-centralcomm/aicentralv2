@@ -237,7 +237,7 @@ _LIST_SQL = '''SELECT a.id,a.account_id,a.account_external_id,acc.name AS accoun
         a.expires_at,a.created_at,
         EXISTS (SELECT 1 FROM cadu_reports_gads_actions u WHERE u.undo_of=a.id AND u.status NOT IN ('cancelled','expired','failed')) AS undone
     FROM cadu_reports_gads_actions a JOIN cadu_reports_accounts acc ON acc.id=a.account_id
-    WHERE a.client_id=%s ORDER BY a.created_at DESC LIMIT 300'''
+    WHERE a.client_id=%s AND (%s::bigint[] IS NULL OR a.account_id=ANY(%s::bigint[])) ORDER BY a.created_at DESC LIMIT 300'''
 
 _ACCOUNTS_SQL = '''SELECT acc.id,acc.name,acc.external_id,
         ag.last_poll_at,ag.previous_poll_at,ag.engine_version,ag.allow_writes,ag.preview,ag.limits AS agent_limits,
@@ -400,7 +400,7 @@ def register(bp):
                              'engine_version': row['engine_version'], 'outdated': bool(row['engine_version']) and _version(row['engine_version']) < _version(ENGINE_VERSION),
                              'allow_writes': row['allow_writes'] if row['last_poll_at'] else None, 'preview': row['preview'],
                              'limits': _limits_for(selected['client_id'], re.sub(r'\D', '', row['external_id'] or ''))})
-        return jsonify(ready=True, actions=[_public(row) for row in _rows(_LIST_SQL, (selected['client_id'],)) if mine(row['account_id'])], accounts=accounts,
+        return jsonify(ready=True, actions=[_public(row) for row in _rows(_LIST_SQL, (selected['client_id'], media.accounts, media.accounts))], accounts=accounts,
                        schedule_minutes=SCHEDULE_MINUTES, latest_version=ENGINE_VERSION, limits=DEFAULT_LIMITS, server_time=now.isoformat())
 
     @bp.post('/api/v2/reports/google-ads/actions')

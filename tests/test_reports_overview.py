@@ -7,14 +7,18 @@ from flask import Blueprint, Flask
 from aicentralv2.cadu_connect import reports_overview as overview
 
 
-def test_windows_keep_the_same_length_and_rolling_windows_end_yesterday():
+def test_windows_keep_the_same_length_and_weeks_go_from_monday_to_sunday():
     windows = overview.windows_for(date(2026, 9, 1), date(2026, 9, 10), today=date(2026, 10, 3))
     assert windows['period'] == (date(2026, 9, 1), date(2026, 9, 10))
     assert windows['period_previous'] == (date(2026, 8, 22), date(2026, 8, 31))
-    assert windows['last7'] == (date(2026, 9, 26), date(2026, 10, 2))
-    assert windows['previous7'] == (date(2026, 9, 19), date(2026, 9, 25))
-    assert windows['last30'] == (date(2026, 9, 3), date(2026, 10, 2))
-    assert windows['previous30'] == (date(2026, 8, 4), date(2026, 9, 2))
+    assert windows['week1'] == (date(2026, 9, 21), date(2026, 9, 27))   # Saturday 3 Oct: this week is not over
+    assert windows['week2'] == (date(2026, 9, 14), date(2026, 9, 20))
+    assert windows['week6'] == (date(2026, 8, 17), date(2026, 8, 23))
+
+
+@pytest.mark.parametrize('today', [date(2026, 12, 21), date(2026, 12, 22), date(2026, 12, 27)])
+def test_the_last_week_is_the_same_on_every_day_of_the_current_one(today):
+    assert overview.windows_for(today, today, today)['week1'] == (date(2026, 12, 14), date(2026, 12, 20))
 
 
 def test_media_windows_sum_days_and_null_cost_without_currency():

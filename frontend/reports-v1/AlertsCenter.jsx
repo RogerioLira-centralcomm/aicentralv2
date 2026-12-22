@@ -1,3 +1,4 @@
+import {PageLoading} from './shell/primitives.jsx';
 import {ReportsActionButton} from './ReportsActionButton.jsx';
 import {CaduTabs} from '../cadu-design-system/components/CaduTabs.jsx';
 import React, {useCallback, useEffect, useRef, useState} from 'react';
@@ -338,7 +339,7 @@ function AlertsList({kind, data, onChanged}) {
         <ReportsActionButton color="primary" size="sm" disabled={busy} onClick={() => act([...selected], 'resolve', {}, true)}>Marcar como resolvido</ReportsActionButton></div>}
       {notice && <p className="alerts-note" role="status">{notice}</p>}
       {state.error && <div className="reports-error" role="alert">{state.error}</div>}
-      {state.loading && !body && <div className="rs-loading reports-loading" role="status"><i className="rs-spinner" aria-hidden="true"/>Carregando alertas…</div>}
+      {state.loading && !body && <PageLoading/>}
       {body && !rows.length && <Empty message={filters.q || filters.channel || filters.severity || filters.status !== 'active'
         ? `Nenhuma ${noun} com estes filtros.` : kind === 'opportunity' ? 'Nenhuma oportunidade no momento.' : 'Nenhuma ocorrência ativa. O monitor confirma cada problema antes de avisar.'}/>}
       {rows.length > 0 && <div className="al-table-wrap al-grid">
@@ -430,7 +431,7 @@ function MonitorsList({client}) {
     && (!search.trim() || `${item.label} ${item.host}${item.path} ${item.flow_name}`.toLowerCase().includes(search.trim().toLowerCase())));
   return <div className="al-monitors">
     {state.error && <div className="reports-error" role="alert">{state.error}</div>}
-    {state.loading && !body && <div className="rs-loading reports-loading" role="status"><i className="rs-spinner" aria-hidden="true"/>Carregando monitores…</div>}
+    {state.loading && !body && <PageLoading/>}
     {body && !body.urls.length && <Empty message="Nenhuma URL monitorada neste cliente."/>}
     {body?.urls.length > 0 && <section className="al-list-wrap" aria-label="UTI das URLs">
       <div className="al-toolbar">

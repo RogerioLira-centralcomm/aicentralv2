@@ -1,5 +1,6 @@
 import React from 'react';
 import {FlowLiveValue} from './FlowLiveValue.jsx';
+import {FIRST_READ, PageLoading} from './shell/primitives.jsx';
 import './flow-monitor-charts.css';
 
 export const COUNT_UP_MS = 3000;
@@ -103,31 +104,8 @@ export {shortDay};
 const LOADING_STEPS = ['Lendo as visitas do período', 'Contando as visitas que converteram', 'Conferindo a disponibilidade das páginas',
   'Somando os números por página e por dia'];
 
-/** While the monitor is read: the shape of the screen, and what is being read right now. */
-export function MonitorSkeleton({host = ''}) {
-  const [step, setStep] = React.useState(0);
-  const [seconds, setSeconds] = React.useState(0);
-  React.useEffect(() => {
-    const started = Date.now();
-    const timer = window.setInterval(() => {
-      const elapsed = (Date.now() - started) / 1000;
-      setSeconds(Math.floor(elapsed));
-      setStep(Math.min(LOADING_STEPS.length - 1, Math.floor(elapsed / 1.6)));
-    }, 250);
-    return () => window.clearInterval(timer);
-  }, []);
-  return <div className="flow-monitor-skeleton" aria-busy="true">
-    <div className="flow-monitor-skeleton__status" role="status">
-      <span className="flow-monitor-skeleton__spinner" aria-hidden="true"/>
-      <div><strong>Montando o monitoramento{host ? ` de ${host}` : ''}</strong>
-        <ol>{LOADING_STEPS.map((label, index) => <li key={label} className={index < step ? 'is-done' : index === step ? 'is-now' : ''}>{label}</li>)}</ol>
-        {seconds >= 8 && <small>O primeiro acesso do dia lê o período inteiro; os próximos abrem na hora.</small>}
-      </div>
-    </div>
-    <div className="flow-monitor-skeleton__kpis">{[0, 1, 2, 3].map(index => <i key={index}/>)}</div>
-    <i className="flow-monitor-skeleton__block"/>
-  </div>;
-}
+/** While the monitor is read: what is being read right now. */
+export const MonitorLoading = () => <PageLoading steps={LOADING_STEPS} hint={FIRST_READ}/>;
 
 /** One line on top: what is monitored, how it is right now and which flow. */
 export function MonitorStatusBar({host, checks = [], busy, onShowAvailability, children}) {

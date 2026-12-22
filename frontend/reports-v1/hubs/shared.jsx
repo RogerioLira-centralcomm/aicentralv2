@@ -39,8 +39,8 @@ export function mediaSummary(metrics, imported) {
 export function useMedia(period, scope = {}) {
   const {narrow} = useReportsContext();
   const query = {...periodQuery(period), account_id: scope.account, campaign_id: scope.campaign, ...narrow};
-  const [metrics, retryMetrics] = useApi(apiUrl('/metrics', query));
-  const [imported, retryImported] = useApi(apiUrl('/import-metrics', query));
+  const [metrics, retryMetrics] = useApi(apiUrl('/metrics', query), {keep: true});
+  const [imported, retryImported] = useApi(apiUrl('/import-metrics', query), {keep: true});
   const loading = metrics.loading || imported.loading;
   const summary = loading ? null : mediaSummary(metrics.body, imported.body);
   // One failed reading only matters when the other has nothing to show: then "no data" may not be true.

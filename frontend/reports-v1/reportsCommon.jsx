@@ -28,6 +28,9 @@ export const decimal = value => new Intl.NumberFormat('pt-BR', {maximumFractionD
 const RETRY_STATUS = new Set([500, 502, 503, 504]);
 const RETRY_WAIT_MS = [400, 1200];
 const wait = ms => new Promise(resolve => setTimeout(resolve, ms));
+// Told after each write that worked: what was read before it may be out of date.
+const writeListeners = new Set();
+export const onWrite = listener => {writeListeners.add(listener);};
 export async function json(url, options = {}) {
   const idempotent = !options.method || String(options.method).toUpperCase() === 'GET';
   for (let attempt = 0; ; attempt += 1) {
@@ -51,6 +54,7 @@ export async function json(url, options = {}) {
       failure.details = body;
       throw failure;
     }
+    if (!idempotent) writeListeners.forEach(listener => listener());
     return body;
   }
 }

@@ -33,7 +33,7 @@ const domains = {previous_available: true, domains: [{site_id: siteId, label: 'S
   metrics: {sessions: 1000, visitors: 900, views: 1200, conversions: 100}, previous: {sessions: 800, visitors: 700, views: 900, conversions: 80}, change: {},
   daily: [{date: day(2), sessions: 600, conversions: 60}, {date: day(1), sessions: 400, conversions: 40}], top_pages: [], devices: [],
   sources: [{platform: 'meta', label: 'Meta Ads', sessions: 600, conversions: 20}, {platform: 'google', label: 'Google Ads', sessions: 300, conversions: 75}]}]};
-const windowKeys = ['period', 'period_previous', 'last7', 'previous7', 'last30', 'previous30'];
+const windowKeys = ['period', 'period_previous', 'week1', 'week2', 'week3', 'week4', 'week5', 'week6'];
 const compare = {currency: null, media_source: null, media: null, previous_daily: {media: [], site: []},
   windows: Object.fromEntries(windowKeys.map(key => [key, {start: day(9), end: day(1)}])),
   site: Object.fromEntries(windowKeys.map(key => [key, {sessions: 1000, visitors: 900, conversions: 100}]))};

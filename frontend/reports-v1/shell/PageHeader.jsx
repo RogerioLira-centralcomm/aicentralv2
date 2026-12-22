@@ -5,6 +5,7 @@ import {ReportsNativeSelect} from '../ReportsNativeSelect.jsx';
 import {ReportsDateRange} from '../ReportsDateRange.jsx';
 import {APP_BASE, navigateOnClick} from './routes.js';
 import {useReportsContext} from './context.js';
+import {BusyMark} from './loading.jsx';
 
 /** Sources, campaigns or sites of the chosen client, plus the period; the client itself is picked in the sidebar. Kept in the header so the analysed context changes without leaving the page. */
 export function ContextSelector({showPeriod, accounts, campaigns, sites, siteRequired = false}) {
@@ -66,7 +67,7 @@ export function PageHeader({title, status, description, crumbs, actions, context
           {href ? <a href={href} onClick={event => navigateOnClick(event, href)}>{label}</a> : <span aria-current="page">{label}</span>}
           {index < crumbs.length - 1 && <ChevronRight size={14} aria-hidden="true"/>}
         </li>)}</ol>}
-        {status ? <div className="rs-header__title"><h1>{title}</h1>{status}</div> : <h1>{title}</h1>}
+        <div className="rs-header__title"><h1>{title}</h1>{status}<BusyMark/></div>
         {description && <p>{description}</p>}
       </div>
       <div className="rs-header__actions">{actions}{context}</div>

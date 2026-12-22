@@ -1,3 +1,4 @@
+import {PageLoading} from './shell/primitives.jsx';
 import React, {useEffect, useState} from 'react';
 import {FlowMonitorWorkspace} from './FlowMonitorWorkspace.jsx';
 import {ReportsClientSelect, ReportsPageHeader} from './PageChrome.jsx';
@@ -48,7 +49,7 @@ export function SharedReports({data}) {
   return <div data-cadu-skin="reports" className="reports-shared-page">
     <ReportsPageHeader clients={data.clients} client={data.client} titleOverride="Compartilhados com você" descriptionOverride={data.client.client_name}/>
     <main className="reports-content" aria-busy={loading}>
-      {loading && <p role="status" className="rs-loading"><i className="rs-spinner" aria-hidden="true"/>Carregando recursos compartilhados…</p>}
+      {loading && <PageLoading/>}
       {error && <div role="alert"><p>{error}</p><Button onClick={() => setAttempt(value => value + 1)}>Tentar novamente</Button></div>}
       {!loading && !error && <>
         {sites.length > 0 && <section aria-label="Sites compartilhados"><h2>Sites</h2>{sites.map(site => <p key={site.id}><strong>{site.label}</strong> · {site.allowed_host} · {site.events_30d} eventos nos últimos 30 dias</p>)}</section>}

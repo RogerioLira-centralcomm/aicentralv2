@@ -8,7 +8,7 @@ import {friendlyDateTime} from '../../friendlyDates.js';
 import {apiUrl, useApi} from '../../shell/useApi.js';
 import {platformName} from '../../shell/media.jsx';
 import {useReportsContext} from '../../shell/context.js';
-import {DataTable, EmptyState, ErrorState, LoadingState, Section} from '../../shell/primitives.jsx';
+import {DataTable, EmptyState, ErrorState, LoadingState, PageLoading, Section} from '../../shell/primitives.jsx';
 import {currency, number} from '../shared.jsx';
 
 const STATUS = {draft: ['Rascunho', 'gray'], active: ['Em criação', 'warning'], ready: ['Pronto', 'success'], finalized: ['Finalizado', 'success'], finalizing: ['Finalizando', 'warning'], failed: ['Falhou', 'error'], cancelled: ['Cancelado', 'gray'], archived: ['Arquivado', 'gray']};
@@ -20,7 +20,7 @@ const dash = value => (value === null || value === undefined ? '—' : number(va
 function AccountsPortfolio({portfolio: [state, retry]}) {
   const {scope, setScope} = useReportsContext();
   if (state.error) return <ErrorState message={state.error} onRetry={retry}/>;
-  if (state.loading && !state.body) return <LoadingState rows={4}/>;
+  if (state.loading && !state.body) return <PageLoading/>;
   const body = state.body;
   if (!body?.ready || !body.accounts.length) return null;
   const money = value => currency(value, body.currency);
@@ -127,7 +127,7 @@ export function MediaCreatives({data}) {
             <ReportsNativeSelect value={campaignId} onChange={event => setCampaignId(event.target.value)}>
               {campaigns.map(item => <option key={item.id} value={item.id}>{item.name} · {platformName(item.platform)}{ACTIVE.includes(item.status) ? '' : ' (pausada)'}</option>)}
             </ReportsNativeSelect></label>
-          {context.error ? <ErrorState message={context.error} onRetry={retryContext}/> : !body ? <LoadingState rows={4}/> : <>
+          {context.error ? <ErrorState message={context.error} onRetry={retryContext}/> : !body ? <LoadingState circle/> : <>
             <div className="rs-field-row">
               <label className="rs-field"><span>Marca</span>
                 <ReportsNativeSelect value={brandRef} onChange={event => setBrandRef(event.target.value)}>
@@ -153,7 +153,7 @@ export function MediaCreatives({data}) {
         </div>
         <aside className="rs-creative__signals" aria-label="O que os dados mostram">
           <h3>O que os dados mostram</h3>
-          {!signals ? <LoadingState rows={3}/> : <dl>
+          {!signals ? <LoadingState circle/> : <dl>
             <div><dt>Página de destino</dt><dd>{signals.landing_page || 'Sem dado de página de destino'}</dd></div>
             <div><dt>Buscas que converteram</dt><dd>{signals.terms.length ? <ul className="rs-chips">{signals.terms.map(term => <li key={term}>{term}</li>)}</ul> : 'Sem termos com conversão no período'}</dd></div>
             {!signals.terms.length && signals.keywords.length > 0 && <div><dt>Palavras-chave com mais cliques</dt><dd><ul className="rs-chips">{signals.keywords.map(term => <li key={term}>{term}</li>)}</ul></dd></div>}

@@ -1,3 +1,4 @@
+import {LoadingState} from './shell/primitives.jsx';
 import React, {useEffect, useState} from 'react';
 import {AlertTriangle, ArrowRight, Copy01, Link01, Mail01, SearchLg, Stars02} from '@untitledui/icons';
 import {Button} from '../cadu-design-system/untitled-kit/button.tsx';
@@ -129,7 +130,7 @@ function LinkTesterHome({data, save, busy}) {
         <input type="search" value={query} onChange={event => setQuery(event.target.value)} placeholder="Buscar domínio ou link" style={{paddingLeft: 34, paddingRight: 10}}
           className="h-9 w-full rounded-lg bg-primary text-sm text-primary shadow-xs ring-1 ring-primary outline-none ring-inset placeholder:text-placeholder focus:ring-2 focus:ring-brand"/></label>}>
       {aiStatus && !aiStatus.configured && <div className="border-b border-secondary px-6 py-3"><Callout>A sugestão por TypeSafe ainda não está configurada nas Integrações do Cadu. IDs exatos de campanha continuam reconhecidos.</Callout></div>}
-      {history.runs === null ? <p className="rs-loading px-6 py-6 text-sm text-tertiary"><i className="rs-spinner" aria-hidden="true"/>Carregando análises…</p>
+      {history.runs === null ? <LoadingState rows={4}/>
         : history.error ? <EmptyNote title="Histórico indisponível">{history.error}</EmptyNote>
         : history.runs.length ? <><ul className="divide-y divide-secondary md:hidden">{history.runs.map(item => <li key={item.id}>
         <a href={detailHref(item.id)} onClick={event => navigateOnClick(event, detailHref(item.id))} className="flex items-start gap-3 px-4 py-3 no-underline">

@@ -7,7 +7,7 @@ import {friendlyAgo, friendlyDateTime} from '../../friendlyDates.js';
 import {apiUrl} from '../../shell/useApi.js';
 import {useReportsContext} from '../../shell/context.js';
 import {json} from '../../reportsCommon.jsx';
-import {EmptyState, ErrorState, LoadingState, Section} from '../../shell/primitives.jsx';
+import {EmptyState, ErrorState, PageLoading, Section} from '../../shell/primitives.jsx';
 import './google-ads-actions.css';
 
 const OPEN = ['approved', 'sent'];
@@ -232,7 +232,7 @@ export function ActionsView({actions}) {
   const {state} = actions;
   const [scope, setScope] = useState('all');
   if (state.error && !state.body) return <ErrorState message={state.error} onRetry={actions.reload}/>;
-  if (state.loading && !state.body) return <LoadingState rows={6}/>;
+  if (state.loading && !state.body) return <PageLoading/>;
   const body = state.body;
   if (!body.ready) return <EmptyState title="Ações ainda não habilitadas" description="Aplique a migração add_reports_google_ads_actions.sql para aprovar mudanças pelo Reports."/>;
   const open = body.actions.filter(item => OPEN.includes(item.status));

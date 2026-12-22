@@ -4,7 +4,7 @@ import {Empty, integer} from './reportsCommon.jsx';
 import {TYPE_COLORS} from './hubs/journey/ConversionPanel.jsx';
 import {SpeedScore} from './hubs/journey/SpeedScore.jsx';
 import {Chart} from './shell/media.jsx';
-import {ErrorState} from './shell/primitives.jsx';
+import {ErrorState, LoadingState} from './shell/primitives.jsx';
 import './page-analytics.css';
 
 const decimal = (value, digits = 1) => Number(value).toLocaleString('pt-BR', {maximumFractionDigits: digits});
@@ -16,7 +16,6 @@ const METRICS = [
 ];
 const GRADES = {good: 'Bom', improve: 'Melhorar', poor: 'Ruim'};
 const DEVICES = {mobile: 'Celular', desktop: 'Computador'};
-const Loading = ({text}) => <div className="rs-loading reports-loading" role="status"><i className="rs-spinner" aria-hidden="true"/>{text}</div>;
 
 /** One metric on its good / to improve / poor scale: each zone is a third of the bar, the mark sits inside its zone. */
 function VitalMeter({metric, data, range}) {
@@ -40,7 +39,7 @@ export function PageVitals({state, retry, main}) {
   const measured = vitals && Object.keys(vitals.devices).length > 0;
   return <article className="reports-panel page-vitals" id="velocidade"><div className="reports-panel-head"><h2>Core Web Vitals</h2><span>Velocidade para visitantes reais</span></div>
     {state.error && <ErrorState message={state.error} onRetry={retry}/>}
-    {state.loading && !vitals && <Loading text="Carregando velocidade…"/>}
+    {state.loading && !vitals && <LoadingState rows={3}/>}
     {vitals && !measured && <p className="page-detail-note">Ainda não há medições de velocidade desta página no período. Elas chegam com as próximas visitas, desde a atualização da Super Tag.</p>}
     {measured && <>
       <ul className="page-vitals-scores">{order.map(device => {
@@ -89,7 +88,7 @@ export function WeeklyTrend({state, retry}) {
   return <article className="reports-panel page-trend" id="evolucao"><div className="reports-panel-head"><h2>{title}</h2>
     <span>{daily ? 'Hoje ainda está em andamento' : `Semanas completas de 7 dias até agora${left ? ` · ${left === 1 ? 'o dia mais antigo fica' : `os ${left} dias mais antigos ficam`} fora` : ''}`}</span></div>
     {state.error && <ErrorState message={state.error} onRetry={retry}/>}
-    {state.loading && !body && <Loading text="Carregando evolução…"/>}
+    {state.loading && !body && <LoadingState rows={6}/>}
     {body && !items.some(item => item.sessions) && <Empty message="Sem sessões nas semanas do período."/>}
     {items.some(item => item.sessions) && <>
       {moved != null && <p className="page-trend-lead">Na última semana: <b>{integer(last.sessions)} sessões</b> ({moved > 0 ? '+' : ''}{decimal(moved)}% frente à anterior), <b>{integer(last.conversions)} {last.conversions === 1 ? 'conversão' : 'conversões'}</b> e taxa de <b>{percent(last.conversion_rate)}</b> (antes, {percent(before.conversion_rate)}).</p>}

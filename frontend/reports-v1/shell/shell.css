@@ -109,12 +109,6 @@
 .rs-search input{min-width:220px}
 
 /* States */
-.rs-skeleton{display:grid;gap:10px;padding:20px 24px;border:1px solid var(--rs-line);border-radius:12px;background:var(--color-bg-primary)}
-.rs-skeleton span{height:14px;border-radius:6px;background:linear-gradient(90deg,var(--color-bg-tertiary) 0%,var(--color-bg-quaternary) 50%,var(--color-bg-tertiary) 100%);background-size:200% 100%;animation:rs-shimmer 1.4s ease-in-out infinite}
-.rs-skeleton span:nth-child(2n){width:72%}
-.rs-section .rs-skeleton{padding:0;border:0}
-@keyframes rs-shimmer{to{background-position:-200% 0}}
-@media (prefers-reduced-motion:reduce){.rs-skeleton span{animation:none}}
 .rs-empty{display:grid;justify-items:start;gap:6px;padding:24px;border:1px dashed var(--color-border-primary);border-radius:12px;background:var(--rs-soft)}
 .rs-empty strong{color:var(--rs-ink);font-size:16px;font-weight:600}
 .rs-empty p{max-width:560px;margin:0 0 6px;color:var(--rs-muted);font-size:14px;line-height:20px}
@@ -428,6 +422,7 @@ div.rs-asset-type{cursor:default}
 /* Client chooser in the sidebar, below the product logo. */
 .rs-sidebar-client{display:grid;grid-template-columns:minmax(0,1fr);gap:6px;min-width:0}
 .rs-sidebar-client>.rs-picker__trigger{min-width:0}
+.rs-picker-wait{display:block;box-sizing:border-box;width:100%;height:40px;border-radius:8px;background:var(--color-bg-secondary);animation:rs-appear .3s ease-out .2s both}
 .rs-picker__trigger.is-block{width:100%;max-width:none;justify-content:flex-start}
 .rs-picker__trigger.is-block .rs-picker__name{flex:1;text-align:left}
 .rs-picker__trigger.is-compact{width:40px;padding:0;justify-content:center;border-color:transparent;background:none}
@@ -452,22 +447,25 @@ div.rs-asset-type{cursor:default}
 .reports-shell>.cadu-solution-sidebar.is-collapsed .cadu-sidebar-account__profile{margin:0;justify-content:center}
 .reports-shell>.cadu-solution-sidebar.is-collapsed .cadu-solution-sidebar__footer-extra{display:grid;justify-items:center;width:48px}
 
-/* Carregando: um círculo girando, igual em todas as telas da Super Tag. */
-.rs-spinner{display:inline-block;flex:none;width:18px;height:18px;border:2.5px solid var(--color-bg-quaternary,#e4e7ec);border-top-color:var(--color-fg-brand-primary,#2e6bff);border-radius:50%;animation:rs-spin .8s linear infinite}
-.rs-spinner.is-large{width:32px;height:32px;border-width:3px}
+/* Carregando: um círculo por tela. Grande e no meio enquanto não há nada para mostrar; ao lado do título quando parte da
+   tela já chegou. Os blocos que faltam só guardam o lugar. Painéis e janelas, que cobrem o título, têm o seu. */
+.rs-spinner{display:inline-block;flex:none;box-sizing:border-box;width:18px;height:18px;border:2.5px solid var(--color-bg-quaternary,#e4e7ec);border-top-color:var(--color-fg-brand-primary,#2e6bff);border-radius:50%;animation:rs-spin .8s linear infinite}
+.rs-spinner.is-large{width:36px;height:36px;border-width:3px}
 .rs-loading{display:flex;align-items:center;gap:10px}
-.rs-loading-block{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:12px;min-height:30vh;padding:20px;color:var(--color-text-tertiary);font-size:14px}
 .reports-loading.rs-loading{flex-direction:column;justify-content:center;gap:12px}
+.rs-page-loading{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:14px;min-height:min(60vh,560px);padding:20px;color:var(--color-text-tertiary);font-size:14px;text-align:center;animation:rs-appear .2s ease-out both}
+.rs-page-loading small{max-width:360px;font-size:13px;animation:rs-appear .3s ease-out both}
+/* The first paint, before the app (app_v1.html): the circle sits where the app will put it, right of the menu. */
+.rs-boot{display:grid;min-height:100dvh;align-content:center}
+@media (min-width:1101px){.rs-boot{padding-left:239px}}
+@media (min-width:761px) and (max-width:1100px){.rs-boot{padding-left:58px}}
+.rs-placeholder{border-radius:10px;background:var(--color-bg-secondary);animation:rs-appear .3s ease-out .2s both}
+.rs-busy{display:inline-flex;align-items:center;width:16px;height:16px}
+.rs-busy .rs-spinner{width:16px;height:16px;border-width:2px;animation:rs-spin .8s linear infinite,rs-appear .2s ease-out .25s both}
+.rs-header__title{display:flex;align-items:center;flex-wrap:wrap;gap:4px 10px;min-width:0}
 @keyframes rs-spin{to{transform:rotate(360deg)}}
-@media (prefers-reduced-motion:reduce){.rs-spinner{animation-duration:2.4s}}
-.rs-steploader{display:flex;flex-direction:column;align-items:center;gap:10px;padding:56px 20px;text-align:center;color:var(--color-text-secondary)}
-.rs-steploader strong{font-size:15px;color:var(--color-text-primary)}
-.rs-steploader ol{display:grid;gap:4px;margin:0;padding:0;list-style:none;font-size:13px}
-.rs-steploader li{opacity:.45;transition:opacity .3s}
-.rs-steploader li::before{content:"○ "}
-.rs-steploader li.is-done{opacity:.8}.rs-steploader li.is-done::before{content:"✓ ";color:#12b76a}
-.rs-steploader li.is-now{opacity:1;font-weight:600}.rs-steploader li.is-now::before{content:"● ";color:var(--color-fg-brand-primary,#2e6bff)}
-.rs-steploader small{max-width:360px;color:var(--color-text-tertiary)}
+@keyframes rs-appear{from{opacity:0}}
+@media (prefers-reduced-motion:reduce){.rs-spinner,.rs-busy .rs-spinner{animation-duration:2.4s,.2s}}
 
 /* The agency name is shown whole, on two lines when it has to. */
 .reports-shell .cadu-solution-sidebar:not(.is-collapsed) .cadu-sidebar-account__text small{overflow:visible;white-space:normal;overflow-wrap:anywhere}

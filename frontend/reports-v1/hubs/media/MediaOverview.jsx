@@ -6,7 +6,7 @@ import {useReportsContext} from '../../shell/context.js';
 import {platformName} from '../../shell/media.jsx';
 import {apiUrl, useApi} from '../../shell/useApi.js';
 import {TrendGrid, daySeries} from '../../shell/TrendGrid.jsx';
-import {AppLink, DataTable, EmptyState, ErrorState, LoadingState, MetricGroup, Section} from '../../shell/primitives.jsx';
+import {AppLink, DataTable, EmptyState, ErrorState, FIRST_READ, MetricGroup, PageLoading, Section} from '../../shell/primitives.jsx';
 import {compact, compactCurrency, currency, number, percent, useMedia} from '../shared.jsx';
 
 const STATUS = {ENABLED: 'Ativa', PAUSED: 'Pausada', REMOVED: 'Removida', active: 'Ativa', paused: 'Pausada', disabled: 'Desativada'};
@@ -16,8 +16,8 @@ export function MediaOverview({data}) {
   const {period, scope, narrow} = useReportsContext();
   const media = useMedia(period, scope);
   // Same comparison the Visão geral uses: the previous window of equal length, daily, for the dashed line.
-  const [compare] = useApi(apiUrl('/overview/compare', {start_date: period.start, end_date: period.end, account_id: scope.account, campaign_id: scope.campaign, ...narrow}));
-  if (media.loading) return <div className="rs-stack"><LoadingState rows={2}/><LoadingState rows={6}/></div>;
+  const [compare] = useApi(apiUrl('/overview/compare', {start_date: period.start, end_date: period.end, account_id: scope.account, campaign_id: scope.campaign, ...narrow}), {keep: true});
+  if (media.loading) return <PageLoading hint={FIRST_READ}/>;
   if (media.error) return <ErrorState message={media.error} onRetry={media.retry}/>;
   const summary = media.summary;
   if (!summary) return <EmptyState title="Nenhum dado de mídia neste período"

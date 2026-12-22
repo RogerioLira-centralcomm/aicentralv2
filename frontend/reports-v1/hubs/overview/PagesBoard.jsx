@@ -43,7 +43,7 @@ export function PagesBoard({state, onRetry, several}) {
   const rest = problems.length - PROBLEMS;
   return <Section className="ov-pages" title="Páginas monitoradas" id="ov-pages" action={link}>
     {state.error ? <ErrorState message="Não foi possível ler as páginas monitoradas agora." onRetry={onRetry}/>
-      : !body ? <LoadingState rows={2}/>
+      : !body ? <LoadingState rows={4}/>
         : !pages.length ? <p className="rs-muted">Nenhuma página monitorada ainda. O monitor acompanha as páginas do fluxo publicado do site.</p>
           : <>
             <p className="ov-pages__total">{allStale ? <><strong>Sem leitura recente</strong><span>de {number(pages.length)} {pages.length === 1 ? 'página' : 'páginas'}</span></>

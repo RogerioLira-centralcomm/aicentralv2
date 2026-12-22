@@ -1,3 +1,4 @@
+import {LoadingState} from './shell/primitives.jsx';
 import React, {useEffect, useMemo, useState} from 'react';
 import {Dialog, DialogTrigger, Popover} from 'react-aria-components';
 import {AlertTriangle, Check, ChevronDown, ChevronRight, Edit01, FolderPlus, Plus, SearchLg, XClose} from '@untitledui/icons';
@@ -207,7 +208,7 @@ function SitesSection({data, current, selected, customers, canEdit, onError}) {
       </div>
       {canEdit && current && <Button size="md" color="primary" iconLeading={Plus} onPress={() => setConnecting(true)}>Site</Button>}
     </header>
-    {sites === null ? <p className="rs-loading px-6 py-5 text-sm text-tertiary"><i className="rs-spinner" aria-hidden="true"/>Carregando sites…</p>
+    {sites === null ? <LoadingState rows={6}/>
       : visible.length ? <ul className="divide-y divide-secondary">{visible.map(site => row(site))}</ul>
         : <p className="px-6 py-5 text-sm text-tertiary">{current ? 'Nenhum site ligado a este cliente ainda.' : selected === NONE ? 'Sites sempre pertencem a um cliente.' : 'Nenhum site ligado a clientes ainda.'}</p>}
     {canEdit && !current && sites !== null && <p className="border-t border-secondary px-6 py-3 text-sm text-tertiary">Para adicionar um site, escolha o cliente na barra lateral.</p>}

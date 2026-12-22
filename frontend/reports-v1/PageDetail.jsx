@@ -8,7 +8,7 @@ import {PageFold} from './PageFold.jsx';
 import {PageHeat, mainDevice} from './PageHeat.jsx';
 import {PageVitals, SegmentTable, WeeklyTrend} from './PageAnalytics.jsx';
 import {TrendLine} from './FlowMonitorCharts.jsx';
-import {ErrorState} from './shell/primitives.jsx';
+import {ErrorState, FIRST_READ, Later, LoadingState, PageLoading} from './shell/primitives.jsx';
 import {apiUrl, useApi} from './shell/useApi.js';
 import {periodDays, useReportsContext} from './shell/context.js';
 import './page-detail.css';
@@ -172,7 +172,7 @@ function Attention({siteId, path, days, trendState}) {
         : <p className="page-suggestion-action"><b>O que verificar:</b> {item.action} <a className="reports-inline-link" href={`#${item.anchor}`}
           onClick={() => { const target = document.querySelector(`#${item.anchor} details`); if (target && item.anchor === 'velocidade') target.open = true; }}>Ver os dados</a></p>}
     </li>)}</ol>}
-    {loading && <div className="rs-loading reports-loading" role="status"><i className="rs-spinner" aria-hidden="true"/>Analisando a página…</div>}
+    {loading && <LoadingState rows={3}/>}
     {!loading && !items.length && !state.error && !alertState.error && !trendState.error && <p className="page-detail-note">Nenhum alerta aberto nesta página e nada passou dos limites no período.</p>}
     {body?.skipped.map(note => <p key={note} className="page-detail-note" role="note">{note}</p>)}
     {body && <details className="page-detail-rules"><summary>Como decidimos as ações</summary>
@@ -223,7 +223,7 @@ function ConversionMap({siteId, path, days, client}) {
   const body = state.body;
   return <article className="reports-panel"><div className="reports-panel-head"><h2>Mapa de conversão</h2><span>Sessões que viram esta página</span></div>
     {state.error && <div className="reports-error" role="alert">{state.error}</div>}
-    {state.loading && <div className="rs-loading reports-loading" role="status"><i className="rs-spinner" aria-hidden="true"/>Carregando mapa de conversão…</div>}
+    {state.loading && <LoadingState rows={7}/>}
     {body && !body.has_data && <Empty message="Nenhuma sessão viu esta página no período."/>}
     {body?.has_data && <>
       {!body.reliable && <p className="page-detail-warning" role="note">Amostra pequena ({number(body.total)} sessões): os caminhos variam muito com poucas visitas.</p>}
@@ -307,13 +307,13 @@ function PagePicker({data}) {
     return () => { active = false; };
   }, [siteId, client]);
   if (error) return <div className="reports-error" role="alert">{error}</div>;
-  if (!sites) return <div className="rs-loading reports-loading" role="status"><i className="rs-spinner" aria-hidden="true"/>Carregando sites…</div>;
+  if (!sites) return <PageLoading/>;
   if (!sites.length) return <Empty message="Instale a Super Tag em um site para ver os detalhes das páginas."/>;
   return <article className="reports-panel">
     <div className="reports-panel-head"><h2>Escolha uma página</h2><span>Últimos 30 dias</span></div>
     <label className="page-detail-picker">Site<ReportsNativeSelect value={siteId} onChange={event => setSiteId(event.target.value)} aria-label="Site">
       <option value="">Selecione…</option>{sites.map(site => <option key={site.id} value={site.id}>{site.label} · {site.allowed_host}</option>)}</ReportsNativeSelect></label>
-    {siteId && (pages == null ? <div className="rs-loading reports-loading" role="status"><i className="rs-spinner" aria-hidden="true"/>Carregando páginas…</div> :
+    {siteId && (pages == null ? <LoadingState rows={6}/> :
       <Table head={['Página', 'Visualizações', 'Conversões']} empty="Nenhuma página recebeu visitas no período."
         rows={pages.map(page => [<a href={reportUrl('pages', {site_id: siteId, path: page.page_path})}>{page.page_path}</a>, number(page.views), number(page.conversions)])}/>)}
   </article>;
@@ -348,7 +348,7 @@ export function PageDetail({data}) {
   // Weeks, sparklines and speed load on their own, so the main numbers never wait for them.
   const [trendState, retryTrend] = useApi(siteId && path ? apiUrl('/pages/trend', {site_id: siteId, path, days}) : null);
   if (!siteId || !path) return <PagesList/>;
-  if (state.loading) return <div className="rs-loading reports-loading" role="status"><i className="rs-spinner" aria-hidden="true"/>Carregando página…</div>;
+  if (state.loading) return <PageLoading hint={FIRST_READ}/>;
   if (state.error) return <div className="reports-error" role="alert">{state.error} <a className="reports-inline-link" href={reportUrl('pages')}>Escolher outra página</a></div>;
   const m = body.metrics;
   const change = body.change || {};
@@ -403,8 +403,8 @@ export function PageDetail({data}) {
         <PageVitals state={trendState} retry={retryTrend} main={main}/>
       </div>
     </>}
-    <ConversionMap siteId={siteId} path={path} days={days} client={client}/>
-    {body.has_data && <HeatmapExplorer/>}
+    <Later rows={9}><ConversionMap siteId={siteId} path={path} days={days} client={client}/></Later>
+    {body.has_data && <Later rows={14} id="interacao"><HeatmapExplorer/></Later>}
     <article className="reports-panel" id="origem-paga"><div className="reports-panel-head"><h2>Origem paga</h2><span>Google Ads × Super Tag</span></div><PaidOrigin paid={body.paid}/></article>
     <article className="reports-panel" id="saude"><div className="reports-panel-head"><h2>Saúde da página</h2><span>Monitor HTTP</span></div><Health health={body.health}/></article>
     <details className="reports-panel page-detail-dictionary"><summary>Como lemos esses números</summary>

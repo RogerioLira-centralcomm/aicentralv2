@@ -237,6 +237,8 @@ async function main() {
   captureState = {...captureState, status: 'failed', message: 'O site não respondeu.'};
   await page.reload();
   await page.getByText('O site não respondeu. Mostrando a captura anterior.').first().waitFor();
+  // The heatmap is read only when the person is about to reach it.
+  await page.locator('#interacao').scrollIntoViewIfNeeded();
   await page.locator('.heat-explorer-stage img').waitFor();
 
   // Silenced speed does not come back as an action, and the all-clear needs the speed answer.
@@ -249,7 +251,7 @@ async function main() {
   quiet = {alerts: [], trendFails: true};
   await page.reload();
   await page.locator('#velocidade [role="alert"]').waitFor();
-  await page.locator('#acoes .rs-loading').waitFor({state: 'detached'});
+  await page.locator('#acoes .rs-placeholder').waitFor({state: 'detached'});
   assert.equal(await allClear.count(), 0, 'sem a velocidade não diz que está tudo bem');
   quiet = null;
 

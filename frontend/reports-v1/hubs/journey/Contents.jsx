@@ -3,7 +3,7 @@ import {reportUrl} from '../../reportsCommon.jsx';
 import {useReportsContext} from '../../shell/context.js';
 import {apiUrl, useApi} from '../../shell/useApi.js';
 import {customerParam} from '../../shell/customerScope.js';
-import {AppLink, DataTable, EmptyState, ErrorState, LoadingState, MetricGroup, Section} from '../../shell/primitives.jsx';
+import {AppLink, DataTable, EmptyState, ErrorState, FIRST_READ, MetricGroup, PageLoading, Section} from '../../shell/primitives.jsx';
 import {number, percent} from '../shared.jsx';
 
 export const sectionName = path => path === '/' ? 'Página inicial' : path.slice(1).replace(/[-_]+/g, ' ').replace(/^./, letter => letter.toUpperCase());
@@ -14,9 +14,9 @@ export const sectionName = path => path === '/' ? 'Página inicial' : path.slice
  */
 export function Contents() {
   const {period, scope} = useReportsContext();
-  const [state, retry] = useApi(apiUrl('/journey/content', {start_date: period.start, end_date: period.end, site_id: scope.site || undefined, customer_id: customerParam()}));
+  const [state, retry] = useApi(apiUrl('/journey/content', {start_date: period.start, end_date: period.end, site_id: scope.site || undefined, customer_id: customerParam()}), {keep: true});
   if (state.error) return <ErrorState message={state.error} onRetry={retry}/>;
-  if (state.loading && !state.body) return <div className="rs-stack"><LoadingState rows={2}/><LoadingState rows={6}/></div>;
+  if (state.loading && !state.body) return <PageLoading hint={FIRST_READ}/>;
   const sections = state.body.sections;
   if (!sections.length) return <EmptyState title="Sem conteúdos visitados no período" description="Os conteúdos aparecem quando a Super Tag registra visitas. Cada seção do site (por exemplo /blog ou /produtos) vira um conteúdo."/>;
   const sessions = sections.reduce((sum, item) => sum + Number(item.sessions), 0);

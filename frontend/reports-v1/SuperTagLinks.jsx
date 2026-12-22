@@ -1,3 +1,4 @@
+import {LoadingState} from './shell/primitives.jsx';
 import React, {useEffect, useState} from 'react';
 import {Copy01, Plus} from '@untitledui/icons';
 import {Button} from '../cadu-design-system/untitled-kit/button.tsx';
@@ -57,7 +58,7 @@ export function SuperTagLinks({data, site}) {
     } catch (failure) {setError(failure.message);} finally {setBusy('');}
   };
 
-  if (!state) return <>{error ? <Alert>{error}</Alert> : <p role="status" className="rs-loading text-sm text-tertiary"><i className="rs-spinner" aria-hidden="true"/>Carregando links…</p>}</>;
+  if (!state) return <>{error ? <Alert>{error}</Alert> : <LoadingState rows={4}/>}</>;
   if (!state.ready) return <Card><EmptyNote title="Links de envio chegam na próxima atualização">A tabela dos links é criada no próximo deploy do Reports. Depois disso, cada link criado aqui passa a ser medido.</EmptyNote></Card>;
 
   const active = state.links.filter(link => !link.archived);

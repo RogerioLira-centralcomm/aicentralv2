@@ -5,7 +5,7 @@ import {speedSummary} from './hubs/journey/SpeedScore.jsx';
 import {SharePublicLink} from './hubs/journey/SharePublicLink.jsx';
 import {customerParam} from './shell/customerScope.js';
 import {reportUrl} from './reportsCommon.jsx';
-import {StepLoader} from './shell/primitives.jsx';
+import {FIRST_READ, PageLoading} from './shell/primitives.jsx';
 import {ReportsActionButton} from './ReportsActionButton.jsx';
 import {ReportsNativeSelect} from './ReportsNativeSelect.jsx';
 import './flow-base.css';
@@ -234,8 +234,7 @@ export function FlowBase({site, base, loading, error, days, onDays, onReload, on
         <span className="flow-base__legend-speed">Página: <span><b className="flow-base-speed is-good"/>rápida</span><span><b className="flow-base-speed is-improve"/>pode melhorar</span><span><b className="flow-base-speed is-poor">Lenta</b></span><span><b className="flow-base-speed is-none"/>sem nota</span></span></div>
     </div>}
     {error && <p className="reports-error" role="alert">{error}</p>}
-    {loading && !base ? <StepLoader title="Montando o mapa do site" steps={BASE_STEPS}
-        hint="O primeiro acesso do dia lê o período inteiro; os próximos abrem na hora."/>
+    {loading && !base ? <PageLoading steps={BASE_STEPS} hint={FIRST_READ}/>
       : base && !totals.sessions ? <p className="flow-base__status">A Super Tag ainda não recebeu visitas neste período.</p>
       : base && <Map base={base} site={screens} shots={shots}/>}
     {base && <footer className="flow-base__foot">Sem robôs nem acessos internos ({n(base.robots)} no período). Nenhuma pessoa é identificada.</footer>}

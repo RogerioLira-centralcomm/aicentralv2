@@ -7,7 +7,7 @@ import {dayLabel, friendlyAgo, formatRange, toIsoDay} from '../../friendlyDates.
 import {useReportsContext} from '../../shell/context.js';
 import {apiUrl, useApi} from '../../shell/useApi.js';
 import {Chart} from '../../shell/media.jsx';
-import {DataTable, EmptyState, ErrorState, LoadingState, MetricGroup, Section} from '../../shell/primitives.jsx';
+import {DataTable, EmptyState, ErrorState, FIRST_READ, MetricGroup, PageLoading, Section} from '../../shell/primitives.jsx';
 import {MediaPerformance} from './MediaPerformance.jsx';
 import {GoalDrawer, GoalsSection, OBJECTIVES, PacingBar} from './GoogleAdsGoals.jsx';
 import {currency, number, percent} from '../shared.jsx';
@@ -184,7 +184,7 @@ function Campaigns({body, money, onEditGoal, compare, onCompare}) {
 }
 
 function SearchTerms({period, initialFilter, actions, onApply}) {
-  const [state, retry] = useApi(apiUrl('/google-ads/search-terms', {start_date: period.start, end_date: period.end, ...useNarrow()}));
+  const [state, retry] = useApi(apiUrl('/google-ads/search-terms', {start_date: period.start, end_date: period.end, ...useNarrow()}), {keep: true});
   const [filter, setFilter] = useState(initialFilter || 'all');
   const [match, setMatch] = useState('EXACT');
   const [selected, setSelected] = useState(() => new Set());
@@ -200,7 +200,7 @@ function SearchTerms({period, initialFilter, actions, onApply}) {
   const exportRows = (chosen.length ? chosen : visible).filter(row => row.action === mode);
   const exportable = visible.some(pickable);
   if (state.error) return <ErrorState message={state.error} onRetry={retry}/>;
-  if (state.loading && !state.body) return <LoadingState rows={8}/>;
+  if (state.loading && !state.body) return <PageLoading hint={FIRST_READ}/>;
   if (!terms.length) return <EmptyState title="Sem termos de pesquisa no período" description="Os termos chegam pelo script do Google Ads. Confira a coleta no Resumo."/>;
   const toggle = row => setSelected(current => {const next = new Set(current); next.has(keyOf(row)) ? next.delete(keyOf(row)) : next.add(keyOf(row)); return next;});
   const pickableRows = visible.filter(pickable);
@@ -246,9 +246,9 @@ function SearchTerms({period, initialFilter, actions, onApply}) {
 }
 
 function Keywords({period}) {
-  const [state, retry] = useApi(apiUrl('/google-ads/keywords', {start_date: period.start, end_date: period.end, ...useNarrow()}));
+  const [state, retry] = useApi(apiUrl('/google-ads/keywords', {start_date: period.start, end_date: period.end, ...useNarrow()}), {keep: true});
   if (state.error) return <ErrorState message={state.error} onRetry={retry}/>;
-  if (state.loading && !state.body) return <LoadingState rows={8}/>;
+  if (state.loading && !state.body) return <PageLoading hint={FIRST_READ}/>;
   const money = value => currency(value, state.body.currency);
   return <Section title="Palavras-chave" description="Índice de Qualidade do último envio e resultado do período">
     <DataTable label="Palavras-chave" rows={state.body.keywords} rowKey={row => `${row.account_id}:${row.ad_group_external_id}:${row.criterion_external_id}`} initialSort={{key: 'cost', dir: 'desc'}}
@@ -283,7 +283,7 @@ function Negatives({period, actions, onApply}) {
   const [reviews, setReviews] = useState(null);
   const [review, setReview] = useState({busy: false, error: ''});
   if (state.error) return <ErrorState message={state.error} onRetry={retry}/>;
-  if (state.loading && !state.body) return <LoadingState rows={8}/>;
+  if (state.loading && !state.body) return <PageLoading hint={FIRST_READ}/>;
   const rows = state.body.negatives;
   const minimum = reviews?.minimum ?? 0.7;
   const active = rows.filter(row => !row.removed_at).map(row => ({...row, final: finalVerdict(row, reviews?.items[row.id], minimum)}));
@@ -360,7 +360,7 @@ export function GoogleAds({data}) {
   const [editing, setEditing] = useState(null);
   const [applying, setApplying] = useState(null);
   const actions = useGoogleAdsActions(data);
-  const [state, retry] = useApi(apiUrl('/google-ads/summary', {start_date: period.start, end_date: period.end, compare, ...useNarrow()}));
+  const [state, retry] = useApi(apiUrl('/google-ads/summary', {start_date: period.start, end_date: period.end, compare, ...useNarrow()}), {keep: true});
   const changeCompare = value => {
     setCompare(value);
     const url = new URL(location.href); value === 'previous' ? url.searchParams.delete('compare') : url.searchParams.set('compare', value);
@@ -375,7 +375,7 @@ export function GoogleAds({data}) {
   const money = value => currency(value, body?.currency);
   const hasAccount = data.accounts.some(item => item.platform === 'google_ads');
   if (state.error) return <ErrorState message={state.error} onRetry={retry}/>;
-  if (state.loading && !body) return <div className="rs-stack"><LoadingState rows={2}/><LoadingState rows={6}/></div>;
+  if (state.loading && !body) return <PageLoading hint={FIRST_READ}/>;
   if (!body.ready || (!body.accounts.length && !hasAccount)) return <EmptyState title="Google Ads ainda não conectado"
     description="Gere o script do Google Ads em Mídia → Dados e programe-o para rodar todos os dias. Esta área mostra termos, negativas, palavras-chave e as ações recomendadas."
     action={<ReportsActionButton color="primary" size="sm" href={reportUrl('data-sources/connect')}>Conectar Google Ads</ReportsActionButton>}/>;

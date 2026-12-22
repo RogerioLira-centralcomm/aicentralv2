@@ -5,7 +5,7 @@ import {dayLabel} from '../../friendlyDates.js';
 import {useReportsContext} from '../../shell/context.js';
 import {apiUrl, useApi} from '../../shell/useApi.js';
 import {customerParam} from '../../shell/customerScope.js';
-import {AppLink, DataTable, EmptyState, ErrorState, LoadingState, MetricGroup, Section} from '../../shell/primitives.jsx';
+import {AppLink, DataTable, EmptyState, ErrorState, FIRST_READ, Later, MetricGroup, PageLoading, Section} from '../../shell/primitives.jsx';
 import {number} from '../shared.jsx';
 import {campaignName, TYPE_COLORS} from './ConversionPanel.jsx';
 import {TechPanel} from './TechPanel.jsx';
@@ -220,14 +220,22 @@ function Gaps({days}) {
   return <p className="rs-chan__gaps" role="status"><AlertTriangle size={16} aria-hidden="true"/><span><strong>Medição falhou em {list}.</strong> Quase nenhuma visita foi registrada; leia com cautela a comparação com o período anterior.</span></p>;
 }
 
+/** What the ads cost and which contact gets the conversion; read when the person scrolls down to them. */
+function AdsResults({query}) {
+  const [attribution] = useApi(apiUrl('/journey/attribution', query), {keep: true});
+  return <>
+    <AdsCost state={attribution}/>
+    <Attribution state={attribution}/>
+  </>;
+}
+
 /** "De onde vêm as visitas?" — every origin group with volume and conversion side by side; the detail opens in the row. */
 export function Channels() {
   const {period, scope} = useReportsContext();
   const query = {start_date: period.start, end_date: period.end, site_id: scope.site || undefined, customer_id: customerParam()};
-  const [state, retry] = useApi(apiUrl('/journey/channels', query));
-  const [attribution] = useApi(apiUrl('/journey/attribution', query));
+  const [state, retry] = useApi(apiUrl('/journey/channels', query), {keep: true});
   if (state.error) return <ErrorState message={state.error} onRetry={retry}/>;
-  if (state.loading && !state.body) return <div className="rs-stack"><LoadingState rows={2}/><LoadingState rows={6}/></div>;
+  if (state.loading && !state.body) return <PageLoading hint={FIRST_READ}/>;
   const {channels, totals, previous, changes, quality, tech, days = []} = state.body;
   if (!totals.sessions) return <EmptyState title="Sem visitas no período" description="Os canais aparecem quando a Super Tag recebe visitas. Confira a instalação ou escolha outro período."/>;
   const minimum = quality.rate_min_base;
@@ -247,8 +255,7 @@ export function Channels() {
     <Section title="Canais de origem" description="Origem da primeira página vista em cada sessão. Abra um canal para ver ações, campanhas, páginas e aparelhos.">
       <ChannelsTable rows={active} total={totals.sessions} days={days} minimum={minimum}/>
     </Section>
-    <AdsCost state={attribution}/>
-    <Attribution state={attribution}/>
+    <Later rows={8}><AdsResults query={query}/></Later>
     <TechPanel tech={tech} devices={devices} minimum={minimum}/>
   </div>;
 }

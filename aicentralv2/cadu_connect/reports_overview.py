@@ -1,9 +1,9 @@
-"""Visão geral → comparativos: the selected period against the previous one of the same length, and the rolling
-"7 dias × 30 dias" windows, in one call.
+"""Visão geral → comparativos: the selected period against the previous one of the same length, and the last whole
+weeks (Monday to Sunday) of "Semana a semana", in one call.
 
 Media comes from the Google Ads script table (falling back to imported files when the script sent nothing in the
-range, like the overview does); the site comes from Super Tag events. Rolling windows end yesterday (São Paulo) so a
-partial day never makes the latest window look worse than the one before it. Costs are returned in currency units;
+range, like the overview does); the site comes from Super Tag events. Weeks are whole calendar weeks (São Paulo), so
+every one has the same weekdays and a weekend never makes the latest look worse than the one before it. Costs are returned in currency units;
 when the accounts in scope mix currencies the cost is null.
 """
 from datetime import date, datetime, time, timedelta
@@ -20,7 +20,8 @@ from .reports_v1 import _customer_scope, _ready, _rows, _selection
 ZONE = ZoneInfo('America/Sao_Paulo')
 MEDIA_FIELDS = ('impressions', 'clicks', 'cost', 'conversions')
 SITE_FIELDS = ('sessions', 'visitors', 'conversions')
-WINDOW_KEYS = ('period', 'period_previous', 'last7', 'previous7', 'last30', 'previous30')
+WEEKS = 6   # the last one, the four it is compared with, and one more that tells whether the oldest of them is whole
+WINDOW_KEYS = ('period', 'period_previous', *(f'week{number}' for number in range(1, WEEKS + 1)))
 
 _JOINS = '''JOIN cadu_reports_campaigns c ON c.id=m.campaign_id
     JOIN cadu_reports_accounts a ON a.id=c.account_id'''
@@ -67,16 +68,14 @@ _SITE_DAILY_SQL = f'''SELECT (e.occurred_at AT TIME ZONE 'America/Sao_Paulo')::d
 
 
 def windows_for(start, end, today):
-    """{key: (first, last)} inclusive days: the period, the same length right before it, and the rolling windows."""
+    """{key: (first, last)} inclusive days: the period, the same length right before it, and the last
+    whole weeks, Monday to Sunday (week1 is the latest)."""
     length = (end - start).days + 1
-    anchor = today - timedelta(days=1)
+    monday = today - timedelta(days=today.weekday())   # of the current week, which is not over yet
     return {
         'period': (start, end),
         'period_previous': (start - timedelta(days=length), start - timedelta(days=1)),
-        'last7': (anchor - timedelta(days=6), anchor),
-        'previous7': (anchor - timedelta(days=13), anchor - timedelta(days=7)),
-        'last30': (anchor - timedelta(days=29), anchor),
-        'previous30': (anchor - timedelta(days=59), anchor - timedelta(days=30)),
+        **{f'week{number}': (monday - timedelta(weeks=number), monday - timedelta(weeks=number - 1, days=1)) for number in range(1, WEEKS + 1)},
     }
 
 

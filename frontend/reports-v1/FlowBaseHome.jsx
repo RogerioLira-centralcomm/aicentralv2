@@ -11,7 +11,7 @@ import {friendlyAgo} from './friendlyDates.js';
 import {customerParam} from './shell/customerScope.js';
 import {useReportsContext} from './shell/context.js';
 import {apiUrl, useApi} from './shell/useApi.js';
-import {AppLink, DataTable, EmptyState, ErrorState, MetricGroup, Section, StepLoader} from './shell/primitives.jsx';
+import {AppLink, DataTable, EmptyState, ErrorState, FIRST_READ, MetricGroup, PageLoading, Section} from './shell/primitives.jsx';
 import './flow-base.css';
 
 const DAYS = [7, 30, 90];
@@ -109,7 +109,7 @@ export function FlowBaseHome({data}) {
     history.replaceState(history.state, '', url);
     setDaysState(value);
   };
-  const [state, reload] = useApi(site ? apiUrl(`/flow/sites/${site}/base`, {days}) : '');
+  const [state, reload] = useApi(site ? apiUrl(`/flow/sites/${site}/base`, {days}) : '', {keep: true});
   const back = useCallback(() => show(false), []);
   if (!site) return <EmptyState title="Escolha um site" description="O fluxo base é montado com as visitas de um site com Super Tag."
     action={<ReportsActionButton color="secondary" size="sm" href={reportUrl('supertag')}>Ver sites e domínios</ReportsActionButton>}/>;
@@ -128,7 +128,7 @@ export function FlowBaseHome({data}) {
       </div>
     </header>
     {state.error ? <ErrorState message={state.error} onRetry={reload}/>
-      : !base ? <StepLoader title="Lendo o fluxo do site" steps={STEPS} hint="O primeiro acesso do dia lê o período inteiro; os próximos abrem na hora."/>
+      : !base ? <PageLoading steps={STEPS} hint={FIRST_READ}/>
       : !base.totals.sessions ? <EmptyState title="Nenhuma visita neste período" description="O fluxo aparece sozinho com as primeiras visitas. Se o site já recebe visitas, confira a instalação da Super Tag."
         action={<ReportsActionButton color="secondary" size="sm" href={reportUrl('supertag', {scope_site: site, customer: customerParam()})}>Ver Super Tag</ReportsActionButton>}/>
       : <div className={`rs-stack${state.loading ? ' is-refreshing' : ''}`} aria-busy={state.loading}><Overview base={base} site={site} onOpen={() => show(true)}/></div>}

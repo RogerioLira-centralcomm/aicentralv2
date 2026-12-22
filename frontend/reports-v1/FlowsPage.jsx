@@ -1,5 +1,5 @@
 import {customerParam} from './shell/customerScope.js';
-import {MonitorKpi, MonitorSkeleton, MonitorStatusBar, PageTrafficChart} from './FlowMonitorCharts.jsx';
+import {MonitorKpi, MonitorLoading, MonitorStatusBar, PageTrafficChart} from './FlowMonitorCharts.jsx';
 import {SharePublicLink} from './hubs/journey/SharePublicLink.jsx';
 import {formatRange} from './friendlyDates.js';
 import {ReportsPanelShell} from './ReportsPanelShell.jsx';
@@ -821,7 +821,7 @@ function FlowDesktop({data, save, busy, filters, refreshRevision}) {
       <p className="reports-info" role="status">{flow.live?.status==='ready'?<>Presença atual na publicação · todas as origens. <FlowLiveValue value={flow.live.sessions_on_conversion_pages}/> sessões em páginas de conversão; isso não confirma preenchimento ou compra em andamento.</>:flow.live?.status==='capacity_exceeded'?'Presença indisponível: volume recente acima do limite desta consulta. Os totais históricos permanecem disponíveis.':'Presença atual indisponível nesta versão. Selecione a publicação atual.'}</p>
       <label className="reports-flow-version-picker">Versão das métricas <ReportsNativeSelect size="sm" value={analysisRevision} onChange={event=>setAnalysisSelection({flowId:selectedFlowId,revision:event.target.value})}><option value="">Todas as publicações</option>{monitorVersions.map(item=><option key={item.revision} value={String(item.revision)}>Só v{item.revision} · {item.name}</option>)}</ReportsNativeSelect><small>Todas as publicações: os eventos do período, de qualquer versão, contados com o desenho atual, então publicar de novo não zera os números. Eventos antigos sem versão não entram. Conversões confirmadas no CRM usam o período geral.</small></label><div className="reports-flow-live-status" role="status"><span className={liveFailure?'is-warning':flow.tracking_health?.status==='healthy'?'is-healthy':'is-warning'}>{liveFailure?'Atualização indisponível · mostrando últimos dados':flow.tracking_health?.reason||'Aguardando sinais da tag'}</span><span>Atualiza a cada 15 s{liveUpdatedAt?` · última leitura às ${liveUpdatedAt.toLocaleTimeString('pt-BR',{hour:'2-digit',minute:'2-digit'})}`:''}</span></div>
       </details>
-    </>:selectedFlowId&&!flowLoaded&&!liveFailure?<MonitorSkeleton host={flow?.flows?.find(item=>item.id===selectedFlowId)?.allowed_host}/>:<section className="reports-panel"><Empty message={selectedFlowId&&liveFailure?'Não foi possível carregar o monitoramento agora. Tente de novo em instantes.'
+    </>:selectedFlowId&&!flowLoaded&&!liveFailure?<MonitorLoading/>:<section className="reports-panel"><Empty message={selectedFlowId&&liveFailure?'Não foi possível carregar o monitoramento agora. Tente de novo em instantes.'
       :'Selecione um fluxo para acompanhar o funil.'}/></section>)}
     {simulation&&<p className="reports-success">Teste fictício: {simulation.events.length} eventos · {simulation.flow_code}. Nenhum evento real foi enviado.</p>}
     {copyState&&<p className="reports-info" role="status">{copyState}</p>}

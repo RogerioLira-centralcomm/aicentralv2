@@ -30,10 +30,13 @@ const siteRow = (id, host) => ({id, label: host, allowed_host: host, enabled: tr
 const domainRow = (id, host) => ({site_id: id, label: host, host, enabled: true, metrics: {sessions: 1000, visitors: 900, views: 1200, conversions: 100}, previous: null, change: {},
   daily: [{date: day(2), sessions: 600, conversions: 60}, {date: day(1), sessions: 400, conversions: 40}], top_pages: [], devices: [],
   sources: [{platform: 'meta', label: 'Meta Ads', sessions: 600, conversions: 20}, {platform: 'google', label: 'Google Ads', sessions: 300, conversions: 75}]});
-const keys = ['period', 'period_previous', 'last7', 'previous7', 'last30', 'previous30'];
+const keys = ['period', 'period_previous', 'week1', 'week2', 'week3', 'week4', 'week5', 'week6'];
 const windows = value => Object.fromEntries(keys.map(key => [key, value]));
-const compare = {currency: null, media: null, previous_daily: {media: [], site: []}, windows: windows({start: day(9), end: day(1)}),
-  site: {...windows({sessions: 1000, visitors: 900, conversions: 100}), period_previous: {sessions: 1000, visitors: 900, conversions: 80}}};
+const compare = {currency: null, media: null, previous_daily: {media: [], site: []}, windows: {...windows({start: day(9), end: day(1)}), week1: {start: '2026-12-14', end: '2026-12-20'}, week2: {start: '2026-12-07', end: '2026-12-13'},
+    week3: {start: '2026-11-30', end: '2026-12-06'}, week4: {start: '2026-11-23', end: '2026-11-29'}, week5: {start: '2026-11-16', end: '2026-11-22'}},
+  site: {...windows({sessions: 1000, visitors: 900, conversions: 100}), period_previous: {sessions: 1000, visitors: 900, conversions: 80},
+    week1: {sessions: 1200, visitors: 900, conversions: 150}, week2: {sessions: 800, visitors: 700, conversions: 100}}};
+const alert = (id, severity, title) => ({id, severity, title, status: 'open', allowed_host: 'exemplo.com.br', page_path: `/pagina-${id}`, site_id: SITE});
 const pageRow = (index, vital = 'stable', extra = {}) => ({host: 'exemplo.com.br', path: `/curso-${index}`, label: `Curso ${index}`, vital, reason: null, average_ms: 700, uptime: 100, http_status: 200, last_checked_at: ago(4), ...extra});
 const board = pages => {
   const count = vital => pages.filter(item => item.vital === vital).length;
@@ -97,10 +100,17 @@ async function main() {
   has(await page.locator('.ov-online').innerText(), 'Online agora', '0', 'pessoas online', '41 pessoas em 6 horas', 'pico de 6');
   await page.locator('.ov-online .apexcharts-area-series path').first().waitFor({state: 'attached'});
   assert.ok((await page.locator('.ov-online a').getAttribute('href')).includes(`journey/live?scope_site=${SITE}`), 'abre o Ao vivo do site');
+  // The last whole week against the one before (+50%) and the average of the four before it: (800 + 3 × 1000) / 4 = 950.
+  const week = await page.locator('.ov-weeks').innerText();
+  has(week, 'Semana a semana', 'De segunda a domingo, 14–20 dez 2026', '1.200', '50%', '26,3%', 'Anterior: 7–13 dez 2026. Média: 4 semanas antes.', 'era 10,5%');
+  assert.equal(await page.locator('.ov-weeks__chart li').count(), 5);
   await page.locator('.ov-pages__grid').focus();
   await page.keyboard.press('ArrowRight');
   has(await page.locator('.ov-pages__readout').innerText(), '/matricula', 'fora do ar');
   await shot(page, 'overview');
+  const boxes = await page.locator('.ov-trio').evaluate(node => [...node.children].map(child => child.getBoundingClientRect().toJSON()));
+  assert.equal(boxes.length, 3);
+  boxes.forEach(box => assert.ok(Math.abs(box.width - boxes[0].width) < 1 && Math.abs(box.height - boxes[0].height) < 1 && box.top === boxes[0].top, 'três colunas iguais'));
   has(await page.locator('.ov-datahealth').innerText(), 'Dados em dia');
   await page.locator('.ov-datahealth').click();
   has(await page.locator('.ov-datahealth__dialog').innerText(), 'exemplo.com.br');
@@ -108,6 +118,17 @@ async function main() {
   await page.keyboard.press('Escape');
   await page.getByRole('link', {name: 'Ver monitores'}).click();
   await page.locator('[data-cadu-tab="monitors"].is-active').waitFor();
+  await page.close();
+
+  // Alerts: the worst first, three at most, without a colored background; a new site has nothing to compare with yet.
+  const nothing = {sessions: 0, visitors: 0, conversions: 0};
+  page = await open({'/alerts': {alerts: [alert(1, 'low', 'Aviso'), alert(2, 'high', 'Página indisponível'), alert(3, 'high', 'Página lenta para o visitante'), alert(4, 'medium', 'Queda de conversões')]},
+    '/overview/compare': {...compare, site: {...compare.site, week2: {...nothing, sessions: 90}, week3: nothing, week4: nothing, week5: nothing, week6: nothing}}});
+  assert.deepEqual((await page.locator('.ov-alert-list strong').allInnerTexts()).map(text => text.replace(/\s+/g, ' ')), ['Severidade alta: Página indisponível', 'Severidade alta: Página lenta para o visitante', 'Severidade média: Queda de conversões']);
+  assert.equal(await page.locator('.ov-alert-list li').first().evaluate(node => getComputedStyle(node).backgroundColor), 'rgba(0, 0, 0, 0)');
+  has(await page.locator('.ov-alerts').innerText(), 'Ver todos os 4');
+  has(await page.locator('.ov-weeks').innerText(), 'A comparação aparece quando houver uma semana anterior inteira');
+  await shot(page, 'overview-alerts');
   await page.close();
 
   page = await open({'/alerts/pages': board(stable(22)), '/alerts/summary': {lost_conversions: 0}, '/forecast': {ready: true, can_run: true, latest: null},
@@ -166,7 +187,7 @@ async function main() {
   hold = false;
   await page.close();
 
-  for (const width of [390, 820]) {
+  for (const width of [390, 820, 1180]) {
     page = await open({}, {width, height: 900});
     assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), `cabe em ${width}px`);
     await shot(page, `overview-${width}`);

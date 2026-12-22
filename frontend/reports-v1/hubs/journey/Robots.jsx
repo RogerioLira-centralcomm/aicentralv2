@@ -2,7 +2,7 @@ import React, {useState} from 'react';
 import {CpuChip01, Globe01, LinkExternal01, Monitor01, SearchLg, Shield01, Stars01, Terminal, Zap} from '@untitledui/icons';
 import {dayLabel} from '../../friendlyDates.js';
 import {Chart} from '../../shell/media.jsx';
-import {ErrorState, LoadingState, MetricGroup, Section} from '../../shell/primitives.jsx';
+import {ErrorState, FIRST_READ, LoadingState, MetricGroup, PageLoading, Section} from '../../shell/primitives.jsx';
 import {apiUrl, isPublicLink, useApi} from '../../shell/useApi.js';
 import {number} from '../shared.jsx';
 
@@ -160,7 +160,7 @@ function RobotsSection({body, days}) {
 function WorkerSetup({site}) {
   const [state, retry] = useApi(apiUrl(`/supertag/sites/${site}/server-robots`));
   const [copied, setCopied] = useState(false);
-  if (!state.body) return state.error ? <ErrorState message={state.error} onRetry={retry}/> : <LoadingState rows={3} label="Preparando o código…"/>;
+  if (!state.body) return state.error ? <ErrorState message={state.error} onRetry={retry}/> : <LoadingState circle label="Preparando o código…"/>;
   const body = state.body;
   const copy = () => navigator.clipboard?.writeText(body.worker).then(() => { setCopied(true); setTimeout(() => setCopied(false), 2000); });
   return <div className="live-server-setup">
@@ -234,7 +234,7 @@ export function RobotsPanel({site}) {
       <label>Período <select value={days} onChange={event => setDays(Number(event.target.value))}>
         <option value={1}>24 horas</option><option value={7}>7 dias</option><option value={30}>30 dias</option></select></label>
     </div>
-    {!state.body ? (state.error ? <ErrorState message={state.error} onRetry={retry}/> : <LoadingState rows={6} label="Juntando robôs e visitas de IA…"/>)
+    {!state.body ? (state.error ? <ErrorState message={state.error} onRetry={retry}/> : <PageLoading hint={FIRST_READ}/>)
       : <><AiSection ai={state.body.ai} days={days}/><ServerRobotsSection site={site} server={state.body.server} days={days}/><RobotsSection body={state.body} days={days}/></>}
   </div>;
 }

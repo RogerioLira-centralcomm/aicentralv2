@@ -127,7 +127,7 @@ export function FlowsIndex({data, flows, supertagSites, save, busy, loading}) {
       {allTags.length>0&&<div className="reports-flow-index__tools">
         <ReportsNativeSelect aria-label="Etiqueta" value={flowTagFilter} onChange={event=>setFlowTagFilter(event.target.value)}><option value="">Todas as etiquetas</option>{allTags.map(tag=><option key={tag} value={tag}>{tag}</option>)}</ReportsNativeSelect>
       </div>}
-      {loading&&scopedFlows.length===0?<LoadingState rows={4} label="Carregando fluxos…"/>:scopedFlows.length===0?<FirstFlow canCreate={data.client.role!=='viewer'} onCreate={()=>setFlowCreateOpen(true)} onModels={()=>setIndexView('models')} siteLabel={supertagSites.find(site=>String(site.id)===scope.site)?.allowed_host}/>:<div className="rs-stack">
+      {loading&&scopedFlows.length===0?<LoadingState rows={6}/>:scopedFlows.length===0?<FirstFlow canCreate={data.client.role!=='viewer'} onCreate={()=>setFlowCreateOpen(true)} onModels={()=>setIndexView('models')} siteLabel={supertagSites.find(site=>String(site.id)===scope.site)?.allowed_host}/>:<div className="rs-stack">
         <Section title="Publicados" description="Fluxos medindo agora, com coleta, entradas e conversão dos últimos dias">
           <DataTable label="Fluxos publicados" rows={publishedFlows} rowKey={row=>row.id} initialSort={{key:'updated',dir:'desc'}}
             empty={<EmptyState title="Nenhum fluxo publicado" description="Abra um rascunho, revise os passos e publique para começar a medir."/>}

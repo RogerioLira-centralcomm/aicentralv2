@@ -101,7 +101,7 @@ function Platform({item, origins, end, site}) {
 
 /** What Google and Meta report, never added to what the tag measured. Without data, each one says why. */
 export function PlatformConversions({site, start, end, origins}) {
-  const [state, retry] = useApi(apiUrl(`/sites/${site}/platform-conversions`, {start_date: start, end_date: end}));
+  const [state, retry] = useApi(apiUrl(`/sites/${site}/platform-conversions`, {start_date: start, end_date: end}), {keep: true});
   const body = state.body?.start === start && state.body?.end === end ? state.body : null;
   return <Section title="Conversões informadas pelas plataformas" description="Números do Google Ads e do Meta Ads, sem somar com os do site: a mesma pessoa pode estar nos dois.">
     {state.error ? <ErrorState message={state.error} onRetry={retry}/> : !body ? <LoadingState/>

@@ -1,3 +1,4 @@
+import {LoadingState} from './shell/primitives.jsx';
 import React, {createContext, useContext, useState} from 'react';
 import {usePageCapture} from './PageDetail.jsx';
 import {ReportsActionButton} from './ReportsActionButton.jsx';
@@ -27,7 +28,7 @@ export function PageHeat({siteId, path, days, main, client, csrf, canEdit, child
 /** Why there is no picture yet and, for editors, the button that takes it. Nothing is captured without the click. */
 export function CaptureNotice() {
   const {shot, capture, canEdit} = usePageHeat();
-  if (shot.state.loading) return <div className="rs-loading reports-loading" role="status"><i className="rs-spinner" aria-hidden="true"/>Verificando captura…</div>;
+  if (shot.state.loading) return <LoadingState rows={6}/>;
   if (!capture || shot.ready) return shot.state.error ? <div className="reports-error" role="alert">{shot.state.error}</div>
     : capture?.status === 'failed' ? <p className="page-detail-warning" role="note">{capture.message || 'A última captura falhou.'} Mostrando a captura anterior.</p> : null;
   const working = capture.status === 'capturing';

@@ -64,7 +64,7 @@ export function PagesList() {
   const {period, scope} = useReportsContext();
   const [origin, setOrigin] = useOrigin();
   // Waits for the site (the route needs one): asking before it is known read every site of the client for nothing.
-  const [state, retry] = useApi(scope.site ? apiUrl('/journey/navigation', {start_date: period.start, end_date: period.end, site_id: scope.site, customer_id: customerParam(), origin: origin || undefined, view: 'pages'}) : '');
+  const [state, retry] = useApi(scope.site ? apiUrl('/journey/navigation', {start_date: period.start, end_date: period.end, site_id: scope.site, customer_id: customerParam(), origin: origin || undefined, view: 'pages'}) : '', {keep: true});
   const [query, setQuery] = useState(initialSearch);
   const [host, setHost] = useState('');
   const pages = (state.body?.pages || []).filter(item => !scope.site || item.site_id === scope.site);

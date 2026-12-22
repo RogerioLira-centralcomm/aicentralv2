@@ -45,20 +45,5 @@
 .flow-monitor-bar__pick{display:flex;align-items:center;gap:8px;margin-left:auto}
 .flow-monitor-bar__pick select{min-width:260px;max-width:380px}
 @keyframes flow-pulse{50%{box-shadow:0 0 0 5px rgba(240,68,56,.18)}}
-.flow-monitor-skeleton{display:grid;gap:14px}
-.flow-monitor-skeleton__status{display:flex;gap:14px;align-items:flex-start;padding:18px 20px;border:1px solid var(--color-border-secondary);border-radius:12px;background:var(--color-bg-primary)}
-.flow-monitor-skeleton__status strong{font-size:14px}
-.flow-monitor-skeleton__status ol{display:grid;gap:4px;margin:8px 0 0;padding:0;list-style:none;font-size:13px;color:var(--color-text-quaternary,#98a2b3)}
-.flow-monitor-skeleton__status li::before{content:'';display:inline-block;width:7px;height:7px;margin-right:8px;border-radius:50%;background:currentColor;vertical-align:1px}
-.flow-monitor-skeleton__status li.is-done{color:#067647}
-.flow-monitor-skeleton__status li.is-now{color:var(--color-text-primary);font-weight:600}
-.flow-monitor-skeleton__status li.is-now::before{background:#2e90fa;animation:flow-pulse 1.2s ease-in-out infinite}
-.flow-monitor-skeleton__status small{display:block;margin-top:8px;font-size:12px;color:var(--color-text-tertiary)}
-.flow-monitor-skeleton__spinner{width:20px;height:20px;margin-top:1px;border:2px solid #d1e0ff;border-top-color:#2e90fa;border-radius:50%;animation:flow-spin .8s linear infinite;flex:none}
-.flow-monitor-skeleton__kpis{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:14px}
-.flow-monitor-skeleton__kpis i,.flow-monitor-skeleton__block{display:block;height:132px;border-radius:12px;background:linear-gradient(90deg,#f2f4f7 0,#fafbfc 40%,#f2f4f7 80%);background-size:200% 100%;animation:flow-shimmer 1.4s linear infinite}
-.flow-monitor-skeleton__block{height:260px}
-@keyframes flow-spin{to{transform:rotate(360deg)}}
-@keyframes flow-shimmer{to{background-position:-200% 0}}
-@media (prefers-reduced-motion:reduce){.flow-monitor-skeleton__kpis i,.flow-monitor-skeleton__block,.flow-monitor-skeleton__spinner,.flow-monitor-bar__status i{animation:none}}
-@media (max-width:900px){.flow-monitor-bar{flex-wrap:wrap}.flow-monitor-bar__pick{width:100%;margin-left:0}.flow-monitor-bar__pick select{flex:1;max-width:none}.flow-monitor-skeleton__kpis{grid-template-columns:repeat(2,minmax(0,1fr))}}
+@media (prefers-reduced-motion:reduce){.flow-monitor-bar__status i{animation:none}}
+@media (max-width:900px){.flow-monitor-bar{flex-wrap:wrap}.flow-monitor-bar__pick{width:100%;margin-left:0}.flow-monitor-bar__pick select{flex:1;max-width:none}}

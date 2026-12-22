@@ -1,4 +1,4 @@
-import {dayLabel, formatDay, formatRange} from '../../friendlyDates.js';
+import {dayLabel, formatRange} from '../../friendlyDates.js';
 import React, {useMemo, useRef, useState} from 'react';
 import {AlertCircle, AlertTriangle, ArrowDown, ArrowRight, ArrowUp, CheckCircle, InfoCircle} from '@untitledui/icons';
 import {json, reportUrl} from '../../reportsCommon.jsx';
@@ -7,12 +7,13 @@ import {apiUrl, useApi} from '../../shell/useApi.js';
 import {customerParam} from '../../shell/customerScope.js';
 import {effectiveSite} from '../../shell/siteScope.js';
 import {TrendAside, TrendGrid, daySeries} from '../../shell/TrendGrid.jsx';
-import {AppLink, ErrorState, LoadingState, Section} from '../../shell/primitives.jsx';
+import {AppLink, ErrorState, FIRST_READ, Later, LoadingState, PageLoading, Section} from '../../shell/primitives.jsx';
 import {compact, compactCurrency, currency, number, siteTotals, useMedia} from '../shared.jsx';
 import {OriginResults} from './OriginResults.jsx';
 import {OnlineNow} from './OnlineNow.jsx';
 import {PagesBoard} from './PagesBoard.jsx';
 import {OverviewSetup} from './OverviewSetup.jsx';
+import {WEEKS, average, comparable} from './weeks.js';
 import './overview.css';
 
 const more = (href, label) => <AppLink className="rs-link" href={href}>{label}<ArrowRight size={14} aria-hidden="true"/></AppLink>;
@@ -36,7 +37,7 @@ const METRICS = [
 ];
 const byKey = Object.fromEntries(METRICS.map(item => [item.key, item]));
 const STRIP = ['cost', 'clicks', 'cpc', 'conversions', 'cpa'];
-const ROLLING = ['cost', 'clicks', 'ctr', 'conversions', 'cpa', 'sessions', 'site_conversions'];
+const WEEKLY = ['cost', 'clicks', 'ctr', 'conversions', 'cpa', 'sessions', 'site_conversions', 'site_rate'];
 
 const formatValue = (metric, value, code, short = true) => {
   if (value == null || !Number.isFinite(Number(value))) return '—';
@@ -52,13 +53,14 @@ function change(metric, current, previous) {
   return previous ? (current - previous) * 100 / previous : null;
 }
 
-function Delta({metric, value, before, suffix}) {
-  if (value == null || !Number.isFinite(value)) return <small className="ov-delta is-none">Sem base de comparação</small>;
+/** `narrow`: a table cell, where a rate says "era 10,5%" and a missing base is a dash. */
+function Delta({metric, value, before, suffix, narrow}) {
+  if (value == null || !Number.isFinite(value)) return <small className="ov-delta is-none" aria-label="Sem base de comparação">{narrow ? '—' : 'Sem base de comparação'}</small>;
   const rounded = Math.abs(value) < 0.05 ? 0 : value;
   const tone = !rounded || metric.tone === 'neutral' ? 'neutral' : (rounded > 0) !== (metric.tone === 'inverse') ? 'good' : 'bad';
   const amount = `${Math.abs(rounded).toLocaleString('pt-BR', {maximumFractionDigits: 1})}%`;
   // A rate shows what it was before: a difference between two percentages reads like a relative change.
-  const was = metric.rate ? `antes: ${formatValue(metric, before)}` : null;
+  const was = !metric.rate ? null : narrow ? `era ${(before * 100).toLocaleString('pt-BR', {maximumFractionDigits: 1})}%` : `antes: ${formatValue(metric, before)}`;
   const spoken = !rounded ? 'estável' : `${rounded > 0 ? 'alta' : 'queda'}${was ? `, ${was}` : ` de ${amount}`}`;
   return <small className={`ov-delta is-${tone}`} aria-label={`${spoken}${suffix ? ` ${suffix}` : ''}`}>
     {rounded > 0 ? <ArrowUp size={12} aria-hidden="true"/> : rounded < 0 ? <ArrowDown size={12} aria-hidden="true"/> : null}
@@ -89,7 +91,7 @@ function AlertsPanel({incidents, improvements, loading, onAct, busy}) {
   const [tab, setTab] = useState('incidents');
   const tabRefs = useRef({});
   const items = tab === 'improvements' ? improvements : incidents;
-  const shown = items.slice(0, 5);
+  const shown = items.slice(0, 3);
   const tabs = [['incidents', 'Incidentes', incidents.length], ['improvements', 'Melhorias de página', improvements.length]];
   const summary = !items.length ? 'Monitor do site e importações'
     : tab === 'improvements' ? `${items.length} ${items.length === 1 ? 'melhoria sugerida' : 'melhorias sugeridas'} nas páginas`
@@ -107,7 +109,7 @@ function AlertsPanel({incidents, improvements, loading, onAct, busy}) {
     tabRefs.current[order[next]]?.focus();
   };
   return <Section className="ov-alerts" title="Alertas" id="ov-alerts"
-    description={loading ? 'Verificando…' : summary}
+    description={loading ? undefined : summary}
     action={more(centralHref, 'Central de alertas')}>
     <div className="ov-alerts__tabs" role="tablist" aria-label="Tipo de alerta">
       {tabs.map(([key, label, count]) => <button key={key} id={`ov-alerts-tab-${key}`} ref={el => {tabRefs.current[key] = el;}} type="button" role="tab"
@@ -116,7 +118,7 @@ function AlertsPanel({incidents, improvements, loading, onAct, busy}) {
       </button>)}
     </div>
     <div role="tabpanel" id="ov-alerts-panel" aria-labelledby={`ov-alerts-tab-${tab}`}>
-    {loading ? <LoadingState rows={2}/> : !items.length
+    {loading ? <LoadingState rows={5}/> : !items.length
       ? <p className="ov-allgood"><CheckCircle size={16} aria-hidden="true"/>{tab === 'improvements' ? 'Nenhuma melhoria sugerida nas páginas agora.' : 'Nenhum alerta pendente.'} Os lidos e silenciados ficam na Central de alertas.</p>
       : <ul className="ov-alert-list">{shown.map((item, index) => {
         const meta = SEVERITY[item.severity] || SEVERITY.low;
@@ -172,7 +174,7 @@ function atRiskCard(state) {
   const lost = state.body?.lost_conversions;
   const card = {label: 'Conversões em risco', href: reportUrl('alerts')};
   if (state.error) return {...card, value: '—', detail: 'Não foi possível ler os alertas'};
-  if (lost == null) return {...card, value: '—', detail: state.loading ? 'Lendo alertas…' : 'Sem leitura dos alertas'};
+  if (lost == null) return {...card, value: '—', detail: state.loading ? '' : 'Sem leitura dos alertas'};
   const rounded = Math.round(lost);
   return rounded > 0 ? {...card, value: number(rounded), tone: 'bad', detail: 'a menos, nos alertas de queda abertos'}
     : {...card, value: '0', detail: 'Nenhuma perda medida nos alertas abertos'};
@@ -184,7 +186,7 @@ function forecastCard(state, site, several) {
   if (!site) return {...card, value: 'Escolher site', text: true, detail: 'A previsão é feita por site'};
   if (state.error || (!state.loading && state.body?.ready === false)) return {...card, value: '—', detail: 'Previsão indisponível agora'};
   // While another site loads, useApi still holds the previous one's answer: it must not show under the new name.
-  if (state.loading || !state.body) return {...card, value: '—', detail: 'Lendo previsão…'};
+  if (state.loading || !state.body) return {...card, value: '—', detail: ''};
   const month = state.body.latest?.result?.forecast?.horizons?.['30']?.conversions;
   if (month) return {...card, value: number(Math.round(month.total)),
     detail: `${number(Math.round(month.range80[0]))} a ${number(Math.round(month.range80[1]))} conversões · dados até ${dayLabel(state.body.latest.data_day)}${several ? ` · ${site.allowed_host}` : ''}`};
@@ -207,22 +209,43 @@ function MediaKpis(shared) {
   </section>;
 }
 
-function RollingTable({compare, code}) {
-  const rows = ROLLING.map(key => byKey[key]).filter(metric => isSite(metric) ? compare.site?.last30 : compare.media?.last30);
-  const win = key => ({media: compare.media?.[key], site: compare.site?.[key]});
-  const anchor = compare.windows.last7.end;
-  return <Section className="ov-rolling" title="7 dias × 30 dias" id="ov-rolling" description={`Dias completos até ${formatDay(anchor)}, sempre contra a janela anterior de mesma duração`}>
-    {!rows.length ? <p className="rs-muted">Sem dados de mídia ou do site nos últimos 60 dias.</p> : <div className="ov-rolling__wrap"><table className="ov-rolling__table">
-      <caption className="reports-sr-only">Últimos 7 e 30 dias comparados às janelas anteriores</caption>
-      <thead><tr><th scope="col">Indicador</th><th scope="col">Últimos 7 dias</th><th scope="col">vs 7 anteriores</th><th scope="col">Últimos 30 dias</th><th scope="col">vs 30 anteriores</th></tr></thead>
-      <tbody>{rows.map(metric => <tr key={metric.key}>
-        <th scope="row">{metric.label}</th>
-        <td>{formatValue(metric, metric.get(win('last7')), code)}</td>
-        <td><Delta metric={metric} value={change(metric, metric.get(win('last7')), metric.get(win('previous7')))} before={metric.get(win('previous7'))}/></td>
-        <td>{formatValue(metric, metric.get(win('last30')), code)}</td>
-        <td><Delta metric={metric} value={change(metric, metric.get(win('last30')), metric.get(win('previous30')))} before={metric.get(win('previous30'))}/></td>
-      </tr>)}</tbody>
-    </table></div>}
+/** Visits of the last five whole weeks: fills the panel of a client without campaigns, whose table has three rows. */
+function WeekBars({weeks, windows}) {
+  const items = WEEKS.map(key => ({key, count: Number(weeks[key]?.sessions || 0), ...windows[key]})).reverse();
+  const top = Math.max(1, ...items.map(item => item.count));
+  return <div className="ov-weeks__chart">
+    <p id="ov-weeks-chart">Visitas por semana</p>
+    <ol aria-labelledby="ov-weeks-chart">{items.map(item => <li key={item.key} className={item.key === 'week1' ? 'is-last' : ''} title={formatRange(item.start, item.end)}>
+      <b>{compact(item.count)}</b><i aria-hidden="true"><span style={{height: `${Math.max(2, 100 * item.count / top)}%`}}/></i><small>{dayLabel(item.start)}</small></li>)}</ol>
+  </div>;
+}
+
+/** The last whole week, Monday to Sunday, against the one before and the average of the four before it: always the same weekdays. */
+function WeekPanel({compare, code}) {
+  const {media, site, windows} = compare;
+  const bases = {media: comparable(media, 'impressions'), site: comparable(site, 'sessions')};
+  const side = pick => ({media: media && pick(media, bases.media), site: site && pick(site, bases.site)});
+  const last = side(source => source.week1);
+  const before = side((source, base) => base.includes('week2') ? source.week2 : null);
+  const usual = side(average);
+  const hasData = source => source && WEEKS.some(key => Object.values(source[key] || {}).some(Number));
+  const rows = WEEKLY.map(key => byKey[key]).filter(metric => hasData(isSite(metric) ? site : media));
+  const averaged = Math.max(bases.media.length, bases.site.length);
+  return <Section className="ov-weeks" title="Semana a semana" id="ov-weeks" description={`De segunda a domingo, ${formatRange(windows.week1.start, windows.week1.end)}`}>
+    {!rows.length ? <p className="rs-muted">Sem dados de mídia ou do site nas últimas cinco semanas.</p> : <>
+      <table className="ov-weeks__table">
+        <caption className="reports-sr-only">Última semana inteira comparada à anterior e à média das semanas anteriores</caption>
+        <thead><tr><th scope="col">Indicador</th><th scope="col">Semana</th><th scope="col">vs anterior</th><th scope="col">vs média</th></tr></thead>
+        <tbody>{rows.map(metric => <tr key={metric.key}>
+          <th scope="row">{metric.label}</th>
+          <td>{formatValue(metric, metric.get(last), code)}</td>
+          {[before, usual].map((base, index) => <td key={index}><Delta metric={metric} value={change(metric, metric.get(last), metric.get(base))} before={metric.get(base)} narrow/></td>)}
+        </tr>)}</tbody>
+      </table>
+      {!hasData(media) && hasData(site) && <WeekBars weeks={site} windows={windows}/>}
+      <p className="ov-weeks__note">{averaged ? `Anterior: ${formatRange(windows.week2.start, windows.week2.end)}. Média: ${averaged === 1 ? 'a mesma semana' : `${averaged} semanas antes`}.`
+        : 'A comparação aparece quando houver uma semana anterior inteira.'}</p>
+    </>}
   </Section>;
 }
 
@@ -232,20 +255,20 @@ export function Overview({data}) {
   // Everything here is the chosen client's (sidebar picker); the API narrows each list and metric to it.
   const customer_id = customerParam();
   const media = useMedia(period);
-  const [domains, retryDomains] = useApi(apiUrl('/pages/domains', {start_date: period.start, end_date: period.end, customer_id}));
-  const [compareState] = useApi(apiUrl('/overview/compare', {start_date: period.start, end_date: period.end, customer_id}));
+  const [domains, retryDomains] = useApi(apiUrl('/pages/domains', {start_date: period.start, end_date: period.end, customer_id}), {keep: true});
+  const [compareState] = useApi(apiUrl('/overview/compare', {start_date: period.start, end_date: period.end, customer_id}), {keep: true});
   // The API returns one kind per call: incidents (the default) and page improvements (opportunities).
-  const [alerts, retryAlerts] = useApi(apiUrl('/alerts', {kind: 'incident', customer_id, per_page: 50}));
-  const [improvements, retryImprovements] = useApi(apiUrl('/alerts', {kind: 'opportunity', customer_id, per_page: 50}));
-  const [sites] = useApi(apiUrl('/supertag/sites', {customer_id}));
-  const [sources] = useApi(apiUrl('/ingest-keys', {customer_id}));
-  const [pagesState, retryPages] = useApi(apiUrl('/alerts/pages', {customer_id}));
-  const [risk, retryRisk] = useApi(apiUrl('/alerts/summary', {customer_id}));
+  const [alerts, retryAlerts] = useApi(apiUrl('/alerts', {kind: 'incident', customer_id, per_page: 50}), {keep: true});
+  const [improvements, retryImprovements] = useApi(apiUrl('/alerts', {kind: 'opportunity', customer_id, per_page: 50}), {keep: true});
+  const [sites] = useApi(apiUrl('/supertag/sites', {customer_id}), {keep: true});
+  const [sources] = useApi(apiUrl('/ingest-keys', {customer_id}), {keep: true});
+  const [pagesState, retryPages] = useApi(apiUrl('/alerts/pages', {customer_id}), {keep: true});
+  const [risk, retryRisk] = useApi(apiUrl('/alerts/summary', {customer_id}), {keep: true});
   // A forecast belongs to one site: the only one of this client or the one picked in the sidebar, never a sum.
   const ownSites = (sites.body?.sites || []).filter(item => !item.revoked_at);
   const pickedSite = effectiveSite({customer: customer_id, site: scope.site, sites: ownSites});
   const forecastSite = ownSites.length === 1 ? ownSites[0] : ownSites.find(item => item.id === pickedSite);
-  const [forecast] = useApi(forecastSite ? apiUrl('/forecast', {site_id: forecastSite.id}) : '');
+  const [forecast] = useApi(forecastSite ? apiUrl('/forecast', {site_id: forecastSite.id}) : '', {keep: true});
   const campaigns = (data.campaigns || []).filter(item => !customer_id || String(item.customer_id || '') === customer_id);
   const [busy, setBusy] = useState('');
   const [actionError, setActionError] = useState('');
@@ -254,6 +277,8 @@ export function Overview({data}) {
   const compare = compareState.body;
   const code = summary?.currency || compare?.currency || null;
   const settled = !media.loading && !domains.loading;
+  // The numbers of the site are the slowest reading: the rest shows as soon as any of it arrives, and the numbers keep their place.
+  const nothing = !settled && ![compareState, alerts, pagesState, risk].some(state => state.body || state.error);
   const alertItems = useMemo(() => collectAlerts(alerts.body?.alerts, media.conflicts), [alerts.body, media.conflicts]);
   const improvementItems = useMemo(() => collectAlerts(improvements.body?.alerts, null), [improvements.body]);
   const act = async (item, action, body) => {
@@ -263,6 +288,7 @@ export function Overview({data}) {
       retryAlerts(); retryImprovements(); retryRisk();
     } catch (failure) {setActionError(failure.message);} finally {setBusy('');}
   };
+  if (nothing) return <PageLoading hint={FIRST_READ}/>;
   // Onboarding stays until there is something to read in either media or the site.
   if (settled && !summary && !site?.sessions) return <div className="rs-stack">
     <OverviewSetup data={{...data, campaigns}} sites={sites.body?.sites ?? (sites.error ? null : [])} sources={sources.body?.keys ?? (sources.error ? null : [])} imported={media.conflicts ? {conflicts: media.conflicts} : null}/>
@@ -293,7 +319,7 @@ export function Overview({data}) {
   const kpis = {current, compare, code, loading: compareState.loading && !compare};
   const previousPeriod = compare?.windows?.period_previous;
   return <div className="rs-stack ov-page">
-    {!settled ? <LoadingState rows={2}/> : <>
+    {!settled ? <div className="ov-top is-waiting"><LoadingState/><LoadingState/></div> : <>
       <div className="ov-top">
         {current.site ? <SiteKpis {...kpis} insights={[topOriginCard(current.site), atRiskCard(risk), forecastCard(forecast, forecastSite, ownSites.length > 1)]}/>
           : domains.error ? <ErrorState message={`Os números do site ficaram de fora: ${domains.error}`} onRetry={retryDomains}/> : <MediaKpis {...kpis}/>}
@@ -301,26 +327,27 @@ export function Overview({data}) {
       </div>
       {current.media && (current.site || domains.error) && <MediaKpis {...kpis}/>}
       {previousPeriod && <p className="ov-kpis__note">Variação contra {formatRange(previousPeriod.start, previousPeriod.end)}, o período anterior de mesma duração.</p>}
-      {ownSites.length > 0 && <OnlineNow key={customer_id} customer={customer_id} site={forecastSite} several={ownSites.length > 1}/>}
     </>}
     {/* Without this, a failed reading would look like a client with no media. */}
     {settled && media.error && <ErrorState message={`Investimento e campanhas ficaram de fora: ${media.error}`} onRetry={media.retry}/>}
-    <div className="ov-row ov-row--even">
+    <div className={`ov-trio${ownSites.length || !sites.body && !sites.error ? '' : ' is-pair'}`}>
+      {!sites.body && !sites.error && <Section className="ov-online" title="Online agora"><LoadingState rows={6}/></Section>}
+      {ownSites.length > 0 && <OnlineNow key={customer_id} customer={customer_id} site={forecastSite} several={ownSites.length > 1}/>}
       <div className="ov-alerts-wrap">
         {actionError && <div className="reports-error" role="alert">{actionError}</div>}
         <AlertsPanel incidents={alertItems} improvements={improvementItems} loading={(alerts.loading && !alerts.body) || (improvements.loading && !improvements.body)} onAct={act} busy={busy}/>
       </div>
-      {compare ? <RollingTable compare={compare} code={code}/> : <Section className="ov-rolling" title="7 dias × 30 dias">
-        {compareState.error ? <p className="rs-muted">Não foi possível calcular os comparativos agora.</p> : <LoadingState rows={3}/>}
+      {compare ? <WeekPanel compare={compare} code={code}/> : <Section className="ov-weeks" title="Semana a semana">
+        {compareState.error ? <p className="rs-muted">Não foi possível calcular os comparativos agora.</p> : <LoadingState rows={6}/>}
       </Section>}
     </div>
-    <TrendGrid description="Campanhas e site, contra o período anterior de mesma duração" charts={charts} columns={trendColumns}>
+    <Later rows={10}><TrendGrid description="Campanhas e site, contra o período anterior de mesma duração" charts={charts} columns={trendColumns}>
       {platforms.length > 0 && <TrendAside title="Investimento por canal" action={more(reportUrl('media'), 'Mídia')}>
         <ul className="rs-bars">{platforms.slice(0, 5).map(item => {
           const share = summary.totals.cost ? (item.cost || 0) / summary.totals.cost : summary.totals.impressions ? item.impressions / summary.totals.impressions : 0;
           return <li key={item.platform}><span>{item.label}</span><i><b style={{width: `${Math.max(2, share * 100)}%`}}/></i><strong>{item.cost != null ? compactCurrency(item.cost, summary.currency) : compact(item.impressions)}</strong></li>;
         })}</ul>
       </TrendAside>}
-    </TrendGrid>
+    </TrendGrid></Later>
   </div>;
 }

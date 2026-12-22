@@ -5,7 +5,7 @@ import {friendlyDateTime} from '../../friendlyDates.js';
 import {useReportsContext} from '../../shell/context.js';
 import {apiUrl, useApi} from '../../shell/useApi.js';
 import {customerParam} from '../../shell/customerScope.js';
-import {DataTable, ErrorState, LoadingState, Section} from '../../shell/primitives.jsx';
+import {DataTable, ErrorState, Later, LoadingState, Section} from '../../shell/primitives.jsx';
 import {ConversionPanel} from './ConversionPanel.jsx';
 import {PlatformConversions} from './SiteConversions.jsx';
 import {RemarketingTag} from './RemarketingTag.jsx';
@@ -17,19 +17,22 @@ const STEP = {page_view: 'Página', form_submit: 'Formulário', conversion: 'Con
 export function Conversions() {
   const {period, scope} = useReportsContext();
   const range = {start_date: period.start, end_date: period.end, site_id: scope.site || undefined, customer_id: customerParam()};
-  const [state, retry] = useApi(apiUrl('/journey/conversion-panel', range));
-  const [leadsState, retryLeads] = useApi(apiUrl('/supertag/leads', range));
+  const [state, retry] = useApi(apiUrl('/journey/conversion-panel', range), {keep: true});
   return <div className="rs-stack">
     <ConversionPanel state={state} retry={retry} start={period.start} end={period.end}/>
-    {scope.site && <PlatformConversions site={scope.site} start={period.start} end={period.end}/>}
-    <LeadsSection state={leadsState} retry={retryLeads}/>
+    {/* Below the panel: they are read when the panel is on screen and the person is about to reach them. */}
+    {(state.body || state.error) && <>
+      {scope.site && <Later rows={6}><PlatformConversions site={scope.site} start={period.start} end={period.end}/></Later>}
+      <Later rows={8}><LeadsSection range={range}/></Later>
+    </>}
   </div>;
 }
 
 const origin = lead => lead.utm_source ? `${lead.utm_source}${lead.utm_medium ? ` / ${lead.utm_medium}` : ''}` : lead.referrer_host || 'Direto';
 
 /** Who converted: the contact each valid form sent, its session origin and the pages visited before. */
-function LeadsSection({state, retry}) {
+function LeadsSection({range}) {
+  const [state, retry] = useApi(apiUrl('/supertag/leads', range));
   const [revealed, setRevealed] = useState({});
   const [journeyFor, setJourneyFor] = useState('');
   const [removing, setRemoving] = useState(null);

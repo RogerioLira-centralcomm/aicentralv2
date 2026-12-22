@@ -3,7 +3,7 @@ import {ReportsActionButton} from '../../ReportsActionButton.jsx';
 import {reportUrl} from '../../reportsCommon.jsx';
 import {useReportsContext} from '../../shell/context.js';
 import {apiUrl, useApi} from '../../shell/useApi.js';
-import {DataTable, EmptyState, ErrorState, LoadingState, Section} from '../../shell/primitives.jsx';
+import {DataTable, EmptyState, ErrorState, FIRST_READ, PageLoading, Section} from '../../shell/primitives.jsx';
 import {currency, number, percent} from '../shared.jsx';
 
 const VIEWS = [['ad_groups', 'Grupos de anúncios'], ['keywords', 'Palavras-chave'], ['search_terms', 'Termos de pesquisa'], ['landing_pages', 'Páginas de destino'], ['devices', 'Dispositivos']];
@@ -17,10 +17,10 @@ const status = value => {const [label, tone] = STATUS[value] || [value || '—',
 export function MediaPerformance({views: allowed, hideSettings = false} = {}) {
   const views = allowed ? VIEWS.filter(([key]) => allowed.includes(key)) : VIEWS;
   const {period, narrow} = useReportsContext();
-  const [state, retry] = useApi(apiUrl('/media/performance', {start_date: period.start, end_date: period.end, ...narrow}));
+  const [state, retry] = useApi(apiUrl('/media/performance', {start_date: period.start, end_date: period.end, ...narrow}), {keep: true});
   const [view, setView] = useState(views[0][0]);
   if (state.error) return <ErrorState message={state.error} onRetry={retry}/>;
-  if (state.loading && !state.body) return <LoadingState rows={8}/>;
+  if (state.loading && !state.body) return <PageLoading hint={FIRST_READ}/>;
   const body = state.body;
   if (!body.has_data && !body.settings.length) return <EmptyState title="Sem detalhe do Google Ads neste período"
     description="Grupos, palavras-chave, termos e dispositivos chegam pelo script do Google Ads (motor v2). Confira a integração ou escolha outro período."

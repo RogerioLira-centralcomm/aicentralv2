@@ -2,7 +2,7 @@ import React, {useState} from 'react';
 import {ChevronDown, ChevronRight} from '@untitledui/icons';
 import {dayLabel} from '../../friendlyDates.js';
 import {Chart} from '../../shell/media.jsx';
-import {ErrorState, LoadingState, Section} from '../../shell/primitives.jsx';
+import {ErrorState, FIRST_READ, PageLoading, Section} from '../../shell/primitives.jsx';
 import {number} from '../shared.jsx';
 import {OriginIcon} from '../../FlowBase.jsx';
 import {RemarketingTag} from './RemarketingTag.jsx';
@@ -170,7 +170,7 @@ export function ConversionPanel({state, retry, start, end}) {
   const [metric, setMetric] = useState('conversions');
   const [showExcluded, setShowExcluded] = useState(false);
   if (state.error) return <ErrorState message={state.error} onRetry={retry}/>;
-  if (!state.body) return <div className="rs-stack"><LoadingState rows={2}/><LoadingState rows={6}/></div>;
+  if (!state.body) return <PageLoading hint={FIRST_READ}/>;
   const body = state.body;
   const keys = body.types.map(item => item.key).filter(key => body.totals.types[key]);
   const crm = (body.confirmed || []).filter(item => Number(item.total));

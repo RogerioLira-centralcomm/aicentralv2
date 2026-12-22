@@ -1,3 +1,4 @@
+import {LoadingState} from './shell/primitives.jsx';
 import React, {useEffect, useState} from 'react';
 import {ArrowDown, ArrowUp} from '@untitledui/icons';
 import {Card, Alert, EmptyNote} from './ReportsBlocks.jsx';
@@ -69,7 +70,7 @@ export function ReportResults({report, onJourney, onTotals}) {
   const description = body ? `${shortDate(body.period.start)} – ${shortDate(body.period.end)}${body.period.defaulted ? ' (últimos 30 dias; defina o período no documento)' : ''} · comparado aos ${Math.round((new Date(body.period.end) - new Date(body.period.start)) / 864e5) + 1} dias anteriores` : 'Dados reais das fontes conectadas.';
 
   return <Card title={title} description={description}>
-    {media.loading ? <p className="rs-loading text-sm text-tertiary"><i className="rs-spinner" aria-hidden="true"/>Carregando resultados…</p>
+    {media.loading ? <LoadingState rows={4}/>
       : media.error ? <Alert>{media.error}</Alert>
       : !t ? <EmptyNote title={flow ? 'Nenhuma campanha ligada a este fluxo' : 'Relatório sem campanha'}>{flow ? 'Ligue campanhas ao fluxo ou às etapas em Jornadas › Fluxos para ver investimento e custo por conversão.' : 'Vincule uma campanha para ver os resultados de mídia.'}</EmptyNote>
       : <div className="flex flex-col gap-6">
@@ -84,7 +85,7 @@ export function ReportResults({report, onJourney, onTotals}) {
 
         {flow && <section className="flex flex-col gap-3">
           <h3 className="text-md font-semibold text-primary">Da mídia à conversão</h3>
-          {journey?.loading ? <p className="rs-loading text-sm text-tertiary"><i className="rs-spinner" aria-hidden="true"/>Carregando a jornada…</p>
+          {journey?.loading ? <LoadingState rows={4}/>
             : journey?.error ? <Alert>{journey.error}</Alert>
             : !j ? <p className="text-sm text-tertiary">Jornada indisponível: publique o fluxo para medir as etapas.</p>
             : <>

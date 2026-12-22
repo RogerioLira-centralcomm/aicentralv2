@@ -11,7 +11,7 @@ const clock = at => new Date(at).toLocaleTimeString('pt-BR', {hour: '2-digit', m
 const people = count => `${number(count)} ${count === 1 ? 'pessoa' : 'pessoas'}`;
 
 /**
- * Who is on the site now, next to the last 6 hours: alone, the number falls to zero between two visits and looks like a
+ * Who is on the site now, above the last 6 hours: alone, the number falls to zero between two visits and looks like a
  * failure. Counts all the client's sites, like the indicators above; `site` is where Ao vivo opens.
  */
 export function OnlineNow({customer, site, several}) {
@@ -29,18 +29,18 @@ export function OnlineNow({customer, site, several}) {
   const body = kept.current;
   const points = body?.points || [];
   return <Section className="ov-online" title="Online agora" id="ov-online"
-    description={`Pessoas ${several ? 'nos sites' : 'no site'} nas últimas ${body?.hours || 6} horas, a cada ${body?.slot_minutes || 5} minutos`}
+    description={`${several ? 'Nos sites' : 'No site'}, nas últimas ${body?.hours || 6} horas`}
     action={<AppLink className="rs-link" href={reportUrl('journey/live', site ? {scope_site: site.id} : {})}>Abrir Ao vivo<ArrowRight size={14} aria-hidden="true"/></AppLink>}>
-    {!body ? state.error ? <ErrorState message="Não foi possível ler quem está online agora." onRetry={retry}/> : <LoadingState rows={2}/>
+    {!body ? state.error ? <ErrorState message="Não foi possível ler quem está online agora." onRetry={retry}/> : <LoadingState rows={6}/>
         : <div className="ov-online__body">
           <div className="ov-online__now">
-            <strong className={body.online ? 'is-on' : ''}><i aria-hidden="true"/>{number(body.online)}</strong>
-            <span>{body.online === 1 ? 'pessoa online' : 'pessoas online'}</span>
+            <p><strong className={body.online ? 'is-on' : ''}><i aria-hidden="true"/>{number(body.online)}</strong>
+              <span>{body.online === 1 ? 'pessoa online' : 'pessoas online'}</span></p>
             <small>{body.people ? `${people(body.people)} em ${body.hours} horas · pico de ${number(body.peak)}` : `Ninguém nas últimas ${body.hours} horas`}</small>
             {state.error && <small className="ov-online__stale" role="status">Sem atualizar desde {clock(body.generated_at)}</small>}
           </div>
           <div className="ov-online__chart" role="img" aria-label={`Últimas ${body.hours} horas: ${people(body.people)}, pico de ${number(body.peak)} em ${body.slot_minutes} minutos.`}>
-            <Chart type="area" height={150} labels={points.map(point => clock(point.at))} series={[{name: 'Pessoas', data: points.map(point => point.people)}]}
+            <Chart type="area" height={200} labels={points.map(point => clock(point.at))} series={[{name: 'Pessoas', data: points.map(point => point.people)}]}
               colors={['#175cd3']} format={number} legend={false}/>
           </div>
         </div>}

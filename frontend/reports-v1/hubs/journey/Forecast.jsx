@@ -3,7 +3,7 @@ import {ReportsActionButton} from '../../ReportsActionButton.jsx';
 import {json} from '../../reportsCommon.jsx';
 import {useReportsContext} from '../../shell/context.js';
 import {apiUrl, useApi} from '../../shell/useApi.js';
-import {EmptyState, ErrorState, LoadingState} from '../../shell/primitives.jsx';
+import {EmptyState, ErrorState, PageLoading} from '../../shell/primitives.jsx';
 import {friendlyDateTime} from '../../friendlyDates.js';
 import {number} from '../shared.jsx';
 import {ForecastReport} from './ForecastReport.jsx';
@@ -60,7 +60,7 @@ export function Forecast({csrf}) {
   };
   if (!site) return <EmptyState title="Escolha um site" description="A previsão é feita para um site por vez."/>;
   if (state.error) return <ErrorState message={state.error} onRetry={reload}/>;
-  if (state.loading && (!state.body || state.body.latest && state.body.latest.site_id !== site)) return <LoadingState label="Carregando a previsão…"/>;
+  if (state.loading && (!state.body || state.body.latest && state.body.latest.site_id !== site)) return <PageLoading/>;
   if (state.body && !state.body.ready) return <EmptyState title="A Previsão ainda não está disponível" description="Ela chega na próxima atualização do servidor."/>;
   if (!home) return null;
   const finished = row?.site_id === site && row.status === 'ready' && row.result ? row : home.latest;

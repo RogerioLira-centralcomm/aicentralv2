@@ -1,3 +1,4 @@
+import {LoadingState} from './shell/primitives.jsx';
 import React,{useMemo} from 'react';
 import {pageHealth,byPriority} from './flowMonitorHealth.js';
 import {FLOW_STAGES,stageFor} from './flowStages.js';
@@ -55,7 +56,7 @@ export function FlowJourneyNumbers({journey,days,onDaysChange,loading,error}) {
   return <article className="reports-panel reports-span-three flow-journey-numbers">
     <div className="reports-panel-head"><div><h3>Jornada em números{journey?.revision!=null?` · v${journey.revision}`:''}</h3><p>Por etapa: sessões, saídas e tempo ativo. O desenho do fluxo fica no editor.</p></div>
       <ReportsNativeSelect aria-label="Período da jornada" value={days} onChange={event=>onDaysChange(Number(event.target.value))}>{[7,30,90].map(value=><option key={value} value={value}>Últimos {value} dias</option>)}</ReportsNativeSelect></div>
-    {error?<p className="reports-error" role="alert">{error}</p>:loading&&!journey?<p className="rs-loading reports-info" role="status"><i className="rs-spinner" aria-hidden="true"/>Carregando a jornada…</p>:journey?.status!=='ready'?<p className="reports-info">Publique o fluxo para medir a jornada desta versão.</p>
+    {error?<p className="reports-error" role="alert">{error}</p>:loading&&!journey?<LoadingState rows={4}/>:journey?.status!=='ready'?<p className="reports-info">Publique o fluxo para medir a jornada desta versão.</p>
       :<div className="reports-table-wrap"><table className="cadu-table"><thead><tr><th>Etapa</th><th>Tipo</th><th>Sessões</th><th>% de quem chegou</th><th>Saídas</th><th>Taxa de saída</th><th>Tempo ativo</th></tr></thead>
         <tbody>{rows.map(row=><tr key={row.node.id}><td><strong>{row.node.title||'Sem nome'}</strong><small>{[stageLabel(row.stage),row.node.path].filter(Boolean).join(' · ')}</small></td>
           <td>{TYPE[row.node.type]||row.node.type}</td><td>{row.sessions==null?'—':integer(row.sessions)}</td><td>{row.node.type==='source'?'—':percent(row.sessions,row.arrived)}</td>

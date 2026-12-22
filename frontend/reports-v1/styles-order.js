@@ -1,0 +1,44 @@
+// Every style sheet of the app, in the order they apply: the shell comes last and wins over the older pages. The screens
+// are separate files (lazyPage in main.jsx) and still import their own sheet; without this list, those sheets would land
+// after the shell. A new sheet goes before tokens.css.
+import './flow-monitor-charts.css';
+import './hubs/journey/live.css';
+import './flow-pages.css';
+import '../../aicentralv2/static/css/cadu-brand-lockup.css';
+import './flow-navbar-account.css';
+import '@xyflow/react/dist/style.css';
+import './flow-canvas.css';
+import './flow-sources.css';
+import './flow-monitor-workspace.css';
+import './flow-base.css';
+import './hubs/journey/remarketing-tag.css';
+import './hubs/journey/conversion-panel.css';
+import './hubs/journey/site-conversions.css';
+import './flow-url-monitor.css';
+import './reports-wizard.css';
+import './new-site.css';
+import '../cadu-design-system/components/SidebarAccount.css';
+import '../cadu-design-system/components/SolutionSidebar.css';
+import './hubs/journey/tech-panel.css';
+import './hubs/journey/journey.css';
+import './hubs/journey/channels.css';
+import './hubs/journey/speed-score.css';
+import './heatmap-explorer.css';
+import './page-analytics.css';
+import './page-detail.css';
+import './alerts-center.css';
+import './onboarding.css';
+import './site-stage.css';
+import './date-range.css';
+import './shell/trend.css';
+import './hubs/overview/overview.css';
+import './hubs/media/google-ads-actions.css';
+import './hubs/journey/forecast.css';
+import '../cadu-design-system/tokens.css';
+import './styles.css';
+import './flow-workspace.css';
+import './reports-refinement.css';
+import '../cadu-design-system/primitives.css';
+import './shell/shell.css';
+import './reports-ui.css';
+import './reports-mobile.css';

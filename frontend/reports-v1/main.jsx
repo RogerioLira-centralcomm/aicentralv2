@@ -1,128 +1,74 @@
-import {Flow} from './FlowsPage.jsx';
-import {ImportsPage} from './ImportsPage.jsx';
-import {MediaData} from './MediaData.jsx';
-import {AccessPage} from './AccessPage.jsx';
-import {LinkTester} from './LinkTester.jsx';
-import {EventsPage} from './EventsPage.jsx';
-import {ReportsLibrary} from './ReportsLibrary.jsx';
-import {CampaignDetail} from './CampaignDetail.jsx';
-import {SuperTagPage} from './SuperTagPage.jsx';
-import {CAMPAIGN_STATUS, ClientsAccounts, NewClientButton, Status as CampaignStatus, channelLabel} from './ClientsAccounts.jsx';
-import {UnlinkedGoogleCampaigns} from './GoogleCampaignLinks.jsx';
-import {CampaignsWithoutSite, DetectedCampaigns, UnlinkedNote} from './CampaignSites.jsx';
+import './styles-order.js';
+import {UnlinkedNote} from './CampaignSites.jsx';
 import {effectiveSite, narrowData} from './shell/siteScope.js';
-import {SharedReports} from './SharedReports.jsx';
-import React, {useContext, useEffect, useMemo, useRef, useState} from 'react';
+import React, {Suspense, useEffect, useMemo, useRef, useState} from 'react';
 import {createRoot} from 'react-dom/client';
 import {SolutionSidebar} from '../cadu-design-system/components/SolutionSidebar.jsx';
 import {Button as UntitledButton} from '../cadu-design-system/untitled-kit/button.tsx';
-import {PageDetail} from './PageDetail.jsx';
-import {AlertsCenter} from './AlertsCenter.jsx';
-import {Onboarding, OnboardingHeaderActions} from './Onboarding.jsx';
-import {NewReportButton} from './ReportsLibraryList.jsx';
-import {NewSiteForm} from './NewSiteForm.jsx';
-import {FirstSite} from './FirstSite.jsx';
 import {SiteStage} from './SiteStage.jsx';
 import {REPORT_FILTER_DEFAULTS, ReportsFilterBar} from './PageChrome.jsx';
 import {APP_BASE, HUBS, applyLegacyRedirect, navigateOnClick, resolveRoute, useLocationKey} from './shell/routes.js';
 import {PRESETS} from './friendlyDates.js';
 import {ReportsContext, periodDays, periodFilters, readPeriod, readSavedScope, readScope, initialScope, initialSite, saveScope, writePeriod, writeScope} from './shell/context.js';
 import {ContextSelector, PageHeader} from './shell/PageHeader.jsx';
-import {SidebarClient} from './shell/SidebarClient.jsx';
+import {PickerWait, SidebarClient} from './shell/SidebarClient.jsx';
 import {ALL_CUSTOMERS, customerParam, customerSearch, readCustomer, readSavedCustomer, scopeMemoryKey, writeCustomer} from './shell/customerScope.js';
-import {LoadingState} from './shell/primitives.jsx';
+import {PageLoading, lazyPage} from './shell/loading.jsx';
 import {apiUrl, setActiveClient, useApi} from './shell/useApi.js';
-import {platformName} from './shell/media.jsx';
-import {Overview} from './hubs/overview/Overview.jsx';
 import {DataHealth} from './hubs/overview/DataHealth.jsx';
-import {MediaOverview} from './hubs/media/MediaOverview.jsx';
-import {GoogleAds} from './hubs/media/GoogleAds.jsx';
-import {MediaCreatives} from './hubs/media/MediaCreatives.jsx';
-import {Contents} from './hubs/journey/Contents.jsx';
-import {JourneyOverview} from './hubs/journey/JourneyOverview.jsx';
-import {Channels} from './hubs/journey/Channels.jsx';
-import {Navigation} from './hubs/journey/Navigation.jsx';
-import {Live} from './hubs/journey/Live.jsx';
-import {Conversions} from './hubs/journey/Conversions.jsx';
-import {Heatmap} from './hubs/journey/Heatmap.jsx';
-import {Forecast} from './hubs/journey/Forecast.jsx';
-import {DataSources} from './hubs/data-sources/DataSources.jsx';
 import {dropClientFromUrl, flowEditorId, reportUrl, json, Empty} from './reportsCommon.jsx';
-import '../cadu-design-system/tokens.css';
-import './styles.css';
-import './flow-workspace.css';
-import './reports-refinement.css';
-import '../cadu-design-system/primitives.css';
-// Shell layer last: the new header, blocks and navigation win over the older page styles.
-import './shell/shell.css';
-// Last: the single definition of each layout primitive (Untitled v8, tokens only).
-import './reports-ui.css';
-import './reports-mobile.css';
+
+// Each screen is its own file, downloaded when it is opened; nothing here may import one directly, or it comes back to the
+// first download. Their styles stay in one sheet, in the order of styles-order.js.
+const Flow = lazyPage(() => import('./FlowsPage.jsx'), 'Flow');
+const ImportsPage = lazyPage(() => import('./ImportsPage.jsx'), 'ImportsPage');
+const MediaData = lazyPage(() => import('./MediaData.jsx'), 'MediaData');
+const AccessPage = lazyPage(() => import('./AccessPage.jsx'), 'AccessPage');
+const LinkTester = lazyPage(() => import('./LinkTester.jsx'), 'LinkTester');
+const EventsPage = lazyPage(() => import('./EventsPage.jsx'), 'EventsPage');
+const ReportsLibrary = lazyPage(() => import('./ReportsLibrary.jsx'), 'ReportsLibrary');
+const SuperTagPage = lazyPage(() => import('./SuperTagPage.jsx'), 'SuperTagPage');
+const SharedReports = lazyPage(() => import('./SharedReports.jsx'), 'SharedReports');
+const PageDetail = lazyPage(() => import('./PageDetail.jsx'), 'PageDetail');
+const AlertsCenter = lazyPage(() => import('./AlertsCenter.jsx'), 'AlertsCenter');
+const NewReportButton = lazyPage(() => import('./ReportsLibraryList.jsx'), 'NewReportButton');
+const NewSiteForm = lazyPage(() => import('./NewSiteForm.jsx'), 'NewSiteForm');
+const FirstSite = lazyPage(() => import('./FirstSite.jsx'), 'FirstSite');
+const Overview = lazyPage(() => import('./hubs/overview/Overview.jsx'), 'Overview');
+const MediaOverview = lazyPage(() => import('./hubs/media/MediaOverview.jsx'), 'MediaOverview');
+const GoogleAds = lazyPage(() => import('./hubs/media/GoogleAds.jsx'), 'GoogleAds');
+const MediaCreatives = lazyPage(() => import('./hubs/media/MediaCreatives.jsx'), 'MediaCreatives');
+const Contents = lazyPage(() => import('./hubs/journey/Contents.jsx'), 'Contents');
+const JourneyOverview = lazyPage(() => import('./hubs/journey/JourneyOverview.jsx'), 'JourneyOverview');
+const Channels = lazyPage(() => import('./hubs/journey/Channels.jsx'), 'Channels');
+const Navigation = lazyPage(() => import('./hubs/journey/Navigation.jsx'), 'Navigation');
+const Live = lazyPage(() => import('./hubs/journey/Live.jsx'), 'Live');
+const Conversions = lazyPage(() => import('./hubs/journey/Conversions.jsx'), 'Conversions');
+const Heatmap = lazyPage(() => import('./hubs/journey/Heatmap.jsx'), 'Heatmap');
+const Forecast = lazyPage(() => import('./hubs/journey/Forecast.jsx'), 'Forecast');
+const DataSources = lazyPage(() => import('./hubs/data-sources/DataSources.jsx'), 'DataSources');
+const Campaigns = lazyPage(() => import('./CampaignsPage.jsx'), 'Campaigns');
+const ClientsAccounts = lazyPage(() => import('./ClientsAccounts.jsx'), 'ClientsAccounts');
+const NewClientButton = lazyPage(() => import('./ClientsAccounts.jsx'), 'NewClientButton');
+const Onboarding = lazyPage(() => import('./Onboarding.jsx'), 'Onboarding');
+const OnboardingHeaderActions = lazyPage(() => import('./Onboarding.jsx'), 'OnboardingHeaderActions');
+const SCREENS = {overview: Overview, onboarding: Onboarding, media: MediaOverview, campaigns: Campaigns, 'google-ads': GoogleAds, creatives: MediaCreatives, content: Contents,
+  monitor: MediaData, journey: JourneyOverview, flow: Flow, pages: PageDetail, channels: Channels, navigation: Navigation, live: Live, conversions: Conversions, heatmap: Heatmap,
+  forecast: Forecast, reports: ReportsLibrary, alerts: AlertsCenter, 'data-sources': DataSources, supertag: SuperTagPage, events: EventsPage, imports: ImportsPage, links: LinkTester,
+  accounts: ClientsAccounts, access: AccessPage};
+// The code of the screen in the address downloads together with the client's data, not after it.
+SCREENS[resolveRoute().page]?.load();
+/** The screens of the menu, downloaded while nothing else happens, so opening one does not wait for its code. */
+const downloadAhead = () => {
+  if (navigator.connection?.saveData) return;
+  const next = [Overview, AlertsCenter, Flow, Live, PageDetail, JourneyOverview, Forecast, MediaOverview, ReportsLibrary, SuperTagPage];
+  const idle = window.requestIdleCallback || (run => setTimeout(run, 300));
+  const step = () => {const screen = next.shift(); if (screen) screen.load().then(() => idle(step));};
+  idle(step);
+};
 
 const rootElement = document.getElementById('cadu-reports-v1-root');
 document.documentElement.dataset.caduSkin = 'reports';
-
-
-
-
-
-
-const campaignIdFromUrl = () => resolveRoute().entity || new URLSearchParams(location.search).get('campaign_id') || '';
-
-function Campaigns({data, save, busy, filters, refreshRevision}) {
-  const [campaignId, setCampaignId] = useState(campaignIdFromUrl);
-  const [campaignDetail, setCampaignDetail] = useState(null);
-  const [detailError, setDetailError] = useState('');
-  const [tab, setTab] = useState(() => {
-    const current = new URLSearchParams(location.search).get('campaign_tab') || 'overview';
-    return current === 'metrics' ? 'performance' : current;
-  });
-  const visibleCampaigns = data.campaigns.filter(item => {
-    if (filters.platform && item.platform !== filters.platform) return false;
-    if (filters.account && String(item.account_id) !== filters.account) return false;
-    if (filters.campaign && String(item.id) !== filters.campaign) return false;
-    if (filters.tags && !(item.tags || []).includes(filters.tags)) return false;
-    return true;
-  });
-  useEffect(() => {
-    let live = true;
-    if (!campaignId) {setCampaignDetail(null); return () => {live=false;};}
-    json(`/connect/api/v2/reports/campaigns/${campaignId}`)
-      .then(value => {if(live){setCampaignDetail(value);setDetailError('');}})
-      .catch(error => {if(live)setDetailError(error.message);});
-    return () => {live=false;};
-  }, [campaignId, data.client.client_id]);
-  useEffect(()=>{const sync=()=>{const params=new URLSearchParams(location.search);setCampaignId(campaignIdFromUrl());const current=params.get('campaign_tab')||'overview';setTab(current==='metrics'?'performance':current);};addEventListener('popstate',sync);return()=>removeEventListener('popstate',sync);},[]);
-  const campaignUrl = ({id = campaignId, view = ''} = {}) => {
-    const url = new URL(location.href);
-    url.searchParams.delete('client_id');
-    url.searchParams.delete('campaign_id');
-    if (view) url.searchParams.set('campaign_tab', view); else url.searchParams.delete('campaign_tab');
-    url.pathname = `${APP_BASE}/media/campaigns${id ? `/${encodeURIComponent(id)}` : ''}`;
-    url.hash = '';
-    return url;
-  };
-  const openCampaign = item => {setCampaignId(String(item.id));setTab('overview');history.pushState(null,'',campaignUrl({id:item.id}));};
-  const changeCampaignTab = value => {setTab(value);history.replaceState(history.state,'',campaignUrl({view:value}));};
-  const closeCampaign = () => {setCampaignId('');setCampaignDetail(null);setDetailError('');history.replaceState(history.state,'',campaignUrl({id:'',view:''}));};
-  const {narrow} = useContext(ReportsContext);
-  if (campaignId) return <CampaignDetail data={data} detail={campaignDetail} error={detailError} tab={tab} setTab={changeCampaignTab} close={closeCampaign} filters={filters} refreshRevision={refreshRevision} save={save} busy={busy} updateDetail={setCampaignDetail} />;
-  return <section className="reports-campaigns-page reports-campaigns-list-page">
-    <UnlinkedGoogleCampaigns save={save} busy={busy} clientId={data.client.client_id} revision={refreshRevision} narrow={narrow}/>
-    <CampaignsWithoutSite data={data} save={save} busy={busy}/>
-    <article className="reports-panel">
-    <div className="reports-panel-head"><div><h2>Campanhas <small>{visibleCampaigns.length} de {data.campaigns.length}</small></h2><p>Abra uma campanha para ver desempenho, criativos e jornada.</p></div>
-      <UntitledButton size="sm" color="secondary" href={`${APP_BASE}/settings/accounts`}>Gerenciar em Clientes e contas</UntitledButton></div>
-    {visibleCampaigns.length ? <div className="reports-table-wrap"><table className="cadu-table"><thead><tr><th>Campanha</th><th>Conta</th><th>Tipo</th><th>Tags</th><th>Status</th></tr></thead><tbody>{visibleCampaigns.map(item => <tr key={item.id}>
-      <td><a className="reports-campaign-link" href={campaignUrl({id: item.id}).pathname} onClick={event => {event.preventDefault(); openCampaign(item);}}><strong>{item.name}</strong><small>{item.external_id ? `ID ${item.external_id}` : 'Campanha manual'}</small></a></td>
-      <td><span className="reports-cell-stack"><span>{item.account_name || 'Sem conta de mídia'}</span><small>{platformName(item.platform)}</small></span></td>
-      <td>{channelLabel(item.channel_type || item.objective) || '—'}</td>
-      <td><div style={{display: 'flex', gap: '4px', flexWrap: 'wrap'}}>{(item.tags || []).map(tag => <span key={tag} style={{display: 'inline-flex', alignItems: 'center', padding: '2px 8px', fontSize: '12px', backgroundColor: '#f0f0f0', borderRadius: '4px', color: '#666'}}>{tag}</span>)}</div></td>
-      <td><CampaignStatus map={CAMPAIGN_STATUS} value={item.status}/></td></tr>)}</tbody></table></div>
-      : <Empty message={data.campaigns.length ? 'Nenhuma campanha corresponde aos filtros desta página.' : narrow.site_id ? 'Nenhuma campanha cadastrada para este site. Conecte uma conta de mídia ou vincule uma campanha existente ao site.' : 'Nenhuma campanha ainda. Cadastre em Clientes e contas ou sincronize uma conta de mídia.'} />}
-  </article>
-    <DetectedCampaigns revision={refreshRevision}/></section>;
-}
 
 // No tablet o menu abre recolhido (só ícones) para sobrar espaço à página; a preferência salva no desktop não muda.
 // No celular, Alertas e Relatórios abrem num cliente (o salvo ou o primeiro), nunca em "todos".
@@ -331,12 +277,18 @@ function App() {
   useEffect(() => {
     if (route.scope === 'account' && mediaSite && scope.account && !scopeAccounts.some(item => String(item.id) === scope.account)) setScopeState(current => ({...current, account: '', campaign: ''}));
   }, [route.path, scope.account, scoped]);
+  // Once the first screen is up. Whoever only follows a shared report or adds the first site never opens the others.
+  useEffect(() => {
+    if (!data?.ready || data.shared || data.first_site) return undefined;
+    const timer = setTimeout(downloadAhead, 4000);
+    return () => clearTimeout(timer);
+  }, [Boolean(data?.ready)]);
   const onRefresh = () => {setRefreshRevision(value => value + 1); load(data?.client?.client_id);};
   // Few sessions: the numbers of the site screens show without variations or rates.
   const smallSample = route.scope === 'site' && ['first', 'low'].includes(sites.find(item => item.id === scope.site)?.stage);
   const context = useMemo(() => ({period, setPeriod, switchClient, scope, setScope, narrow, smallSample}), [period, scope, narrow, smallSample, data?.client?.client_id]);
-  if (data?.first_site) return <FirstSite account={data.first_site} csrf={data.csrf}/>;
-  if(data?.shared)return <SharedReports key={data.client.client_id} data={data}/>;
+  if (data?.first_site) return <Suspense fallback={<PageLoading/>}><FirstSite account={data.first_site} csrf={data.csrf}/></Suspense>;
+  if (data?.shared) return <Suspense fallback={<PageLoading/>}><SharedReports key={data.client.client_id} data={data}/></Suspense>;
   const hub = route.hub ? HUBS[route.hub] : null;
   const library = pageSection === 'imports' && new URLSearchParams(location.search).get('view') === 'library';
   const header = hub ? {title: hub.title, description: hub.description, tabs: hub.tabs}
@@ -355,9 +307,9 @@ function App() {
   const stageSite = Boolean(data?.ready) && !openFlowEntity && !isFlowEditor && pageSection !== 'supertag' && (route.scope === 'site' || pageSection === 'overview')
     ? sites.find(item => item.id === scope.site && item.stage) : null;
   const starting = stageSite?.stage === 'installing' && route.scope === 'site';
-  const page = !data ? <LoadingState rows={4} label="Carregando Super Tag…"/>
+  const page = !data ? error ? null : <PageLoading/>
     : !data.ready ? <Empty message="A base de Reports V1 ainda precisa da migração de dados." />
-    : waitingForSite || waitingForMediaSite ? <LoadingState rows={4} label="Carregando o site…"/>
+    : waitingForSite || waitingForMediaSite ? <PageLoading/>
     : customerHasNoSite ? <section className="untitled-scope rs-nosite"><h2>Este cliente ainda não tem um site conectado</h2><p>Fluxos, Ao vivo e Páginas mostram o que as pessoas fazem no site do cliente escolhido. Conecte o site e instale a Super Tag para começar.</p>{data.client.role !== 'viewer' && <UntitledButton size="md" color="primary" onPress={() => setSiteWizard(true)}>Conectar site</UntitledButton>}</section>
     : starting ? null
     : {
@@ -390,16 +342,16 @@ function App() {
     }[pageSection]();
   return <ReportsContext.Provider value={context}><div data-cadu-skin="reports" className={`reports-shell reports-shell--${pageSection}${isFlowEditor?' reports-shell--flow-editor':''}`}>
     {!isFlowEditor && <SolutionSidebar solution="Super Tag" autoCollapse={TABLET} userName={rootElement.dataset.userName||'Minha conta'} accountLabel={rootElement.dataset.agencyName||'Agência'} userAvatar={rootElement.dataset.userAvatar||''} creditsUrl={rootElement.dataset.creditsUrl} profileUrl={rootElement.dataset.profileUrl} accent="#175cd3" storageKey="reports-sidebar" active={route.nav} activeSolutionId="connect" solutionLogo={solutionIcons.connect} solutionUrls={solutionUrls} solutionIcons={solutionIcons} groups={groups} onNavigate={(event, href) => navigateOnClick(event, href)} context={({collapsed}) => data ? <SidebarClient clients={data.clients} customers={data.customers} campaigns={data.campaigns} accounts={data.accounts} client={data.client} needsCustomer={Boolean(route.needsCustomer || phoneScoped(route))} collapsed={collapsed}
-      sites={route.bySite && !customer ? [] : sites} site={scope.site} onSiteChange={site => setScope({...scope, site})}/> : null} />}
+      sites={route.bySite && !customer ? [] : sites} site={scope.site} onSiteChange={site => setScope({...scope, site})} waitingSites={siteList.loading && !siteList.body && !(route.bySite && !customer)}/> : error ? null : <div className="rs-sidebar-client"><PickerWait count={collapsed ? 1 : 2}/></div>} />}
     <main className="reports-main">
       <>
-          {data && !isFlowEditor && <PageHeader {...header} status={pageSection === 'overview' && data.ready ? <DataHealth key={`${clientKey}:${customer}`}/> : undefined} activeTab={route.path} actions={pageSection === 'onboarding' ? <OnboardingHeaderActions/> : pageSection === 'reports' && data.client.role !== 'viewer' ? <NewReportButton/> : pageSection === 'accounts' && data.can_manage_clients ? <NewClientButton/> : undefined}
+          {!isFlowEditor && <PageHeader {...header} status={data && pageSection === 'overview' && data.ready ? <DataHealth key={`${clientKey}:${customer}`}/> : undefined} activeTab={route.path} actions={!data ? undefined : <Suspense fallback={null}>{pageSection === 'onboarding' ? <OnboardingHeaderActions/> : pageSection === 'reports' && data.client.role !== 'viewer' ? <NewReportButton/> : pageSection === 'accounts' && data.can_manage_clients ? <NewClientButton/> : null}</Suspense>}
             context={<ContextSelector accounts={route.scope === true || route.scope === 'account' ? scopeAccounts : undefined} campaigns={route.scope === true ? scopeCampaigns : undefined} sites={route.scope === 'site' ? sites : undefined} siteRequired={Boolean(route.siteRequired)} showPeriod={Boolean(route.period) && !(pageSection === 'pages' && new URLSearchParams(location.search).get('site_id'))}/>}/>}
           {showFilterBar && <ReportsFilterBar data={scoped} filters={filters} onChange={updateFilters} onRefresh={onRefresh} />}
-          <div className="reports-content">{error && <div className="reports-error" role="alert">{error}</div>}<PageErrorBoundary key={`${clientKey}:${route.path}${route.bySite ? `:${customer}:${mediaSite}` : route.page === 'overview' ? `:${customer}` : ''}`}>{route.hub === 'media' && pageSection !== 'campaigns' && !waitingForMediaSite && <UnlinkedNote count={scoped?.unlinkedCampaigns?.length}/>}{stageSite && <SiteStage key={stageSite.id} site={stageSite} onActive={reloadSites} onLongerPeriod={route.period && periodDays(period) < 90 ? () => setPeriod(PRESETS.find(item => item.id === '90').range()) : null}/>}{page}</PageErrorBoundary></div>
+          <div className="reports-content">{error && <div className="reports-error" role="alert">{error}</div>}<PageErrorBoundary key={`${clientKey}:${route.path}${route.bySite ? `:${customer}:${mediaSite}` : route.page === 'overview' ? `:${customer}` : ''}`}>{route.hub === 'media' && pageSection !== 'campaigns' && !waitingForMediaSite && <UnlinkedNote count={scoped?.unlinkedCampaigns?.length}/>}{stageSite && <SiteStage key={stageSite.id} site={stageSite} onActive={reloadSites} onLongerPeriod={route.period && periodDays(period) < 90 ? () => setPeriod(PRESETS.find(item => item.id === '90').range()) : null}/>}<Suspense fallback={<PageLoading/>}>{page}</Suspense></PageErrorBoundary></div>
       </>
     </main>
-    {siteWizard && <NewSiteForm data={data} onClose={() => setSiteWizard(false)}/>}
+    {siteWizard && <Suspense fallback={null}><NewSiteForm data={data} onClose={() => setSiteWizard(false)}/></Suspense>}
   </div></ReportsContext.Provider>;
 }
 

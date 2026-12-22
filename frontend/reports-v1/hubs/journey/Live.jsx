@@ -3,7 +3,7 @@ import {ArrowLeft, CheckCircle, Cursor02, Download01, RefreshCw01, Settings01, C
 import {createPortal} from 'react-dom';
 import {useReportsContext} from '../../shell/context.js';
 import {apiUrl, imageUrl, isPublicLink, useApi} from '../../shell/useApi.js';
-import {EmptyState, ErrorState, LoadingState} from '../../shell/primitives.jsx';
+import {EmptyState, ErrorState, PageLoading} from '../../shell/primitives.jsx';
 import {number} from '../shared.jsx';
 import {reportUrl} from '../../reportsCommon.jsx';
 import {customerParam} from '../../shell/customerScope.js';
@@ -438,7 +438,7 @@ export function Live({csrf, canEdit = false}) {
   // The link was turned off or ran out while open: what was on screen goes away too.
   if (isPublicLink() && state.status === 404) return <EmptyState title="Este link expirou ou foi desativado" description="Peça um novo link a quem enviou este."/>;
   // The first answer may still be on its way (the site was just chosen): keep the loading state until it lands.
-  if (!body) return state.error ? <ErrorState message={state.error} onRetry={retry}/> : <LoadingState rows={6} label="Procurando quem está no site…"/>;
+  if (!body) return state.error ? <ErrorState message={state.error} onRetry={retry}/> : <PageLoading/>;
   const pages = body.pages || {};
   const pageName = path => nameFrom(path, pages[pageKey(path)]?.title);
   const origins = Object.entries(people.reduce((counts, session) => ({...counts, [session.origin_label]: (counts[session.origin_label] || 0) + 1}), {}))
@@ -529,7 +529,7 @@ export function Live({csrf, canEdit = false}) {
                 <button type="button" role="tab" aria-selected={stage === 'screens'} onClick={() => setStage('screens')}>Telas</button></div>}</div></header>
           <OriginLegend sessions={people}/>
           {long || stage === '3d'
-            ? !look ? <LoadingState rows={3} label="Montando a vista 3D…"/> : <Suspense fallback={<LoadingState rows={3} label="Montando a vista 3D…"/>}>
+            ? !look ? <PageLoading/> : <Suspense fallback={<PageLoading/>}>
               <LiveWorld key={long ? `replay:${win}:${offset}` : 'live'} sessions={people} periodTotal={partial && !body.only_converted ? totalPeople : 0} intent={intent} pageName={pageName} colorOf={colorOf} onSelect={pick}
                 selectedId={chosen?.session_id} live={!long} windowStart={body.window_start} windowEnd={body.window_end}
                 theme={look} site={scope.site} prefs={prefs} soundMode={soundMode} onToggleSound={toggleSound}/></Suspense>

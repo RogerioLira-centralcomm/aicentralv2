@@ -1,3 +1,4 @@
+import {LoadingState} from './shell/primitives.jsx';
 import React, {useState} from 'react';
 import {AlertTriangle, ArrowUpRight, CheckCircle, ChevronRight, Code01, Copy01, Download01, GitBranch01, SearchLg, Send01, BarChart01, Plus, RefreshCw01, Target04, Users01} from '@untitledui/icons';
 import {ReportsActionButton} from './ReportsActionButton.jsx';
@@ -49,7 +50,7 @@ export function SiteSidebar({sites, loading, query, onQuery, selectedId, onAdd, 
     <header><div><h2>Sites</h2><p>{sites.length} {sites.length === 1 ? 'site conectado' : 'sites conectados'}</p></div></header>
     <label className="st-search"><ReportsFieldInput leading={<SearchLg size={16} aria-hidden="true" className="ml-3 shrink-0 text-fg-quaternary"/>} aria-label="Buscar site" placeholder="Buscar site…" value={query} onChange={event => onQuery(event.target.value)}/></label>
     <nav aria-label="Lista de sites">
-      {loading && <p className="rs-loading st-muted" role="status"><i className="rs-spinner" aria-hidden="true"/>Carregando sites…</p>}
+      {loading && <LoadingState rows={4}/>}
       {!loading && groups.map(group => <div className="st-group" key={group.id}>
         {showLabels && <h3>{group.label}</h3>}
         {group.items.map(site => {

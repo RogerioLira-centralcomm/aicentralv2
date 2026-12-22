@@ -6,7 +6,7 @@ import {useReportsContext} from '../../shell/context.js';
 import {apiUrl, useApi} from '../../shell/useApi.js';
 import {customerParam} from '../../shell/customerScope.js';
 import {Chart} from '../../shell/media.jsx';
-import {AppLink, Async, DataTable, ErrorState, LoadingState, MetricGroup, Section} from '../../shell/primitives.jsx';
+import {AppLink, Async, DataTable, ErrorState, FIRST_READ, Later, MetricGroup, PageLoading, Section} from '../../shell/primitives.jsx';
 import {compact, number, percent, siteTotals} from '../shared.jsx';
 import {sectionName} from './Contents.jsx';
 import {Donut} from './TechPanel.jsx';
@@ -29,22 +29,36 @@ function merge(rows, key, fields) {
 /** Share of the total as a bar with its number, for the channel table. */
 const Share = ({value, total}) => <span className="rs-share"><i><b style={{width: `${Math.max(2, value * 100 / (total || 1))}%`}}/></i><span>{percent(value, total)}</span></span>;
 
+/** The sections of the site that attract and convert the most; read when the person scrolls down to them. */
+function Highlights({range, site}) {
+  const [content, retryContent] = useApi(apiUrl('/journey/content', {...range, site_id: site || undefined}), {keep: true});
+  const sections = (content.body?.sections || []).filter(item => !site || item.site_id === site);
+  return <Section title="Conteúdos em destaque" description="Seções do site que mais atraem e convertem" action={link(reportUrl('journey/content'), 'Ver todos')}>
+    <Async state={content} onRetry={retryContent} isEmpty={() => !sections.length} empty={<p className="rs-muted">Sem conteúdos visitados no período.</p>}>
+      {() => <DataTable label="Conteúdos em destaque" limit={5} rows={sections} rowKey={row => `${row.site_id}${row.section}`} initialSort={{key: 'views', dir: 'desc'}} columns={[
+        {key: 'section', label: 'Conteúdo', sortable: false, render: row => <strong>{sectionName(row.section)}</strong>},
+        {key: 'views', label: 'Visualizações', numeric: true, sortable: false, render: row => number(row.views)},
+        {key: 'converted_sessions', label: 'Conversões', numeric: true, sortable: false, render: row => number(row.converted_sessions)},
+        {key: 'rate', label: 'Taxa', numeric: true, sortable: false, sort: row => row.converted_sessions / (row.sessions || 1), render: row => percent(row.converted_sessions, row.sessions)},
+      ]}/>}
+    </Async>
+  </Section>;
+}
+
 /** "O que as pessoas fazem depois de chegar?" — KPIs, traffic and channels, entries and devices, pages and contents. The heatmap lives in its own tab. */
 export function JourneyOverview() {
   const {period, scope} = useReportsContext();
   const range = {start_date: period.start, end_date: period.end, customer_id: customerParam()};
-  const [domains, retryDomains] = useApi(apiUrl('/pages/domains', range));
-  const [navigation, retryNavigation] = useApi(apiUrl('/journey/navigation', {...range, site_id: scope.site, customer_id: customerParam()}));
-  const [content, retryContent] = useApi(apiUrl('/journey/content', {...range, site_id: scope.site || undefined, customer_id: customerParam()}));
+  const [domains, retryDomains] = useApi(apiUrl('/pages/domains', range), {keep: true});
+  const [navigation, retryNavigation] = useApi(apiUrl('/journey/navigation', {...range, site_id: scope.site, customer_id: customerParam()}), {keep: true});
   const inScope = item => !scope.site || item.site_id === scope.site;
   const scoped = useMemo(() => (domains.body?.domains || []).filter(inScope), [domains.body, scope.site]);
   const site = domains.body ? siteTotals(scoped) : null;
   const entries = (navigation.body?.pages || []).filter(inScope).filter(row => row.entries > 0);
   const devices = useMemo(() => merge(scoped.flatMap(domain => domain.devices), item => item.device, ['sessions']).sort((a, b) => b.sessions - a.sessions), [scoped]);
   const pages = useMemo(() => merge(scoped.flatMap(domain => domain.top_pages.map(page => ({...page, site_id: domain.site_id, host: domain.host}))), page => `${page.site_id}${page.path}`, ['views', 'sessions', 'conversions']), [scoped]);
-  const sections = (content.body?.sections || []).filter(inScope);
   if (domains.error) return <ErrorState message={domains.error} onRetry={retryDomains}/>;
-  if (!site) return <div className="rs-stack"><LoadingState rows={2}/><LoadingState rows={6}/></div>;
+  if (!site) return <PageLoading hint={FIRST_READ}/>;
   const deviceTotal = devices.reduce((sum, item) => sum + item.sessions, 0);
   const viewsPerSession = site.sessions ? (site.views / site.sessions).toLocaleString('pt-BR', {maximumFractionDigits: 1}) : null;
   return <div className="rs-stack rs-journey-overview">
@@ -102,16 +116,7 @@ export function JourneyOverview() {
           {key: 'avg_active_seconds', label: 'Tempo médio', numeric: true, sortable: false, render: row => seconds(row.avg_active_seconds)},
         ]}/> : <p className="rs-muted">Nenhuma página vista no período.</p>}
       </Section>
-      <Section title="Conteúdos em destaque" description="Seções do site que mais atraem e convertem" action={link(reportUrl('journey/content'), 'Ver todos')}>
-        <Async state={content} onRetry={retryContent} isEmpty={() => !sections.length} empty={<p className="rs-muted">Sem conteúdos visitados no período.</p>}>
-          {() => <DataTable label="Conteúdos em destaque" limit={5} rows={sections} rowKey={row => `${row.site_id}${row.section}`} initialSort={{key: 'views', dir: 'desc'}} columns={[
-            {key: 'section', label: 'Conteúdo', sortable: false, render: row => <strong>{sectionName(row.section)}</strong>},
-            {key: 'views', label: 'Visualizações', numeric: true, sortable: false, render: row => number(row.views)},
-            {key: 'converted_sessions', label: 'Conversões', numeric: true, sortable: false, render: row => number(row.converted_sessions)},
-            {key: 'rate', label: 'Taxa', numeric: true, sortable: false, sort: row => row.converted_sessions / (row.sessions || 1), render: row => percent(row.converted_sessions, row.sessions)},
-          ]}/>}
-        </Async>
-      </Section>
+      <Later rows={8}><Highlights range={range} site={scope.site}/></Later>
     </div>
     {scoped.length > 1 && <Section title="Domínios" description={`${scoped.length} domínios monitorados`}>
       <DataTable label="Domínios" rows={scoped} rowKey={row => row.site_id} initialSort={{key: 'sessions', dir: 'desc'}} columns={[

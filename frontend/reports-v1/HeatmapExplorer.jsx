@@ -5,7 +5,7 @@ import {ReportsTabs} from './ReportsTabs.jsx';
 import {friendlyAgo} from './friendlyDates.js';
 import {integer, reportUrl} from './reportsCommon.jsx';
 import {HeatCanvas, ScrollOverlay} from './hubs/journey/Heatmap.jsx';
-import {AppLink, ErrorState} from './shell/primitives.jsx';
+import {AppLink, ErrorState, LoadingState} from './shell/primitives.jsx';
 import './heatmap-explorer.css';
 
 const LAYERS = [{id: 'clicks', label: 'Cliques'}, {id: 'scroll', label: 'Rolagem'}, {id: 'both', label: 'Ambos'}];
@@ -90,7 +90,7 @@ export function HeatmapExplorer() {
             {point && active == null && <Lens point={point} heat={detail.heat} summary={detail.summary}/>}
           </div>
         </div>}
-        {!detail && !error && <div className="rs-loading reports-loading" role="status"><i className="rs-spinner" aria-hidden="true"/>Carregando o mapa…</div>}
+        {!detail && !error && <LoadingState rows={8}/>}
         {detail && <p className="page-detail-note">{detail.heat.total ? `${integer(detail.heat.total)} de ${clicksText(detail.summary.clicks)} têm posição na página e aparecem no calor. ` : 'Ainda não há cliques com posição na página neste aparelho. '}
           {shot.ready ? `Captura feita ${friendlyAgo((capture.captured_at || 0) * 1000)}; se a página mudou depois, o calor pode não coincidir.` : 'Sem captura, a página aparece em branco e só as posições valem.'}</p>}
       </div>

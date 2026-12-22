@@ -5,8 +5,8 @@ import {Check, ChevronDown, SearchLg} from '@untitledui/icons';
 const initials = name => String(name || '?').split(/\s+/).filter(Boolean).slice(0, 2).map(part => part[0]).join('').toUpperCase();
 // A linked brand's logo replaces the initials; a logo that fails to load falls back to them.
 function Badge({name, muted, logo}) {
-  const [broken, setBroken] = useState(false);
-  if (logo && !muted && !broken) return <span aria-hidden="true" className="rs-picker__avatar has-logo"><img src={logo} alt="" onError={() => setBroken(true)}/></span>;
+  const [broken, setBroken] = useState('');
+  if (logo && !muted && broken !== logo) return <span aria-hidden="true" className="rs-picker__avatar has-logo"><img src={logo} alt="" referrerPolicy="no-referrer" onError={() => setBroken(logo)}/></span>;
   return <span aria-hidden="true" className={`rs-picker__avatar${muted ? ' is-muted' : ''}`}>{muted ? '·' : initials(name)}</span>;
 }
 

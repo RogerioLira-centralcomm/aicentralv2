@@ -26,6 +26,7 @@ const server = http.createServer((req, res) => {
   res.end(html);
 });
 
+let quiet = null;      // set by the last checks: which answers the attention panel gets
 let captureState = {status: 'missing', device: 'mobile', captured_at: null, width: null, height: null, image_url: null, available: true};
 const captureCalls = [];
 const metrics = {sessions: 124, visitors: 98, views: 140, entrances: 100, exits: 60, exit_rate: 48.4, single_page_rate: 35,
@@ -80,6 +81,9 @@ async function main() {
     if (name === '/bootstrap') return route.fulfill({json: {ready: true, client: {client_id: clientId, client_name: 'Cliente', role: 'admin'}, csrf: 'x',
       clients: [{id: clientId, name: 'Cliente'}], accounts: [], campaigns: [], reports: [], link_tests: [], workspace_projects: [], features: {}}});
     if (name === '/pages/overview') return route.fulfill({json: overview});
+    if (quiet && name === '/pages/suggestions') return route.fulfill({json: {suggestions: [], skipped: [], rules: []}});
+    if (quiet && name === '/alerts') return route.fulfill({json: {alerts: quiet.alerts}});
+    if (quiet?.trendFails && name === '/pages/trend') return route.fulfill({status: 500, json: {error: 'Falhou.'}});
     if (name === '/alerts') return route.fulfill({json: {alerts: [['a1', '/lp/verao/', 'open', 'Muita saída nesta página'], ['a2', '/lp/verao/promo', 'open', 'Alerta de outra página'], ['a3', '/lp/verao', 'silenced', 'Alerta silenciado']]
       .map(([id, page_path, status, title]) => ({id, page_path, status, title, site_id: siteId, rule: 'high_bounce', severity: 'high', summary: 'Resumo do alerta.', evidence: [], first_seen_at: '2026-09-28T12:00:00Z'}))}});
     if (name === '/pages/trend') return route.fulfill({json: trend});
@@ -212,6 +216,20 @@ async function main() {
   await page.reload();
   await page.getByText('O site não respondeu. Mostrando a captura anterior.').first().waitFor();
   await page.locator('.heat-explorer-stage img').waitFor();
+
+  // Silenced speed does not come back as an action, and the all-clear needs the speed answer.
+  const allClear = page.getByText('Nenhum alerta aberto nesta página');
+  quiet = {alerts: [{id: 's1', page_path: '/lp/verao', status: 'silenced', title: 'Página lenta para o visitante', site_id: siteId, rule: 'page_speed_poor', severity: 'high', summary: '',
+    evidence: [{label: 'Aparelho', value: 'celular', unit: 'text'}], first_seen_at: '2026-09-28T12:00:00Z'}]};
+  await page.reload();
+  await allClear.waitFor();
+  assert.equal(await page.locator('.page-suggestion').count(), 0, 'velocidade silenciada não volta como ação');
+  quiet = {alerts: [], trendFails: true};
+  await page.reload();
+  await page.locator('#velocidade [role="alert"]').waitFor();
+  await page.locator('#acoes .rs-loading').waitFor({state: 'detached'});
+  assert.equal(await allClear.count(), 0, 'sem a velocidade não diz que está tudo bem');
+  quiet = null;
 
   await page.setViewportSize({width: 390, height: 844});
   await page.waitForTimeout(300);

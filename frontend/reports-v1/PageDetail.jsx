@@ -145,18 +145,21 @@ function speedItems(vitals, alerts) {
 }
 
 /** What asks for attention on this page: its open alerts first, then poor speed and the suggested actions. */
-function Attention({siteId, path, days, vitals}) {
+function Attention({siteId, path, days, trendState}) {
+  const vitals = trendState.body?.vitals;
   const [state, retry] = useApi(apiUrl('/pages/suggestions', {site_id: siteId, path, days}));
   const [alertState, retryAlerts] = useApi(apiUrl('/alerts', {site_id: siteId, q: path, per_page: 200}));
   const body = state.body;
   // The search also finds longer addresses and other texts: only the alerts of this very page stay.
-  const alerts = (alertState.body?.alerts || []).filter(item => item.page_path && samePath(item.page_path) === samePath(path)
-    && String(item.site_id) === String(siteId) && item.status !== 'silenced');
-  const rules = new Set(alerts.map(item => item.rule));
+  const known = (alertState.body?.alerts || []).filter(item => item.page_path && samePath(item.page_path) === samePath(path)
+    && String(item.site_id) === String(siteId));
+  // A silenced alert is not shown, and neither is the suggestion that says the same thing.
+  const alerts = known.filter(item => item.status !== 'silenced');
+  const rules = new Set(known.map(item => item.rule));
   const items = [...alerts.map(item => ({...item, key: `alert:${item.id}`, alert: true})),
-    ...[...speedItems(vitals, alerts), ...(body?.suggestions || []).filter(item => !rules.has(item.rule))].map(item => ({...item, key: item.id}))]
+    ...[...speedItems(vitals, known), ...(body?.suggestions || []).filter(item => !rules.has(item.rule))].map(item => ({...item, key: item.id}))]
     .sort((x, y) => RANK[x.severity] - RANK[y.severity]);
-  const loading = (state.loading && !body) || (alertState.loading && !alertState.body);
+  const loading = (state.loading && !body) || (alertState.loading && !alertState.body) || (trendState.loading && !vitals);
   return <article className="reports-panel" id="acoes"><div className="reports-panel-head"><h2>Alertas e ações sugeridas</h2><span>Nada é alterado no site nem no Google Ads</span></div>
     {state.error && <ErrorState message={state.error} onRetry={retry}/>}
     {alertState.error && <ErrorState message={`Alertas: ${alertState.error}`} onRetry={retryAlerts}/>}
@@ -169,7 +172,7 @@ function Attention({siteId, path, days, vitals}) {
           onClick={() => { const target = document.querySelector(`#${item.anchor} details`); if (target && item.anchor === 'velocidade') target.open = true; }}>Ver os dados</a></p>}
     </li>)}</ol>}
     {loading && <div className="rs-loading reports-loading" role="status"><i className="rs-spinner" aria-hidden="true"/>Analisando a página…</div>}
-    {!loading && !items.length && !state.error && !alertState.error && <p className="page-detail-note">Nenhum alerta aberto nesta página e nada passou dos limites no período.</p>}
+    {!loading && !items.length && !state.error && !alertState.error && !trendState.error && <p className="page-detail-note">Nenhum alerta aberto nesta página e nada passou dos limites no período.</p>}
     {body?.skipped.map(note => <p key={note} className="page-detail-note" role="note">{note}</p>)}
     {body && <details className="page-detail-rules"><summary>Como decidimos as ações</summary>
       <ul>{body.rules.map(rule => <li key={rule.rule}><b>{rule.title}.</b> {rule.when}</li>)}</ul></details>}
@@ -383,7 +386,7 @@ export function PageDetail({data}) {
             <div><dt>Envios de formulário</dt><dd>{number(m.form_submits)}</dd></div>
             <div><dt>Conversões na página</dt><dd>{number(m.conversions_on_page)}</dd></div>
           </dl></details></article>
-        <Attention siteId={siteId} path={body.page.path} days={days} vitals={trend?.vitals}/>
+        <Attention siteId={siteId} path={body.page.path} days={days} trendState={trendState}/>
       </div>
       <PageFold/>
       <WeeklyTrend state={trendState} retry={retryTrend}/>

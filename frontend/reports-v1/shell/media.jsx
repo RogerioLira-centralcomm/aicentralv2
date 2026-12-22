@@ -56,6 +56,8 @@ export function Chart({type = 'bar', labels, values, series, height = 260, horiz
   useEffect(() => {
     if (!live || !made.current || made.current.content === content) return;
     made.current.content = content;
+    // The update makes the lines again, and their entrance with them: it goes on from this moment.
+    host.current.style.setProperty('--rs-rise-from', `${Math.round(born.current.at - performance.now())}ms`);
     made.current.chart.updateOptions({series: series || [{name: 'Total', data: values || []}], xaxis: {categories: labels}}, false, !calm());
   }, [live, content]);
   return (series?.[0]?.data?.length || values?.length) ? <div ref={host} className={`reports-chart${live ? ' is-live' : ''}`} /> : <Empty message="O gráfico aparece quando houver dados para esta seleção." />;

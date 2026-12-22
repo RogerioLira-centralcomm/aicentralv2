@@ -141,6 +141,18 @@ async function main() {
   assert.equal(await page.locator('.is-entering').count(), 0);
   await page.close();
 
+  // Under the pointer from the start, a page that is down still appears; and a reading that arrives during the entrance does not restart it.
+  const early2 = await open({});
+  await early2.locator('.ov-pages__grid').hover();
+  await at(early2, 2200);
+  assert.equal(await early2.locator('.ov-pages__grid i.is-critical').first().evaluate(node => getComputedStyle(node).opacity), '1');
+  const risen = await chartHeight(early2);
+  early2.answers['/overview/online'] = {...online, points: online.points.map((point, index) => ({...point, people: (index + 1) % 7}))};
+  await early2.evaluate(() => document.dispatchEvent(new Event('visibilitychange')));
+  await early2.waitForTimeout(400);
+  assert.ok(await chartHeight(early2) >= risen * .9, 'a linha não volta ao zero');
+  await early2.close();
+
   // Whoever asked the system for less motion gets everything still.
   const still = await open({'/alerts': {alerts: [alert(1, 'high', 'Página indisponível')]}}, 'reduce');
   assert.equal(await kpi(still), '1.000');

@@ -32,7 +32,7 @@ async function main() {
   const browser = await chromium.launch({headless: true, ...(process.env.CHROME_PATH ? {executablePath: process.env.CHROME_PATH} : {})});
   const page = await browser.newPage({viewport: {width: 1440, height: 900}});
   page.setDefaultTimeout(10000);
-  const errors = [], posts = [], lists = [], saved = [];
+  const errors = [], posts = [], lists = [], saved = [], notes = [];
   const panelData = {metrics: [{label: 'Taxa de conversão', value: 0.8, unit: 'percent', previous: 1.1, change: -27.3}, {label: 'Visitas', value: 4582, unit: 'count', previous: 4085, change: 12.2}],
     series: {labels: ['2026-09-30', '2026-10-01', '2026-10-02'], current: [1.0, 0.9, 0.8], previous: [1.2, 1.1, null], unit: 'percent', current_label: 'Período atual', previous_label: 'Período anterior'},
     impacted_urls: [{path: '/lp', sessions: 4582, conversions: 37, rate: 0.8, change: -27.3}], causes: ['A URL ficou abaixo de 95% de disponibilidade em 2 dias dos últimos 7 (pior dia: 80%).']};
@@ -72,7 +72,8 @@ async function main() {
       const alerts = kind === 'opportunity' ? [opportunity] : status === 'resolved' ? [resolved] : [current];
       return route.fulfill({json: {user_id: 42, emails_enabled: false, silence_choices: [1, 24, 168], page: 1, per_page: 10, page_sizes: [10, 25, 50], total: alerts.length, rules: [], alerts}});
     }
-    if (name === '/alerts/a1/events') return route.fulfill({json: {events: [{kind: 'notification_skipped', detail: {reason: 'flow_monitor'}, created_at: '2026-10-01T10:00:00Z'}, {kind: 'opened', detail: {}, created_at: '2026-10-01T10:00:00Z'}]}});
+    if (name === '/alerts/a1/note') { notes.push(request.postDataJSON()); return route.fulfill({json: {ok: true}}); }
+    if (name === '/alerts/a1/events') return route.fulfill({json: {previous: [{id: 'a0', first_seen_at: '2026-09-20T10:00:00Z', resolved_at: '2026-09-20T12:00:00Z', resolution: 'manual', note: 'imagem comprimida', total: 2}], events: [...notes.map(note => ({kind: 'note', detail: note, actor_name: 'Ana', created_at: '2026-10-01T12:10:00Z'})), {kind: 'notification_skipped', detail: {reason: 'flow_monitor'}, created_at: '2026-10-01T10:00:00Z'}, {kind: 'opened', detail: {}, created_at: '2026-10-01T10:00:00Z'}]}});
     const match = name.match(/^\/alerts\/a1\/(acknowledge|assign|silence|unsilence|investigate|resolve)$/);
     if (match && request.method() === 'POST') {
       posts.push({action: match[1], csrf: request.headers()['x-csrf-token'], body: request.postDataJSON()});
@@ -114,45 +115,53 @@ async function main() {
   await panel.getByRole('group', {name: /Evolução/}).focus();
   await page.keyboard.press('ArrowLeft');
   assert.match(await panel.locator('.al-chart figcaption').innerText(), /01\/10 · Período atual: 0,9% · Período anterior: 1,1%/, 'o gráfico lê cada dia pelas setas');
-  await panel.getByRole('tab', {name: 'Evidências'}).click();
   await panel.getByText('Falhas seguidas').waitFor();
+  await panel.getByText('Já aconteceu 2 vezes antes').waitFor();
+  await panel.getByText('imagem comprimida').waitFor();
+  await panel.getByText('A URL ficou abaixo de 95% de disponibilidade').waitFor();
+  await panel.getByText('não provam a causa').waitFor();
+  await panel.getByText('Alerta aberto').waitFor();
+  assert.ok((await panel.locator('.alerts-history').innerText()).includes('a queda já é avisada pelo monitor de páginas'), 'o histórico explica por que não houve e-mail');
+  assert.equal(await panel.getByRole('link', {name: /Abrir página/}).getAttribute('href'), 'https://exemplo.com.br/lp');
+  await panel.getByLabel('Nova anotação').fill('  cliente avisado  ');
+  await panel.getByRole('button', {name: 'Salvar anotação'}).click();
+  await panel.locator('.alerts-history').getByText('cliente avisado').waitFor();
+  assert.deepEqual(notes, [{text: 'cliente avisado'}]);
   await panel.getByRole('button', {name: 'Investigar com IA'}).click();
   await panel.getByText('A URL ficou fora do ar.').waitFor();
   assert.equal(await panel.locator('.al-ai__text strong').first().innerText(), 'O que aconteceu', 'a resposta da IA mostra o negrito como texto, sem HTML');
   const analysis = posts.find(item => item.action === 'analyze');
   assert.equal(analysis.csrf, 'csrf-alertas', 'a IA também exige o token CSRF');
   posts.splice(posts.indexOf(analysis), 1);
-  await panel.getByRole('tab', {name: 'Visão geral'}).click();
-  await panel.getByRole('button', {name: 'Assumir'}).click();
+  const menu = async name => { await panel.getByRole('button', {name: 'Mais ações'}).click(); await page.getByRole('menuitem', {name}).click(); };
+  await menu('Assumir');
   await panel.getByText('responsável: Ana').waitFor();
   assert.equal(posts[0].csrf, 'csrf-alertas', 'ações enviam o token CSRF');
   assert.equal(posts[0].body.client_id, undefined, 'o cliente vem da sessão, não do corpo');
   assert.equal(posts[0].body.assign, true);
-  await panel.getByLabel('Duração do silêncio').selectOption('168');
-  await panel.getByRole('button', {name: 'Silenciar'}).click();
+  await menu('Silenciar por 7 dias');
   await panel.getByText('silenciado até').waitFor();
   assert.equal(posts[1].body.hours, 168, 'silêncio de 7 dias');
   assert.equal(await panel.getByRole('button', {name: 'Em investigação'}).count(), 0, 'alerta silenciado não entra em investigação');
-  await panel.getByRole('button', {name: 'Remover silêncio'}).click();
+  await menu('Remover silêncio');
   await panel.getByRole('button', {name: 'Em investigação'}).click();
   await page.getByRole('row').filter({hasText: 'Em investigação'}).waitFor();
   assert.equal(posts[3].action, 'investigate');
-  await panel.getByRole('tab', {name: 'Histórico'}).click();
-  await panel.getByText('Alerta aberto').waitFor();
-  assert.ok((await panel.locator('.alerts-history').innerText()).includes('a queda já é avisada pelo monitor de páginas'), 'o histórico explica por que não houve e-mail');
-  await panel.getByRole('tab', {name: 'Possíveis causas'}).click();
-  await panel.getByText('A URL ficou abaixo de 95% de disponibilidade').waitFor();
-  await panel.getByText('não provam a causa').waitFor();
 
   await panel.getByRole('button', {name: 'Marcar como resolvido'}).click();
-  await panel.getByRole('tab', {name: 'Visão geral'}).click();
-  await page.getByText('resolvido manualmente em').waitFor();
+  await panel.getByLabel('O que foi feito (opcional)').fill('página publicada de novo');
+  await panel.getByRole('button', {name: 'Confirmar resolução'}).click();
+  await page.getByText('resolvido manualmente em').last().waitFor();
   assert.equal(posts[4].action, 'resolve');
+  assert.equal(posts[4].body.note, 'página publicada de novo');
   assert.equal(await panel.getByRole('button', {name: 'Marcar como resolvido'}).count(), 0, 'resolvidos não têm ações');
 
-  await page.getByLabel('Status').selectOption('resolved');
+  assert.equal(await page.getByLabel('Buscar alertas').count(), 0, 'nos ativos não há busca');
+  await page.getByRole('button', {name: 'Histórico', exact: true}).click();
   await page.getByRole('row', {name: /Super Tag sem enviar eventos/}).waitFor();
   assert.equal(lists.at(-1).status, 'resolved');
+  await page.getByLabel('Buscar alertas').waitFor();
+  await page.getByRole('button', {name: 'Ativos'}).click();
 
   await page.getByRole('tab', {name: /Oportunidades/}).click();
   await page.getByRole('row', {name: /Aparelho ou tela converte abaixo da média/}).waitFor();

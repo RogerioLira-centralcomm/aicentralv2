@@ -39,6 +39,7 @@ _ACTIVE = ('open', 'acknowledged', 'investigating', 'silenced')
 LIST_LIMIT = 200   # the screen shows every live alert at once; there is no paging UI
 PAGE_SIZES = (10, 25, 50, LIST_LIMIT)
 BULK_LIMIT = 100
+NOTE_LIMIT = 2000      # what a person types about one alert
 CHANNELS = ('site', 'journey', 'google_ads', 'meta', 'reports')
 SEVERITIES = ('high', 'medium', 'low')
 
@@ -478,6 +479,14 @@ def _alert_for(selected, alert_id):
     return rows[0]
 
 
+def _note_text(value):
+    if value is None:
+        return ''
+    if not isinstance(value, str) or len(value) > NOTE_LIMIT:
+        abort(400, description=f'A anotação deve ter até {NOTE_LIMIT} caracteres.')
+    return value.strip()
+
+
 def _handle_acknowledge(alert, payload, selected):
     if alert['status'] != 'open':
         abort(409, description='Só alertas abertos podem ser reconhecidos.')
@@ -528,9 +537,10 @@ def _handle_investigate(alert, payload, selected):
 
 
 def _handle_resolve(alert, payload, selected):
-    """Manual close. If the condition is still true, the next evaluation opens a new alert for it."""
+    """Manual close, with what was done if the person said. If the condition is still true, the next evaluation opens a new alert for it."""
+    note = _note_text(payload.get('note'))
     _rows("UPDATE cadu_reports_alerts SET status='resolved',resolution='manual',resolved_at=NOW(),silenced_until=NULL WHERE id=%s RETURNING id", (alert['id'],))
-    _log(alert['id'], 'resolved', session['user_id'], {'resolution': 'manual'})
+    _log(alert['id'], 'resolved', session['user_id'], {'resolution': 'manual', **({'note': note} if note else {})})
 
 
 _ACTIONS = {'acknowledge': _handle_acknowledge, 'assign': _handle_assign, 'silence': _handle_silence, 'unsilence': _handle_unsilence,
@@ -559,11 +569,12 @@ _FROM = '''FROM cadu_reports_alerts a LEFT JOIN cadu_reports_supertag_sites s ON
     LEFT JOIN tbl_contato_cliente u ON u.id_contato_cliente=a.assigned_to'''
 _ORDER = "ORDER BY CASE a.severity WHEN 'high' THEN 0 WHEN 'medium' THEN 1 ELSE 2 END,a.last_seen_at DESC,a.id"
 _UPTIME_SQL = '''
-    SELECT COUNT(*) FILTER (WHERE c.status='online' AND c.checked_at>=%(now)s-INTERVAL '7 days') AS up_now,
+    SELECT COUNT(*) FILTER (WHERE p.page->>'status'='online' AND c.checked_at>=%(now)s-INTERVAL '7 days') AS up_now,
            COUNT(*) FILTER (WHERE c.checked_at>=%(now)s-INTERVAL '7 days') AS all_now,
-           COUNT(*) FILTER (WHERE c.status='online' AND c.checked_at<%(now)s-INTERVAL '7 days') AS up_before,
+           COUNT(*) FILTER (WHERE p.page->>'status'='online' AND c.checked_at<%(now)s-INTERVAL '7 days') AS up_before,
            COUNT(*) FILTER (WHERE c.checked_at<%(now)s-INTERVAL '7 days') AS all_before
     FROM cadu_reports_flow_monitor_checks c JOIN cadu_reports_flow_registry f ON f.id=c.flow_id
+    CROSS JOIN LATERAL jsonb_array_elements(c.pages) AS p(page)
     WHERE c.client_id=%(client)s AND c.checked_at>=%(now)s-INTERVAL '14 days'
         AND (%(customer)s::bigint IS NULL OR f.customer_id=%(customer)s) AND (%(site)s::uuid IS NULL OR f.site_id=%(site)s::uuid)'''
 _COUNTS_SQL = f'''
@@ -821,10 +832,33 @@ def register(bp):
     @login_required_api
     def reports_alert_events(alert_id):
         selected = _selection()
-        _alert_for(selected, alert_id)
-        return jsonify(events=_rows('''SELECT e.kind,e.detail,e.created_at,u.nome_completo AS actor_name FROM cadu_reports_alert_events e
+        alert = _alert_for(selected, alert_id)
+        events = _rows('''SELECT e.kind,e.detail,e.created_at,u.nome_completo AS actor_name FROM cadu_reports_alert_events e
             LEFT JOIN tbl_contato_cliente u ON u.id_contato_cliente=e.actor_user_id WHERE e.alert_id=%s ORDER BY e.created_at DESC,e.id DESC LIMIT 100''',
-                                    (alert_id,)))
+                       (alert_id,))
+        # The same rule on the same subject, closed before this one opened: the note left then helps whoever reads it now.
+        previous = _rows('''SELECT a.id,a.first_seen_at,a.resolved_at,a.resolution,COUNT(*) OVER() AS total,
+                (SELECT e.detail->>'note' FROM cadu_reports_alert_events e WHERE e.alert_id=a.id AND e.kind='resolved' ORDER BY e.id DESC LIMIT 1) AS note
+            FROM cadu_reports_alerts a WHERE a.client_id=%s AND a.site_id IS NOT DISTINCT FROM %s::uuid AND a.rule=%s AND a.subject_key=%s
+                AND a.status='resolved' AND a.id<>%s AND a.first_seen_at<%s ORDER BY a.first_seen_at DESC LIMIT 5''',
+                         (alert['client_id'], alert['site_id'], alert['rule'], alert['subject_key'], alert_id, alert['first_seen_at']))
+        return jsonify(events=events, previous=previous)
+
+    @bp.post('/api/v2/reports/alerts/<alert_id>/note')
+    @login_required_api
+    def reports_alert_note(alert_id):
+        """A note on the alert, kept in its history. Resolved alerts take notes too."""
+        payload = request.get_json(silent=True)
+        payload = payload if isinstance(payload, dict) else {}
+        selected = _selection(payload)
+        _write_guard(selected)
+        text = _note_text(payload.get('text'))
+        if not text:
+            abort(400, description='Escreva a anotação.')
+        alert = _alert_for(selected, alert_id)
+        _log(alert['id'], 'note', session['user_id'], {'text': text})
+        get_db().commit()
+        return jsonify(ok=True)
 
     def _act(alert_id, handler):
         payload = request.get_json(silent=True)

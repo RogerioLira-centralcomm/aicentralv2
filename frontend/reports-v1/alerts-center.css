@@ -1,8 +1,8 @@
 .alerts-center{display:grid;gap:16px;min-width:0}
 
 /* KPI strip: one bordered band, label over number. */
-.al-kpis{display:grid;grid-template-columns:repeat(auto-fit,minmax(170px,1fr));border:1px solid var(--color-border-secondary);border-radius:8px;overflow:hidden;background:var(--color-bg-primary)}
-.al-kpi{display:flex;flex-direction:column;align-items:flex-start;gap:2px;min-width:0;padding:10px 16px 12px;border-left:1px solid var(--color-border-secondary);margin-left:-1px}
+.al-kpis{display:flex;flex-wrap:wrap;gap:1px;border:1px solid var(--color-border-secondary);border-radius:8px;overflow:hidden;background:var(--color-border-secondary)}
+.al-kpi{display:flex;flex:1 1 150px;flex-direction:column;align-items:flex-start;gap:2px;min-width:0;padding:10px 16px 12px;background:var(--color-bg-primary)}
 .al-kpi.is-loading{min-height:80px}
 .al-kpi b{color:var(--color-text-primary);font-size:22px;font-weight:600;line-height:30px;letter-spacing:-.01em;font-variant-numeric:tabular-nums;white-space:nowrap}
 .al-kpi>span:first-child{color:var(--color-text-tertiary);font-size:12px;font-weight:500;line-height:18px}
@@ -17,8 +17,15 @@
 .al-main.has-panel{grid-template-columns:minmax(0,1fr) minmax(340px,420px)}
 .al-list-wrap{display:grid;gap:12px;min-width:0}
 .al-toolbar{display:flex;flex-wrap:wrap;align-items:center;gap:8px}
-.al-toolbar>.reports-ui-select{flex:0 0 180px;width:180px;min-width:0}
+.al-toolbar>.reports-ui-select{flex:0 0 200px;width:200px;min-width:0}
 .al-search{flex:1 1 220px;min-width:180px}
+.al-search__icon{flex:none;margin-left:10px;color:var(--color-fg-quaternary)}
+.al-search input{padding-left:8px}
+.al-toolbar>a:last-child{margin-left:auto}
+.al-view{display:inline-flex;gap:2px;padding:2px;border-radius:8px;background:var(--color-bg-secondary);border:1px solid var(--color-border-secondary)}
+.al-view button{padding:5px 12px;border:0;border-radius:6px;background:transparent;color:var(--color-text-tertiary);font:inherit;font-size:13px;font-weight:600;cursor:pointer}
+.al-view button[aria-pressed="true"]{background:var(--color-bg-primary);color:var(--color-text-primary);box-shadow:0 1px 2px rgba(16,24,40,.08)}
+.al-view button:focus-visible{outline:2px solid var(--color-border-brand);outline-offset:1px}
 .al-bulk{display:flex;flex-wrap:wrap;align-items:center;gap:8px;padding:8px 12px;border:1px solid var(--color-border-brand);border-radius:8px;background:var(--color-bg-brand-secondary);font-size:13px}
 .al-table-wrap{overflow-x:auto;border:1px solid var(--color-border-secondary);border-radius:8px;background:var(--color-bg-primary)}
 .al-row{cursor:pointer}.al-row.is-open{background:var(--color-bg-brand-secondary)}
@@ -47,12 +54,12 @@
 .al-owner i{display:grid;place-items:center;width:22px;height:22px;border-radius:999px;background:var(--color-bg-brand-secondary);color:var(--color-text-brand-secondary);font-size:11px;font-style:normal;font-weight:600}
 
 /* Detail panel */
-.al-panel{display:grid;gap:12px;align-content:start;padding:16px;border:1px solid var(--color-border-secondary);border-radius:12px;background:var(--color-bg-primary);box-shadow:0 1px 2px rgba(16,24,40,.05);position:sticky;top:12px;max-height:calc(100vh - 24px);overflow:auto}
+.al-panel{display:grid;grid-template-columns:minmax(0,1fr);min-width:0;gap:12px;align-content:start;padding:16px;border:1px solid var(--color-border-secondary);border-radius:12px;background:var(--color-bg-primary);box-shadow:0 1px 2px rgba(16,24,40,.05);position:sticky;top:12px;max-height:calc(100vh - 24px);overflow:auto}
 .al-panel__head{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:12px;align-items:start}
 .al-panel__head h2{margin:0;font-size:16px;line-height:24px}
 .al-panel__head p{margin:0;color:var(--color-text-tertiary);font-size:13px;overflow-wrap:anywhere}
 .al-panel__badges{display:flex;flex-wrap:wrap;gap:6px;margin-top:6px}
-.al-panel__body{display:grid;gap:12px;font-size:13px;line-height:1.5}
+.al-panel__body{display:grid;grid-template-columns:minmax(0,1fr);gap:12px;font-size:13px;line-height:1.5}
 .al-panel__body p{margin:0}
 .al-cards{display:grid;grid-template-columns:repeat(auto-fit,minmax(110px,1fr));gap:8px;margin:0}
 .al-cards div{display:grid;gap:2px;padding:10px 12px;border:1px solid var(--color-border-secondary);border-radius:8px}
@@ -60,8 +67,16 @@
 .al-cards dd{margin:0;color:var(--color-text-primary);font-size:18px;font-weight:600;font-variant-numeric:tabular-nums}
 .al-list{display:grid;gap:6px;margin:0;padding-left:18px}
 .al-panel__tools{display:flex;flex-wrap:wrap;align-items:center;gap:8px}
-.al-panel__foot{display:flex;flex-wrap:wrap;gap:8px;padding-top:12px;border-top:1px solid var(--color-border-secondary)}
-.al-panel__foot>*:last-child{margin-left:auto}
+.al-panel__foot{position:sticky;bottom:-16px;z-index:1;display:flex;flex-wrap:wrap;align-items:center;gap:8px;margin:0 -16px -16px;padding:12px 16px 16px;border-top:1px solid var(--color-border-secondary);background:var(--color-bg-primary)}
+.al-panel__foot>*:last-child:not(:only-child){margin-left:auto}
+.al-block{display:grid;grid-template-columns:minmax(0,1fr);gap:8px;min-width:0;padding-top:12px;border-top:1px solid var(--color-border-secondary)}
+.al-resolve{display:flex;flex-wrap:wrap;gap:8px;width:100%}
+.al-note{display:grid;grid-template-columns:minmax(0,1fr);gap:8px;justify-items:start}
+.al-note>div,.al-resolve>div{width:100%}
+.al-panel textarea{box-sizing:border-box;width:100%;font-family:inherit}
+.al-ai>*{max-width:100%;box-sizing:border-box}
+.al-previous{display:grid;gap:6px;margin:0;padding-left:18px;font-size:12px}
+.alerts-history__note{margin:2px 0 0;color:var(--color-text-secondary);white-space:pre-wrap;overflow-wrap:anywhere}
 
 /* Shared */
 .alerts-evidence{display:flex;flex-wrap:wrap;gap:6px 22px;margin:0}
@@ -75,7 +90,7 @@
 .al-monitors{display:grid;gap:16px;min-width:0}
 
 @media (max-width:1100px){.al-main.has-panel{grid-template-columns:minmax(0,1fr)}.al-panel{position:static;max-height:none}}
-@media (max-width:640px){.al-toolbar>*,.al-toolbar>.reports-ui-select{flex:1 1 100%;width:100%}.al-kpis{grid-template-columns:1fr 1fr}.al-toolbar>.uti-filters{flex:1 1 100%}}
+@media (max-width:640px){.al-toolbar>*,.al-toolbar>.reports-ui-select{flex:1 1 100%;width:100%}.al-kpi{flex-basis:40%}.al-toolbar>.uti-filters{flex:1 1 100%}.al-view button{flex:1}}
 
 /* UTI das URLs: equal cards in a fluid grid; every card has the same rows, so the screen stays symmetric at any width. */
 .al-section{margin:0;color:var(--color-text-primary);font-size:15px;font-weight:600;line-height:22px}
@@ -125,8 +140,7 @@
   .uti-vitals{grid-template-columns:1fr 1fr}.uti-vitals div:last-child{grid-column:1/-1}
   .uti-filters{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));width:100%}.uti-filters>*{min-width:0;padding-inline:4px}
   .alerts-center>.cadu-ds-tabs{flex-wrap:nowrap;overflow-x:auto;scrollbar-width:none}.alerts-center>.cadu-ds-tabs>*{flex:none}
-  .al-kpis{gap:1px;background:var(--color-border-secondary)}
-  .al-kpi{margin:0;border:0;padding:12px;background:var(--color-bg-primary)}
+  .al-kpi{padding:12px}
   .al-delta{white-space:normal}
 }
 
@@ -170,12 +184,8 @@
 .al-settings__foot{display:flex;justify-content:flex-end;gap:8px}
 @media (max-width:640px){.al-rule{grid-template-columns:1fr}.al-toolbar--more>.reports-ui-select{flex:1 1 100%;width:100%}}
 .al-rule__controls label{display:inline-flex;align-items:center;gap:8px;width:fit-content}
-/* Duas colunas no celular: um indicador sobrando ocupa a linha inteira, sem célula vazia ao lado. */
-@media (max-width:640px){.al-kpis>.al-kpi:last-child:nth-child(odd){grid-column:1/-1}}
 /* Celular: "Mais filtros" e "Exportar" dividem uma linha em vez de ocupar uma cada. */
 @media (max-width:640px){.al-toolbar>:is(a,button){flex:1 1 calc(50% - 6px);width:auto;justify-content:center}}
-/* Acima do celular os indicadores se distribuem em linhas que se esticam: nenhuma célula vazia no fim. */
-@media (min-width:641px){.al-kpis{display:flex;flex-wrap:wrap}.al-kpi{flex:1 1 190px;border-top:1px solid var(--color-border-secondary);margin-top:-1px}}
 
 .al-account{display:flex;flex-direction:column;min-width:0;max-width:14rem}
 .al-account b{font-weight:600}
@@ -183,3 +193,4 @@
 
 /* Google Ads actions below the list use the same severity mark. */
 .alerts-gads .al-sev{width:56px;flex:none}
+.al-panel__foot button{padding-inline:10px}

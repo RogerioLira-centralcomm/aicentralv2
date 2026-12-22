@@ -10,6 +10,8 @@ import {ReportsDrawer} from './ReportsDrawer.jsx';
 import {Checkbox} from '../cadu-design-system/untitled-kit/checkbox.tsx';
 import {BadgeWithDot} from '../cadu-design-system/untitled-kit/badges.tsx';
 import {Table} from '../cadu-design-system/untitled-kit/table.tsx';
+import {CaduActionMenu} from '../cadu-design-system/components/CaduDropdown.jsx';
+import {CaduTextarea} from '../cadu-design-system/components/CaduTextarea.jsx';
 import './alerts-center.css';
 import {apiUrl, useApi} from './shell/useApi.js';
 import {useReportsContext} from './shell/context.js';
@@ -38,7 +40,7 @@ const impactValue = impact => !impact || impact.value == null ? dash : impact.un
   : impact.unit === 'count' ? integer(impact.value) : String(impact.value);
 const initials = name => name ? name.split(/\s+/).filter(Boolean).slice(0, 2).map(part => part[0].toUpperCase()).join('') : '';
 const EVENT_LABEL = {opened: 'Alerta aberto', acknowledged: 'Reconhecido', investigating: 'Em investigação', assigned: 'Assumido', unassigned: 'Liberado', silenced: 'Silenciado',
-  unsilenced: 'Silêncio removido', resolved: 'Resolvido', notified: 'E-mail enviado', notification_skipped: 'E-mail não enviado', notification_failed: 'Falha ao enviar e-mail'};
+  unsilenced: 'Silêncio removido', resolved: 'Resolvido', note: 'Anotação', ai_analysis: 'Análise de IA', notified: 'E-mail enviado', notification_skipped: 'E-mail não enviado', notification_failed: 'Falha ao enviar e-mail'};
 const SKIP_REASON = {disabled: 'envio de e-mail desativado', cooldown: 'já avisado nas últimas 24 h', low_severity: 'prioridade baixa', no_recipients: 'sem destinatários',
   flow_monitor: 'a queda já é avisada pelo monitor de páginas'};
 const csrfHeaders = data => ({'Content-Type': 'application/json', 'X-CSRF-Token': data.csrf});
@@ -89,26 +91,50 @@ function Kpis({summary, onConfigure}) {
   </section>;
 }
 
-function History({alertId, client}) {
-  const [events, setEvents] = useState(null);
-  useEffect(() => {
-    let active = true;
-    json(`/connect/api/v2/reports/alerts/${alertId}/events`).then(body => { if (active) setEvents(body.events); }).catch(() => { if (active) setEvents([]); });
-    return () => { active = false; };
-  }, [alertId, client]);
-  if (!events) return <p className="rs-loading alerts-note" role="status"><i className="rs-spinner" aria-hidden="true"/>Carregando histórico…</p>;
+const silenceLabel = hours => hours === 168 ? '7 dias' : hours === 24 ? '24 horas' : `${hours} hora`;
+
+function Timeline({events}) {
   return <ol className="alerts-history" aria-label="Histórico do alerta">{events.map((item, index) => <li key={index}>
     <b>{EVENT_LABEL[item.kind] || item.kind}</b>{item.kind === 'resolved' ? ` · ${item.detail?.resolution === 'manual' ? 'manualmente' : 'automaticamente'}` : ''}
     {item.kind === 'notification_skipped' && item.detail?.reason ? ` · ${SKIP_REASON[item.detail.reason] || item.detail.reason}` : ''}
-    {item.kind === 'silenced' && item.detail?.permanent ? ' · sem prazo' : item.kind === 'silenced' && item.detail?.hours ? ` · por ${item.detail.hours === 168 ? '7 dias' : `${item.detail.hours} h`}` : ''}
-    {item.actor_name ? ` · ${item.actor_name}` : ''}<small>{when(item.created_at)}</small></li>)}</ol>;
+    {item.kind === 'silenced' && item.detail?.permanent ? ' · sem prazo' : item.kind === 'silenced' && item.detail?.hours ? ` · por ${silenceLabel(item.detail.hours)}` : ''}
+    {item.actor_name ? ` · ${item.actor_name}` : ''}<small>{when(item.created_at)}</small>
+    {(item.kind === 'note' ? item.detail?.text : item.detail?.note) && <p className="alerts-history__note">{item.detail.text || item.detail.note}</p>}</li>)}</ol>;
 }
 
-const PANEL_TABS = [{id: 'overview', label: 'Visão geral'}, {id: 'evidence', label: 'Evidências'}, {id: 'causes', label: 'Possíveis causas'},
-  {id: 'recommendations', label: 'Recomendações'}, {id: 'ai', label: 'Investigação'}, {id: 'history', label: 'Histórico'}];
+/** What people wrote about this alert, together with what happened to it. */
+function Notes({alertId, csrf, events, onSaved}) {
+  const [text, setText] = useState('');
+  const [state, setState] = useState({saving: false, error: ''});
+  const save = async event => {
+    event.preventDefault();
+    setState({saving: true, error: ''});
+    try {
+      await json(`/connect/api/v2/reports/alerts/${alertId}/note`, {method: 'POST', headers: csrfHeaders({csrf}), body: JSON.stringify({text: text.trim()})});
+      setText(''); setState({saving: false, error: ''}); onSaved();
+    } catch (failure) { setState({saving: false, error: failure.message}); }
+  };
+  return <section className="al-block"><h3 className="al-section">Anotações e histórico</h3>
+    <form className="al-note" onSubmit={save}>
+      <CaduTextarea aria-label="Nova anotação" placeholder="Anote o que viu, quem foi avisado, o que falta…" rows={2} maxLength={2000} value={text} onChange={event => setText(event.target.value)}/>
+      {text.trim() && <ReportsActionButton type="submit" color="secondary" size="sm" disabled={state.saving}>{state.saving ? 'Salvando…' : 'Salvar anotação'}</ReportsActionButton>}
+    </form>
+    {state.error && <div className="reports-error" role="alert">{state.error}</div>}
+    {events ? <Timeline events={events}/> : <p className="rs-loading alerts-note" role="status"><i className="rs-spinner" aria-hidden="true"/>Carregando histórico…</p>}
+  </section>;
+}
 
-function TextList({items, empty}) {
-  if (!items?.length) return <p className="alerts-note">{empty}</p>;
+/** The same problem on the same page or object, the times it happened before. */
+function Previous({items}) {
+  if (!items?.length) return null;
+  const total = items[0].total || items.length;
+  return <section className="al-block"><h3 className="al-section">Já aconteceu {total} {total === 1 ? 'vez' : 'vezes'} antes</h3>
+    <ul className="al-previous">{items.map(item => <li key={item.id}>
+      <b>{when(item.first_seen_at)}</b> · resolvido {item.resolution === 'auto' ? 'automaticamente' : 'manualmente'} em {when(item.resolved_at)}
+      {item.note && <p className="alerts-history__note">{item.note}</p>}</li>)}</ul></section>;
+}
+
+function TextList({items}) {
   return <ul className="al-list">{items.map((item, index) => <li key={index}>{typeof item === 'string' ? item : item.text || item.title}</li>)}</ul>;
 }
 
@@ -175,81 +201,92 @@ function RichText({text}) {
 }
 
 /** The AI reading of one alert, kept in its history so it is not paid for twice just to read it again. */
-function AiTab({alert, client, csrf, runKey}) {
-  const [state, setState] = useState({loading: true, text: '', at: null, error: '', running: false});
-  useEffect(() => {
-    let active = true;
-    json(`/connect/api/v2/reports/alerts/${alert.id}/events`).then(body => {
-      const last = body.events.find(item => item.kind === 'ai_analysis');
-      if (active) setState(current => ({...current, loading: false, text: last?.detail?.text || '', at: last?.created_at || null}));
-    }).catch(() => { if (active) setState(current => ({...current, loading: false})); });
-    return () => { active = false; };
-  }, [alert.id, client]);
-  const run = useCallback(async () => {
+function Investigation({alert, csrf, events, onSaved}) {
+  const [state, setState] = useState({running: false, error: '', text: '', at: null});
+  const saved = events?.find(item => item.kind === 'ai_analysis');
+  const text = state.text || saved?.detail?.text || '';
+  const run = async () => {
     setState(current => ({...current, running: true, error: ''}));
     try {
       const body = await json(`/connect/api/v2/reports/alerts/${alert.id}/analyze`, {method: 'POST', headers: csrfHeaders({csrf}), body: '{}'});
-      setState({loading: false, running: false, error: '', text: body.text, at: new Date().toISOString()});
+      setState({running: false, error: '', text: body.text, at: new Date().toISOString()});
+      onSaved();
     } catch (failure) { setState(current => ({...current, running: false, error: failure.message})); }
-  }, [alert.id, csrf]);
-  useEffect(() => { if (runKey > 0) run(); }, [runKey, run]);
-  return <div className="al-ai">
-    <p className="alerts-note">A IA lê a evidência deste alerta (números, gráfico, causas e histórico) e sugere o que verificar. Não altera nada e usa créditos de IA do cliente.</p>
-    <ReportsActionButton color={state.text ? 'secondary' : 'primary'} size="sm" disabled={state.running} onClick={run}><Stars01 width={16} height={16} aria-hidden="true"/> {state.running ? 'Analisando…' : state.text ? 'Investigar de novo' : 'Investigar com IA'}</ReportsActionButton>
+  };
+  return <section className="al-block al-ai"><h3 className="al-section">Investigação com IA</h3>
+    <p className="alerts-note">Lê a evidência deste alerta e sugere o que verificar. Não altera nada e usa créditos de IA do cliente.</p>
+    <ReportsActionButton color="secondary" size="sm" disabled={state.running} onClick={run}><Stars01 width={16} height={16} aria-hidden="true"/> {state.running ? 'Analisando…' : text ? 'Investigar de novo' : 'Investigar com IA'}</ReportsActionButton>
     {state.error && <div className="reports-error" role="alert">{state.error}</div>}
-    {state.running && <p className="alerts-note" role="status">A análise pode levar alguns segundos…</p>}
-    {state.loading && !state.text && <p className="rs-loading alerts-note" role="status"><i className="rs-spinner" aria-hidden="true"/>Carregando…</p>}
-    {state.text && <article className="al-ai__text"><RichText text={state.text}/><small>Gerada {ago(state.at)}</small></article>}
-  </div>;
+    {text && <article className="al-ai__text"><RichText text={text}/><small>Gerada {ago(state.at || saved?.created_at)}</small></article>}
+  </section>;
 }
 
 function AlertPanel({alert, userId, choices, busy, onAct, onClose, client, csrf, owner}) {
-  const [runKey, setRunKey] = useState(0);
-  const [tab, setTab] = useState('overview');
-  const [hours, setHours] = useState(String(choices[1] || choices[0]));
-  useEffect(() => { setTab('overview'); setRunKey(0); }, [alert.id]);
+  const [history, setHistory] = useState({id: '', events: null, previous: []});
+  const [version, setVersion] = useState(0);
+  const [resolving, setResolving] = useState(false);
+  const [note, setNote] = useState('');
+  const reload = useCallback(() => setVersion(value => value + 1), []);
+  useEffect(() => { setResolving(false); setNote(''); }, [alert.id]);
+  useEffect(() => {
+    let active = true;
+    json(`/connect/api/v2/reports/alerts/${alert.id}/events`)
+      .then(body => { if (active) setHistory({id: alert.id, events: body.events, previous: body.previous || []}); })
+      .catch(() => { if (active) setHistory({id: alert.id, events: [], previous: []}); });
+    return () => { active = false; };
+  }, [alert.id, alert.status, alert.assigned_to, alert.silenced_until, client, version]);
+  const mineHistory = history.id === alert.id ? history : {events: null, previous: []};
   const live = alert.status !== 'resolved';
   const mine = alert.assigned_to === userId;
+  const pageUrl = alert.page_path && alert.allowed_host && !alert.allowed_host.includes('*') && alert.channel !== 'google_ads'
+    ? `https://${alert.allowed_host}${alert.page_path}` : '';
+  const cards = alert.metrics?.length ? 0 : Math.min(3, alert.evidence.length);
+  const rest = alert.evidence.slice(cards);
+  const menu = [{id: 'assign', label: mine ? 'Liberar' : 'Assumir', onAction: () => onAct([alert.id], 'assign', {assign: !mine})},
+    ...(alert.status === 'silenced' ? [{id: 'unsilence', label: 'Remover silêncio', separatorBefore: true, onAction: () => onAct([alert.id], 'unsilence', {})}]
+      : [...choices.map((hours, index) => ({id: `silence-${hours}`, label: `Silenciar por ${silenceLabel(hours)}`, separatorBefore: index === 0, onAction: () => onAct([alert.id], 'silence', {hours})})),
+        {id: 'silence-permanent', label: 'Silenciar sem prazo', onAction: () => onAct([alert.id], 'silence', {permanent: true})}])];
   return <aside className="al-panel" aria-label={`Detalhes: ${alert.title}`}>
     <header className="al-panel__head">
       <div><h2>{alert.title}</h2><p>{[owner.customer, owner.source, alert.page_path].filter(Boolean).join(' · ') || CHANNEL[alert.channel]}</p>
         <span className="al-panel__badges"><SeverityTag severity={alert.severity}/><StatusBadge alert={alert}/></span></div>
       <ReportsActionButton color="tertiary" size="sm" aria-label="Fechar detalhes" onClick={onClose}><XClose width={16} height={16} aria-hidden="true"/></ReportsActionButton>
     </header>
-    <CaduTabs label="Seções do alerta" value={tab} onChange={setTab} items={PANEL_TABS}/>
     <div className="al-panel__body">
-      {tab === 'overview' && <>
-        <p>{alert.summary}</p>
-        {alert.metrics?.length > 0 ? <MetricCards metrics={alert.metrics}/>
-          : alert.evidence.length > 0 && <dl className="al-cards">{alert.evidence.slice(0, 3).map((item, index) => <div key={index}><dt>{item.label}</dt><dd>{evidenceValue(item)}</dd></div>)}</dl>}
-        {alert.series?.labels?.length > 0 && <><h3 className="al-section">Evolução</h3><SeriesChart series={alert.series}/></>}
-        {alert.impacted_urls?.length > 0 && <><h3 className="al-section">URLs impactadas</h3><ImpactedUrls urls={alert.impacted_urls}/></>}
-        <p className="alerts-meta">Detectado em {when(alert.first_seen_at)} · {integer(alert.occurrences)} {alert.occurrences === 1 ? 'verificação' : 'verificações'}
-          {alert.site_label ? ` · ${alert.site_label}` : ''}{alert.assigned_name ? ` · responsável: ${alert.assigned_name}` : ' · sem responsável'}
-          {alert.status === 'silenced' ? ` · ${alert.silenced_until ? `silenciado até ${when(alert.silenced_until)}` : 'silenciado sem prazo'}` : ''}
-          {alert.status === 'resolved' ? ` · resolvido ${alert.resolution === 'auto' ? 'automaticamente' : 'manualmente'} em ${when(alert.resolved_at)}` : ''}</p>
-      </>}
-      {tab === 'evidence' && <dl className="alerts-evidence">{alert.evidence.map((item, index) => <div key={index}><dt>{item.label}</dt><dd>{evidenceValue(item)}</dd></div>)}</dl>}
-      {tab === 'causes' && <><p className="alerts-note">Fatos que aconteceram na mesma janela; indicam onde olhar primeiro, não provam a causa.</p><TextList items={alert.causes} empty="Nenhum fato do mesmo período explica esta ocorrência. O sistema cruza queda de disponibilidade, lentidão, falhas de coleta e variação de tráfego."/></>}
-      {tab === 'recommendations' && <TextList items={alert.recommendations} empty="Este alerta ainda não tem recomendações."/>}
-      {tab === 'ai' && <AiTab alert={alert} client={client} csrf={csrf} runKey={runKey}/>}
-      {tab === 'history' && <History alertId={alert.id} client={client}/>}
+      <p>{alert.summary}</p>
+      {(pageUrl || alert.site_id) && <div className="al-panel__tools">
+        {pageUrl && <ReportsActionButton color="link-color" size="sm" href={pageUrl} target="_blank" rel="noopener noreferrer">Abrir página ↗</ReportsActionButton>}
+        {alert.page_path
+          ? <ReportsActionButton color="link-color" size="sm" href={reportUrl('pages', {site_id: alert.site_id, path: alert.page_path})}>Ver em Páginas</ReportsActionButton>
+          : alert.site_id && <ReportsActionButton color="link-color" size="sm" href={reportUrl('supertag', {scope_site: alert.site_id})}>Ver coleta do site</ReportsActionButton>}
+      </div>}
+      {alert.metrics?.length > 0 ? <MetricCards metrics={alert.metrics}/>
+        : cards > 0 && <dl className="al-cards">{alert.evidence.slice(0, cards).map((item, index) => <div key={index}><dt>{item.label}</dt><dd>{evidenceValue(item)}</dd></div>)}</dl>}
+      {rest.length > 0 && <dl className="alerts-evidence">{rest.map((item, index) => <div key={index}><dt>{item.label}</dt><dd>{evidenceValue(item)}</dd></div>)}</dl>}
+      {alert.series?.labels?.length > 0 && <section className="al-block"><h3 className="al-section">Evolução</h3><SeriesChart series={alert.series}/></section>}
+      {alert.impacted_urls?.length > 0 && <section className="al-block"><h3 className="al-section">URLs impactadas</h3><ImpactedUrls urls={alert.impacted_urls}/></section>}
+      {alert.recommendations?.length > 0 && <section className="al-block"><h3 className="al-section">O que fazer</h3><TextList items={alert.recommendations}/></section>}
+      {alert.causes?.length > 0 && <section className="al-block"><h3 className="al-section">Possíveis causas</h3>
+        <p className="alerts-note">Fatos da mesma janela; indicam onde olhar primeiro, não provam a causa.</p><TextList items={alert.causes}/></section>}
+      <Previous items={mineHistory.previous}/>
+      <Investigation key={alert.id} alert={alert} csrf={csrf} events={mineHistory.events} onSaved={reload}/>
+      <Notes key={`notes-${alert.id}`} alertId={alert.id} csrf={csrf} events={mineHistory.events} onSaved={reload}/>
+      <p className="alerts-meta">Detectado em {when(alert.first_seen_at)} · {integer(alert.occurrences)} {alert.occurrences === 1 ? 'verificação' : 'verificações'}
+        {alert.site_label ? ` · ${alert.site_label}` : ''}{alert.assigned_name ? ` · responsável: ${alert.assigned_name}` : ' · sem responsável'}
+        {alert.status === 'silenced' ? ` · ${alert.silenced_until ? `silenciado até ${when(alert.silenced_until)}` : 'silenciado sem prazo'}` : ''}
+        {alert.status === 'resolved' ? ` · resolvido ${alert.resolution === 'auto' ? 'automaticamente' : 'manualmente'} em ${when(alert.resolved_at)}` : ''}</p>
     </div>
-    {live && <div className="al-panel__tools">
-      <ReportsActionButton color="secondary" size="sm" disabled={busy} onClick={() => onAct([alert.id], 'assign', {assign: !mine})}>{mine ? 'Liberar' : 'Assumir'}</ReportsActionButton>
-      {alert.status !== 'silenced' ? <span className="alerts-snooze"><ReportsNativeSelect value={hours} onChange={event => setHours(event.target.value)} aria-label="Duração do silêncio">
-        {choices.map(item => <option key={item} value={item}>{item === 168 ? '7 dias' : item === 24 ? '24 horas' : `${item} hora`}</option>)}<option value="permanent">Sem prazo</option></ReportsNativeSelect>
-        <ReportsActionButton color="secondary" size="sm" disabled={busy} onClick={() => onAct([alert.id], 'silence', hours === 'permanent' ? {permanent: true} : {hours: Number(hours)})}>Silenciar</ReportsActionButton></span>
-        : <ReportsActionButton color="secondary" size="sm" disabled={busy} onClick={() => onAct([alert.id], 'unsilence', {})}>Remover silêncio</ReportsActionButton>}
-    </div>}
-    <footer className="al-panel__foot">
-      <ReportsActionButton color="secondary" onClick={() => { setTab('ai'); setRunKey(value => value + 1); }}><Stars01 width={16} height={16} aria-hidden="true"/> Investigar com IA</ReportsActionButton>
-      {alert.page_path
-        ? <ReportsActionButton color="secondary" href={reportUrl('pages', {site_id: alert.site_id, path: alert.page_path})}>Ver em Páginas</ReportsActionButton>
-        : alert.site_id && <ReportsActionButton color="secondary" href={reportUrl('supertag', {scope_site: alert.site_id})}>Ver coleta do site</ReportsActionButton>}
-      {live && alert.status !== 'investigating' && alert.status !== 'silenced' && <ReportsActionButton color="secondary" disabled={busy} onClick={() => onAct([alert.id], alert.status === 'open' || alert.status === 'acknowledged' ? 'investigate' : 'acknowledge', {})}>Em investigação</ReportsActionButton>}
-      {live && <ReportsActionButton color="primary" disabled={busy} onClick={() => onAct([alert.id], 'resolve', {})}>Marcar como resolvido</ReportsActionButton>}
-    </footer>
+    {live && <footer className="al-panel__foot">
+      {resolving ? <form className="al-resolve" onSubmit={event => { event.preventDefault(); onAct([alert.id], 'resolve', note.trim() ? {note: note.trim()} : {}); }}>
+        <CaduTextarea aria-label="O que foi feito (opcional)" placeholder="O que foi feito? (opcional)" rows={2} maxLength={2000} autoFocus value={note} onChange={event => setNote(event.target.value)}/>
+        <ReportsActionButton type="submit" color="primary" size="sm" disabled={busy}>Confirmar resolução</ReportsActionButton>
+        <ReportsActionButton color="tertiary" size="sm" onClick={() => setResolving(false)}>Cancelar</ReportsActionButton>
+      </form> : <>
+        <ReportsActionButton color="primary" size="sm" disabled={busy} onClick={() => setResolving(true)}>Marcar como resolvido</ReportsActionButton>
+        {(alert.status === 'open' || alert.status === 'acknowledged') && <ReportsActionButton color="secondary" size="sm" disabled={busy} onClick={() => onAct([alert.id], 'investigate', {})}>Em investigação</ReportsActionButton>}
+        <CaduActionMenu label="Mais" ariaLabel="Mais ações" items={menu}/>
+      </>}
+    </footer>}
   </aside>;
 }
 
@@ -270,7 +307,7 @@ function GoogleAdsAlerts() {
   </article>;
 }
 
-const STATUS_FILTERS = [['active', 'Todos os status'], ['investigating', 'Em investigação'], ['resolved', 'Resolvidos']];
+const VIEWS = [['active', 'Ativos'], ['resolved', 'Histórico']];
 
 /** One list of alerts (occurrences or opportunities) with search, filters, paging, bulk actions and the detail panel. */
 function AlertsList({kind, data, onChanged}) {
@@ -297,6 +334,10 @@ function AlertsList({kind, data, onChanged}) {
   const body = state.body;
   const rows = body?.alerts || [];
   const open = rows.find(item => item.id === openId);
+  const past = filters.status === 'resolved';
+  const extra = [filters.assigned, filters.seen, filters.status === 'investigating'].filter(Boolean).length;
+  const hasOwner = rows.some(item => item.assigned_name);
+  const show = status => { setSearch(''); setOpenId(''); change({status, q: ''}); };
   const act = async (ids, action, extra, fromBulk = false) => {
     setBusy(true); setNotice('');
     try {
@@ -316,19 +357,21 @@ function AlertsList({kind, data, onChanged}) {
   return <div className={`al-main${open ? ' has-panel' : ''}`}>
     <section className="al-list-wrap" aria-label={kind === 'opportunity' ? 'Oportunidades' : 'Ocorrências'}>
       <div className="al-toolbar">
-        <CaduInput className="al-search" size="sm" type="search" value={search} onChange={event => setSearch(event.target.value)} placeholder="Buscar alertas…" aria-label="Buscar alertas"
-          leading={<SearchLg width={16} height={16} aria-hidden="true"/>}/>
+        <div className="al-view" role="group" aria-label="Situação">{VIEWS.map(([id, label]) =>
+          <button key={id} type="button" aria-pressed={past === (id === 'resolved')} onClick={() => show(id)}>{label}</button>)}</div>
+        {past && <CaduInput className="al-search" size="sm" type="search" value={search} onChange={event => setSearch(event.target.value)} placeholder="Buscar alerta antigo…" aria-label="Buscar alertas"
+          leading={<SearchLg className="al-search__icon" width={16} height={16} aria-hidden="true"/>}/>}
         <ReportsNativeSelect value={filters.channel} onChange={event => change({channel: event.target.value})} aria-label="Canal"><option value="">Todos os canais</option>
           {Object.entries(CHANNEL).map(([id, label]) => <option key={id} value={id}>{label}</option>)}</ReportsNativeSelect>
         <ReportsNativeSelect value={filters.severity} onChange={event => change({severity: event.target.value})} aria-label="Severidade"><option value="">Todas as severidades</option>
           {Object.entries(SEVERITY).map(([id, label]) => <option key={id} value={id}>{label}</option>)}</ReportsNativeSelect>
-        <ReportsNativeSelect value={filters.status} onChange={event => change({status: event.target.value})} aria-label="Status">
-          {STATUS_FILTERS.map(([id, label]) => <option key={id} value={id}>{label}</option>)}</ReportsNativeSelect>
-        <ReportsActionButton color={moreOpen || filters.assigned || filters.seen ? 'secondary' : 'tertiary'} size="sm" aria-expanded={moreOpen} onClick={() => setMoreOpen(value => !value)}>
-          <FilterLines width={16} height={16} aria-hidden="true"/> Mais filtros{(filters.assigned ? 1 : 0) + (filters.seen ? 1 : 0) > 0 ? ` (${(filters.assigned ? 1 : 0) + (filters.seen ? 1 : 0)})` : ''}</ReportsActionButton>
+        <ReportsActionButton color={moreOpen || extra ? 'secondary' : 'tertiary'} size="sm" aria-expanded={moreOpen} onClick={() => setMoreOpen(value => !value)}>
+          <FilterLines width={16} height={16} aria-hidden="true"/> Mais filtros{extra > 0 ? ` (${extra})` : ''}</ReportsActionButton>
         <ReportsActionButton color="secondary" size="sm" href={exportUrl}><Download01 width={16} height={16} aria-hidden="true"/> Exportar</ReportsActionButton>
       </div>
       {moreOpen && <div className="al-toolbar al-toolbar--more">
+        {!past && <ReportsNativeSelect value={filters.status} onChange={event => change({status: event.target.value})} aria-label="Status">
+          <option value="active">Todos os status</option><option value="investigating">Em investigação</option></ReportsNativeSelect>}
         <ReportsNativeSelect value={filters.assigned} onChange={event => change({assigned: event.target.value})} aria-label="Responsável"><option value="">Todos os responsáveis</option>
           <option value="me">Meus alertas</option><option value="none">Sem responsável</option></ReportsNativeSelect>
         <ReportsNativeSelect value={filters.seen} onChange={event => change({seen: event.target.value})} aria-label="Última ocorrência"><option value="">Qualquer data</option>
@@ -340,8 +383,8 @@ function AlertsList({kind, data, onChanged}) {
       {notice && <p className="alerts-note" role="status">{notice}</p>}
       {state.error && <div className="reports-error" role="alert">{state.error}</div>}
       {state.loading && !body && <PageLoading/>}
-      {body && !rows.length && <Empty message={filters.q || filters.channel || filters.severity || filters.status !== 'active'
-        ? `Nenhuma ${noun} com estes filtros.` : kind === 'opportunity' ? 'Nenhuma oportunidade no momento.' : 'Nenhuma ocorrência ativa. O monitor confirma cada problema antes de avisar.'}/>}
+      {body && !rows.length && <Empty message={filters.q || filters.channel || filters.severity || extra
+        ? `Nenhuma ${noun} com estes filtros.` : past ? `Nenhuma ${noun} resolvida ainda.` : kind === 'opportunity' ? 'Nenhuma oportunidade no momento.' : 'Nenhuma ocorrência ativa. O monitor confirma cada problema antes de avisar.'}/>}
       {rows.length > 0 && <div className="al-table-wrap al-grid">
         <Table aria-label={noun === 'oportunidade' ? 'Oportunidades' : 'Ocorrências'} size="sm" selectionMode="multiple" selectionBehavior="toggle" selectedKeys={selected}
           disabledKeys={rows.filter(item => item.status === 'resolved').map(item => item.id)}
@@ -349,16 +392,18 @@ function AlertsList({kind, data, onChanged}) {
           onRowAction={key => setOpenId(current => current === key ? '' : String(key))}>
           <Table.Header>
             <Table.Head id="severity" label="Severidade"/><Table.Head id="alert" isRowHeader label="Alerta"/><Table.Head id="account" label="Cliente e conta"/>
-            <Table.Head id="impact" label="Impacto"/><Table.Head id="last" label="Última ocorrência"/><Table.Head id="status" label="Status"/><Table.Head id="owner" label="Responsável"/>
+            <Table.Head id="impact" label="Impacto"/><Table.Head id="last" label="Última ocorrência"/><Table.Head id="status" label="Status"/>{hasOwner && <Table.Head id="owner" label="Responsável"/>}
           </Table.Header>
           <Table.Body>{rows.map(alert => <Table.Row key={alert.id} id={alert.id} className={`al-row is-${alert.severity}${openId === alert.id ? ' is-open' : ''}`}>
             <Table.Cell><SeverityTag severity={alert.severity}/></Table.Cell>
-            <Table.Cell><span className="al-title"><span><b>{alert.title}</b><small>{CHANNEL[alert.channel]} · {alert.page_path || alert.summary}</small></span></span></Table.Cell>
+            <Table.Cell><span className="al-title"><span><b>{alert.page_path || alert.title}</b><small>{alert.page_path
+              ? [alert.title, alert.evidence.find(item => item.label === 'Aparelho')?.value].filter(Boolean).join(' · ')
+              : `${CHANNEL[alert.channel]} · ${alert.summary}`}</small></span></span></Table.Cell>
             <Table.Cell><Owner alert={alert} data={data}/></Table.Cell>
             <Table.Cell className="al-impact">{alert.impact ? <><b className={alert.impact.unit === 'percent' && Number(alert.impact.value) < 0 ? 'is-bad' : ''}>{impactValue(alert.impact)}</b><small>{alert.impact.label}</small></> : dash}</Table.Cell>
             <Table.Cell className="al-when">{ago(alert.last_seen_at)}</Table.Cell>
             <Table.Cell><StatusBadge alert={alert}/></Table.Cell>
-            <Table.Cell>{alert.assigned_name ? <span className="al-owner"><i aria-hidden="true">{initials(alert.assigned_name)}</i>{alert.assigned_name.split(' ')[0]}</span> : dash}</Table.Cell>
+            {hasOwner && <Table.Cell>{alert.assigned_name ? <span className="al-owner"><i aria-hidden="true">{initials(alert.assigned_name)}</i>{alert.assigned_name.split(' ')[0]}</span> : dash}</Table.Cell>}
           </Table.Row>)}</Table.Body>
         </Table></div>}
       {body && rows.length > 0 && <p className="alerts-note">{body.total > rows.length ? `Mostrando os ${integer(rows.length)} mais recentes de ${integer(body.total)}. Use os filtros para refinar.` : `${integer(body.total)} ${body.total === 1 ? noun : noun === 'ocorrência' ? 'ocorrências' : 'oportunidades'}`}</p>}

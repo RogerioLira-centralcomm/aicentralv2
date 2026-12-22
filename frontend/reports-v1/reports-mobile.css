@@ -8,7 +8,7 @@
   .flow-monitor-scope{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 
   /* Alertas: críticos, atenção e resolvidos primeiro; o resumo secundário some. */
-  .al-kpis{grid-template-columns:repeat(3,minmax(0,1fr));gap:8px}
+  .al-kpis>.al-kpi{flex:1 1 0}
   .al-kpis>.al-kpi:nth-child(n+4){display:none}
   .al-kpis>.al-kpi{padding:10px}
   .al-kpi__icon{display:none}

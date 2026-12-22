@@ -86,8 +86,10 @@ const READING = {reachable: true, host: 'padaria.test', status: 200, title: 'Pad
       const save = dialog.getByRole('button', {name: 'Salvar e instalar a tag'});
       assert.equal(await page.getByRole('button', {name: /Assistente/}).count(), 0, 'um caminho só');
       assert.equal(await dialog.locator('img[src*="illustrations"]').count(), 0, 'sem ilustração');
-      assert.ok(await save.isDisabled());
+      assert.equal(await dialog.locator('input,textarea,select').count(), 1, 'antes da leitura, só o endereço');
       await dialog.getByLabel('Endereço do site').fill('padaria.test');
+      await dialog.getByLabel('Endereço do site').press('Enter');
+      assert.ok(await save.isDisabled());
       await dialog.getByLabel('Descrição').fill('Texto da pessoa');
       await page.waitForFunction(() => [...document.querySelectorAll('.ns input')].some(input => input.value === 'Início'));
       await dialog.getByText('Você já pode salvar').waitFor();
@@ -98,10 +100,16 @@ const READING = {reachable: true, host: 'padaria.test', status: 200, title: 'Pad
       assert.ok(await dialog.getByRole('radio', {name: 'Leads'}).isChecked());
       await dialog.getByText('Pode estar dentro do GTM').waitFor();
       assert.ok(await save.isDisabled(), 'todo site pertence a um cliente');
+      await dialog.getByText('Falta o cliente.').waitFor();
       await dialog.getByLabel('Cliente').selectOption('10');
       await dialog.getByLabel('E-mail de quem vai instalar (opcional)').fill('dev@x.com');
       await shoot(page, 'form');
       assert.equal(calls.length, 0, 'nada é criado antes de salvar');
+      for (const height of [900, 640]) {
+        await page.setViewportSize({width: 1440, height}); const box = await save.boundingBox();
+        assert.ok(box.y + box.height <= height, 'salvar fica sempre à vista');
+      }
+      await page.setViewportSize({width: 1440, height: 900});
       await save.click();
 
       // Instalação na mesma tela, já na aba do GTM que o site usa.
@@ -126,7 +134,7 @@ const READING = {reachable: true, host: 'padaria.test', status: 200, title: 'Pad
       await dialog.getByRole('button', {name: 'Verificar agora'}).click();
       await dialog.getByText('Recebendo visitas', {exact: true}).waitFor();
       assert.equal(await dialog.getByRole('button', {name: 'Verificar agora'}).count(), 0);
-      await dialog.getByRole('button', {name: 'Ir para o site'}).click();
+      await dialog.getByRole('button', {name: 'Ver o painel'}).click();
       await page.waitForURL(url => url.pathname === '/connect/app/journey/flows' && url.searchParams.get('scope_site') === SITE.id);
       assert.equal(calls.filter(call => call.path === '/supertag/sites').length, 1);
       assert.deepEqual(errors, []);

@@ -3,19 +3,19 @@ import logging
 
 from flask import current_app, render_template
 
+from aicentralv2.email_area_cc import CC_CADASTRO_CADU, EMAIL_DEMETRIUS, normalizar_cc
 from aicentralv2.services.brevo_service import get_brevo_service
+from aicentralv2.services.cadu_email_connector import send_cadu_event
 
 logger = logging.getLogger(__name__)
 
 
-def _internal_recipients(executivo=None):
-    """Keep the commercial owner and the internal Cadu owner in the loop."""
-    configured = str(current_app.config.get('ONBOARDING_INTERNAL_EMAILS') or '').split(',')
-    recipients = [email.strip().lower() for email in configured if '@' in email.strip()]
-    executive_email = str((executivo or {}).get('email') or '').strip().lower()
-    if executive_email and executive_email not in recipients:
-        recipients.insert(0, executive_email)
-    return list(dict.fromkeys(recipients))
+def _enviar_aviso_interno(*, event, template, subject, executivo, params):
+    """One e-mail to the commercial owner, with the Cadu team in copy, through the central connector (Brevo and its log)."""
+    recipient = str((executivo or {}).get('email') or '').strip().lower() or EMAIL_DEMETRIUS
+    return send_cadu_event(product='workspace', event=event, template=template, internal=True, subject=subject,
+                           recipient=recipient, recipient_name=(executivo or {}).get('nome_completo') or 'Equipe comercial Cadu',
+                           cc=normalizar_cc(CC_CADASTRO_CADU, excluir_to=recipient), params=params)
 
 
 def obter_executivo_comercial():
@@ -177,41 +177,25 @@ def provisionar_conta_publica(*, nome, email, senha=None):
 
 
 def enviar_notificacao_cadastro(*, usuario, executivo, auth_method='form'):
-    """Notify the commercial owner and Apolo immediately after account creation."""
-    recipients = _internal_recipients(executivo)
-    if not recipients:
-        logger.warning('Cadastro criado sem destinatários internos configurados.')
-        return {'success': False, 'error': 'Destinatários internos não configurados'}
-    html = render_template(
-        'emails/internos/novo-cadastro-cadu.html',
-        usuario=usuario,
-        auth_method='Google' if auth_method == 'google' else 'formulário',
-    )
-    subject = f'Novo cadastro no Cadu · {usuario.get("nome_completo") or usuario.get("email")}'
-    result = get_brevo_service().enviar_email(
-        to_email=recipients,
-        to_name='Equipe comercial Cadu',
-        subject=subject,
-        html_content=html,
-    )
-    _log_envio(email=recipients, kind='internal', event_type='internal.novo_cadastro', subject=subject, result=result)
-    return result
+    """Internal notice of a new account."""
+    return _enviar_aviso_interno(
+        event='workspace.new_account_internal', template='novo-cadastro-cadu.html', executivo=executivo,
+        subject=f'Novo cadastro no Cadu · {usuario.get("nome_completo") or usuario.get("email")}',
+        params={'USER_NAME': usuario.get('nome_completo') or '', 'USER_EMAIL': usuario.get('email') or '',
+                'CLIENT_ID': usuario.get('pk_id_tbl_cliente') or '',
+                'EXECUTIVE_NAME': (executivo or {}).get('nome_completo') or 'Demetrius Decottignies',
+                'AUTH_METHOD': 'Google' if auth_method == 'google' else 'formulário'})
 
 
 def enviar_notificacao_demetrius(*, usuario, onboarding, executivo):
-    recipients = _internal_recipients(executivo)
-    if not recipients:
-        logger.warning('Onboarding concluído sem e-mail configurado para Demétrius.')
-        return {'success': False, 'error': 'Destinatários internos não configurados'}
+    """Internal notice of a finished onboarding."""
     perfil = 'Agência' if onboarding['perfil'] == 'agencia' else 'Cliente final'
-    html = render_template('emails/internos/onboarding-concluido.html', usuario=usuario,
-                           onboarding=onboarding, perfil=perfil)
-    subject = f'Novo onboarding: {usuario["nome_completo"]} ({perfil})'
-    result = get_brevo_service().enviar_email(
-        to_email=recipients, to_name='Equipe comercial Cadu', subject=subject, html_content=html,
-    )
-    _log_envio(email=recipients, kind='internal', event_type='internal.onboarding_concluido', subject=subject, result=result)
-    return result
+    return _enviar_aviso_interno(
+        event='workspace.onboarding_completed_internal', template='onboarding-concluido.html', executivo=executivo,
+        subject=f'Novo onboarding: {usuario["nome_completo"]} ({perfil})',
+        params={'USER_NAME': usuario['nome_completo'], 'USER_EMAIL': usuario.get('email') or '', 'PROFILE': perfil,
+                'COMPANY': onboarding.get('empresa') or '', 'JOB_TITLE': onboarding.get('cargo') or '',
+                'PHONE': onboarding.get('telefone') or '', 'GOAL': onboarding.get('objetivo') or ''})
 
 
 def enviar_email_onboarding_usuario(*, usuario, organization_name, brand_name, project_name,

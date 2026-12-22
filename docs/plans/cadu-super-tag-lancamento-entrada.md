@@ -1,6 +1,6 @@
 # Cadu lança com a Super Tag: entrada, acesso e comunicação
 
-22/12/2026. Status: etapa 1 implementada em 22/12/2026, sem deploy. Etapas 2 a 5 aguardam aprovação.
+22/12/2026. Status: etapa 1 e o primeiro acesso da etapa 5 implementados em 22/12/2026, sem deploy. O restante aguarda aprovação.
 
 ## O que foi decidido
 
@@ -65,6 +65,13 @@ nome da Super Tag, sem criar versões novas.
 ### 5. Conta nova
 
 - Enquanto o cadastro não libera a Super Tag sozinho, o login mostra **Conhecer os planos** no lugar de "Criar conta".
+- **Primeiro acesso (feito):** quem entra e não tem site cai na tela Novo site, a mesma de quem adiciona outro site.
+  Ela começa só com o endereço e mostra o campo Cliente apenas quando a conta tem mais de um. A leitura do endereço
+  preenche o nome (tirado do título), a descrição e o objetivo; a pessoa só confere. Acesso, cliente, site e projeto do Workspace nascem juntos, com o mesmo nome. A tela seguinte é a instalação da tag.
+  - Quem cria o primeiro site de uma conta sem administrador vira administrador. Conta que já tem dados ou administrador pede acesso.
+  - Sem vaga no plano, o site nasce sem projeto.
+  - Site que não abre pode ser preenchido à mão; site que leva a outro domínio oferece o endereço final.
+- **Cadastro novo (feito):** executivo Demetrius e um único e-mail interno para Demetrius, com Apolo e Alexandre em cópia.
 - Depois: criar conta → cadastrar o site → instalar a tag → primeira visita no Ao vivo. O cadastro cria o acesso à Super Tag.
 
 ### 6. E-mails

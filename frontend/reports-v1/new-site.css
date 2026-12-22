@@ -1,7 +1,6 @@
 /* New site: one column, the form and then the installation, on the same full-screen dialog. */
 .ns{position:fixed;inset:0;z-index:120;display:grid;grid-template-rows:64px minmax(0,1fr);background:var(--color-bg-primary)}
 .ns-bar{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:0 24px;border-bottom:1px solid var(--color-border-secondary)}
-.ns-bar h1{margin:0;color:var(--color-text-primary);font-size:16px;font-weight:600}
 .ns-scroll{min-height:0;overflow-y:auto}
 .ns-column{width:100%;max-width:720px;margin:0 auto;padding:40px 24px 48px}
 .ns-form,.ns-block{display:flex;flex-direction:column;gap:20px}
@@ -51,4 +50,19 @@
   .ns-found dl div{grid-template-columns:minmax(0,1fr);gap:0}
   .ns-actions--end>*{flex:1 1 100%}
   .ns-saved{flex-wrap:wrap}
+}
+.ns-brand{display:flex;align-items:center;gap:10px;color:var(--color-text-primary);font-size:16px;font-weight:600}
+.ns-brand img{width:28px;height:28px}
+.ns-title h1,.ns-block h1{margin:0;color:var(--color-text-primary);font-size:24px;line-height:32px;font-weight:600;letter-spacing:-.01em}
+.ns-block h1:focus{outline:none}
+.ns-title p{margin:4px 0 0;color:var(--color-text-tertiary);font-size:16px;line-height:24px}
+.ns-installer{display:grid;gap:6px}
+/* Saving stays in reach however long the form is, next to what is still missing. */
+.ns-foot{position:sticky;bottom:0;display:flex;align-items:center;justify-content:flex-end;gap:12px 16px;margin-bottom:-48px;padding:16px 0;border-top:1px solid var(--color-border-secondary);background:var(--color-bg-primary)}
+.ns-foot .ns-hint{flex:1;min-width:0}
+#cadu-reports-v1-root .ns input:not([type=radio]):focus-visible{outline:none} /* the field already draws its own ring */
+@media (min-width:640px){.ns-found dl{display:grid;grid-template-columns:1fr 1fr;column-gap:32px}.ns-found dl div{grid-template-columns:148px minmax(0,1fr)}}
+@media (max-width:639px){
+  .ns-foot{flex-direction:column;align-items:stretch;margin-bottom:-32px;padding:12px 0}
+  .ns-foot .ns-hint{flex:none}
 }

@@ -72,14 +72,14 @@ function Install({site, call, gtm, email, onResend, onOpen}) {
     : check.reachable === false ? 'Não conseguimos abrir o site para conferir. A primeira visita confirma a instalação.'
     : check.gtm_detected ? 'O site usa Google Tag Manager, mas a tag ainda não está no contêiner publicado.' : STATES.waiting[1];
   return <section className="ns-block" aria-labelledby="ns-install">
-    <h2 id="ns-install" ref={title} tabIndex={-1}>Instalar a Super Tag</h2>
+    <h1 id="ns-install" ref={title} tabIndex={-1}>Instalar a Super Tag</h1>
     <div className="rs-segmented rs-segmented--sm" role="group" aria-label="Onde instalar">
       {[['gtm', 'Google Tag Manager'], ['direct', 'Código do site']].map(([id, text]) => <button key={id} type="button" aria-pressed={method === id} onClick={() => setMethod(id)}>{text}</button>)}
     </div>
     <p className="ns-hint">{method === 'gtm' ? 'Crie uma tag “HTML personalizado”, cole o código, acione em “Todas as páginas” e publique o contêiner.' : 'Cole antes de </head>, no modelo usado por todas as páginas.'} Use só um dos dois caminhos.</p>
     <pre className="ns-code" aria-label="Código da Super Tag" tabIndex={0}>{code}</pre>
     <div className="ns-actions">
-      <Button type="button" size="md" color="primary" iconLeading={copied === 'Copiado' ? Check : Copy01} onPress={copy}>{copied || 'Copiar código'}</Button>
+      <Button type="button" size="md" color={state === 'waiting' ? 'primary' : 'secondary'} iconLeading={copied === 'Copiado' ? Check : Copy01} onPress={copy}>{copied || 'Copiar código'}</Button>
       <Button type="button" size="md" color="secondary" iconLeading={Download01} onPress={download}>Baixar .txt</Button>
     </div>
     {email && <p className={`ns-hint${email.error ? ' is-error' : ''}`} role={email.error ? 'alert' : 'status'}>
@@ -91,17 +91,19 @@ function Install({site, call, gtm, email, onResend, onOpen}) {
     </div>
     {failure && <p className="ns-hint is-error" role="alert">{failure}</p>}
     <div className="ns-actions ns-actions--end">
-      {state !== 'active' && <Button type="button" size="lg" color="secondary" isDisabled={checking} isLoading={checking} onPress={verifyNow}>Verificar agora</Button>}
-      <Button type="button" size="lg" color="primary" onPress={onOpen}>Ir para o site</Button>
+      {state !== 'active' && <Button type="button" size="lg" color="tertiary" isDisabled={checking} isLoading={checking} onPress={verifyNow}>Verificar agora</Button>}
+      <Button type="button" size="lg" color={state === 'waiting' ? 'secondary' : 'primary'} onPress={onOpen}>Ver o painel</Button>
     </div>
   </section>;
 }
 
 /**
- * "Novo site": one form. The address is read as soon as it is typed and fills the rest; saving opens the installation
- * below, on the same screen. Nothing the person typed is ever replaced, and a site we cannot read can still be saved.
+ * "Novo site": the one screen where a site is registered, the first of an account or the tenth. It asks for the address;
+ * reading it opens the rest already filled, and saving opens the installation in the same place. Nothing the person typed
+ * is ever replaced, and a site we cannot read can still be saved. The client is asked only when there is more than one.
+ * `first` changes no element of the screen: only the addresses it calls (the account has no access yet) and where "Sair" goes.
  */
-export function NewSiteForm({data, onClose, onSaved}) {
+export function NewSiteForm({data, onClose, onSaved, first = false}) {
   const customers = (data.customers || []).filter(item => item.status !== 'archived');
   const [form, setForm] = useState(() => ({url: '', label: '', description: '', objective: '', installer: '', customerId: customerParam() || (customers.length === 1 ? String(customers[0].id) : '')}));
   const [reading, setReading] = useState(null);
@@ -109,16 +111,19 @@ export function NewSiteForm({data, onClose, onSaved}) {
   const [note, setNote] = useState('');
   const [saved, setSaved] = useState(null);
   const [email, setEmail] = useState(null);
+  const [opened, setOpened] = useState(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
   const touched = useRef(new Set());
   const sequence = useRef(0), lastRead = useRef('');
-  const call = (path, payload = {}) => json(`${API}${path}`, {method: 'POST', headers: {'Content-Type': 'application/json', 'X-CSRF-Token': data.csrf}, body: JSON.stringify(payload)});
+  const source = first ? '/connect/api/v2/reports/first-site' : API;
+  const post = (url, payload = {}) => json(url, {method: 'POST', headers: {'Content-Type': 'application/json', 'X-CSRF-Token': data.csrf}, body: JSON.stringify(payload)});
+  const call = (path, payload = {}) => post(`${API}${path}`, payload);
   const edit = (field, value) => {touched.current.add(field); setForm(current => ({...current, [field]: value}));};
   const fill = values => setForm(current => ({...current, ...Object.fromEntries(Object.entries(values).filter(([field, value]) => value && !touched.current.has(field)))}));
 
   const leave = () => {
-    if (!saved) onClose();
+    if (!saved) onClose?.();
     else if (onSaved) onSaved(saved.site);
     else location.assign(reportUrl('flows', {customer: saved.site.customer_id || '', scope_site: saved.site.id}));
   };
@@ -137,12 +142,12 @@ export function NewSiteForm({data, onClose, onSaved}) {
     if (!typedHost(value)) {setNote('Confira o endereço. Exemplo: www.exemplo.com.br'); return;}
     const current = ++sequence.current, mine = () => current === sequence.current;
     lastRead.current = value;
-    setReading(null); setStatus('reading'); setNote('');
+    setReading(null); setStatus('reading'); setNote(''); setOpened(true);
     const query = `?url=${encodeURIComponent(value.includes('://') ? value : `https://${value}`)}`;
     // The quick look brings the name and the icon while the complete one is still running.
-    json(`${API}/site-check${query}`).then(quick => {if (mine()) {setReading(existing => existing || {host: quick.host, favicon: quick.favicon}); fill({label: quick.title?.slice(0, 120)});}}).catch(() => {});
+    json(`${source}/site-check${query}`).then(quick => {if (mine()) {setReading(existing => existing || {host: quick.host, favicon: quick.favicon}); fill({label: quick.title?.slice(0, 120)});}}).catch(() => {});
     try {
-      const result = await json(`${API}/site-read${query}`);
+      const result = await json(`${source}/site-read${query}`);
       if (!mine()) return;
       if (result.redirect_to) {setReading({redirect: result.redirect_to}); setStatus('idle'); return;}
       setReading(result); setStatus(result.reachable ? 'done' : 'failed');
@@ -156,7 +161,10 @@ export function NewSiteForm({data, onClose, onSaved}) {
   const pickAddress = host => {changeUrl(host); read(host);};
 
   const host = reading?.host || typedHost(form.url);
-  const ready = Boolean(host && !reading?.redirect && form.label.trim() && form.objective && (!customers.length || form.customerId));
+  const missing = [!host && 'o endereço', !form.label.trim() && 'o nome', !form.objective && 'o objetivo', customers.length > 0 && !form.customerId && 'o cliente'].filter(Boolean);
+  const ready = !missing.length && !reading?.redirect;
+  // The rest of the form shows when there is something to fill it with; what the person already typed never hides.
+  const showFields = opened && (!reading?.redirect || touched.current.size > 0);
   const sendEmail = async site => {
     setEmail({busy: true, sent: []});
     try {
@@ -170,8 +178,8 @@ export function NewSiteForm({data, onClose, onSaved}) {
     if (!ready) {read(); return;}
     setBusy(true); setError('');
     try {
-      const result = await call('/sites', {label: form.label.trim(), allowed_host: host, description: form.description.trim(), objective: form.objective, favicon: reading?.favicon || '',
-        installer_email: form.installer.trim(), ...(reading?.token ? {reading: reading.token} : {}), ...(form.customerId ? {customer_id: form.customerId} : {})});
+      const result = await post(`${source}/sites`, {label: form.label.trim(), allowed_host: host, description: form.description.trim(), objective: form.objective, favicon: reading?.favicon || '',
+        installer_email: form.installer.trim(), ...(reading?.token ? {reading: reading.token} : {}), ...(!first && form.customerId ? {customer_id: form.customerId} : {})});
       sequence.current += 1;
       setSaved(result);
       if (!result.reused) {call(`/sites/${result.site.id}/prepare`).catch(() => {}); sendEmail(result.site);}
@@ -181,44 +189,51 @@ export function NewSiteForm({data, onClose, onSaved}) {
   const rows = readingRows(reading?.items);
   const customerName = customers.find(item => String(item.id) === String(saved?.site.customer_id))?.name;
   return <div ref={dialog} className="ns untitled-scope" role="dialog" aria-modal="true" aria-label="Novo site">
-    <header className="ns-bar"><h1>Novo site</h1><Button size="sm" color="tertiary" iconLeading={XClose} isDisabled={busy} onPress={leave}>Sair</Button></header>
+    <header className="ns-bar"><span className="ns-brand"><img src="/static/images/cadu/products/connect-icon.png" alt=""/>Super Tag</span>
+      {first ? <Button size="sm" color="tertiary" iconLeading={XClose} isDisabled={busy} href="/logout">Sair</Button> : <Button size="sm" color="tertiary" iconLeading={XClose} isDisabled={busy} onPress={leave}>Sair</Button>}</header>
     <div className="ns-scroll"><div className="ns-column">
       {saved ? <>
         <section className="ns-saved" aria-label="Site salvo">
           <SiteIcon src={reading?.favicon} name={saved.site.label}/>
-          <div><strong>{saved.site.label}</strong><p>{[saved.site.allowed_host, customerName].filter(Boolean).join(' · ')}</p></div>
+          <div><strong>{saved.site.label}</strong><p>{[saved.site.allowed_host, customers.length > 1 && customerName].filter(Boolean).join(' · ')}</p></div>
           <span>{saved.reused ? 'Já estava conectado' : 'Site salvo'}</span>
         </section>
         <Install site={saved.site} call={call} gtm={reading?.items?.gtm?.status === 'ok'} email={email} onResend={() => sendEmail(saved.site)} onOpen={leave}/>
       </> : <form className="ns-form" onSubmit={save} noValidate>
+        <div className="ns-title"><h1>Novo site</h1><p>Digite o endereço. A leitura do site preenche o resto.</p></div>
         <div className="ns-address">
           <ReportsFieldInput label="Endereço do site" required inputMode="url" autoCapitalize="none" autoComplete="off" spellCheck="false" value={form.url} placeholder="www.exemplo.com.br"
-            onChange={event => changeUrl(event.target.value)} onBlur={() => read()} onKeyDown={event => {if (event.key === 'Enter' && form.url.trim() !== lastRead.current) {event.preventDefault(); read();}}}/>
-          <Button type="button" size="md" color="secondary" isDisabled={!form.url.trim() || status === 'reading'} isLoading={status === 'reading'} onPress={() => {lastRead.current = ''; read();}}>Ler site</Button>
+            onChange={event => changeUrl(event.target.value)} onBlur={() => read()} onPaste={event => {const field = event.currentTarget; setTimeout(() => read(field.value));}}
+            onKeyDown={event => {if (event.key === 'Enter' && form.url.trim() !== lastRead.current) {event.preventDefault(); read();}}}/>
+          <Button type="button" size="md" color={showFields ? 'secondary' : 'primary'} isDisabled={!form.url.trim() || status === 'reading'} isLoading={status === 'reading'} onPress={() => {lastRead.current = ''; read();}}>Ler site</Button>
         </div>
         {note && <p className="ns-hint" role="status">{note}</p>}
         {reading?.redirect && <p className="ns-hint" role="status">Este endereço leva para {reading.redirect}. <button type="button" className="ns-link" onClick={() => pickAddress(reading.redirect)}>Usar {reading.redirect}</button></p>}
 
-        <div className="ns-name"><SiteIcon src={reading?.favicon} name={form.label}/>
-          <ReportsFieldInput label="Nome" required maxLength={120} value={form.label} onChange={event => edit('label', event.target.value)}/></div>
-        <ReportsTextArea label="Descrição" rows={2} maxLength={300} value={form.description} onChange={event => edit('description', event.target.value)}/>
-        <ReportsNativeSelect label="Cliente" required={customers.length > 0} value={form.customerId} onChange={event => edit('customerId', event.target.value)}>
-          <option value="">{customers.length ? 'Escolha o cliente' : 'Nenhum cliente cadastrado'}</option>{customers.map(item => <option key={item.id} value={String(item.id)}>{item.name}</option>)}
-        </ReportsNativeSelect>
-        <fieldset className="ns-objective"><legend>Objetivo do site</legend>
-          <div>{OBJECTIVES.map(([id, label]) => <label key={id} className={form.objective === id ? 'is-chosen' : ''}><input type="radio" name="ns-objective" value={id} checked={form.objective === id} onChange={() => edit('objective', id)}/>{label}</label>)}</div>
-          {reading?.objective && <p className="ns-hint">{form.objective === reading.objective.value ? 'Sugerido. ' : ''}{reading.objective.reason}</p>}
-        </fieldset>
+        {showFields && <>
+          <div className="ns-name"><SiteIcon src={reading?.favicon} name={form.label}/>
+            <ReportsFieldInput label="Nome" required maxLength={120} value={form.label} placeholder={status === 'reading' ? 'Lendo o título…' : ''} onChange={event => edit('label', event.target.value)}/></div>
+          <ReportsTextArea label="Descrição" rows={2} maxLength={300} value={form.description} placeholder={status === 'reading' ? 'Lendo a descrição…' : ''} onChange={event => edit('description', event.target.value)}/>
+          <fieldset className="ns-objective"><legend>Objetivo do site</legend>
+            <div>{OBJECTIVES.map(([id, label]) => <label key={id} className={form.objective === id ? 'is-chosen' : ''}><input type="radio" name="ns-objective" value={id} checked={form.objective === id} onChange={() => edit('objective', id)}/>{label}</label>)}</div>
+            {reading?.objective && <p className="ns-hint">{form.objective === reading.objective.value ? 'Sugerido. ' : ''}{reading.objective.reason}</p>}
+          </fieldset>
+          {customers.length > 1 && <ReportsNativeSelect label="Cliente" required value={form.customerId} onChange={event => edit('customerId', event.target.value)}>
+            <option value="">Escolha o cliente</option>{customers.map(item => <option key={item.id} value={String(item.id)}>{item.name}</option>)}
+          </ReportsNativeSelect>}
 
-        {(status === 'reading' || rows.length > 0) && status !== 'failed' && <section className="ns-found" aria-labelledby="ns-found" aria-busy={status === 'reading'}>
-          <h2 id="ns-found">O que encontramos</h2>
-          {rows.length ? <dl>{rows.map(row => <div key={row.key} className={row.found ? 'is-found' : ''}><dt>{row.label}</dt><dd>{row.text}</dd></div>)}</dl>
-            : <p className="ns-hint" role="status"><i className="rs-spinner" aria-hidden="true"/>Lendo sitemap, llms.txt e tags instaladas. Você já pode salvar.</p>}
-        </section>}
-        <ReportsFieldInput label="E-mail de quem vai instalar (opcional)" type="email" autoComplete="off" value={form.installer} placeholder="dev@agencia.com.br" onChange={event => edit('installer', event.target.value)}/>
-        <p className="ns-hint">O código vai para o seu e-mail e, se informado, para esta pessoa.</p>
-        {error && <p className="ns-hint is-error" role="alert">{error}</p>}
-        <div className="ns-actions ns-actions--end"><Button type="submit" size="lg" color="primary" isDisabled={!ready || busy} isLoading={busy}>Salvar e instalar a tag</Button></div>
+          {(status === 'reading' || rows.length > 0) && status !== 'failed' && <section className="ns-found" aria-labelledby="ns-found" aria-busy={status === 'reading'}>
+            <h2 id="ns-found">O que encontramos</h2>
+            {rows.length ? <dl>{rows.map(row => <div key={row.key} className={row.found ? 'is-found' : ''}><dt>{row.label}</dt><dd>{row.text}</dd></div>)}</dl>
+              : <p className="ns-hint" role="status"><i className="rs-spinner" aria-hidden="true"/>Lendo sitemap, llms.txt e tags instaladas. Você já pode salvar.</p>}
+          </section>}
+          <div className="ns-installer"><ReportsFieldInput label="E-mail de quem vai instalar (opcional)" type="email" autoComplete="off" value={form.installer} placeholder="dev@agencia.com.br" onChange={event => edit('installer', event.target.value)}/>
+            <p className="ns-hint">O código vai para o seu e-mail e, se informado, para esta pessoa.</p></div>
+          <footer className="ns-foot">
+            {error ? <p className="ns-hint is-error" role="alert">{error}</p> : missing.length > 0 && status !== 'reading' ? <p className="ns-hint">Falta {missing.length > 1 ? `${missing.slice(0, -1).join(', ')} e ${missing.at(-1)}` : missing[0]}.</p> : null}
+            <Button type="submit" size="lg" color="primary" isDisabled={!ready || busy} isLoading={busy}>Salvar e instalar a tag</Button>
+          </footer>
+        </>}
       </form>}
     </div></div>
   </div>;

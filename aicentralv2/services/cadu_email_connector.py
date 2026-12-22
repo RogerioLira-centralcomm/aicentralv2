@@ -23,6 +23,8 @@ CADU_EMAIL_EVENTS: dict[str, dict[str, str]] = {
     "workspace.conversation_important": {"product": "workspace", "status": "active"},
     "workspace.token_purchase_receipt": {"product": "workspace", "status": "active"},
     "workspace.plan_activated": {"product": "workspace", "status": "active"},
+    "workspace.new_account_internal": {"product": "workspace", "status": "active"},
+    "workspace.onboarding_completed_internal": {"product": "workspace", "status": "active"},
     "planner.quote_request_internal": {"product": "planner", "status": "active"},
     "planner.new_user_internal": {"product": "planner", "status": "active"},
     "studio.piece_ready": {"product": "studio", "status": "active"},

@@ -6,6 +6,7 @@ so "we could not look" is never shown as "the site does not have it".
 import json
 import os
 import re
+import unicodedata
 from concurrent.futures import ThreadPoolExecutor, wait
 from datetime import datetime, timedelta, timezone
 from threading import BoundedSemaphore
@@ -187,12 +188,37 @@ def objective_config(objective):
 
 # ------------------------------------------------------------------------------------------------------ the reading
 
+_TITLE_BREAK = re.compile(r'\s+[|\-–—·•»:]+\s+|\s*[|·•»]\s*|:\s+')
+_GENERIC_NAME = re.compile(r'(?:in[ií]cio|home(?:page)?|p[áa]gina inicial|(?:seja )?bem[- ]vindo[sa]?|site oficial|oficial|index|welcome)[.!]?', re.I)
+_LOOSE_END = re.compile(r'(?:\s+(?:[aeo]|as|os|ao|com|d[aeo]s?|em|n[ao]s?|para|por|que))+$', re.I)
+_SECOND_LEVEL = {'com', 'net', 'org', 'gov', 'edu', 'ind', 'art', 'adv', 'med', 'eco', 'blog', 'co'}
+
+
+def _plain(text):
+    return re.sub(r'[^a-z0-9]', '', unicodedata.normalize('NFKD', text or '').encode('ascii', 'ignore').decode().lower())
+
+
+def site_name(title, host, brand=''):
+    """The short name of a site: what it calls itself, else the piece of the title that is in its address ("Matrículas
+    2027 | Colégio Sol" → "Colégio Sol"), else the first piece that says something, else the address."""
+    labels = [part for part in (host or '').split('.') if part and part != 'www']
+    root = labels[-3] if len(labels) > 2 and labels[-2] in _SECOND_LEVEL else labels[-2] if len(labels) > 1 else ''.join(labels)
+    root = _plain(root)
+    for source in (brand, title):
+        parts = [part.strip(' -–—|') for part in _TITLE_BREAK.split(' '.join((source or '').split()))]
+        parts = [part for part in parts if len(_plain(part)) > 1 and not _GENERIC_NAME.fullmatch(part)]
+        if parts:
+            match = [part for part in parts if len(root) > 2 and (_plain(part) in root or root in _plain(part))]
+            name = min(match, key=len) if match else parts[0]
+            return name if len(name) <= 60 else _LOOSE_END.sub('', name[:60].rsplit(' ', 1)[0]).rstrip(' ,;:-')
+    return root[:1].upper() + root[1:]
+
+
 def _basics(page):
     html = page['html']
     title, icon = supertag._site_preview(html)
-    name = (_meta(html, 'og:site_name') or title or '').strip()
     description = _meta(html, 'description') or _meta(html, 'og:description') or ''
-    return {'title': name[:120], 'description': ' '.join(description.split())[:300], 'favicon': urljoin(page['url'], icon)[:1000]}
+    return {'title': site_name(title, page['host'], _meta(html, 'og:site_name')), 'description': ' '.join(description.split())[:300], 'favicon': urljoin(page['url'], icon)[:1000]}
 
 
 def _read_sitemap(root, host):
@@ -264,7 +290,7 @@ def read_site(url, seconds=READ_SECONDS):
         result['items'].update(_tag_items(inv, containers))
         sitemap, urls = done('sitemap') or ({'status': 'unverified'}, [])
         result['items'].update(sitemap=sitemap, llms=done('llms') or {'status': 'unverified'})
-        objective, reason = suggest_objective(page_signals(page['html'], inv, urls, f"{result['title']} {result['description']}"))
+        objective, reason = suggest_objective(page_signals(page['html'], inv, urls, f"{supertag._site_preview(page['html'])[0]} {result['title']} {result['description']}"))
         result['objective'] = {'value': objective, 'reason': reason}
     except NETWORK_ERRORS:
         pass
@@ -536,20 +562,24 @@ def _site_or_404(selected, site_id):
     return found[0]
 
 
+def full_reading(client_id, url):
+    """The answer the form waits for: the reading, signed for this account, or the domain the address leads to."""
+    if not _slots.acquire(blocking=False):
+        abort(429, description='Há outras leituras em andamento. Tente novamente em instantes.')
+    try:
+        reading = read_site(url)
+    except OtherDomain as failure:
+        return {'redirect_to': failure.host}
+    finally:
+        _slots.release()
+    return {**reading, 'token': seal_reading(client_id, reading) if reading['reachable'] else None}
+
+
 def register(bp):
     @bp.get('/api/v2/reports/supertag/site-read')
     @login_required_api
     def supertag_site_read():
-        selected = _selection()
-        if not _slots.acquire(blocking=False):
-            abort(429, description='Há outras leituras em andamento. Tente novamente em instantes.')
-        try:
-            reading = read_site(request.args.get('url'))
-        except OtherDomain as failure:
-            return jsonify(redirect_to=failure.host)
-        finally:
-            _slots.release()
-        return jsonify(**reading, token=seal_reading(selected['client_id'], reading) if reading['reachable'] else None)
+        return jsonify(**full_reading(_selection()['client_id'], request.args.get('url')))
 
     @bp.post('/api/v2/reports/supertag/sites/<uuid:site_id>/prepare')
     @login_required_api

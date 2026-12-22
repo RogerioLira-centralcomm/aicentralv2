@@ -21,6 +21,7 @@ import {AlertsCenter} from './AlertsCenter.jsx';
 import {Onboarding, OnboardingHeaderActions} from './Onboarding.jsx';
 import {NewReportButton} from './ReportsLibraryList.jsx';
 import {NewSiteForm} from './NewSiteForm.jsx';
+import {FirstSite} from './FirstSite.jsx';
 import {SiteStage} from './SiteStage.jsx';
 import {REPORT_FILTER_DEFAULTS, ReportsFilterBar} from './PageChrome.jsx';
 import {APP_BASE, HUBS, applyLegacyRedirect, navigateOnClick, resolveRoute, useLocationKey} from './shell/routes.js';
@@ -334,6 +335,7 @@ function App() {
   // Few sessions: the numbers of the site screens show without variations or rates.
   const smallSample = route.scope === 'site' && ['first', 'low'].includes(sites.find(item => item.id === scope.site)?.stage);
   const context = useMemo(() => ({period, setPeriod, switchClient, scope, setScope, narrow, smallSample}), [period, scope, narrow, smallSample, data?.client?.client_id]);
+  if (data?.first_site) return <FirstSite account={data.first_site} csrf={data.csrf}/>;
   if(data?.shared)return <SharedReports key={data.client.client_id} data={data}/>;
   const hub = route.hub ? HUBS[route.hub] : null;
   const library = pageSection === 'imports' && new URLSearchParams(location.search).get('view') === 'library';

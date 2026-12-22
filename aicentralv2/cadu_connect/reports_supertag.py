@@ -626,23 +626,27 @@ def _bounded_int(value, low, high):
     return value
 
 
+def quick_look(url):
+    """Name and icon of a site, while the complete reading is still running."""
+    from .reports_site_setup import NETWORK_ERRORS, OtherDomain, open_page, site_name
+    try:
+        page = open_page(url, max_bytes=SITE_CHECK_MAX_BYTES)
+    except OtherDomain as failure:
+        abort(400, description=f'O site redireciona para outro domínio ({failure.host}); informe a URL final que será autorizada.')
+    except NETWORK_ERRORS:
+        abort(400, description='O site não respondeu. Confira a URL e tente novamente.')
+    if page['status'] >= 400:
+        abort(400, description=f"O site respondeu HTTP {page['status']}. Confira a URL e tente novamente.")
+    title, icon = _site_preview('' if page['broken'] else page['html'])
+    return {'host': page['host'], 'status': page['status'], 'title': site_name(title, page['host']) if title else '', 'favicon': urljoin(page['url'], icon)}
+
+
 def register(bp):
     @bp.get('/api/v2/reports/supertag/site-check')
     @login_required_api
     def supertag_site_check():
         selected = _selection()
-        from .reports_site_setup import NETWORK_ERRORS, OtherDomain, open_page
-        try:
-            page = open_page(request.args.get('url'), max_bytes=SITE_CHECK_MAX_BYTES)
-        except OtherDomain as failure:
-            abort(400, description=f'O site redireciona para outro domínio ({failure.host}); informe a URL final que será autorizada.')
-        except NETWORK_ERRORS:
-            abort(400, description='O site não respondeu. Confira a URL e tente novamente.')
-        if page['status'] >= 400:
-            abort(400, description=f"O site respondeu HTTP {page['status']}. Confira a URL e tente novamente.")
-        title, icon = _site_preview('' if page['broken'] else page['html'])
-        return jsonify(host=page['host'], status=page['status'], title=title, favicon=urljoin(page['url'], icon),
-            client_id=selected['client_id'])
+        return jsonify(**quick_look(request.args.get('url')), client_id=selected['client_id'])
 
     @bp.get('/api/v2/reports/supertag/sites/<uuid:site_id>/verify-install')
     @login_required_api

@@ -274,8 +274,10 @@ def register(bp):
             abort(404)
         if rest and (section not in nested or rest.count('/') > 1 or len(rest) > 200):
             abort(404)
-        selected = reports_access.resolve(request.args.get('client_id'))
-        if request.args.get('client_id'):
+        from . import reports_first_site
+        first = reports_first_site.state()
+        selected = first or reports_access.resolve(request.args.get('client_id'))
+        if request.args.get('client_id') and not first:
             session['reports_client_id'] = selected['client_id']
         agency = _rows('''SELECT COALESCE(NULLIF(nome_fantasia,''),NULLIF(razao_social,'')) AS name
             FROM tbl_cliente WHERE id_cliente=%s AND status=TRUE''',
@@ -288,6 +290,10 @@ def register(bp):
     @bp.get('/api/v2/reports/bootstrap')
     @login_required_api
     def reports_v1_bootstrap():
+        from . import reports_first_site
+        first = reports_first_site.state()
+        if first:
+            return jsonify(ready=False, first_site=first, csrf=session.setdefault('family_csrf', secrets.token_urlsafe(32)))
         selected = _selection()
         # Switching client from the header refetches the bootstrap; remember the choice like the page route does.
         if request.args.get('client_id'):

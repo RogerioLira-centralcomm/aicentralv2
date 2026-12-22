@@ -163,7 +163,7 @@ def test_reading_finds_what_is_inside_the_gtm_container():
     assert items['gtm']['ids'] == ['GTM-ABCD12'] and items['pixels']['names'] == ['Meta Pixel']
     assert items['supertag']['ids'] == ['pub_123456']
     assert items['sitemap'] == {'status': 'ok', 'pages': 2, 'truncated': False} and items['llms']['status'] == 'ok'
-    assert (reading['title'], reading['description'], reading['favicon']) == ('Colégio Sol | Início', 'Do infantil ao médio', 'https://sol.com/f.png')
+    assert (reading['title'], reading['description'], reading['favicon']) == ('Colégio Sol', 'Do infantil ao médio', 'https://sol.com/f.png')
     assert reading['objective']['value'] == 'leads' and '/obrigado' in reading['objective']['reason']
 
 

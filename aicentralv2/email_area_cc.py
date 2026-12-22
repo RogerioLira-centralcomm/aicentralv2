@@ -9,12 +9,20 @@ EMAIL_LUIZ = "luiz@centralcomm.media"
 EMAIL_PEDRO = "pedro@centralcomm.media"
 EMAIL_MAX = "max@centralcomm.media"
 EMAIL_FINANCEIRO = "financeiro@centralcomm.media"
+EMAIL_ALEXANDRE = "alexandre@centralcomm.media"
+EMAIL_DEMETRIUS = "demetrius@centralcomm.media"
 
 CC_OPERACAO: List[str] = [
     EMAIL_PEDRO,
     EMAIL_MAX,
     EMAIL_APOLO,
     EMAIL_LUIZ,
+]
+
+# Conta nova e onboarding no Cadu: o executivo recebe, estes vão em cópia.
+CC_CADASTRO_CADU: List[str] = [
+    EMAIL_APOLO,
+    EMAIL_ALEXANDRE,
 ]
 
 CC_FINANCEIRO: List[str] = [

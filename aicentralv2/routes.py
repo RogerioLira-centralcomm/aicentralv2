@@ -1342,7 +1342,8 @@ def init_routes(app):
 
         if is_centralx_request():
             return redirect(url_for('login'), code=302)
-        destination = 'workspace' if app.config.get('CADU_GOOGLE_NATIVE_ENABLED', False) else 'cadu'
+        # A conta nova começa na Super Tag, que pede o endereço do primeiro site.
+        destination = 'connect' if app.config.get('CADU_GOOGLE_NATIVE_ENABLED', False) else 'cadu'
         next_target = safe_product_target(request.args.get('next'), product_url(destination))
         if request.method == 'POST':
             from aicentralv2.auth import normalize_login_email, persist_login_session
@@ -1394,24 +1395,25 @@ def init_routes(app):
                 enviar_notificacao_cadastro(usuario=user, executivo=executivo, auth_method='form')
             except Exception:
                 app.logger.exception('Conta %s criada, mas o fluxo inicial de e-mails falhou', email)
-            flash('Conta criada com sucesso! Vamos preparar seu Workspace.', 'success')
+            flash('Conta criada com sucesso!', 'success')
             return redirect(url_for('signup_welcome'), code=303)
         return render_template(_tela_acesso('signup_tailwind.html'), next_target=next_target, signup_errors=[], signup_name='', signup_email='')
 
     @app.get('/bem-vindo')
     def signup_welcome():
         """Server-confirmed signup conversion before the first onboarding."""
+        from urllib.parse import urlparse
         from aicentralv2.product_domains import product_url, safe_product_target
         if not session.get('user_id') or not session.pop('new_account_signup', False):
-            return redirect(product_url('workspace'), code=302)
+            return redirect(product_url('connect'), code=302)
         conversion_id = str(session.pop('signup_conversion_id', '') or uuid4().hex)
-        next_target = safe_product_target(session.pop('post_signup_target', ''), product_url('workspace'))
+        next_target = safe_product_target(session.pop('post_signup_target', ''), product_url('connect'))
         return render_template(
             'cadu_workspace/public_welcome.html',
             next_target=next_target,
-            onboarding_url=product_url('workspace', '/workspace/onboarding'),
+            first_site=urlparse(next_target).hostname == urlparse(product_url('connect')).hostname,
             analytics_page_type='conversion', analytics_content_group='signup',
-            analytics_product_interest='workspace', analytics_journey_stage='conversion',
+            analytics_product_interest='connect', analytics_journey_stage='conversion',
             conversion_event={
                 'event': 'sign_up', 'event_id': conversion_id,
                 'method': str(session.get('auth_method') or 'form'),

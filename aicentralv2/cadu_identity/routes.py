@@ -90,14 +90,14 @@ def index():
         if session.get("is_centralcomm"):
             return redirect(product_url("centralx"), code=302)
         if current_app.config.get("CADU_GOOGLE_NATIVE_ENABLED", False):
-            return redirect(product_url("workspace"), code=302)
+            return redirect(product_url("connect"), code=302)
         # Cadu permanece em PHP; entre nele pela troca de ticket para criar
         # também a sessão PHP, em vez de cair numa página sem PHPSESSID.
         return redirect(
             url_for("cadu_identity.issue_cadu_ticket", next=product_url("cadu")),
             code=302,
         )
-    destination = "workspace" if current_app.config.get("CADU_GOOGLE_NATIVE_ENABLED", False) else "cadu"
+    destination = "connect" if current_app.config.get("CADU_GOOGLE_NATIVE_ENABLED", False) else "cadu"
     return redirect(url_for("login", next=product_url(destination)), code=302)
 
 
@@ -130,7 +130,7 @@ def google_signup():
     """Start the Cadu-owned Google signup/provisioning flow."""
     target = safe_product_target(
         request.args.get("next"),
-        product_url("workspace" if current_app.config.get("CADU_GOOGLE_NATIVE_ENABLED", False) else "cadu"),
+        product_url("connect" if current_app.config.get("CADU_GOOGLE_NATIVE_ENABLED", False) else "cadu"),
     )
     if current_app.config.get("CADU_GOOGLE_NATIVE_ENABLED", False):
         try:

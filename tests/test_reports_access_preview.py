@@ -1,4 +1,5 @@
 """Links to Super Tag screens that need an account: sign in, land on the address received, and a preview that names no one."""
+import re
 from urllib.parse import parse_qs, urlparse
 
 import pytest
@@ -69,4 +70,13 @@ def test_after_signing_in_the_visitor_opens_the_link_received(client, monkeypatc
     response = client.post('/login', data={'email': 'ana@exemplo.com', 'password': 'senha-de-teste', 'next': target})
     assert response.status_code == 303 and response.headers['Location'].endswith('/acesso-confirmado')
     page = client.get('/acesso-confirmado').get_data(as_text=True)
-    assert f'href="{target}"' in page and 'Super Tag' in page
+    assert f'href="{target}"' in page and 'Estamos abrindo sua página.' in page
+
+
+def test_the_password_screen_gives_the_address_back(client):
+    target = '/connect/app/journey/live?scope_site=abc'
+    pages = [client.get('/login', query_string={'next': target}), client.get('/forgot-password', query_string={'next': target})]
+    links = [re.search(rf'"{key}": "([^"]+)"', page.get_data(as_text=True)).group(1) for key, page in zip(('forgotUrl', 'loginUrl'), pages)]
+    assert [urlparse(link).path for link in links] == ['/forgot-password', '/login']
+    assert all(parse_qs(urlparse(link).query)['next'] == [target] for link in links)
+    assert '"forgotUrl": "/forgot-password"' in client.get('/login').get_data(as_text=True)

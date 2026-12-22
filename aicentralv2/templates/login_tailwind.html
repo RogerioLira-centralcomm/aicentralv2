@@ -21,7 +21,7 @@
   'caduLogoUrl': url_for('static', filename='images/cc_logo.png' if is_centralx_host else 'images/cadu/products/connect-icon.png'),
   'googleUrl': url_for('cadu_identity.google_login', next=next_target),
   'formAction': url_for('login'),
-  'forgotUrl': url_for('forgot_password'),
+  'forgotUrl': url_for('forgot_password', next=request.values.get('next') or none),
   'signupUrl': url_for('signup', next=next_target),
   'plansUrl': product_url('connect', '/connect/a/planos'),
   'next': request.values.get('next', ''),

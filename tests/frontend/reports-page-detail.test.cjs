@@ -10,6 +10,19 @@ const root = path.resolve(__dirname, '../..');
 const buildDir = process.env.REPORTS_BUILD_DIR || path.join(root, 'aicentralv2/static/cadu_connect/react');
 const clientId = 1000000000;
 const siteId = '8f1f2c3a-0000-4000-8000-000000000001';
+// Real shape: two big origins and one big exit next to many nodes under 1%, whose labels used to pile up.
+const conversionMap = (() => {
+  const origins = [['Meta Ads', 6310], ['Google Ads', 2985], ['Outras campanhas', 709], ['Acesso direto', 56], ['Busca orgânica', 20], ['Outros sites', 19], ['ChatGPT', 6], ['Redes sociais', 2]];
+  const steps = [['n:exit', 'Saiu do site', 8428, 0], ['n:enroll', 'Foi para a inscrição', 565, 565], ['n:other', 'Outras páginas', 385, 45], ['n:whatsapp', 'Clicou no WhatsApp', 269, 269],
+    ...[['/contato', 105], ['/cbm/ensino-fundamental-anos-iniciais', 93], ['/cbm/ensino-medio', 63], ['/cbm/ensino-fundamental-anos-finais', 60], ['/cbm/betim', 47], ['/cbm/bh-floresta-series-iniciais-e-finais', 45]]
+      .map(([page, value]) => [`n:page:${page}`, page, value, 20]), ['n:active', 'Sessão em andamento', 47, 0]];
+  return {
+    nodes: [...origins.map(([label]) => ({id: `o:${label}`, column: 0, label})), {id: 'page', column: 1, label: 'Esta página'},
+      ...steps.map(([id, label]) => ({id, column: 2, label})), {id: 'r:yes', column: 3, label: 'Converteu no site'}, {id: 'r:no', column: 3, label: 'Não converteu'}],
+    links: [...origins.map(([label, value]) => ({source: `o:${label}`, target: 'page', value})), ...steps.map(([id, , value]) => ({source: 'page', target: id, value})),
+      ...steps.flatMap(([id, , value, yes]) => [{source: id, target: 'r:yes', value: yes}, {source: id, target: 'r:no', value: value - yes}]).filter(link => link.value)],
+  };
+})();
 const html = `<!doctype html><html data-cadu-theme="light" data-cadu-skin="workspace"><head><meta charset="utf-8"><link rel="stylesheet" href="/static/cadu_connect/react/app.css"></head><body class="portal--workspace"><div id="cadu-reports-v1-root" data-user-name="Teste"></div><script src="/static/js/vendor/apexcharts.min.js"></script><script type="module" src="/static/cadu_connect/react/app.js"></script></body></html>`;
 const server = http.createServer((req, res) => {
   const url = new URL(req.url, 'http://127.0.0.1');
@@ -103,15 +116,12 @@ async function main() {
         action: 'Confirme se a página abre.', anchor: 'saude'},
         {id: 'negative_candidate:1', rule: 'negative_candidate', severity: 'medium', title: 'Termo de pesquisa para considerar como negativa', summary: '“tênis grátis” gerou cliques sem conversão.',
           evidence: [{label: 'Termo', value: 'tênis grátis', unit: 'text'}, {label: 'Conversões', value: 0, unit: 'count'}], action: 'Avalie adicionar como negativa.', anchor: 'origem-paga'}]}});
-    if (name === '/pages/conversion-map') return route.fulfill({json: {has_data: true, reliable: true, total: 100,
-      nodes: [{id: 'o:google', column: 0, label: 'Google Ads'}, {id: 'o:direct', column: 0, label: 'Acesso direto'}, {id: 'page', column: 1, label: 'Esta página'},
-        {id: 'n:page:/contato', column: 2, label: '/contato'}, {id: 'n:exit', column: 2, label: 'Saiu do site'}, {id: 'r:yes', column: 3, label: 'Converteu no site'}, {id: 'r:no', column: 3, label: 'Não converteu'}],
-      links: [{source: 'o:google', target: 'page', value: 70}, {source: 'o:direct', target: 'page', value: 30}, {source: 'page', target: 'n:page:/contato', value: 40},
-        {source: 'page', target: 'n:exit', value: 60}, {source: 'n:page:/contato', target: 'r:yes', value: 25}, {source: 'n:page:/contato', target: 'r:no', value: 15}, {source: 'n:exit', target: 'r:no', value: 60}],
+    if (name === '/pages/conversion-map') return route.fulfill({json: {has_data: true, reliable: true, total: 10107, ...conversionMap,
       crm: {available: true, stages: [{key: 'lead', label: 'Lead', sessions: 12, rate: 12}, {key: 'qualified', label: 'Lead qualificado', sessions: 5, rate: 5}, {key: 'sale', label: 'Venda', sessions: 2, rate: 2}]},
       crm_coverage: {events: 20, with_visitor: 18}, notes: ['Nota A.', 'Nota B.']}});
     if (name === '/journey/navigation') return route.fulfill({json: {totals: {sessions: 100, views: 140, single_page_sessions: 20}, paths: [], origins: [],
-      pages: [{site_id: siteId, host: 'exemplo.com.br', path: '/lp/verao', views: 140, visitors: 90, entries: 80, exits: 50, single_page: 20, conversions: 4, avg_active_seconds: 42, exit_rate: 35.7}]}});
+      pages: [{site_id: siteId, host: 'exemplo.com.br', path: '/lp/verao', views: 140, visitors: 90, entries: 80, exits: 50, single_page: 20, conversions: 4, avg_active_seconds: 42, exit_rate: 35.7,
+        exit_converted: 6, exit_conversion_rate: 12, origins: [{origin: 'meta_ads', label: 'Meta Ads', sessions: 70, share: 70}, {origin: 'google_ads', label: 'Google Ads', sessions: 30, share: 30}]}]}});
     if (name === '/supertag/sites') return route.fulfill({json: {sites: [{id: siteId, label: 'Site principal', allowed_host: 'exemplo.com.br'}]}});
     if (name === `/supertag/sites/${siteId}/events`) return route.fulfill({json: {pages: [{page_path: '/lp/verao', views: 140, conversions: 4}]}});
     return route.fulfill({json: {}});
@@ -148,6 +158,8 @@ async function main() {
   assert.ok(calls.some(call => call.includes('/pages/overview') && call.includes('days=30') && call.includes('path=%2Flp%2Fverao')), 'consulta o endpoint com período e caminho');
   await page.screenshot({path: process.env.SCREENSHOT_DIR ? path.join(process.env.SCREENSHOT_DIR, 'page-detail-desktop.png') : undefined, fullPage: true});
 
+  const kpiText = (await page.locator('.page-detail-kpi').allInnerTexts()).join(' | ');
+  assert.ok(/antes: [\d,]+%/.test(kpiText) && !kpiText.includes('p.p.'), `taxas mostram o valor anterior, sem p.p.: ${kpiText}`);
   await page.getByRole('heading', {name: 'Alertas e ações sugeridas'}).waitFor();
   await page.getByText('Prioridade alta').first().waitFor();
   const suggestionText = await page.locator('#acoes').innerText();
@@ -159,8 +171,18 @@ async function main() {
   await page.getByRole('heading', {name: 'Mapa de conversão'}).waitFor();
   await page.locator('.page-detail-sankey').waitFor();
   const mapText = await page.locator('.page-detail-sankey').textContent();
-  for (const expected of ['Google Ads', 'Esta página', '/contato', 'Saiu do site', 'Converteu no site', '70 · 70%']) assert.ok(mapText.includes(expected), `o mapa de conversão deve mostrar "${expected}"`);
-  assert.equal(await page.locator('.page-detail-sankey-links path').count(), 7, 'uma faixa por conexão');
+  for (const expected of ['Google Ads', 'Esta página', '/contato', 'Saiu do site', 'Converteu no site', '2.985 · 29,5%']) assert.ok(mapText.includes(expected), `o mapa de conversão deve mostrar "${expected}"`);
+  assert.equal(await page.locator('.page-detail-sankey-links path').count(), conversionMap.links.length, 'uma faixa por conexão');
+  const collisions = await page.locator('.page-detail-sankey').evaluate(svg => {
+    const boxes = [...svg.querySelectorAll('text')].map(node => ({text: node.textContent, box: node.getBBox()}));
+    const bars = [...svg.querySelectorAll('rect')].map(node => ({text: 'barra', box: node.getBBox()}));
+    const hit = (a, b) => a.x < b.x + b.width && b.x < a.x + a.width && a.y + 1 < b.y + b.height && b.y + 1 < a.y + a.height;
+    const view = svg.viewBox.baseVal;
+    return [...boxes.flatMap((a, i) => [...boxes.slice(i + 1), ...bars].filter(b => hit(a.box, b.box)).map(b => `${a.text} × ${b.text}`)),
+      ...boxes.filter(({box}) => box.x < view.x || box.y < view.y || box.x + box.width > view.x + view.width || box.y + box.height > view.y + view.height).map(({text}) => `${text} fora do mapa`)];
+  });
+  assert.deepEqual(collisions, [], 'nenhum rótulo encosta em outro rótulo, em uma barra ou sai do mapa');
+  if (process.env.SCREENSHOT_DIR) await page.locator('.page-detail-sankey-wrap').screenshot({path: path.join(process.env.SCREENSHOT_DIR, 'sankey.png')});
   const crmText = await page.locator('.page-detail-crm').innerText();
   assert.ok(crmText.includes('Lead qualificado') && crmText.includes('12'), 'mostra as etapas do CRM');
   // Without a capture the map still works on a blank page, and nothing is captured without the click.
@@ -242,6 +264,9 @@ async function main() {
   await page.getByRole('link', {name: 'Verao'}).waitFor();
   const href = await page.getByRole('link', {name: 'Verao'}).getAttribute('href');
   assert.ok(href.includes('site_id=' + siteId) && href.startsWith('/connect/app/journey/pages'), 'a lista liga à página escolhida');
+  const listed = (await page.getByRole('row', {name: /Verao/}).innerText()).replace(/\s+/g, ' ');
+  for (const expected of ['Meta Ads 70', 'Google Ads 30', '12%', '6 de 50 saídas']) assert.ok(listed.includes(expected), `a lista deve mostrar "${expected}": ${listed}`);
+  if (process.env.SCREENSHOT_DIR) await page.screenshot({path: path.join(process.env.SCREENSHOT_DIR, 'pages-list.png'), fullPage: true});
   assert.equal(await page.locator('h1').count(), 1, 'um único título na página');
   assert.deepEqual(errors, [], 'sem erros de JavaScript');
   await browser.close();

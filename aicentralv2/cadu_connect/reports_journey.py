@@ -11,7 +11,7 @@ from flask import abort, jsonify, request
 
 from ..auth import login_required_api
 from .reports_page_metrics import RETENTION_DAYS, pct
-from .reports_flow_metrics import (AI_AGENTS, NOT_SEARCH, PLATFORM_ALIASES, PLATFORM_LABELS, SEARCH_ENGINES, SOCIAL_DOMAINS, ai_agent_for, origin_platform, parse_origin,
+from .reports_flow_metrics import (AI_AGENTS, NOT_SEARCH, PLATFORM_ALIASES, PLATFORM_LABELS, SEARCH_ENGINES, SOCIAL_DOMAINS, UNPAID_MEDIUMS, ai_agent_for, origin_platform, parse_origin,
                                    search_engine_for_host, search_engine_label)
 from .reports_page_identity import normalize_path, sql_normalized_path
 from .reports_pages import EVENT_TABLE, _window
@@ -59,20 +59,24 @@ ROLE_CONVERSION_SHARE = 0.1 # sessions of the page that must convert on it: a Wh
 # mixing two very different cases: Direto (no campaign tag, no click id and no referrer at all) and Origem desconhecida
 # (the first view we have was referred by the site itself, so the real landing — and its origin — was not captured:
 # the session started before the period, the landing view was lost or the tag only runs on some pages).
-ORIGIN_GROUPS = ('direct', 'google_ads', 'organic', 'ai', 'social', 'referral', 'other', 'unknown')
-ORIGIN_LABELS = {'direct': 'Direto', 'google_ads': 'Google Ads', 'organic': 'Orgânico', 'ai': 'Agentes de IA', 'social': 'Social',
+ORIGIN_GROUPS = ('direct', 'google_ads', 'meta_ads', 'organic', 'ai', 'social', 'referral', 'other', 'unknown')
+ORIGIN_LABELS = {'direct': 'Direto', 'google_ads': 'Google Ads', 'meta_ads': 'Meta Ads', 'organic': 'Orgânico', 'ai': 'Agentes de IA', 'social': 'Redes sociais',
                  'referral': 'Referência', 'other': 'Outros', 'unknown': 'Origem desconhecida'}
 ORIGIN_HINTS = {
     'direct': 'Sem UTM, sem identificador de clique e sem site de origem: endereço digitado, favorito ou app que esconde a origem.',
     'google_ads': 'utm_source do Google (exceto medium orgânico), gclid/gbraid/wbraid ou referência de googleadservices/doubleclick.',
+    'meta_ads': 'utm_source do Facebook ou Instagram (exceto post, bio, story e outros mediums sem anúncio) ou fbclid sem utm_source.',
     'organic': 'Vindo de um buscador (Google, Bing…) sem marca de anúncio, ou utm_medium organic/seo.',
     'ai': 'ChatGPT, Gemini e Claude: link numa resposta do assistente (utm_source=chatgpt.com ou referência de chatgpt.com, gemini.google.com, claude.ai).',
-    'social': 'Redes sociais, por UTM (facebook, instagram, linkedin…), fbclid ou referência dessas redes.',
+    'social': 'Posts, bio e links em redes sociais, por UTM ou referência. Inclui os anúncios de outras redes (LinkedIn, TikTok…); os do Meta ficam em Meta Ads.',
     'referral': 'Outro site com link para o seu, sem UTM.',
     'other': 'Campanhas com UTM fora dos grupos acima (e-mail, WhatsApp, SMS, parceiros…).',
     'unknown': 'A primeira página vista na sessão veio do próprio site: a entrada real não foi registrada (sessão iniciada antes do período ou página sem a Super Tag).',
 }
 _GOOGLE_SOURCES = frozenset(PLATFORM_ALIASES['google'])
+_META_SOURCES = frozenset(PLATFORM_ALIASES['meta'])
+# Meta's own macro for Facebook/Instagram, sent as is ({{site_source_name}}) when the ad's URL parameter was mistyped.
+_META_MACRO = 'site_source_name'
 _SOCIAL_SOURCES = frozenset(set().union(*(PLATFORM_ALIASES[key] for key in ('meta', 'tiktok', 'linkedin', 'youtube')))
                             | {'twitter', 'x', 'pinterest', 'threads', 'reddit', 'kwai'})
 _AI_DOMAINS = tuple(domain for _, domains, _ in AI_AGENTS.values() for domain in domains)
@@ -107,9 +111,19 @@ def _host_origin(host, site_host=''):
     return 'referral'
 
 
+def _from_meta_ads(source, medium, click):
+    """Same reading as visit_platform (Fluxos): Meta by UTM, or by fbclid when no source was sent, unless the medium says no ad did it.
+    fbclid values start with "Iw" (Facebook) or "PA" (Instagram)."""
+    meta = source in _META_SOURCES or source.strip('{}') == _META_MACRO or (not source and click.startswith(('Iw', 'PA')))
+    return meta and medium not in UNPAID_MEDIUMS
+
+
 def origin_group(utm_source=None, utm_medium=None, click_id=None, referrer_host=None, site_host=None):
     """Origin group of a session from its first page view. Mirrored in SQL by origin_group_sql (keep both in step)."""
     source, medium = str(utm_source or '').strip().lower(), str(utm_medium or '').strip().lower()
+    click = str(click_id or '').strip()
+    if _from_meta_ads(source, medium, click):
+        return 'meta_ads'
     if source or medium:
         if ai_agent_for(source):
             return 'ai'
@@ -123,9 +137,8 @@ def origin_group(utm_source=None, utm_medium=None, click_id=None, referrer_host=
         if medium == 'referral' or (not medium and '.' in source):
             return _host_origin(_bare_origin_host(source))
         return 'other'
-    click = str(click_id or '').strip()
     if click:
-        return 'social' if click.startswith(('Iw', 'PA')) else 'google_ads'   # fbclid values start with "Iw" (Facebook) or "PA" (Instagram); gclid-like otherwise
+        return 'google_ads'      # gclid, gbraid or wbraid
     referrer = _bare_origin_host(referrer_host)
     if referrer:
         return _host_origin(referrer, _bare_origin_host(site_host))
@@ -160,14 +173,16 @@ def origin_group_sql(attribution='attribution', referrer='referrer_host', site_h
     medium = f"LOWER(BTRIM(COALESCE({attribution}->>'utm_medium','')))"
     click = f"BTRIM(COALESCE({attribution}->>'click_id',''))"
     referrer_bare, site_bare = _sql_bare(referrer), _sql_bare(site_host)
-    return (f"CASE WHEN {source}<>'' OR {medium}<>'' THEN CASE "
+    meta = (f"({source} IN ({_sql_in(_META_SOURCES)}) OR BTRIM({source},CHR(123)||CHR(125))='{_META_MACRO}' "
+            f"OR ({source}='' AND {click} ~ '^(Iw|PA)')) AND {medium} NOT IN ({_sql_in(UNPAID_MEDIUMS)})")
+    return (f"CASE WHEN {meta} THEN 'meta_ads' WHEN {source}<>'' OR {medium}<>'' THEN CASE "
             f"WHEN {source} IN ({_sql_in(_AI_SOURCES)}) THEN 'ai' "
             f"WHEN {source} IN ({_sql_in(_GOOGLE_SOURCES)}) THEN CASE WHEN {medium} IN ({_sql_in(_ORGANIC_MEDIUMS)}) THEN 'organic' ELSE 'google_ads' END "
             f"WHEN {source} IN ({_sql_in(_SOCIAL_SOURCES)}) OR {medium} IN ({_sql_in(_SOCIAL_MEDIUMS)}) THEN 'social' "
             f"WHEN {medium} IN ({_sql_in(_ORGANIC_MEDIUMS)}) THEN 'organic' "
             f"WHEN {medium}='referral' OR ({medium}='' AND POSITION('.' IN {source})>0) THEN {_sql_host_origin(_sql_bare(source))} "
             f"ELSE 'other' END "
-            f"WHEN {click}<>'' THEN CASE WHEN {click} ~ '^(Iw|PA)' THEN 'social' ELSE 'google_ads' END "
+            f"WHEN {click}<>'' THEN 'google_ads' "
             f"WHEN {referrer_bare}<>'' THEN {_sql_host_origin(referrer_bare, site_bare)} "
             f"ELSE 'direct' END")
 
@@ -230,6 +245,7 @@ _NAV_PAGES_SQL = _VIEWS_CTE + ''', outcomes AS (
             COUNT(DISTINCT session_id) FILTER (WHERE converted)::bigint AS converted_sessions,
             COUNT(*) FILTER (WHERE position=1)::bigint AS entries,
             COUNT(*) FILTER (WHERE position=length)::bigint AS exits,
+            COUNT(*) FILTER (WHERE position=length AND converted)::bigint AS exit_converted,
             COUNT(*) FILTER (WHERE position=1 AND length=1)::bigint AS single_page
         FROM views GROUP BY site_id,host,path
     )
@@ -671,7 +687,10 @@ def navigation_pages(rows, totals):
                 # exit_rate stays a number for the pages list; small_base says whether it can be read.
                 'exit_rate': round(exits * 100 / (page_views or 1), 1), 'small_base': page_views < RATE_MIN_BASE,
                 'bounce_rate': _rate(int(row.get('single_page') or 0), entries),
-                'conversion_rate': _rate(converted, page_sessions)}
+                'conversion_rate': _rate(converted, page_sessions),
+                # Visits whose last page was this one: how many had converted, on it or before it.
+                'exit_converted': int(row.get('exit_converted') or 0),
+                'exit_conversion_rate': _rate(int(row.get('exit_converted') or 0), exits)}
         item['leak'] = bool(not item['small_base'] and exits >= RATE_MIN_BASE // 2 and site_exit is not None
                             and exits / page_views > site_exit and site_conversion is not None
                             and page_sessions and converted / page_sessions < site_conversion / 2)

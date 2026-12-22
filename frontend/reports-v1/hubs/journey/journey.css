@@ -184,6 +184,9 @@
 .rs-pages__chart figcaption strong{font-size:14px;color:#101828}
 .rs-pages__chart figcaption span{font-size:12px;color:#667085}
 .rs-page-name{display:block;max-width:360px;font-weight:600;color:#101828;text-decoration:none;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+/* Eleven columns: tighter cells so the list fits a laptop without scrolling sideways. */
+.rs-pages :is(th,td):not(:first-child){padding-left:9px}.rs-pages :is(th,td):not(:last-child){padding-right:9px}
+.rs-pages :is(.rs-page-name,.rs-path-sub){max-width:240px}.rs-pages .rs-path-sub{font-size:11px}
 .rs-page-name:hover{color:#175cd3;text-decoration:underline}
 .rs-path-sub{display:block;max-width:360px;font-family:ui-monospace,SFMono-Regular,Menlo,monospace;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .rs-pages__bars{list-style:none;margin:10px 0 0;padding:0 4px;display:grid;gap:8px}

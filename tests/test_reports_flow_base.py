@@ -35,6 +35,13 @@ def test_paths_returning_and_exits_are_counted_on_cards_and_connections():
     assert base['totals']['returning'] == 1
 
 
+def test_entry_pages_split_their_visits_by_device():
+    visits = [{**_visit('meta', ['/a', '/b']), 'device': device} for device in ('mobile', 'mobile', 'desktop')] + [_visit('meta', ['/a'])]
+    nodes = {node['id']: node for node in build_base(visits)['nodes']}
+    assert nodes['p1:/a']['devices'] == {'mobile': 2, 'desktop': 1, 'unknown': 1} and 'devices' not in nodes['p2:/b']
+    assert visit({'paths': ['/a'], 'titles': ['A']}, 'example.com')['device'] == 'unknown'
+
+
 def test_conversion_cards_rank_the_origins_that_convert():
     visits = ([_visit('google', ['/a'], signals=['whatsapp'])] * 3 + [_visit('google', ['/a'])]
               + [_visit('meta', ['/a'], signals=['whatsapp'])] + [_visit('meta', ['/a'])] * 9)

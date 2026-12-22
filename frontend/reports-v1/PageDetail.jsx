@@ -27,18 +27,19 @@ const money = (micros, currency) => micros == null || !currency ? dash
 const dateTime = value => value ? new Date(value).toLocaleString('pt-BR', {timeZone: 'America/Sao_Paulo', dateStyle: 'short', timeStyle: 'short'}) : dash;
 const STATUS = {online: 'Disponível', degraded: 'Degradada', offline: 'Indisponível'};
 
-function Change({change, unit}) {
+// A rate shows what it was before: a difference between two percentages reads like a relative change.
+function Change({change, unit, value}) {
   if (!change) return <small className="page-detail-change">Sem período anterior comparável</small>;
   const {absolute, relative} = change;
   if (!absolute) return <small className="page-detail-change">Estável vs. período anterior</small>;
   const sign = absolute > 0 ? '▲' : '▼';
-  const text = unit === 'percent' ? `${Math.abs(absolute).toLocaleString('pt-BR', {maximumFractionDigits: Math.abs(absolute) < 1 ? 2 : 1})} p.p.`
-    : relative == null ? `${Math.abs(absolute).toLocaleString('pt-BR')}` : `${Math.abs(relative).toLocaleString('pt-BR', {maximumFractionDigits: 1})}%`;
+  if (unit === 'percent') return <small className="page-detail-change">{sign} antes: {percent(value - absolute)}</small>;
+  const text = relative == null ? `${Math.abs(absolute).toLocaleString('pt-BR')}` : `${Math.abs(relative).toLocaleString('pt-BR', {maximumFractionDigits: 1})}%`;
   return <small className="page-detail-change">{sign} {text} vs. período anterior</small>;
 }
 
-function Metric({label, value, change, unit, hint, trend, color}) {
-  return <article className="reports-kpi page-detail-kpi" title={hint}><span>{label}</span><strong>{value}</strong><Change change={change} unit={unit}/>
+function Metric({label, value, raw, change, unit, hint, trend, color}) {
+  return <article className="reports-kpi page-detail-kpi" title={hint}><span>{label}</span><strong>{value}</strong><Change change={change} unit={unit} value={raw}/>
     {trend && <TrendLine values={trend} color={color} label={`${label} ao longo do período`}/>}</article>;
 }
 
@@ -46,7 +47,7 @@ function Metric({label, value, change, unit, hint, trend, color}) {
 function readings(m, change) {
   const out = [];
   const add = (tone, text) => out.push({tone, text});
-  const moved = key => change?.[key]?.absolute ? ` (${change[key].absolute > 0 ? 'subiu' : 'caiu'} ${Math.abs(change[key].absolute).toLocaleString('pt-BR', {maximumFractionDigits: 1})} p.p. frente ao período anterior)` : '';
+  const moved = key => change?.[key]?.absolute ? ` (antes: ${percent(m[key] - change[key].absolute)})` : '';
   if (m.exit_rate != null) add(m.exit_rate >= 70 ? 'bad' : m.exit_rate >= 45 ? 'neutral' : 'good',
     m.exit_rate >= 70 ? `${percent(m.exit_rate)} das sessões terminam nesta página${moved('exit_rate')}: quase ninguém segue para outra.`
       : m.exit_rate >= 45 ? `${percent(m.exit_rate)} das sessões terminam aqui${moved('exit_rate')}.`
@@ -181,8 +182,11 @@ function Attention({siteId, path, days, trendState}) {
 
 const NODE_TONE = id => id === 'r:yes' ? 'is-good' : id === 'n:exit' || id === 'r:no' ? 'is-loss' : id === 'n:active' ? 'is-neutral' : id === 'page' ? 'is-page' : 'is-flow';
 
+// Long paths lose the middle, not the end, which is what tells sibling pages apart. The full path stays in the tooltip.
+const shortLabel = label => label.length > 38 ? `${label.slice(0, 14)}…${label.slice(-23)}` : label;
+
 function Sankey({map}) {
-  const layout = useMemo(() => sankeyLayout({nodes: map.nodes, links: map.links}, {width: 980, height: 360}), [map]);
+  const layout = useMemo(() => sankeyLayout({nodes: map.nodes, links: map.links}, {width: 1040, height: 300, gap: 6, labelPad: 130, labelHeight: 28}), [map]);
   const total = map.total;
   return <div className="page-detail-sankey-wrap"><svg className="page-detail-sankey" viewBox={`-4 -30 ${layout.width + 8} ${layout.height + 40}`} role="img"
       aria-label={`Mapa de conversão com ${number(total)} sessões: origem, esta página, próximo passo e resultado.`}>
@@ -193,8 +197,8 @@ function Sankey({map}) {
       {node.column === 1
         ? <text x={node.x + node.w / 2} y={node.y - 10} textAnchor="middle"><tspan>{node.label}</tspan><tspan className="page-detail-sankey-count" dx="6">{number(node.value)} sessões</tspan></text>
         : <text x={node.column === 0 ? node.x - 8 : node.x + node.w + 8} y={node.y + Math.max(2, node.h) / 2}
-            textAnchor={node.column === 0 ? 'end' : 'start'} dy="0.35em">
-            <tspan>{node.label}</tspan><tspan className="page-detail-sankey-count" x={node.column === 0 ? node.x - 8 : node.x + node.w + 8} dy="1.25em">{number(node.value)} · {percent(100 * node.value / total)}</tspan>
+            textAnchor={node.column === 0 ? 'end' : 'start'}>
+            <title>{node.label}</title><tspan dy="-0.33em">{shortLabel(node.label)}</tspan><tspan className="page-detail-sankey-count" x={node.column === 0 ? node.x - 8 : node.x + node.w + 8} dy="1.25em">{number(node.value)} · {percent(100 * node.value / total)}</tspan>
           </text>}
     </g>)}</g>
   </svg></div>;
@@ -367,9 +371,9 @@ export function PageDetail({data}) {
       <section className="page-detail-kpis" id="numeros" aria-label="Números da página">
         <Metric label="Sessões" value={number(m.sessions)} change={change.sessions} hint="Sessões com ao menos uma visualização desta página" trend={line('sessions')} color="#175cd3"/>
         <Metric label="Visitantes únicos" value={number(m.visitors)} change={change.visitors} trend={line('visitors')} color="#175cd3"/>
-        <Metric label="Conversão da sessão" value={percent(m.session_conversion_rate)} change={change.session_conversion_rate} unit="percent"
+        <Metric label="Conversão da sessão" value={percent(m.session_conversion_rate)} raw={m.session_conversion_rate} change={change.session_conversion_rate} unit="percent"
           hint="Sessões que converteram ÷ sessões da página, pela mesma regra do painel de Conversões" trend={line('conversion_rate')} color="#12b76a"/>
-        <Metric label="Taxa de saída" value={percent(m.exit_rate)} change={change.exit_rate} unit="percent" trend={line('exit_rate')} color="#f79009"/>
+        <Metric label="Taxa de saída" value={percent(m.exit_rate)} raw={m.exit_rate} change={change.exit_rate} unit="percent" trend={line('exit_rate')} color="#f79009"/>
         <Metric label="Tempo ativo médio" value={seconds(m.avg_active_seconds)} change={change.avg_active_seconds} trend={line('avg_active_seconds')} color="#7a5af8"/>
       </section>
       <ConversionSummary metrics={m} types={body.conversion_types || []} excluded={body.conversion_excluded || []}/>

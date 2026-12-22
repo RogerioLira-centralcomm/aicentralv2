@@ -42,7 +42,7 @@ const BASE = days => ({status: 'ready', site: {id: ID, host: 'padaria.test'}, pe
   totals: {sessions: 200, returning: 22, converted: 10, rate: 5}, daily: DAILY(days),
   origins: [{platform: 'direct', label: 'Acesso direto', sessions: 120, converted: 8, rate: 6.7}, {platform: 'google', label: 'Google', sessions: 80, converted: 2, rate: 2.5}],
   nodes: [card('origin:direct', 'source', 'source', 120, {platform: 'direct', title: 'Acesso direto', converted: 8, rate: 6.7}), card('origin:google', 'source', 'source', 80, {platform: 'google', title: 'Google', converted: 2, rate: 2.5}),
-    card('p1:/', 'p1', 'page', 150, {path: '/', title: 'Início', exits: 100, converted: 9, has_screen: false}), card('p1:other', 'p1', 'other', 50, {path: '', title: 'Outras páginas', exits: 30, converted: 1}),
+    card('p1:/', 'p1', 'page', 150, {path: '/', title: 'Início', exits: 100, converted: 9, has_screen: false, devices: {mobile: 120, tablet: 3, desktop: 27}}), card('p1:other', 'p1', 'other', 50, {path: '', title: 'Outras páginas', exits: 30, converted: 1}),
     card('p2:/pao', 'p2', 'page', 70, {path: '/pao', title: 'Pão', exits: 40, has_screen: false}), card('p3:/contato', 'p3', 'page', 30, {path: '/contato', title: 'Contato', exits: 30, has_screen: false}),
     card('signal:form', 'signal', 'signal', 3, {title: 'Enviou formulário', by_origin: []}), card('signal:whatsapp', 'signal', 'signal', 7, {title: 'WhatsApp', by_origin: [{platform: 'direct', label: 'Acesso direto', sessions: 8, share: 80, rate: 6.7}]})],
   edges: [['origin:direct', 'p1:/', 120], ['origin:google', 'p1:/', 30], ['origin:google', 'p1:other', 50], ['p1:/', 'p2:/pao', 70], ['p2:/pao', 'p3:/contato', 30], ['p3:/contato', 'signal:whatsapp', 10]].map(([from, to, sessions]) => ({from, to, sessions, returning: 2}))});
@@ -53,6 +53,9 @@ const BASE = days => ({status: 'ready', site: {id: ID, host: 'padaria.test'}, pe
   assert.equal(summary.onePage, 130, 'saídas da 1ª página são as visitas de uma página só');
   assert.deepEqual(summary.depth.map(step => step.sessions), [200, 70, 30]);
   assert.equal(summary.entries[0].rate, 6);
+  assert.deepEqual(summary.entries[0].origins.map(item => [item.platform, item.share]), [['direct', 80], ['google', 20]]);
+  assert.deepEqual(summary.entries[0].devices.map(item => item.share), [80, 2, 18]);
+  assert.equal(summary.entries[1].devices, null, 'sem tela medida não vira 0%');
   assert.deepEqual(summary.origins.map(item => item.convertedShare), [80, 20]);
   assert.deepEqual(flowBaseSummary({...BASE(30), totals: {sessions: 200, returning: 0, converted: 0}}).origins.map(item => item.convertedShare), [0, 0], 'sem conversão não divide por zero');
   assert.deepEqual(flowBaseSummary({...BASE(30), nodes: [], totals: {sessions: 0, returning: 0, converted: 0}}).depth.map(step => step.share), [0, 0, 0]);
@@ -109,6 +112,9 @@ const BASE = days => ({status: 'ready', site: {id: ID, host: 'padaria.test'}, pe
     assert.ok(await google.getByText('3 conversões em 594 cliques').isVisible());
     assert.ok(await meta.getByText('Não conectado').isVisible());
     assert.ok(await meta.getByText('não viu nenhuma visita do Meta Ads').isVisible());
+    const entry = home.getByRole('grid', {name: 'Páginas de entrada do fluxo base'}).getByRole('row', {name: /Início/});
+    assert.match((await entry.locator('.rs-traffic').innerText()).replace(/\s+/g, ' '), /Acesso direto 120 Google 30/);
+    await entry.getByRole('img', {name: 'Celular: 80% (120) · Tablet: 2% (3) · Computador: 18% (27)'}).waitFor();
     const table = home.getByRole('grid', {name: 'Origens do fluxo base'});
     const bars = await table.locator('.flow-home-bar').evaluateAll(items => items.map(item => Math.round(item.getBoundingClientRect().width)));
     assert.ok(Math.max(...bars) - Math.min(...bars) <= 10, `barras do mesmo tamanho: ${bars}`);

@@ -23,8 +23,8 @@ from ..db import get_db
 from .reports_conversion_panel import TYPE_ORDER, action_type
 from .reports_flow_live import _event_origin
 from .reports_flow_matching import normalize_host
-from .reports_flow_metrics import PLATFORM_LABELS as ALL_PLATFORMS, origin_platform
-from .reports_journey import _bare_origin_host, _host_origin
+from .reports_flow_metrics import PLATFORM_LABELS as ALL_PLATFORMS, UNPAID_MEDIUMS, origin_platform
+from .reports_journey import DEVICE_SQL, _bare_origin_host, _host_origin
 from .reports_site_live import HUMAN_SIGNALS, INTERNAL, SUSPECT_AFTER_SECONDS, SUSPECT_MIN_PAGES, page_key
 from .reports_v1 import _rows, _selection
 
@@ -42,9 +42,6 @@ ACTION_KINDS = ('conversion', 'form_submit', 'whatsapp_click', 'contact_click', 
 SIGNALS = {'form': 'Enviou formulário', 'whatsapp': 'Chamou no WhatsApp', 'signup': 'Foi se inscrever', 'phone': 'Ligou', 'email': 'Mandou e-mail'}
 # 'unknown': the first page we have was opened from the site itself, so where the visit really came from was not recorded.
 PLATFORM_LABELS = {**ALL_PLATFORMS, 'unknown': 'Origem desconhecida'}
-# utm_medium of a post, a profile link or a story: the network brought the visit, but no ad did.
-UNPAID_MEDIUMS = frozenset({'organic', 'organico', 'social', 'social-media', 'social_media', 'bio', 'link_in_bio', 'linkinbio', 'link-in-bio',
-                            'post', 'story', 'stories', 'profile', 'perfil', 'referral'})
 # A Google link that is not an ad: the Business Profile and other tagged free links.
 ORGANIC_MEDIUMS = frozenset({'organic', 'organico', 'seo'})
 # Meta's own macro for Facebook/Instagram, sent as is when the ad's URL parameter was written with the wrong braces.
@@ -151,7 +148,7 @@ def visit(row, site_host):
             pages.append((key, title or ''))
     signals = session_signals(row, site_host)
     started = row.get('started')
-    return {'platform': visit_platform(row, site_host), 'pages': pages, 'returning': bool(row.get('returning')),
+    return {'platform': visit_platform(row, site_host), 'pages': pages, 'returning': bool(row.get('returning')), 'device': row.get('device') or 'unknown',
             'signals': set(signals), 'day': started.astimezone(ZONE).date().isoformat() if started else None,
             'converted_day': _day(min(signals.values())) if signals else None}
 
@@ -243,6 +240,10 @@ def build_base(visits):
             card['sessions'] += 1
             card['returning'] += returning
             card['converted'] += converted
+        if len(chain) > 1:      # the device split is shown for the page the visit entered by
+            devices = chain[1].setdefault('devices', {})
+            device = item.get('device', 'unknown')
+            devices[device] = devices.get(device, 0) + 1
         for source, target in zip(chain, chain[1:]):
             edge(source['id'], target['id'], returning)
         if len(item['pages']) <= DEPTH and len(chain) > 1:
@@ -317,7 +318,7 @@ VISIT_COLUMNS = '''MIN(occurred_at) AS started,MAX(occurred_at) AS ended,
             BOOL_OR(COALESCE(event_data->>'bot','')<>'') AS marked'''
 
 SESSIONS_SQL = '''WITH ev AS (
-        SELECT id,session_id,visitor_id,event_kind,page_path,occurred_at,referrer_host,attribution,event_data
+        SELECT id,session_id,visitor_id,event_kind,page_path,occurred_at,referrer_host,attribution,event_data,viewport_width
         FROM cadu_reports_supertag_events
         WHERE site_id=%(site)s AND occurred_at>=%(start)s AND occurred_at<%(end)s AND expires_at>NOW()
     ), first_view AS (
@@ -327,7 +328,8 @@ SESSIONS_SQL = '''WITH ev AS (
         SELECT session_id,(ARRAY_AGG(page_path ORDER BY at))[1:8] AS paths,(ARRAY_AGG(COALESCE(title,'') ORDER BY at))[1:8] AS titles
         FROM first_view GROUP BY session_id
     ), sessions AS (
-        SELECT session_id,(ARRAY_AGG(visitor_id))[1] AS visitor_id,@VISIT@
+        SELECT session_id,(ARRAY_AGG(visitor_id))[1] AS visitor_id,@VISIT@,
+            (ARRAY_AGG(viewport_width ORDER BY occurred_at,id) FILTER (WHERE viewport_width>0))[1] AS viewport_width
         FROM ev GROUP BY session_id
     ), acts AS (
         SELECT session_id,JSONB_AGG(JSONB_BUILD_OBJECT('event_kind',event_kind,'path',page_path,'channel',channel,'link_host',link_host,'at',at)) AS actions
@@ -342,8 +344,8 @@ SESSIONS_SQL = '''WITH ev AS (
             AND visitor_id IN (SELECT visitor_id FROM sessions WHERE visitor_id IS NOT NULL)
         ORDER BY visitor_id,occurred_at,id
     )
-    SELECT s.*,a.actions,p.paths,p.titles,(f.session_id IS NOT NULL AND f.session_id<>s.session_id) AS returning
-    FROM sessions s JOIN paths p USING (session_id) LEFT JOIN acts a USING (session_id) LEFT JOIN firsts f USING (visitor_id)'''.replace('@VISIT@', VISIT_COLUMNS)
+    SELECT s.*,@DEVICE@ AS device,a.actions,p.paths,p.titles,(f.session_id IS NOT NULL AND f.session_id<>s.session_id) AS returning
+    FROM sessions s JOIN paths p USING (session_id) LEFT JOIN acts a USING (session_id) LEFT JOIN firsts f USING (visitor_id)'''.replace('@VISIT@', VISIT_COLUMNS).replace('@DEVICE@', DEVICE_SQL.format(width='s.viewport_width'))
 
 
 def site_base(site, days, now=None):

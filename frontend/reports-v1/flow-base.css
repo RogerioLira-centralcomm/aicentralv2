@@ -115,5 +115,11 @@ a.flow-base-card.is-link:hover .flow-base-card__open,a.flow-base-card.is-link:fo
 .flow-home-origins :is(th,td,[role=columnheader],[role=gridcell],[role=rowheader]){width:18%}
 .flow-home-origins :is(th,td,[role=columnheader],[role=gridcell],[role=rowheader]):is(:nth-child(2),:nth-child(4)){width:12%}
 .flow-home-origins :is(th,td,[role=columnheader],[role=gridcell],[role=rowheader]):first-child{width:22%}
+.flow-home-entries tr>:first-child{min-width:200px}
+.flow-home-devices{display:grid;gap:5px;min-width:150px;font-size:12px;font-variant-numeric:tabular-nums}
+.flow-home-devices>i{display:flex;gap:2px;height:6px;border-radius:999px;overflow:hidden}
+.flow-home-devices>i b{flex:0 0 3px;background:currentColor}
+.flow-home-devices>span{display:flex;justify-content:space-between;gap:8px}.flow-home-devices>span>span{display:inline-flex;align-items:center;gap:3px;color:#475467}
+.flow-home-devices b.is-mobile,.flow-home-devices .is-mobile svg{color:#2554eb}.flow-home-devices b.is-tablet,.flow-home-devices .is-tablet svg{color:#f79009}.flow-home-devices b.is-desktop,.flow-home-devices .is-desktop svg{color:#667085}
 .flow-home-page{color:inherit;text-decoration:none}.flow-home-page:hover{color:#2554eb;text-decoration:underline}
 @media (max-width:640px){.flow-home-depth{grid-template-columns:repeat(2,minmax(0,1fr))}}

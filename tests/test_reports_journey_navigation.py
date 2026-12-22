@@ -21,8 +21,8 @@ PERIOD = f'start_date={(_END - timedelta(days=29)).isoformat()}&end_date={_END.i
     ((' Google ', ' CPC ', None, None, 'exemplo.com.br'), 'google_ads'),
     (('google', 'organic', None, None, 'exemplo.com.br'), 'organic'),
     ((None, None, 'Cj0KCQjw', None, 'exemplo.com.br'), 'google_ads'),          # gclid without UTM
-    ((None, None, 'IwAR0abc', None, 'exemplo.com.br'), 'social'),              # fbclid without UTM
-    ((None, None, 'PAZXh0abc', None, 'exemplo.com.br'), 'social'),             # Instagram's fbclid without UTM
+    ((None, None, 'IwAR0abc', None, 'exemplo.com.br'), 'meta_ads'),            # fbclid without UTM
+    ((None, None, 'PAZXh0abc', None, 'exemplo.com.br'), 'meta_ads'),           # Instagram's fbclid without UTM
     ((None, None, None, 'www.google.com.br', 'exemplo.com.br'), 'organic'),
     ((None, None, None, 'mail.google.com', 'exemplo.com.br'), 'referral'),     # webmail is not search
     ((None, None, None, 'googleads.g.doubleclick.net', 'exemplo.com.br'), 'google_ads'),
@@ -37,6 +37,11 @@ PERIOD = f'start_date={(_END - timedelta(days=29)).isoformat()}&end_date={_END.i
     ((None, None, None, 'claude.ai', 'exemplo.com.br'), 'ai'),
     (('claude', 'referral', None, None, 'exemplo.com.br'), 'ai'),
     (('ig', 'social', None, None, 'exemplo.com.br'), 'social'),
+    (('ig', 'link_in_bio', 'PAZXh0abc', None, 'exemplo.com.br'), 'social'),    # a link in the bio is not an ad
+    (('fb', 'cpc', None, None, 'exemplo.com.br'), 'meta_ads'),
+    (('Instagram', None, 'IwAR0abc', None, 'exemplo.com.br'), 'meta_ads'),
+    (('{{site_source_name}}', 'paid', None, None, 'exemplo.com.br'), 'meta_ads'),   # macro sent unfilled
+    (('linkedin', 'cpc', None, None, 'exemplo.com.br'), 'social'),
     (('newsletter', 'email', None, None, 'exemplo.com.br'), 'other'),
     ((None, 'referral', None, None, 'exemplo.com.br'), 'referral'),
     (('bing', 'cpc', None, None, 'exemplo.com.br'), 'other'),
@@ -65,7 +70,7 @@ def test_origin_groups_list_every_group_with_zeros_and_hide_small_rates():
     by = {item['origin']: item for item in groups}
     assert by['direct']['sessions'] == 40 and by['direct']['share'] == 88.9 and by['direct']['conversion_rate'] == 10.0
     assert by['unknown']['sessions'] == 5 and by['unknown']['conversion_rate'] is None
-    assert by['social']['sessions'] == 0 and by['social']['share'] == 0.0 and by['social']['label'] == 'Social'
+    assert by['social']['sessions'] == 0 and by['social']['share'] == 0.0 and by['social']['label'] == 'Redes sociais'
 
 
 def test_totals_follow_the_chosen_origin():
@@ -89,6 +94,13 @@ def test_changes_need_a_usable_sample_on_both_sides():
     assert journey.navigation_changes(current, {**previous, 'sessions': 29}) is None
     assert journey.navigation_changes({**current, 'sessions': 10}, previous) is None
     assert journey.navigation_changes(current, None) is None
+
+
+def test_conversion_of_the_visits_that_ended_on_the_page():
+    rows = [{**page('/a', 40, 20, 20, 10, 35, 9), 'exit_converted': 5}, {**page('/b', 12, 2, 4, 1, 10, 2), 'exit_converted': 1}]
+    big, small = journey.navigation_pages(rows, {'sessions': 100, 'views': 200, 'converted_sessions': 10})
+    assert (big['exit_converted'], big['exit_conversion_rate']) == (5, 25.0)
+    assert (small['exit_converted'], small['exit_conversion_rate']) == (1, None)      # 4 visits are too few for a rate
 
 
 def page(path, views, entries, exits, single, sessions, converted, **extra):

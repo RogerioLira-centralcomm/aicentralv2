@@ -1,11 +1,12 @@
 import React, {useCallback, useEffect, useMemo, useState} from 'react';
-import {ArrowRight, RefreshCw01} from '@untitledui/icons';
+import {ArrowRight, Monitor01, Phone01, RefreshCw01, Tablet01} from '@untitledui/icons';
 import {FlowBase, OriginIcon} from './FlowBase.jsx';
 import {flowBaseSummary} from './flowBaseSummary.js';
 import {ReportsActionButton} from './ReportsActionButton.jsx';
 import {ReportsNativeSelect} from './ReportsNativeSelect.jsx';
 import {reportUrl} from './reportsCommon.jsx';
 import {PlatformConversions, SiteConversions} from './hubs/journey/SiteConversions.jsx';
+import {TrafficOrigins} from './hubs/shared.jsx';
 import {friendlyAgo} from './friendlyDates.js';
 import {customerParam} from './shell/customerScope.js';
 import {useReportsContext} from './shell/context.js';
@@ -21,6 +22,16 @@ const isOpen = () => new URLSearchParams(location.search).get('base') === '1';
 const readDays = () => {const days = Number(new URLSearchParams(location.search).get('base_days')); return DAYS.includes(days) ? days : 30;};
 
 const Bar = ({value, tone = ''}) => <span className={`flow-home-bar ${tone}`}><i><b style={{width: `${Math.min(100, Math.max(value ? 2 : 0, value))}%`}}/></i><span>{pct(value)}</span></span>;
+
+const DEVICE_ICONS = {mobile: Phone01, tablet: Tablet01, desktop: Monitor01};
+/** One bar split by device, with each share under it. */
+function Devices({split}) {
+  if (!split) return <span title="Nenhuma visita com tamanho de tela medido">—</span>;
+  const text = split.map(item => `${item.label}: ${pct(item.share)} (${n(item.sessions)})`).join(' · ');
+  return <span className="flow-home-devices" role="img" aria-label={text} title={text}>
+    <i>{split.filter(item => item.sessions).map(item => <b key={item.key} className={`is-${item.key}`} style={{flexGrow: item.sessions}}/>)}</i>
+    <span>{split.map(item => {const Icon = DEVICE_ICONS[item.key]; return <span key={item.key} className={`is-${item.key}`}><Icon size={13} aria-hidden="true"/>{pct(item.share)}</span>;})}</span></span>;
+}
 
 function Overview({base, site, onOpen}) {
   const data = useMemo(() => flowBaseSummary(base), [base]);
@@ -53,13 +64,16 @@ function Overview({base, site, onOpen}) {
         {key: 'rate', label: 'Taxa', numeric: true, sort: row => row.rate, render: row => <Bar value={row.rate}/>},
       ]}/>
     </Section>
-    <Section title="Por onde entram" description="1ª página da visita: quantas terminam ali e quantas acabam convertendo">
+    <Section className="flow-home-entries" title="Por onde entram" description="1ª página da visita: quantas terminam ali e quantas acabam convertendo">
       <DataTable label="Páginas de entrada do fluxo base" rows={data.entries} rowKey={row => row.id} initialSort={{key: 'sessions', dir: 'desc'}} columns={[
         {key: 'title', label: 'Página', render: row => <><strong>{row.type === 'page' ? <AppLink className="flow-home-page" href={page(row)}>{row.title}</AppLink> : row.title}</strong>
           <small className="rs-cell-sub">{row.type === 'page' ? row.path : row.type === 'section' ? `${n(row.page_count)} páginas` : 'as que somam menos visitas'}</small></>},
         {key: 'sessions', label: 'Entradas', numeric: true, render: row => n(row.sessions)},
         {key: 'share', label: 'Participação', numeric: true, sort: row => row.share, render: row => <Bar value={row.share}/>},
-        {key: 'exitRate', label: 'Saíram sem ver outra', numeric: true, render: row => pct(row.exitRate)},
+        {key: 'origins', label: 'Visitas por origem', sortable: false, render: row => <TrafficOrigins
+          items={row.origins.map(item => ({key: item.platform, icon: <OriginIcon platform={item.platform}/>, label: item.title, sessions: item.sessions}))}/>},
+        {key: 'devices', label: 'Aparelhos', sortable: false, render: row => <Devices split={row.devices}/>},
+        {key: 'exitRate', label: 'Só viram esta', numeric: true, render: row => pct(row.exitRate)},
         {key: 'converted', label: 'Converteram', numeric: true, render: row => n(row.converted)},
         {key: 'rate', label: 'Taxa', numeric: true, render: row => pct(row.rate)},
       ]}/>

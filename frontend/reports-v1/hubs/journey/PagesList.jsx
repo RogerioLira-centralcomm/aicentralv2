@@ -9,7 +9,8 @@ import {customerParam} from '../../shell/customerScope.js';
 import {AppLink, Async, DataTable, EmptyState, Section} from '../../shell/primitives.jsx';
 import {Chart} from '../../shell/media.jsx';
 import {dayLabel} from '../../friendlyDates.js';
-import {number, percent} from '../shared.jsx';
+import {number, percent, TrafficOrigins} from '../shared.jsx';
+import {ChannelIcon} from './Channels.jsx';
 import {OriginPicker, useOrigin} from './origin.jsx';
 import {PageSpeed, speedSort} from './SpeedScore.jsx';
 import './journey.css';
@@ -76,7 +77,7 @@ export function PagesList() {
     : item.path.toLowerCase().includes(needle) || pageName(item).toLowerCase().includes(needle));
   const visible = pages.filter(item => (!host || item.host === host) && matches(item));
   const chosen = groups.find(item => item.origin === origin);
-  return <Section title="Páginas" description={pages.length ? `${pages.length} páginas com visitas no período${chosen ? ` · ${chosen.label}` : ''}${pages.length === 100 ? ' (as 100 mais vistas)' : ''}` : 'URLs reais do site, com visitas e resultado'}
+  return <Section className="rs-pages" title="Páginas" description={pages.length ? `${pages.length} páginas com visitas no período${chosen ? ` · ${chosen.label}` : ''}${pages.length === 100 ? ' (as 100 mais vistas)' : ''}` : 'URLs reais do site, com visitas e resultado'}
     action={(pages.length > 0 || origin) && <div className="rs-toolbar">
       {hosts.length > 1 && <div className="rs-segmented" role="group" aria-label="Domínio"><button type="button" aria-pressed={!host} onClick={() => setHost('')}>Todos</button>{hosts.map(item => <button type="button" key={item} aria-pressed={host === item} onClick={() => setHost(item)}>{item}</button>)}</div>}
       <label className="rs-search"><ReportsFieldInput leading={<SearchLg size={16} aria-hidden="true" className="ml-3 shrink-0 text-fg-quaternary"/>} type="search" placeholder="Buscar página" value={query} onChange={event => setQuery(event.target.value)} aria-label="Buscar página"/></label>
@@ -90,15 +91,18 @@ export function PagesList() {
             <small className="rs-cell-sub rs-path-sub">{row.path}{hosts.length > 1 && ` · ${row.host}`}</small></>},
           {key: 'role', label: 'Papel', sort: row => ROLES[row.role] ? ROLES[row.role][0] : '', render: row => ROLES[row.role]
             ? <span className={`rs-role rs-role--${row.role}`} title={ROLES[row.role][1]}>{ROLES[row.role][0]}</span> : <span className="rs-muted" title="Poucas visualizações para classificar a página.">—</span>},
-          {key: 'origins', label: 'Origem principal', sortable: false, render: row => row.origins?.length
-            ? <span title={row.origins.map(item => `${item.label}: ${number(item.sessions)} sessões (${item.share.toLocaleString('pt-BR')}%)`).join('\n')}>{row.origins[0].label} <span className="rs-muted">{Number(row.origins[0].share).toLocaleString('pt-BR', {maximumFractionDigits: 0})}%</span></span> : '—'},
-          {key: 'views', label: 'Visualizações', numeric: true, render: row => number(row.views)},
+          {key: 'origins', label: 'Visitas por origem', sortable: false, render: row => <TrafficOrigins
+            items={row.origins?.map(item => ({key: item.origin, icon: <ChannelIcon origin={item.origin}/>, label: item.label, sessions: item.sessions}))}/>},
+          {key: 'views', label: <span title="Visualizações da página">Vistas</span>, numeric: true, render: row => number(row.views)},
           {key: 'visitors', label: 'Usuários', numeric: true, render: row => number(row.visitors)},
           {key: 'entries', label: 'Entradas', numeric: true, render: row => number(row.entries)},
           {key: 'exit_rate', label: 'Saídas', numeric: true, render: row => `${row.exit_rate.toLocaleString('pt-BR')}%`},
           {key: 'conversions', label: 'Conversões', numeric: true, render: row => row.conversions ? <span title={`${percent(row.conversions, row.views)} das visualizações`}>{number(row.conversions)}</span> : '—'},
+          {key: 'exit_conversion_rate', label: <span title="Das visitas que terminaram nesta página (último acesso), quantas converteram, nela ou antes dela.">Converteu e saiu</span>, numeric: true, sort: row => row.exit_conversion_rate ?? -1,
+            render: row => !row.exits ? '—' : <>{row.exit_conversion_rate == null ? <span className="rs-muted" title="Poucas visitas terminaram aqui para calcular uma taxa.">—</span> : `${row.exit_conversion_rate.toLocaleString('pt-BR', {maximumFractionDigits: 1})}%`}
+              <small className="rs-cell-sub">{number(row.exit_converted)} de {number(row.exits)} saídas</small></>},
           {key: 'speed', label: 'Velocidade', sort: speedSort, render: row => <PageSpeed speed={row.speed}/>},
-          {key: 'avg_active_seconds', label: 'Tempo médio', numeric: true, sort: row => Number(row.avg_active_seconds || 0), render: row => seconds(row.avg_active_seconds)},
+          {key: 'avg_active_seconds', label: <span title="Tempo médio com a página aberta e ativa">Tempo</span>, numeric: true, sort: row => Number(row.avg_active_seconds || 0), render: row => seconds(row.avg_active_seconds)},
         ]}/></>}
     </Async>
   </Section>;

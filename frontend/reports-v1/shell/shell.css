@@ -56,6 +56,9 @@
 
 /* Tables: entities left, numbers right. */
 .rs-table-wrap{width:calc(100% + 48px);max-width:none;margin:0 -24px;overflow-x:auto}
+.rs-traffic{list-style:none;margin:0;padding:0;display:grid;gap:4px;min-width:150px;max-width:210px;font-size:13px}
+.rs-traffic li{display:flex;align-items:center;gap:6px;white-space:nowrap}.rs-traffic b{margin-left:auto;font-weight:400;color:var(--rs-muted);font-variant-numeric:tabular-nums}
+.rs-traffic .rs-chan__icon{width:20px;height:20px;border-radius:6px}.rs-traffic .rs-chan__icon :is(img,svg){width:12px;height:12px}
 .rs-cell-sub,.rs-path small{display:block;color:var(--rs-muted);font-size:12px;font-weight:400}
 .rs-path{display:inline-block;max-width:420px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;vertical-align:bottom}
 .rs-step{display:inline-flex;align-items:center;gap:6px}

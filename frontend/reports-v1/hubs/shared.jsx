@@ -104,3 +104,11 @@ export function SourceHealth({sources, sites, conflicts}) {
     <span className="rs-health__kind">{item.kind}</span>
   </li>)}</ul>;
 }
+
+/** Where the visits of a page came from: the two largest origins by name and number of visits, all of them in the tooltip. */
+export function TrafficOrigins({items}) {
+  if (!items?.length) return <span className="rs-muted">—</span>;
+  const visits = value => `${number(value)} ${Number(value) === 1 ? 'visita' : 'visitas'}`;
+  return <ul className="rs-traffic" title={items.map(item => `${item.label}: ${visits(item.sessions)}`).join('\n')}>
+    {items.slice(0, 2).map(item => <li key={item.key}>{item.icon}<span>{item.label}</span><b>{number(item.sessions)}</b></li>)}</ul>;
+}

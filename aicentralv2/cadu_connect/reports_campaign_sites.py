@@ -23,7 +23,7 @@ from .reports_v1 import _customer_scope, _rows, _selection, _write_guard
 TABLE = 'cadu_reports_campaign_sites'
 _HOST_OF_URL = "LOWER(SUBSTRING(final_url FROM '^[a-zA-Z]+://([^/?#:]+)'))"
 # Origins of a tagged visit that come from advertising; e-mail, referral and organic UTMs are not media campaigns.
-DETECTED_ORIGINS = ('google_ads', 'social')
+DETECTED_ORIGINS = ('google_ads', 'meta_ads', 'social')
 DETECTED_LIMIT = 100
 
 

@@ -41,7 +41,7 @@ function PathsSankey({paths, sessions}) {
       nodes.set(`t:${row.to_path}`, {id: `t:${row.to_path}`, column: 1, label: row.to_path});
     });
     return sankeyLayout({nodes: [...nodes.values()], links: top.map(row => ({source: `f:${row.from_path}`, target: `t:${row.to_path}`, value: Number(row.sessions)}))},
-      {width: 960, height: Math.max(180, Math.min(420, nodes.size * 28)), labelPad: 220});
+      {width: 960, height: Math.max(180, Math.min(420, nodes.size * 28)), labelPad: 220, labelHeight: 16});
   }, [paths]);
   if (paths.length < 2) return null;
   const label = id => map.nodes.find(node => node.id === id)?.label;

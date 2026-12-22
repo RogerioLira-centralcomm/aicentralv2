@@ -8,7 +8,7 @@ import {customerSearch} from './shell/customerScope.js';
 import {platformName} from './shell/media.jsx';
 import {apiUrl, useApi} from './shell/useApi.js';
 
-const ORIGIN = {google_ads: 'Google Ads', social: 'Redes sociais'};
+const ORIGIN = {google_ads: 'Google Ads', meta_ads: 'Meta Ads', social: 'Redes sociais'};
 const integer = value => Number(value || 0).toLocaleString('pt-BR');
 const plural = (n, one, many) => `${integer(n)} ${n === 1 ? one : many}`;
 

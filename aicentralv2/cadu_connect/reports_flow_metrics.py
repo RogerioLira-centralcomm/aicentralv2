@@ -117,6 +117,10 @@ PLATFORM_LABELS = {'direct': 'Acesso direto', 'organic': 'Busca orgânica', 'soc
                    'youtube': 'YouTube', 'email': 'E-mail', 'whatsapp': 'WhatsApp', 'sms': 'SMS', 'campaign': 'Outras campanhas',
                    **{agent: label for agent, (label, _, _) in AI_AGENTS.items()}}
 
+# utm_medium of a post, a profile link or a story: the network brought the visit, but no ad did.
+UNPAID_MEDIUMS = frozenset({'organic', 'organico', 'social', 'social-media', 'social_media', 'bio', 'link_in_bio', 'linkinbio', 'link-in-bio',
+                            'post', 'story', 'stories', 'profile', 'perfil', 'referral'})
+
 
 def origin_platform(origin):
     """Platform of a session origin encoded as 'utm:<source>[|<campaign>]' or 'ref:<host>'; no origin means direct access."""

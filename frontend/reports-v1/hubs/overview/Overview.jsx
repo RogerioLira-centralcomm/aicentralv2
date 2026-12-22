@@ -48,15 +48,17 @@ function change(metric, current, previous) {
   return previous ? (current - previous) * 100 / previous : null;
 }
 
-function Delta({metric, value, suffix}) {
+function Delta({metric, value, before, suffix}) {
   if (value == null || !Number.isFinite(value)) return <small className="ov-delta is-none">Sem base de comparação</small>;
   const rounded = Math.abs(value) < 0.05 ? 0 : value;
   const tone = !rounded || metric.tone === 'neutral' ? 'neutral' : (rounded > 0) !== (metric.tone === 'inverse') ? 'good' : 'bad';
-  const amount = `${Math.abs(rounded).toLocaleString('pt-BR', {maximumFractionDigits: 1})}${metric.rate ? ' p.p.' : '%'}`;
-  const spoken = !rounded ? 'estável' : `${rounded > 0 ? 'alta' : 'queda'} de ${amount}`;
+  const amount = `${Math.abs(rounded).toLocaleString('pt-BR', {maximumFractionDigits: 1})}%`;
+  // A rate shows what it was before: a difference between two percentages reads like a relative change.
+  const was = metric.rate ? `antes: ${formatValue(metric, before)}` : null;
+  const spoken = !rounded ? 'estável' : `${rounded > 0 ? 'alta' : 'queda'}${was ? `, ${was}` : ` de ${amount}`}`;
   return <small className={`ov-delta is-${tone}`} aria-label={`${spoken}${suffix ? ` ${suffix}` : ''}`}>
     {rounded > 0 ? <ArrowUp size={12} aria-hidden="true"/> : rounded < 0 ? <ArrowDown size={12} aria-hidden="true"/> : null}
-    <span aria-hidden="true">{rounded ? amount : 'Estável'}</span>{suffix && <em aria-hidden="true">{suffix}</em>}
+    <span aria-hidden="true">{rounded ? was || amount : 'Estável'}</span>{suffix && !(was && rounded) && <em aria-hidden="true">{suffix}</em>}
   </small>;
 }
 
@@ -145,7 +147,7 @@ function KpiStrip({current, compare, code, loading}) {
       <span className="ov-kpi__label">{metric.label}</span>
       <strong className="ov-kpi__value">{formatValue(metric, metric.get(current), code)}</strong>
       {loading ? <small className="ov-delta is-none">Comparando…</small>
-        : <Delta metric={metric} value={compare ? change(metric, metric.get(now), metric.get(before)) : null} suffix="vs anterior"/>}
+        : <Delta metric={metric} value={compare ? change(metric, metric.get(now), metric.get(before)) : null} before={compare ? metric.get(before) : null} suffix="vs anterior"/>}
     </article>)}</div>
     {previousPeriod && <p className="ov-kpis__note">Variação contra {formatRange(previousPeriod.start, previousPeriod.end)}, o período anterior de mesma duração.</p>}
   </section>;
@@ -162,9 +164,9 @@ function RollingTable({compare, code}) {
       <tbody>{rows.map(metric => <tr key={metric.key}>
         <th scope="row">{metric.label}</th>
         <td>{formatValue(metric, metric.get(win('last7')), code)}</td>
-        <td><Delta metric={metric} value={change(metric, metric.get(win('last7')), metric.get(win('previous7')))}/></td>
+        <td><Delta metric={metric} value={change(metric, metric.get(win('last7')), metric.get(win('previous7')))} before={metric.get(win('previous7'))}/></td>
         <td>{formatValue(metric, metric.get(win('last30')), code)}</td>
-        <td><Delta metric={metric} value={change(metric, metric.get(win('last30')), metric.get(win('previous30')))}/></td>
+        <td><Delta metric={metric} value={change(metric, metric.get(win('last30')), metric.get(win('previous30')))} before={metric.get(win('previous30'))}/></td>
       </tr>)}</tbody>
     </table></div>}
   </Section>;

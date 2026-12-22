@@ -17,11 +17,13 @@ const share = (part, total) => total ? part * 100 / total : 0;
 
 const ICONS = {direct: ArrowRight, organic: SearchMd, ai: Stars01, social: Share07, referral: Link01, other: Announcement01, unknown: HelpCircle};
 
+const LOGOS = {google_ads: '/static/images/canais/google-ads.png', meta_ads: '/static/images/canais/meta-icon.svg'};
+
 /** The mark of an origin group; decorative, the name is always beside it. */
-function ChannelIcon({origin}) {
+export function ChannelIcon({origin}) {
   const Icon = ICONS[origin] || Link01;
   return <span className="rs-chan__icon" aria-hidden="true">
-    {origin === 'google_ads' ? <img src="/static/images/canais/google-ads.png" alt="" width="15" height="15"/> : <Icon size={15}/>}</span>;
+    {LOGOS[origin] ? <img src={LOGOS[origin]} alt="" width="15" height="15"/> : <Icon size={15}/>}</span>;
 }
 
 /** Credit of the conversions by origin: who opened the visitor's path, who closed it and who helped in between. */
@@ -59,11 +61,11 @@ function AdsCost({state}) {
 }
 
 /** Change against the previous period: the sign and the arrow carry the direction, not the colour alone. */
-function Delta({value, unit = '%', title}) {
+function Delta({value, before, title}) {
   if (value == null) return <span className="rs-muted" title={title || 'Sem base suficiente no período anterior'}>—</span>;
   const tone = value > 0 ? 'is-up' : value < 0 ? 'is-down' : '';
   return <span className={`rs-chan__delta ${tone}`} title={title}>{value > 0 ? <ArrowUp size={12} aria-hidden="true"/> : value < 0 ? <ArrowDown size={12} aria-hidden="true"/> : null}
-    {value > 0 ? '+' : ''}{Number(value).toLocaleString('pt-BR', {maximumFractionDigits: unit === '%' ? 0 : 1})}{unit}</span>;
+    {before ? `antes: ${before}` : `${value > 0 ? '+' : ''}${Number(value).toLocaleString('pt-BR', {maximumFractionDigits: 0})}%`}</span>;
 }
 
 /** Sessions per day of the period as a line without axis: the shape only, the numbers are in the row. */
@@ -83,11 +85,11 @@ function Kpis({totals, previous, changes, best}) {
   const card = (label, value, delta, detail) => <div className="rs-chan__kpi"><span>{label}</span><strong>{value}</strong><small>{delta}{detail}</small></div>;
   const rate = value => value == null ? '—' : pct(value);
   const versus = changes ? ' vs. período anterior' : 'sem base anterior para comparar';
-  const change = (key, unit, title) => changes && <Delta value={changes[key]} unit={unit} title={title}/>;
+  const change = (key, title) => changes && <Delta value={changes[key]} title={title}/>;
   return <section className="rs-chan__kpis" aria-label="Resumo dos canais">
-    {card('Sessões', number(totals.sessions), change('sessions', '%', before(previous?.sessions)), versus)}
-    {card('Sessões que converteram', number(totals.converted_sessions), change('converted_sessions', '%', before(previous?.converted_sessions)), versus)}
-    {card('Taxa de conversão', rate(totals.conversion_rate), change('conversion_rate', ' p.p.', before(previous?.conversion_rate, rate)), versus)}
+    {card('Sessões', number(totals.sessions), change('sessions', before(previous?.sessions)), versus)}
+    {card('Sessões que converteram', number(totals.converted_sessions), change('converted_sessions', before(previous?.converted_sessions)), versus)}
+    {card('Taxa de conversão', rate(totals.conversion_rate), changes && <Delta value={changes.conversion_rate} before={rate(previous?.conversion_rate)}/>, changes ? null : versus)}
     {card('Canal que mais converte', best ? <span className="rs-chan__name"><ChannelIcon origin={best.origin}/>{best.label}</span> : '—', null,
       best ? `${pct(best.conversion_rate)} das ${number(best.sessions)} sessões` : 'Sem conversões com base suficiente')}
   </section>;

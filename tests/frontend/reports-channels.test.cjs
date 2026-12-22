@@ -66,7 +66,7 @@ async function main() {
   const names = () => table.locator('tbody button.rs-chan__name').allInnerTexts();
   if (!fixture) {
     const kpis = await page.locator('.rs-chan__kpi').allInnerTexts();
-    for (const [index, expected] of [[0, '1.000'], [0, '-20%'], [1, '110'], [1, '+10%'], [2, '11%'], [2, '+3 p.p.'], [3, 'Google Ads'], [3, '26%']]) assert.ok(kpis[index].includes(expected), `o indicador ${index} deve mostrar "${expected}": ${kpis[index]}`);
+    for (const [index, expected] of [[0, '1.000'], [0, '-20%'], [1, '110'], [1, '+10%'], [2, '11%'], [2, 'antes: 8%'], [3, 'Google Ads'], [3, '26%']]) assert.ok(kpis[index].includes(expected), `o indicador ${index} deve mostrar "${expected}": ${kpis[index]}`);
     assert.match(await page.locator('.rs-chan__gaps').innerText(), /Medição falhou em 21 nov e 22 nov/);
     const balance = await page.locator('.rs-chan__balance li').allInnerTexts();
     assert.equal(balance.length, 4, 'canal sem visita não aparece');

@@ -57,7 +57,7 @@
 .cadu-solution-sidebar__group-label{color:var(--color-text-tertiary,#475467);font-size:11px;font-weight:600;letter-spacing:0;text-transform:none}
 .cadu-solution-sidebar__group a{min-height:38px;color:var(--color-text-secondary,#344054)}
 .cadu-solution-sidebar__group a:hover{background:var(--color-bg-primary_hover,#f9fafb);color:var(--color-text-primary,#101828);box-shadow:none}
-.cadu-solution-sidebar__group a:focus-visible{background:var(--color-bg-primary_hover,#f9fafb);color:var(--color-text-primary,#101828);outline:2px solid var(--color-border-brand,var(--solution-accent));outline-offset:1px;box-shadow:none}
+.cadu-solution-sidebar__group a:focus-visible{background:var(--color-bg-primary_hover,#f9fafb);color:var(--color-text-primary,#101828);outline:2px solid var(--color-border-brand,var(--solution-accent));outline-offset:-2px;box-shadow:none}
 .cadu-solution-sidebar__group a.is-active,.cadu-solution-sidebar__group a.is-active:hover{background:var(--color-bg-brand-secondary,color-mix(in srgb,var(--solution-accent) 12%,white));color:var(--color-text-brand-secondary,var(--solution-accent));box-shadow:none}
 .cadu-solution-sidebar__footer{flex:0 0 auto;background:var(--color-bg-primary,#fff)}
 

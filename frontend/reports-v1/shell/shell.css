@@ -471,3 +471,6 @@ div.rs-asset-type{cursor:default}
 
 /* The agency name is shown whole, on two lines when it has to. */
 .reports-shell .cadu-solution-sidebar:not(.is-collapsed) .cadu-sidebar-account__text small{overflow:visible;white-space:normal;overflow-wrap:anywhere}
+
+/* The menu scrolls, so a ring drawn outside the item is cut on the sides: it goes inside (keyboard only). */
+#cadu-reports-v1-root .cadu-solution-sidebar__nav a:focus-visible{outline:2px solid var(--color-border-brand);outline-offset:-2px}

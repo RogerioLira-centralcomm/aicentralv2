@@ -118,6 +118,14 @@ def test_link_reads_the_whole_screen_of_its_own_site_only(monkeypatch):
     assert calls == [('site-1', 7, 60, None, 0), ('site-1', 7, 1440, '7d', 300), ('day', 'site-1'), ('flow', 'site-1', 7), ('robots', 'site-1', 30)]
 
 
+def test_last_page_of_the_link_offers_no_next_page(monkeypatch):
+    client, _ = public_client(monkeypatch)
+    monkeypatch.setitem(SNAPSHOT, 'truncated', True)
+    base = '/connect/public/live/tok/live?window=30d&offset='
+    assert client.get(base + '2400').get_json()['truncated'] is True
+    assert client.get(base + '2700').get_json()['truncated'] is False
+
+
 def test_link_refuses_other_periods_and_writes(monkeypatch):
     client, calls = public_client(monkeypatch)
     base = '/connect/public/live/tok/'

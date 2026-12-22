@@ -26,7 +26,8 @@ OG_SECONDS = 120              # the preview picture of who is online is redrawn 
 PUBLIC_CACHE_SECONDS = 4       # viewers share one reading; the board runs 15 s behind and reads every 10 s, so it stays under 5
 # Only the periods and pages the screen asks for: any other value would be a new reading of the database.
 PUBLIC_WINDOWS = {str(minutes) for minutes in WINDOWS} | set(LONG_WINDOWS)
-PUBLIC_OFFSETS = {str(page * PAGE_SIZE) for page in range(10)}
+PUBLIC_PAGES = 10
+PUBLIC_OFFSETS = {str(page * PAGE_SIZE) for page in range(PUBLIC_PAGES)}
 MAX_PAGES = 8
 MAX_FEED = 12
 
@@ -44,7 +45,10 @@ def visitor_snapshot(share, window, offset):
                              1440 if long_window else WINDOWS[int(window)], screen_url=lambda query: f'screen?{query}',
                              window=window if long_window else None, offset=offset)
     people = [{key: value for key, value in person.items() if key != 'visitor_id'} for person in snapshot['sessions']]
-    return {**{key: value for key, value in snapshot.items() if key != 'robots'}, 'sessions': people}
+    body = {**{key: value for key, value in snapshot.items() if key != 'robots'}, 'sessions': people}
+    if offset >= (PUBLIC_PAGES - 1) * PAGE_SIZE:
+        body['truncated'] = False   # the last page the link serves: the screen must not offer one that would be refused
+    return body
 
 
 def public_view(snapshot, page_name=lambda path, title: title or path):

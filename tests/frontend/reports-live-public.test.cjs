@@ -110,6 +110,8 @@ async function main() {
     await shot(page, `live-public-${name}-3d.png`);
     const tags = await page.locator('.live-world__tag').evaluateAll(nodes => nodes.filter(node => node.style.display !== 'none').map(node => ({text: node.textContent, ...node.getBoundingClientRect().toJSON()})));
     tags.forEach((a, i) => tags.slice(i + 1).forEach(b => assert.ok(a.right <= b.left || b.right <= a.left || a.bottom <= b.top || b.bottom <= a.top, `${name}: "${a.text}" e "${b.text}" não se sobrepõem`)));
+    const signals = await page.locator('.live-signals').boundingBox();
+    if (signals) assert.ok(signals.width >= 240, `${name}: as conversões têm largura para ler na vista 3D (${signals.width})`);
     const [scene, room] = [await page.locator('.live-world').boundingBox(), await page.locator('.live-stage').boundingBox()];
     assert.ok(scene.x + scene.width <= room.x + room.width, `${name}: a vista 3D cabe no quadro`);
     for (const box of await page.locator('.live-world__player > *').evaluateAll(list => list.map(item => item.getBoundingClientRect().right))) assert.ok(box <= room.x + room.width, `${name}: o controle do replay cabe`);

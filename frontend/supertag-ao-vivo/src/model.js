@@ -173,6 +173,7 @@ export function buildModel(data, { t0, index, site: info = {}, flow = null }) {
       width,
       campaign: s.campaign || "Acesso sem campanha",
       returning: !!s.returning,
+      remarketing: !!s.remarketing,
       start: seconds(s.started_at),
       seen: seconds(s.last_seen_at),
       events,

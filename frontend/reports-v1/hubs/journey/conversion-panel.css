@@ -44,3 +44,7 @@
 .rs-conv-excluded ul{margin:10px 0 0;padding:0 0 0 22px;display:grid;gap:6px}
 .rs-conv-excluded small{display:block;color:var(--rs-muted);font-size:12px}
 .rs-conv-types{display:flex;flex-wrap:wrap;gap:4px 10px}.rs-conv-types .rs-conv-type{white-space:nowrap;font-size:12px}
+.rs-conv-remarketing{display:flex;flex-wrap:wrap;align-items:center;gap:2px 8px}
+.rs-conv-table .rs-conv-remarketing{margin-top:2px;padding-left:22px;color:var(--rs-muted);font-size:12px}
+.rs-conv-campaign{display:flex;align-items:center;gap:8px;min-width:0}
+.rs-conv-campaign>span:first-child{min-width:0;overflow:hidden;text-overflow:ellipsis}

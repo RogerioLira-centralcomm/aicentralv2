@@ -15,6 +15,7 @@ from .reports_flow_generator import exit_role
 from .reports_flow_live import _event_origin
 from .reports_flow_matching import normalize_host
 from .reports_flow_metrics import PLATFORM_LABELS, origin_platform
+from .reports_remarketing import is_remarketing
 from .reports_v1 import _rows, _selection
 
 ACTIVE_SECONDS = 90          # "on the site now": same window as the flow monitor
@@ -220,6 +221,7 @@ def summarize(sessions_events, site_host, now):
             'current_path': next((event['page_path'] for event in reversed(events) if event['event_kind'] == 'page_view'), last['page_path']),
             'origin': platform, 'origin_label': PLATFORM_LABELS.get(platform, platform),
             'campaign': landing.get('utm_campaign') or None,
+            'remarketing': is_remarketing(landing.get('utm_source'), landing.get('utm_medium'), landing.get('utm_campaign')),
             'device': {'os': device.get('os'), 'browser': device.get('browser'), 'width': first.get('viewport_width') or None},
             'pages': sum(1 for step in steps if step['kind'] == 'page_view'),
             'signals': signals,
@@ -353,7 +355,7 @@ def live_snapshot(site, client_id, minutes, screen_url=None, window=None, offset
         )
         SELECT e.id,e.session_id,e.visitor_id,e.event_kind,e.event_name,e.page_path,e.referrer_host,e.occurred_at,
             e.viewport_width,e.attribution->>'utm_source' AS utm_source,e.attribution->>'utm_campaign' AS utm_campaign,
-            e.attribution->>'click_id' AS click_id,e.event_data->>'bot' AS bot,e.event_data->>'os' AS os,
+            e.attribution->>'utm_medium' AS utm_medium,e.attribution->>'click_id' AS click_id,e.event_data->>'bot' AS bot,e.event_data->>'os' AS os,
             e.event_data->>'browser' AS browser,e.event_data->>'link_host' AS link_host,
             e.event_data->>'channel' AS channel,e.event_data->>'title' AS title,NULLIF(e.event_data->>'duration_ms','')::int AS duration_ms,
             e.event_data->>'depth' AS depth,e.event_data->>'el_label' AS el_label,e.event_data->>'file_ext' AS file_ext
@@ -404,6 +406,7 @@ def live_snapshot(site, client_id, minutes, screen_url=None, window=None, offset
         site={'id': str(site['id']), 'host': site['allowed_host']},
         totals={'people': len(people), 'people_active': sum(row['active'] for row in people),
                 'people_with_signal': sum(bool(row['signals']) for row in people),
+                'people_remarketing': sum(row['remarketing'] for row in people),
                 'people_returning': sum(bool(row.get('returning')) for row in people),
                 'robots': len(robots), 'robots_active': sum(row['active'] for row in robots)},
         pages=pages, sessions=people, robots=robots, truncated=len(grouped) >= MAX_SESSIONS)

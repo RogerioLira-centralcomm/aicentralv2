@@ -8,6 +8,7 @@ import {json, reportUrl} from '../../reportsCommon.jsx';
 import {customerParam} from '../../shell/customerScope.js';
 import {ChannelMark} from './ChannelMark.jsx';
 import {firstPageOutcome, signalSteps, visitSummary} from './liveSignals.js';
+import {RemarketingTag} from './RemarketingTag.jsx';
 import {RobotsPanel} from './Robots.jsx';
 import {SharePublicLink} from './SharePublicLink.jsx';
 import './live.css';
@@ -87,7 +88,7 @@ function SessionRow({session, selected, onSelect, now, pageName}) {
     <ChannelMark session={session} online={session.active}/>
     <span className="live-session__text">
       <strong>{session.bot ? session.bot_label : session.origin_label}{session.campaign && !session.bot ? <em> · {session.campaign}</em> : null}</strong>
-      {(session.signals.length > 0 || session.returning) && <span className="live-session__signals"><SignalBadges signals={session.signals}/><ReturningBadge returning={session.returning} now={now}/></span>}
+      {(session.signals.length > 0 || session.returning || session.remarketing) && <span className="live-session__signals"><SignalBadges signals={session.signals}/>{session.remarketing && <RemarketingTag/>}<ReturningBadge returning={session.returning} now={now}/></span>}
       <small title={last?.kind === 'outbound_click' ? last.target_host : session.current_path}>{last?.kind === 'outbound_click' ? `Saiu para ${last.target_host}` : pageName(session.current_path)}</small>
       <small>{visitSummary(session, duration)}</small>
       <small>{[session.device.browser, session.device.os].filter(Boolean).join(' · ') || 'Dispositivo desconhecido'} · {session.active ? 'online agora' : ago(session.last_seen_at, now)}</small>
@@ -261,7 +262,8 @@ function RisingSignals({sessions, now, onSelect, pageName, fresh}) {
       <span className="live-results__icon"><Icon size={16}/></span>
       <span className="live-results__text"><strong>{signalTitle(step)}</strong>
         <small title={step.path}>{signalPlace(step, pageName)}</small>
-        <small className="live-results__origin"><ChannelMark session={session} size={18}/>{session.origin_label}<time>{ago(step.at, now)}</time></small></span>
+        <small className="live-results__origin"><ChannelMark session={session} size={18}/>{session.origin_label}<time>{ago(step.at, now)}</time></small>
+        {session.remarketing && <RemarketingTag/>}</span>
     </button></div></li>;
   })}</ol>;
 }
@@ -350,7 +352,7 @@ function SessionDetail({session, now, follow, label, pageName}) {
       <ChannelMark session={session} size={40} online={session.active}/>
       <div><h2>{session.bot ? session.bot_label : session.origin_label}{session.active && <span className="live-badge is-live">online</span>}</h2>
         <p>{session.campaign ? `${session.campaign} · ` : ''}{[session.device.browser, session.device.os].filter(Boolean).join(' · ')}{session.device.width ? ` · tela ${session.device.width}px` : ''} · chegou às {time(session.started_at)}</p>
-        {(session.signals.length > 0 || session.returning) && <div className="live-session__signals"><SignalBadges signals={session.signals}/><ReturningBadge returning={session.returning} now={now}/></div>}</div>
+        {(session.signals.length > 0 || session.returning || session.remarketing) && <div className="live-session__signals"><SignalBadges signals={session.signals}/>{session.remarketing && <RemarketingTag/>}<ReturningBadge returning={session.returning} now={now}/></div>}</div>
       <div className="live-detail__actions">
         {total > 1 && <button type="button" className="live-button" onClick={() => setStep(0)}><PlayCircle size={16}/> Rever caminho</button>}
         {follow}
@@ -507,6 +509,7 @@ export function Live({csrf, canEdit = false}) {
       <button type="button" className={`live-summary__signal${onlySignals ? ' is-on' : ''}`} aria-pressed={onlySignals} onClick={() => setOnlySignals(value => !value)}>
         <b>{number(body.totals.people_with_signal)}</b> com sinal de conversão</button>
       <span><b>{number(body.totals.people_returning || 0)}</b> voltaram</span>
+      {body.totals.people_remarketing > 0 && <span><b>{number(body.totals.people_remarketing)}</b> de remarketing</span>}
       {partial && <small className="live-summary__partial">sinais e retornos entre as {number(people.length)} visitas carregadas ({number(pageFrom)}–{number(pageTo)})</small>}
       <button type="button" className={`live-summary__robots${view === 'robots' ? ' is-on' : ''}`} onClick={() => setView('robots')}><b>{number(body.totals.robots)}</b> robôs agrupados</button>
       <label>Janela <select value={win} onChange={event => chooseWindow(event.target.value)}>{WINDOW_OPTIONS.map(([value, label]) => <option key={value} value={value}>{label}</option>)}</select></label>

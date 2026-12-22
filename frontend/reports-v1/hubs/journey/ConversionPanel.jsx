@@ -4,6 +4,7 @@ import {dayLabel} from '../../friendlyDates.js';
 import {Chart} from '../../shell/media.jsx';
 import {ErrorState, LoadingState, Section} from '../../shell/primitives.jsx';
 import {number} from '../shared.jsx';
+import {RemarketingTag} from './RemarketingTag.jsx';
 import './conversion-panel.css';
 
 /**
@@ -74,7 +75,8 @@ function OriginTable({body, keys}) {
         <tr className="is-origin">
           <td>{origin.campaigns.length ? <button type="button" aria-expanded={expanded} onClick={() => toggle(origin.origin)}>
             {expanded ? <ChevronDown size={16}/> : <ChevronRight size={16}/>}<strong>{origin.label}</strong><small>{origin.campaigns.length} campanhas</small></button>
-            : <span className="rs-conv-origin"><strong>{origin.label}</strong></span>}</td>
+            : <span className="rs-conv-origin"><strong>{origin.label}</strong></span>}
+            {origin.remarketing?.sessions > 0 && <span className="rs-conv-remarketing"><RemarketingTag/>{number(origin.remarketing.conversions)} conv. em {number(origin.remarketing.sessions)} visitas</span>}</td>
           <td className="is-num">{number(origin.sessions)}</td><td className="is-num"><b>{number(origin.conversions)}</b></td><td className="is-num">{pct(origin.rate)}</td>
           <TypeCells types={origin.types} keys={keys}/>
           <td className="is-num"><span className="rs-conv-share"><span style={{width: `${total ? origin.conversions * 100 / total : 0}%`}}/></span>{pct(origin.share)}</td>
@@ -82,7 +84,7 @@ function OriginTable({body, keys}) {
         {expanded && origin.campaigns.map(item => {
           const name = campaignName(item.campaign);
           return <tr key={item.campaign} className="is-campaign">
-            <td><span title={name.hint}>{name.text}</span></td>
+            <td><span className="rs-conv-campaign"><span title={name.hint}>{name.text}</span>{item.remarketing && <RemarketingTag/>}</span></td>
             <td className="is-num">{number(item.sessions)}</td><td className="is-num">{number(item.conversions)}</td><td className="is-num">{pct(item.rate)}</td>
             <TypeCells types={item.types} keys={keys}/><td/>
           </tr>;
@@ -160,6 +162,7 @@ export function ConversionPanel({state, retry}) {
     <Section title="Conversões" description="Cada visita com formulário enviado, clique no WhatsApp, inscrição, ligação ou e-mail conta uma vez. Login, área administrativa, vagas e portal de alunos não contam.">
       <Scorecards body={body} metric={metric} setMetric={setMetric}/>
       {crm.length > 0 && <p className="rs-conv-crm">Confirmadas no CRM: {crm.map(item => `${number(item.total)} ${CRM[item.kind] || item.kind}`).join(' · ')}</p>}
+      {body.remarketing?.sessions > 0 && <p className="rs-conv-crm rs-conv-remarketing"><RemarketingTag/>{number(body.remarketing.conversions)} de {number(body.totals.conversions)} conversões · {number(body.remarketing.sessions)} visitas · taxa de {pct(body.remarketing.rate)}</p>}
       <DailyChart body={body} metric={metric}/>
       {body.truncated && <p className="rs-muted">Período com muitas ações: contadas as 50.000 mais recentes. Escolha um período menor para o número exato.</p>}
     </Section>

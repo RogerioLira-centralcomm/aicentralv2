@@ -150,7 +150,7 @@ function filtered(records, result = status.value) {
     (s) =>
       (!result || (result === "Sinal" ? hasSignal(s) : confirmed(s))) &&
       (!origin.value || origin.value === s.name) &&
-      (s.id + " " + s.name + " " + s.device + " " + s.campaign)
+      (s.id + " " + s.name + " " + s.device + " " + s.campaign + (s.remarketing ? " remarketing" : ""))
         .toLowerCase()
         .includes(query.value.trim().toLowerCase()),
   );
@@ -833,6 +833,7 @@ function pause() {
           <Mark :type="s.badge" />
           <div>
             {{ s.name }} · {{ s.id }}
+            <span v-if="s.remarketing" class="remarketing">Remarketing</span>
             <small>{{ s.device }} · {{ s.visits }} pág.</small>
             <small class="result" :class="s.last.node.type">{{
               s.last.node.name
@@ -950,7 +951,9 @@ function pause() {
             <div class="who">
               <Mark :type="focus.badge" />
               <div>
-                <strong>{{ focus.name }}</strong><small
+                <strong>{{ focus.name }}</strong>
+                <span v-if="focus.remarketing" class="remarketing">Remarketing</span>
+                <small
                   >{{ focus.id }} ·
                   {{
                     ended ? "Encerrada" : live ? "Online" : "Em replay"
@@ -1389,7 +1392,7 @@ function pause() {
             ><b :class="e.type"><Mark :type="e.node.id" />{{ e.name }}</b
             ><small
               ><Mark :type="e.s.badge" />{{ e.s.name }} · {{ e.s.id }}</small
-            ></span
+            ><span v-if="e.s.remarketing" class="remarketing">Remarketing</span></span
           >
           <span
             >{{ clock(e.at) }}<small>{{ e.type }}</small></span

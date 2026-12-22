@@ -16,6 +16,7 @@ from .reports_flow_generator import exit_role
 from .reports_flow_matching import normalize_host
 from .reports_journey import (ORIGIN_LABELS, _CRM_SQL, _PATH, _SCOPE, _customer_scope, _narrowing, _rows, _selection, _site_param,
                               _window, _window_json, origin_group_sql, previous_window)
+from .reports_remarketing import remarketing_sql
 
 TYPES = {'form': 'Formulário', 'whatsapp': 'WhatsApp', 'signup': 'Inscrição', 'phone': 'Ligação', 'email': 'E-mail'}
 TYPE_ORDER = list(TYPES)
@@ -37,16 +38,16 @@ _FIRSTS = f'''WITH firsts AS (
     ORDER BY e.site_id,e.session_id,e.occurred_at,e.id
 ), origins AS (
     SELECT site_id,session_id,landing,{origin_group_sql()} AS origin,
-        LOWER(BTRIM(COALESCE(attribution->>'utm_campaign',''))) AS campaign
+        LOWER(BTRIM(COALESCE(attribution->>'utm_campaign',''))) AS campaign,{remarketing_sql()} AS remarketing
     FROM firsts
 )'''
 # Visits per origin, campaign and landing page: the denominators of every rate.
 _SESSIONS_SQL = _FIRSTS + '''
-    SELECT origin,campaign,landing,COUNT(*)::int AS sessions FROM origins GROUP BY origin,campaign,landing'''
+    SELECT origin,campaign,landing,remarketing,COUNT(*)::int AS sessions FROM origins GROUP BY origin,campaign,landing,remarketing'''
 # Every candidate action with its visit's origin; Python decides what is a lead.
 _ACTIONS_SQL = _FIRSTS + f'''
     SELECT e.site_id,e.session_id,e.event_kind,{_PATH} AS path,e.occurred_at,s.allowed_host AS site_host,
-        e.event_data->>'channel' AS channel,e.event_data->>'link_host' AS link_host,o.origin,o.campaign,o.landing
+        e.event_data->>'channel' AS channel,e.event_data->>'link_host' AS link_host,o.origin,o.campaign,o.landing,o.remarketing
     {_SCOPE.replace('WHERE', 'JOIN origins o ON o.site_id=e.site_id AND o.session_id=e.session_id WHERE', 1)} @NARROW@
         AND e.event_kind IN ('conversion','form_submit','whatsapp_click','contact_click','outbound_click')
     ORDER BY e.occurred_at DESC LIMIT {MAX_ACTIONS}'''
@@ -141,6 +142,7 @@ def conversion_panel(session_rows, action_rows):
     """Conversions per visit, by type, origin, campaign, landing page, place on the site and day."""
     sessions_by_origin, sessions_by_campaign, sessions_by_landing = {}, {}, {}
     total_sessions = 0
+    remarketing_sessions, remarketing_campaigns = {}, set()     # visits by origin; (origin, campaign) with any of them
     for row in session_rows:
         count = int(row['sessions'])
         total_sessions += count
@@ -148,6 +150,9 @@ def conversion_panel(session_rows, action_rows):
         key = (row['origin'], row['campaign'] or '')
         sessions_by_campaign[key] = sessions_by_campaign.get(key, 0) + count
         sessions_by_landing[row['landing']] = sessions_by_landing.get(row['landing'], 0) + count
+        if row.get('remarketing'):
+            remarketing_sessions[row['origin']] = remarketing_sessions.get(row['origin'], 0) + count
+            remarketing_campaigns.add(key)
     visits, excluded = {}, {}
     for row in action_rows:
         found = action_type(row)
@@ -163,15 +168,18 @@ def conversion_panel(session_rows, action_rows):
             continue
         key = (str(row['site_id']), str(row['session_id']))
         visit = visits.setdefault(key, {'types': {}, 'origin': row['origin'], 'campaign': row['campaign'] or '',
-                                        'landing': row['landing'], 'first_at': row['occurred_at'], 'places': {}})
+                                        'remarketing': bool(row.get('remarketing')), 'landing': row['landing'], 'first_at': row['occurred_at'], 'places': {}})
         visit['types'].setdefault(kind, row['occurred_at'])
         visit['places'].setdefault(kind, page_pattern(row['path']))
         visit['first_at'] = min(visit['first_at'], row['occurred_at'])
     totals_by_type = _empty_types()
     origins, campaigns, landings, places, daily = {}, {}, {}, {}, {}
+    remarketing_conversions = {}
     for visit in visits.values():
         kinds = [kind for kind in TYPE_ORDER if kind in visit['types']]
         main = kinds[0]
+        if visit['remarketing']:
+            remarketing_conversions[visit['origin']] = remarketing_conversions.get(visit['origin'], 0) + 1
         for kind in kinds:
             totals_by_type[kind] += 1
         origin = origins.setdefault(visit['origin'], {'conversions': 0, 'types': _empty_types()})
@@ -193,6 +201,7 @@ def conversion_panel(session_rows, action_rows):
             entry[kind] += 1
     rate = lambda part, whole: round(part * 100 / whole, 2) if whole else None
     conversions = len(visits)
+    from_remarketing, converted_remarketing = sum(remarketing_sessions.values()), sum(remarketing_conversions.values())
     origin_rows = []
     for key in set(sessions_by_origin) | set(origins):
         data = origins.get(key, {'conversions': 0, 'types': _empty_types()})
@@ -204,10 +213,12 @@ def conversion_panel(session_rows, action_rows):
             info = campaigns.get((key, name), {'conversions': 0, 'types': _empty_types()})
             if info['conversions'] or sessions_in >= 20:
                 campaign_rows.append({'campaign': name, 'sessions': sessions_in, 'conversions': info['conversions'],
-                                      'rate': rate(info['conversions'], sessions_in), 'types': info['types']})
+                                      'rate': rate(info['conversions'], sessions_in), 'types': info['types'],
+                                      'remarketing': (key, name) in remarketing_campaigns})
         origin_rows.append({'origin': key, 'label': ORIGIN_LABELS.get(key, key), 'sessions': sessions,
                             'conversions': data['conversions'], 'rate': rate(data['conversions'], sessions),
                             'share': rate(data['conversions'], conversions), 'types': data['types'],
+                            'remarketing': {'sessions': remarketing_sessions.get(key, 0), 'conversions': remarketing_conversions.get(key, 0)},
                             'campaigns': sorted(campaign_rows, key=lambda item: (-item['conversions'], -item['sessions']))[:15]})
     landing_rows = [{'landing': key, 'sessions': sessions_by_landing.get(key, 0), 'conversions': data['conversions'],
                      'rate': rate(data['conversions'], sessions_by_landing.get(key, 0)), 'types': data['types']}
@@ -215,6 +226,8 @@ def conversion_panel(session_rows, action_rows):
     return {
         'totals': {'sessions': total_sessions, 'conversions': conversions, 'rate': rate(conversions, total_sessions),
                    'types': totals_by_type},
+        'remarketing': {'sessions': from_remarketing, 'conversions': converted_remarketing,
+                        'rate': rate(converted_remarketing, from_remarketing), 'share': rate(converted_remarketing, conversions)},
         'origins': sorted(origin_rows, key=lambda item: (-item['conversions'], -item['sessions'])),
         'landings': sorted(landing_rows, key=lambda item: -item['conversions'])[:15],
         'places': [{'place': place, 'conversions': data['conversions'], 'types': data['types'],

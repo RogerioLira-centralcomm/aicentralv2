@@ -1904,3 +1904,15 @@ dialog.sessionDrawer[open] {
     flex-wrap: wrap;
   }
 }
+.remarketing {
+  display: inline-block;
+  color: #6941c6;
+  font-size: 12px;
+  font-weight: 600;
+}
+.who .remarketing {
+  margin-left: 8px;
+}
+.dark .remarketing {
+  color: #bdb4fe;
+}

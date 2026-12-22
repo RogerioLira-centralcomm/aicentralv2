@@ -7,6 +7,7 @@ import {apiUrl, useApi} from '../../shell/useApi.js';
 import {customerParam} from '../../shell/customerScope.js';
 import {DataTable, ErrorState, LoadingState, Section} from '../../shell/primitives.jsx';
 import {ConversionPanel} from './ConversionPanel.jsx';
+import {RemarketingTag} from './RemarketingTag.jsx';
 
 const CONFIRMATION = {rule: 'Página de obrigado ou regra', conversion: 'Conversão registrada pelo site', valid_submit: 'Formulário válido'};
 const STEP = {page_view: 'Página', form_submit: 'Formulário', conversion: 'Conversão'};
@@ -75,7 +76,7 @@ function LeadsSection({state, retry}) {
         {key: 'page_path', label: 'Página do formulário', render: row => <span className="rs-path" title={`${row.host}${row.page_path}`}>{row.source === 'identify' ? `${row.page_path} · identify` : row.page_path}</span>},
         {key: 'status', label: 'Status', render: row => row.status === 'confirmed'
           ? <span title={CONFIRMATION[row.confirmation] || ''}>Confirmado</span> : <span className="rs-muted" title="Sem conversão da mesma sessão em até 30 min">Pendente</span>},
-        {key: 'origin', label: 'Origem da sessão', sort: origin, render: origin},
+        {key: 'origin', label: 'Origem da sessão', sort: origin, render: row => <span className="flex flex-col gap-0.5"><span>{origin(row)}</span>{row.remarketing && <RemarketingTag/>}</span>},
         {key: 'campaign', label: 'Campanha', render: row => row.campaign || <span className="rs-muted">—</span>},
         {key: 'actions', label: '', sortable: false, render: row => <span className="flex gap-3 whitespace-nowrap">
           <button type="button" className="text-xs font-semibold text-brand-secondary" aria-expanded={journeyFor === row.id} onClick={() => setJourneyFor(current => current === row.id ? '' : row.id)}>{journeyFor === row.id ? 'Ocultar jornada' : 'Ver jornada'}</button>

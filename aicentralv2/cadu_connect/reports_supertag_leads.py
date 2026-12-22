@@ -43,6 +43,7 @@ from flask import abort, current_app, jsonify, request, session
 from ..auth import login_required_api
 from ..db import get_db
 from .reports_flow import _host_allowed, _safe_path
+from .reports_remarketing import is_remarketing
 from .reports_v1 import _rows, _selection, _write_guard
 
 LEADS_TABLE = 'cadu_reports_supertag_leads'
@@ -621,7 +622,8 @@ def lead_row(row, can_reveal):
         email=mask_email(email or ''), phone=mask_phone(phone or ''),
         fields=(fields or {}) if can_reveal else {key: '•••' for key in (fields or {})},
         status='confirmed' if row['confirmation'] != 'pending' else 'pending',
-        campaign=row.get('utm_campaign') or row.get('utm_id') or '', unreadable=unreadable,
+        campaign=row.get('utm_campaign') or row.get('utm_id') or '',
+        remarketing=is_remarketing(row.get('utm_source'), row.get('utm_medium'), row.get('utm_campaign')), unreadable=unreadable,
         journey=row.get('journey') or [])
     return row
 

@@ -47,6 +47,7 @@ const steps = computed(() => sessionSteps(session.value, position.value));
       <div class="identity">
         <Mark :type="session.badge" /><b>{{ session.name }}</b> ·
         {{ session.campaign }}
+        <span v-if="session.remarketing" class="remarketing">Remarketing</span>
       </div>
       <small
         >{{ session.device }} · {{ session.width }} px ·

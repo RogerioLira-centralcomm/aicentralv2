@@ -105,6 +105,8 @@ def test_origins_are_read_from_the_whole_domain_and_paid_media_needs_a_paid_link
     assert origin(referrer_host='www.carfax.com') == 'referral'                 # contains "x.com"
     assert origin(referrer_host='t.co') == 'social' and origin(referrer_host='com.linkedin.android') == 'social'
     assert origin(referrer_host='com.google.android.googlequicksearchbox') == 'organic'
+    assert origin(utm_source='google', utm_medium='organic') == 'organic' and origin(utm_source='google', utm_medium='cpc') == 'google'
+    assert origin(referrer_host='googleads.g.doubleclick.net') == 'google'
     assert origin(referrer_host='example.com') == 'unknown'                     # the site itself is not where it came from
     assert origin(utm_source='ig', utm_medium='paid') == 'meta' and origin(utm_source='facebook') == 'meta'
     assert origin(utm_source='{site_source_name}', utm_medium='paid_social') == 'meta'      # Meta's macro the ad did not fill in

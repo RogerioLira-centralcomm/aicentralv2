@@ -70,6 +70,8 @@ const VISITS = {google_ads: ['google', 'gclid ou UTM'], meta_ads: ['meta', 'fbcl
 function Reason({item}) {
   if (item.status === 'stale') return <><strong className="rs-siteconv-none">Sem dados neste período</strong>
     <p>O último dia recebido foi {dayLabel(item.last_day)} (fonte: {SOURCES[item.platform][item.source]}). No período {formatRange(item.before.start, item.before.end)}, o {item.label} informou {plural(item.before.conversions, 'conversão', 'conversões')} em {plural(item.before.clicks, 'clique', 'cliques')}.</p></>;
+  if (item.status === 'later') return <><strong className="rs-siteconv-none">Sem dados neste período</strong>
+    <p>Os números do {item.label} começam em {dayLabel(item.first_day)} (fonte: {SOURCES[item.platform][item.source]}).</p></>;
   if (item.status === 'empty') return <><strong className="rs-siteconv-none">Sem dados de conversão por dia</strong>
     <p>{item.files.length ? 'Os arquivos importados trazem só o total de cada período:' : 'A conta está conectada, mas nenhuma conversão foi recebida até agora.'}</p></>;
   return <><strong className="rs-siteconv-none">Não conectado</strong>

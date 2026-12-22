@@ -45,6 +45,8 @@ PLATFORM_LABELS = {**ALL_PLATFORMS, 'unknown': 'Origem desconhecida'}
 # utm_medium of a post, a profile link or a story: the network brought the visit, but no ad did.
 UNPAID_MEDIUMS = frozenset({'organic', 'organico', 'social', 'social-media', 'social_media', 'bio', 'link_in_bio', 'linkinbio', 'link-in-bio',
                             'post', 'story', 'stories', 'profile', 'perfil', 'referral'})
+# A Google link that is not an ad: the Business Profile and other tagged free links.
+ORGANIC_MEDIUMS = frozenset({'organic', 'organico', 'seo'})
 # Meta's own macro for Facebook/Instagram, sent as is when the ad's URL parameter was written with the wrong braces.
 META_MACRO = re.compile(r'^\{+site_source_name\}+$', re.I)
 AD_NETWORKS = ('meta', 'linkedin', 'tiktok')
@@ -121,11 +123,16 @@ def visit_platform(row, site_host):
     about where the visit came from, and a link in the bio or in a post is the network, not its ads."""
     origin = _event_origin(row)
     platform = origin_platform(origin)
-    if str(origin or '').startswith('ref:') and _host_origin(_bare_origin_host(row.get('referrer_host')), _bare_origin_host(site_host)) == 'unknown':
-        return 'unknown'
+    medium = str(row.get('utm_medium') or '').strip().lower()
+    if str(origin or '').startswith('ref:'):
+        group = _host_origin(_bare_origin_host(row.get('referrer_host')), _bare_origin_host(site_host))
+        if group in ('unknown', 'google_ads'):      # google_ads: an ad click whose only trace is the ad server's address
+            return 'google' if group == 'google_ads' else group
+    if platform == 'google' and medium in ORGANIC_MEDIUMS:
+        return 'organic'
     if platform == 'campaign' and META_MACRO.match(str(row.get('utm_source') or '').strip()):
         platform = 'meta'
-    if platform in AD_NETWORKS and str(row.get('utm_medium') or '').strip().lower() in UNPAID_MEDIUMS:
+    if platform in AD_NETWORKS and medium in UNPAID_MEDIUMS:
         return 'social'
     return platform
 

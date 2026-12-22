@@ -6,6 +6,7 @@ show, the answer says why instead of returning a zero that nobody reported:
 
     reported  numbers inside the period (zero here is a real zero)
     stale     the platform sent numbers before, none of them in the period
+    later     the platform only has numbers from after the period
     empty     the account is connected, but no conversion figure ever arrived
     missing   no account or file of this platform for the site
 """
@@ -26,7 +27,7 @@ _SCRIPT_SQL = '''SELECT a.platform,c.id AS campaign_id,c.name AS campaign,m.metr
     FROM cadu_reports_campaign_daily_metrics m JOIN cadu_reports_campaigns c ON c.id=m.campaign_id AND c.client_id=m.client_id
     JOIN cadu_reports_accounts a ON a.id=c.account_id
     WHERE m.client_id=%(client)s AND c.id=ANY(%(campaigns)s::bigint[]) AND a.platform=ANY(%(platforms)s)
-        AND m.conversions IS NOT NULL AND m.metric_date<=%(end)s
+        AND m.conversions IS NOT NULL
     GROUP BY 1,2,3,4'''
 _IMPORT_SQL = '''SELECT a.platform,c.id AS campaign_id,c.name AS campaign,m.metric_date AS day,
         SUM(m.value_numeric) FILTER (WHERE m.metric_key='conversions')::float AS conversions,
@@ -34,15 +35,16 @@ _IMPORT_SQL = '''SELECT a.platform,c.id AS campaign_id,c.name AS campaign,m.metr
     FROM cadu_reports_import_metric_projection m JOIN cadu_reports_campaigns c ON c.id=m.campaign_id AND c.client_id=m.client_id
     JOIN cadu_reports_accounts a ON a.id=c.account_id
     WHERE m.client_id=%(client)s AND c.id=ANY(%(campaigns)s::bigint[]) AND a.platform=ANY(%(platforms)s)
-        AND m.metric_key IN ('conversions','clicks') AND m.metric_date<=%(end)s
+        AND m.metric_key IN ('conversions','clicks')
     GROUP BY 1,2,3,4 HAVING COUNT(m.value_numeric) FILTER (WHERE m.metric_key='conversions')>0'''
-# Files with one total for the whole period (no day column).
-_RANGE_SQL = '''SELECT a.platform,c.id AS campaign_id,s.period_start,s.period_end,SUM(r.value_numeric)::float AS conversions
+# Files with one total for the whole period (no day column). A campaign sent twice for the same period counts once: the latest.
+_RANGE_SQL = '''SELECT DISTINCT ON (c.id,s.period_start,s.period_end) a.platform,c.id AS campaign_id,s.period_start,s.period_end,
+        r.value_numeric::float AS conversions
     FROM cadu_reports_import_range_snapshots s JOIN cadu_reports_import_range_metrics r ON r.snapshot_id=s.id AND r.client_id=s.client_id
     JOIN cadu_reports_campaigns c ON c.id=s.campaign_id AND c.client_id=s.client_id JOIN cadu_reports_accounts a ON a.id=c.account_id
     WHERE s.client_id=%(client)s AND c.id=ANY(%(campaigns)s::bigint[]) AND a.platform=ANY(%(platforms)s)
         AND r.metric_key='conversions' AND r.value_numeric IS NOT NULL
-    GROUP BY 1,2,3,4,s.id'''
+    ORDER BY c.id,s.period_start,s.period_end,s.id DESC'''
 
 
 def _totals(rows):
@@ -50,17 +52,25 @@ def _totals(rows):
 
 
 def platform_reading(rows, start, end, connected, source=None, ranges=()):
-    """One platform. `rows` are its campaign days up to `end`; `ranges` are file totals without days, never mixed into them."""
+    """One platform. `rows` are all its campaign days; `ranges` are file totals without days (one per campaign and
+    period), never mixed into them."""
     inside = [row for row in rows if start <= row['day'] <= end]
-    files = [{'start': row['period_start'].isoformat(), 'end': row['period_end'].isoformat(), 'conversions': row['conversions']}
-             for row in sorted(ranges, key=lambda row: row['period_end'], reverse=True)[:5]]
+    periods = {}
+    for row in ranges:
+        period = (row['period_end'], row['period_start'])
+        periods[period] = periods.get(period, 0) + (row['conversions'] or 0)
+    files = [{'start': first.isoformat(), 'end': last.isoformat(), 'conversions': round(total, 2)}
+             for (last, first), total in sorted(periods.items(), reverse=True)[:5]]
     if not rows:
         return {'status': 'empty' if connected or files else 'missing', 'files': files}
-    days = [row['day'] for row in rows]
+    known = [row for row in rows if row['day'] <= end]
+    if not known:
+        return {'status': 'later', 'files': files, 'source': source, 'first_day': min(row['day'] for row in rows).isoformat()}
+    days = [row['day'] for row in known]
     read_at = max((row['read_at'] for row in rows if row.get('read_at')), default=None)
     out = {'source': source, 'files': files, 'last_day': max(days).isoformat(), 'read_at': read_at.isoformat() if read_at else None}
     if not inside:
-        return {**out, 'status': 'stale', 'before': {'start': min(days).isoformat(), 'end': max(days).isoformat(), **_totals(rows)}}
+        return {**out, 'status': 'stale', 'before': {'start': min(days).isoformat(), 'end': max(days).isoformat(), **_totals(known)}}
     daily, campaigns = {}, {}
     for row in inside:
         daily[row['day']] = daily.get(row['day'], 0) + (row['conversions'] or 0)
@@ -76,7 +86,7 @@ def platform_reading(rows, start, end, connected, source=None, ranges=()):
 
 def platform_conversions(client_id, site_id, start, end):
     scope = scope_of(load_links(client_id), site_id)
-    params = {'client': client_id, 'campaigns': scope.campaigns, 'platforms': list(PLATFORMS), 'end': end}
+    params = {'client': client_id, 'campaigns': scope.campaigns, 'platforms': list(PLATFORMS)}
     connected = {row['platform'] for row in _rows('SELECT DISTINCT platform FROM cadu_reports_accounts WHERE client_id=%s AND id=ANY(%s::bigint[])',
                                                   (client_id, scope.open_accounts))}
     tables = _rows('''SELECT to_regclass('public.cadu_reports_import_metric_projection') IS NOT NULL AS daily,
@@ -89,7 +99,7 @@ def platform_conversions(client_id, site_id, start, end):
     for key, label in PLATFORMS.items():
         by_source = {'script': [row for row in script if row['platform'] == key], 'import': [row for row in imported if row['platform'] == key]}
         # Same order as the overview: the script, and files only when the script has nothing in the period. Never both.
-        in_period = [name for name, rows in by_source.items() if any(row['day'] >= start for row in rows)]
+        in_period = [name for name, rows in by_source.items() if any(start <= row['day'] <= end for row in rows)]
         source = next(iter(in_period or [name for name, rows in by_source.items() if rows]), None)
         out.append({'platform': key, 'label': label,
                     **platform_reading(by_source.get(source, []), start, end, key in connected, source, [row for row in ranges if row['platform'] == key])})

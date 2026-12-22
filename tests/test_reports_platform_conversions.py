@@ -26,6 +26,20 @@ def test_old_numbers_are_stale_and_say_what_they_were():
     assert found['before'] == {'start': '2025-11-02', 'end': '2025-11-02', 'conversions': 3, 'clicks': 594}
 
 
+def test_a_period_before_the_first_numbers_says_when_they_start():
+    found = platform_reading([_row(date(2026, 2, 1), 3), _row(date(2026, 2, 5), 1)], START, END, True, 'script')
+    assert found['status'] == 'later' and found['first_day'] == '2026-02-01' and 'conversions' not in found
+    mixed = platform_reading([_row(date(2025, 11, 2), 3), _row(date(2026, 2, 1), 8)], START, END, True, 'script')
+    assert mixed['status'] == 'stale' and mixed['last_day'] == '2025-11-02' and mixed['before']['conversions'] == 3
+
+
+def test_file_totals_are_one_line_per_period_with_every_campaign():
+    ranges = [{'campaign_id': n, 'period_start': date(2025, 11, 1), 'period_end': date(2025, 11, 30), 'conversions': 10} for n in range(8)]
+    ranges.append({'campaign_id': 1, 'period_start': date(2025, 10, 1), 'period_end': date(2025, 10, 31), 'conversions': 4})
+    files = platform_reading([], START, END, True, ranges=ranges)['files']
+    assert files == [{'start': '2025-11-01', 'end': '2025-11-30', 'conversions': 80}, {'start': '2025-10-01', 'end': '2025-10-31', 'conversions': 4}]
+
+
 def test_nothing_received_is_told_apart_from_nothing_connected():
     assert platform_reading([], START, END, True)['status'] == 'empty'
     assert platform_reading([], START, END, False)['status'] == 'missing'

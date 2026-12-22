@@ -3,7 +3,7 @@ import {ArrowLeft, Cursor01, Globe01, HelpCircle, Image01, Link01, Mail01, Refre
 import {FLOW_PLATFORMS, FlowPlatformLogo} from './FlowPlatformLogo.jsx';
 import {SharePublicLink} from './hubs/journey/SharePublicLink.jsx';
 import {customerParam} from './shell/customerScope.js';
-import {json, reportUrl} from './reportsCommon.jsx';
+import {reportUrl} from './reportsCommon.jsx';
 import {StepLoader} from './shell/primitives.jsx';
 import {ReportsActionButton} from './ReportsActionButton.jsx';
 import {ReportsNativeSelect} from './ReportsNativeSelect.jsx';
@@ -35,7 +35,6 @@ export function OriginIcon({platform}) {
 }
 const SPEED = 110, MAX_DOTS = 14;
 const reduced = typeof window !== 'undefined' && window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
-const baseUrl = (site, days) => `/connect/api/v2/reports/flow/sites/${site}/base?days=${days}`;
 
 export function layout(base, shots = true) {
   const tall = card => card.type === 'page' && (!shots || card.has_screen === false) ? SHOTLESS_PAGE : HEIGHT[card.type];
@@ -158,35 +157,26 @@ export function Map({base, site, shots = true}) {
   </div>;
 }
 
-export function FlowBase({site, onBack, csrf, canEdit}) {
-  const [days, setDays] = useState(30);
+/** The whole map, running. FlowBaseHome owns the reading and the period, shared with the overview. */
+export function FlowBase({site, base, loading, error, days, onDays, onReload, onBack, csrf, canEdit}) {
   const [shots, setShots] = useState(() => {try {return localStorage.getItem(SHOTS_KEY) !== 'off';} catch (_) {return true;}});
   const toggleShots = () => setShots(value => {try {localStorage.setItem(SHOTS_KEY, value ? 'off' : 'on');} catch (_) { /* this visit only */ } return !value;});
   const screens = useMemo(() => ({screen: path => `/connect/api/v2/reports/supertag/sites/${site.id}/live/screen?path=${encodeURIComponent(path)}`,
     // Keep the advertiser in the link: without it the Páginas screen falls back to another client.
     page: path => reportUrl('pages', {site_id: site.id, path, customer: customerParam(), scope_site: site.id})}), [site.id]);
-  const [state, setState] = useState({loading: true, base: null, error: ''});
-  const [tick, setTick] = useState(0);
-  useEffect(() => {
-    let cancelled = false;
-    setState(current => ({...current, loading: true, error: ''}));
-    json(baseUrl(site.id, days)).then(base => {if (!cancelled) setState({loading: false, base, error: ''});})
-      .catch(failure => {if (!cancelled) setState(current => ({...current, loading: false, error: failure.message || 'Não foi possível ler o fluxo base.'}));});
-    return () => {cancelled = true;};
-  }, [site.id, days, tick]);
-  const base = state.base, totals = base?.totals;
+  const totals = base?.totals;
   return <section className="flow-base" aria-label="Fluxo base">
     <header className="flow-base__header">
-      <ReportsActionButton color="tertiary" size="sm" iconLeading={ArrowLeft} onClick={onBack}>Fluxos</ReportsActionButton>
+      <ReportsActionButton color="tertiary" size="sm" iconLeading={ArrowLeft} onClick={onBack}>Visão geral</ReportsActionButton>
       <div className="flow-base__title"><h2>Fluxo base</h2>
         <details className="flow-base__help" onBlur={event => {if (!event.currentTarget.contains(event.relatedTarget)) event.currentTarget.open = false;}}><summary aria-label="Como ler este mapa" title="Como ler este mapa"><HelpCircle size={16} aria-hidden="true"/></summary>
           <ul><li>Cada visita vai da origem à 1ª, 2ª e 3ª página e à conversão.</li>
             <li>A 1ª coluna traz as 6 páginas de entrada mais visitadas; as outras, as que somam 80% das visitas. O resto fica em “Outras páginas”.</li>
-            <li>A Super Tag monta o mapa sozinha: editar outros fluxos não muda este.</li></ul></details></div>
+            <li>A Super Tag monta o mapa sozinha, com as visitas do site.</li></ul></details></div>
       <div className="flow-base__tools">
-        <ReportsNativeSelect size="sm" aria-label="Período" value={days} onChange={event => setDays(Number(event.target.value))}>{[7, 30, 90].map(value => <option key={value} value={value}>{value} dias</option>)}</ReportsNativeSelect>
+        <ReportsNativeSelect size="sm" aria-label="Período" value={days} onChange={event => onDays(Number(event.target.value))}>{[7, 30, 90].map(value => <option key={value} value={value}>{value} dias</option>)}</ReportsNativeSelect>
         <ReportsActionButton color="secondary" size="sm" iconLeading={Image01} className={shots ? 'is-on' : ''} aria-pressed={shots} onClick={toggleShots} title={shots ? 'Ocultar prints das páginas' : 'Mostrar prints das páginas'}>Prints</ReportsActionButton>
-        <ReportsActionButton color="secondary" size="sm" iconLeading={RefreshCw01} onClick={() => setTick(value => value + 1)} disabled={state.loading} title="Atualizar" aria-label="Atualizar"/>
+        <ReportsActionButton color="secondary" size="sm" iconLeading={RefreshCw01} onClick={onReload} disabled={loading} title="Atualizar" aria-label="Atualizar"/>
         <SharePublicLink url={`/connect/api/v2/reports/flow/sites/${site.id}/base/share`} csrf={csrf} canEdit={canEdit} title="Link público do fluxo base"
           description="Quem abrir vê o fluxo base do site: origens, 1ª, 2ª e 3ª página e conversões, com as visitas andando pelas conexões. Só números agregados, nenhuma pessoa aparece."/>
       </div>
@@ -200,33 +190,11 @@ export function FlowBase({site, onBack, csrf, canEdit}) {
       </div>
       <div className="flow-base__legend" aria-label="Legenda"><span><i/>1ª visita</span><span><i className="is-returning"/>Recorrente</span><span><u/>Navegação</span><span><u className="is-signal"/>Conversão</span></div>
     </div>}
-    {state.error && <p className="reports-error" role="alert">{state.error}</p>}
-    {state.loading && !base ? <StepLoader title="Montando o mapa do site" steps={BASE_STEPS}
+    {error && <p className="reports-error" role="alert">{error}</p>}
+    {loading && !base ? <StepLoader title="Montando o mapa do site" steps={BASE_STEPS}
         hint="O primeiro acesso do dia lê o período inteiro; os próximos abrem na hora."/>
       : base && !totals.sessions ? <p className="flow-base__status">A Super Tag ainda não recebeu visitas neste período.</p>
       : base && <Map base={base} site={screens} shots={shots}/>}
     {base && <footer className="flow-base__foot">Sem robôs nem acessos internos ({n(base.robots)} no período). Nenhuma pessoa é identificada.</footer>}
   </section>;
-}
-
-/** The base flow's entry in the list: always first, with the numbers that matter. */
-export function FlowBaseEntry({site, onOpen}) {
-  const [base, setBase] = useState(null);
-  useEffect(() => {
-    let cancelled = false;
-    json(baseUrl(site.id, 30)).then(body => {if (!cancelled) setBase(body);}).catch(() => {});
-    return () => {cancelled = true;};
-  }, [site.id]);
-  const totals = base?.totals, top = base?.origins?.[0];
-  return <button type="button" className="flow-base-entry" onClick={onOpen}>
-    <span className="flow-base-entry__copy"><strong>Fluxo base · {site.allowed_host}</strong>
-      <small>Toda visita: origem → 1ª, 2ª e 3ª página → conversão. Automático, igual para todo site com Super Tag.</small></span>
-    <span className="flow-base-entry__nums">{totals ? <>
-      <span><b>{n(totals.sessions)}</b> visitas</span>
-      <span><b>{pct(totals.returning, totals.sessions)}</b> recorrentes</span>
-      <span><b>{n(totals.converted)}</b> converteram</span>
-      {top?.converted > 0 && <span>mais converte: <b>{top.label}</b></span>}
-    </> : <span>Lendo…</span>}</span>
-    <span className="flow-base-entry__open">Abrir</span>
-  </button>;
 }

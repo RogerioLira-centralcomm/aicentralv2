@@ -1,5 +1,5 @@
 import React, {useEffect, useRef, useState} from 'react';
-import {ArrowUpRight, CheckCircle, Code02, Copy01, CursorClick01, File02, MessageChatCircle, SearchLg, Stars01} from '@untitledui/icons';
+import {CheckCircle, Code02, Copy01, CursorClick01, File02, MessageChatCircle, SearchLg, Stars01} from '@untitledui/icons';
 import {Button} from '../cadu-design-system/untitled-kit/button.tsx';
 import {Badge, BadgeWithDot} from '../cadu-design-system/untitled-kit/badges.tsx';
 import {ReportsDrawer} from './ReportsDrawer.jsx';
@@ -8,7 +8,7 @@ import {ReportsNativeSelect} from './ReportsNativeSelect.jsx';
 import {ReportsTabs} from './ReportsTabs.jsx';
 import {Alert, Callout, Card, EmptyNote, TD, TH} from './ReportsBlocks.jsx';
 import {EventDetail} from './hubs/data/EventDetail.jsx';
-import {integer, json, reportUrl, shortDate} from './reportsCommon.jsx';
+import {integer, json, shortDate} from './reportsCommon.jsx';
 
 const KINDS = [{id: 'all', label: 'Todos'}, {id: 'standard', label: 'Automáticos'}, {id: 'custom', label: 'Personalizados'}, {id: 'conversion', label: 'Conversões'}];
 const ICONS = {conversion: CheckCircle, form_submit: File02, whatsapp_click: MessageChatCircle, custom_event: Stars01};
@@ -66,7 +66,6 @@ export function EventsPage({data, filters, initialKind = 'all', refreshRevision}
     <Card flush title="Atividade recebida" badge={<Badge type="pill-color" size="sm" color="gray">{integer(result.event_group_count ?? all.length)}</Badge>}
       description="Cada linha é uma combinação de evento, página e origem."
       actions={<>
-        <Button size="md" color="secondary" href={reportUrl('flow')} iconTrailing={ArrowUpRight}>Mapear em Fluxos</Button>
         <Button size="md" color="primary" iconLeading={Code02} onPress={() => setCustomOpen(true)}>Evento personalizado</Button>
       </>}>
       <div className="flex flex-wrap items-center gap-3 border-b border-secondary px-6 py-3">

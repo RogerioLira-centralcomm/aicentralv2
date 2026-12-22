@@ -1,5 +1,5 @@
 import React, {useEffect, useState} from 'react';
-import {AlertTriangle, ArrowUpRight, BarChart01, CheckCircle, ChevronRight, Code01, Copy01, Download01, GitBranch01, Plus, RefreshCw01, Send01, Target04, Trash01} from '@untitledui/icons';
+import {AlertTriangle, ArrowUpRight, BarChart01, CheckCircle, ChevronRight, Code01, Copy01, Download01, Plus, RefreshCw01, Send01, Target04, Trash01} from '@untitledui/icons';
 import {Button} from '../cadu-design-system/untitled-kit/button.tsx';
 import {Badge, BadgeWithDot} from '../cadu-design-system/untitled-kit/badges.tsx';
 import {CaduTooltip} from '../cadu-design-system/components/CaduTooltip.jsx';
@@ -86,7 +86,6 @@ export function SuperTagPage({data}) {
   const [loading, setLoading] = useState(true);
   const [tab, setTabState] = useState(() => new URLSearchParams(location.search).get(TAB_PARAM) || 'overview');
   const [method, setMethod] = useState('html');
-  const [flows, setFlows] = useState([]);
   const [detailLoading, setDetailLoading] = useState(false);
   const [detail, setDetail] = useState(null);
   const [busy, setBusy] = useState(false);
@@ -124,21 +123,17 @@ export function SuperTagPage({data}) {
     return () => {active = false;};
   }, [data.client.client_id]);
   useEffect(() => {
-    setDetail(null); setFlows([]); setError(''); setVerify(null);
+    setDetail(null); setError(''); setVerify(null);
     if (!selectedId) {setDetailLoading(false); return undefined;}
     let cancelled = false; setDetailLoading(true);
-    Promise.allSettled([json(`${API}/sites/${selectedId}/events`), json('/connect/api/v2/reports/flow?view=create')]).then(([events, flowList]) => {
-      if (cancelled) return;
-      if (events.status === 'fulfilled') setDetail(events.value);
-      if (flowList.status === 'fulfilled') setFlows(flowList.value.flows || []);
-      setError([events.status === 'rejected' && `Não foi possível carregar a atividade: ${events.reason.message}`, flowList.status === 'rejected' && `Não foi possível carregar os fluxos: ${flowList.reason.message}`].filter(Boolean).join(' '));
-    }).finally(() => {if (!cancelled) setDetailLoading(false);});
+    json(`${API}/sites/${selectedId}/events`).then(events => {if (!cancelled) setDetail(events);})
+      .catch(failure => {if (!cancelled) setError(`Não foi possível carregar a atividade: ${failure.message}`);})
+      .finally(() => {if (!cancelled) setDetailLoading(false);});
     return () => {cancelled = true;};
   }, [selectedId, data.client.client_id]);
 
   const selected = sites.find(item => item.id === selectedId);
   const hasEvents = Number(selected?.events_30d || detail?.site?.events_30d || 0) > 0;
-  const linked = selected ? flows.filter(item => hostKey(item.allowed_host) === hostKey(selected.allowed_host)) : [];
   /** Resolves to true when the action worked; the server's message (never a bare HTTP code) goes to the alert. */
   const run = async action => {setBusy(true); setError(''); try {await action(); return true;} catch (failure) {setError(failure.message); return false;} finally {setBusy(false);}};
   const update = changes => run(async () => {
@@ -176,7 +171,7 @@ export function SuperTagPage({data}) {
   const rulesCount = (selected?.config?.conversion_rules || []).length;
   const tabs = [{id: 'overview', label: 'Visão geral'}, ...(hasEvents ? [{id: 'activity', label: 'Atividade'}] : []), {id: 'measurement', label: 'Medição'}, {id: 'links', label: 'Links enviados'},
     {id: 'conversions', label: 'Conversões', count: rulesCount || undefined}, {id: 'identity', label: 'Identificação'}, {id: 'install', label: 'Instalação'},
-    {id: 'flows', label: 'Fluxos', count: linked.length || undefined}, {id: 'settings', label: 'Configurações'}];
+    {id: 'settings', label: 'Configurações'}];
   const current = tabs.some(item => item.id === tab) ? tab : 'overview';
   const disabled = busy || !canEdit;
 
@@ -185,11 +180,11 @@ export function SuperTagPage({data}) {
       {error && <Alert>{error}</Alert>}
       {notice && <Alert tone="success">{notice}</Alert>}
       {!selected && !loading && <Card><EmptyNote title={sites.length ? 'Escolha um site' : canEdit ? 'Conecte seu primeiro site' : 'Nenhum site conectado'}>
-        {sites.length ? 'Escolha o site no seletor do cabeçalho para ver instalação, eventos e fluxos.' : canEdit ? 'Instale a Super Tag para acompanhar visitas, eventos e conversões.' : 'Os sites autorizados para este cliente aparecem aqui.'}
-        {!sites.length && canEdit && <span className="mt-4 block"><Button size="md" color="primary" iconLeading={Plus} onPress={() => setInstallOpen(true)}>Conectar site</Button>{' '}<Button size="md" color="secondary" onPress={() => setWizardOpen(true)}>Assistente: site, fluxo e Super Tag</Button></span>}
+        {sites.length ? 'Escolha o site no seletor do cabeçalho para ver instalação e eventos.' : canEdit ? 'Instale a Super Tag para acompanhar visitas, eventos e conversões.' : 'Os sites autorizados para este cliente aparecem aqui.'}
+        {!sites.length && canEdit && <span className="mt-4 block"><Button size="md" color="primary" iconLeading={Plus} onPress={() => setInstallOpen(true)}>Conectar site</Button>{' '}<Button size="md" color="secondary" onPress={() => setWizardOpen(true)}>Assistente: site e Super Tag</Button></span>}
       </EmptyNote></Card>}
       {selected && <>
-        <SiteHeader site={selected} hasEvents={hasEvents} flowsCount={detailLoading ? null : linked.length} onAdd={canEdit ? () => setInstallOpen(true) : null} onWizard={canEdit ? () => setWizardOpen(true) : null}/>
+        <SiteHeader site={selected} hasEvents={hasEvents} onAdd={canEdit ? () => setInstallOpen(true) : null} onWizard={canEdit ? () => setWizardOpen(true) : null}/>
         <ReportsTabs label="Áreas do site" value={current} onChange={setTab} items={tabs}/>
         {detailLoading && <p role="status" className="rs-loading text-sm text-tertiary"><i className="rs-spinner" aria-hidden="true"/>Carregando dados do site…</p>}
         {current === 'overview' && <>
@@ -211,7 +206,6 @@ export function SuperTagPage({data}) {
           </div>
           <InstallGuide method={method}/>
         </div>}
-        {current === 'flows' && <LinkedFlows linked={linked} site={selected}/>}
         {current === 'settings' && <Settings data={data} site={selected} busy={busy} canEdit={canEdit} onUpdate={update} onRevoke={() => setRevokeOpen(true)}/>}
       </>}
     </div>
@@ -221,7 +215,7 @@ export function SuperTagPage({data}) {
   </div>;
 }
 
-function SiteHeader({site, hasEvents, flowsCount, onAdd, onWizard}) {
+function SiteHeader({site, hasEvents, onAdd, onWizard}) {
   const [state, color] = siteState(site);
   const last = site.last_event_at;
   return <section className="overflow-hidden rounded-xl bg-primary shadow-xs ring-1 ring-secondary">
@@ -236,9 +230,9 @@ function SiteHeader({site, hasEvents, flowsCount, onAdd, onWizard}) {
         {onWizard && <Button size="md" color="secondary" onPress={onWizard}>Assistente completo</Button>}
       </div>
     </div>
-    <dl className="grid grid-cols-2 gap-px border-t border-secondary bg-border-secondary lg:grid-cols-4">
+    <dl className="grid grid-cols-2 gap-px border-t border-secondary bg-border-secondary lg:grid-cols-3">
       {[['Eventos · 30 dias', integer(site.events_30d || 0), hasEvents ? 'Aceitos pelo coletor' : 'Nenhum evento recebido'], ['Último evento', last ? relativeTime(last) : 'Nenhum ainda', last ? longDate(last) : 'Aguardando a primeira visita'],
-        ['Fluxos vinculados', flowsCount == null ? '—' : integer(flowsCount), 'Usam os dados deste site'], ['Instalação', hasEvents ? 'Verificada' : 'Pendente', hasEvents ? 'Confirmada pelos eventos' : 'Verifique o código no site']].map(([label, value, hint]) =>
+        ['Instalação', hasEvents ? 'Verificada' : 'Pendente', hasEvents ? 'Confirmada pelos eventos' : 'Verifique o código no site']].map(([label, value, hint]) =>
         <div key={label} className="min-w-0 bg-primary px-4 py-3 sm:px-6 sm:py-4"><dt className="text-sm font-medium text-tertiary">{label}</dt><dd className="mt-1 text-lg font-semibold text-primary tabular-nums">{value}</dd><p className="text-xs text-tertiary">{hint}</p></div>)}
     </dl>
   </section>;
@@ -398,18 +392,6 @@ function Activity({detail}) {
         : <EmptyNote title="Ainda sem semanas completas">Aparecem depois de sete dias de visitas.</EmptyNote>}
     </Card>
   </>;
-}
-
-function LinkedFlows({linked, site}) {
-  return <Card flush title="Fluxos vinculados" badge={<Badge type="pill-color" size="sm" color="gray">{linked.length}</Badge>} description="Fluxos que usam os dados deste site."
-    actions={<Button size="md" color="secondary" iconLeading={Plus} href={reportUrl('flow', {site_host: site.allowed_host, flow_view: 'create'})}>Criar fluxo</Button>}>
-    {linked.length ? <DataTable minWidth={560} rowKey={row => row.id} rows={linked} columns={[
-      ['Fluxo', row => <span className="flex items-center gap-2 font-medium text-primary"><GitBranch01 size={16} aria-hidden="true" className="text-fg-quaternary"/>{row.name}</span>],
-      ['Status', row => <BadgeWithDot type="pill-color" size="sm" color={row.status === 'published' ? 'success' : 'gray'}>{row.status === 'published' ? 'Publicado' : 'Rascunho'}</BadgeWithDot>],
-      ['Atualizado', row => longDate(row.updated_at)],
-      ['', row => <div className="text-right"><Button size="sm" color="secondary" iconTrailing={ArrowUpRight} href={reportUrl('flow', {flow_id: row.id, flow_view: row.status === 'published' ? 'monitor' : 'edit'})}>Abrir</Button></div>]]}/>
-      : <EmptyNote title="Nenhum fluxo usa este site">Crie um fluxo para medir a jornada das campanhas neste site.</EmptyNote>}
-  </Card>;
 }
 
 /** What the tag measures on its own. Saved here, read by the tag from its config: nothing changes on the site. */

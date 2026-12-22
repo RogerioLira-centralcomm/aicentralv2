@@ -10,27 +10,15 @@ const read = file => fs.readFileSync(path.join(root, file), 'utf8');
 const main = fs.readdirSync(path.join(root, 'frontend/reports-v1')).filter(file => file.endsWith('.jsx')).sort().map(file=>read(`frontend/reports-v1/${file}`)).join('\n');
 const css = read('frontend/reports-v1/reports-refinement.css');
 
-test('flow list splits published flows from drafts, follows the header site and keeps creation in a drawer', () => {
-  assert.match(main, /label="Fluxos publicados"/);
-  assert.match(main, /label="Rascunhos e arquivados"/);
-  assert.match(main, /Novo fluxo/);
-  assert.match(main, /<ReportsDrawer open=\{flowCreateOpen\}/);
-  assert.match(main, /scope\.site/);
-  assert.match(main, /aria-label=\{`Editar \$\{item\.name\}`\}/);
-  assert.doesNotMatch(main, /aria-label="Buscar fluxo"/);
-  assert.doesNotMatch(main, /aria-label="Estado do fluxo"/);
-  assert.doesNotMatch(main, /<th>Estado<\/th>/);
-  assert.doesNotMatch(main, /reports-flow-index-heading/);
-  assert.doesNotMatch(main, /Criar fluxo e Super Tag/);
-  assert.doesNotMatch(main, /reports-flow-index-layout/);
+test('Fluxos opens on the base flow only; drawn flows keep just their own addresses', () => {
+  const page = read('frontend/reports-v1/FlowsPage.jsx');
+  assert.match(page, /return <FlowBaseHome data=/);
+  assert.doesNotMatch(page, /<FlowsIndex/);
   assert.match(read('frontend/reports-v1/shell/routes.js'), /'journey\/flows': \{[^}]*scope: 'site'/);
-});
-
-test('the create button explains why it is disabled and internal codes stay out of the row', () => {
-  assert.match(main, /Valide o domínio para continuar\./);
-  assert.match(main, /aria-describedby="flow-create-hint"/);
-  assert.match(main, /title=\{item\.flow_code\}/);
-  assert.doesNotMatch(main, /\{item\.flow_code\} · \{item\.status/);
+  // No other screen offers to create a flow.
+  for (const file of ['SuperTagPage.jsx', 'EventsPage.jsx', 'NewSiteWizard.jsx', 'hubs/journey/Navigation.jsx', 'hubs/data/EventDetail.jsx', 'hubs/overview/Overview.jsx']) {
+    assert.doesNotMatch(read(`frontend/reports-v1/${file}`), /Criar fluxo|Usar em um fluxo|Mapear em Fluxos|\/flow\/flows/, file);
+  }
 });
 
 test('global filters only show on flows while following results, not on the list', () => {

@@ -41,7 +41,7 @@ import {fitToVisibleArea} from './flowViewport.js';
 import {FlowRepeatedSource} from './FlowRepeatedSource.jsx';
 import {conflictingSource, distinctCampaign, withCampaign} from './flowSourceIdentity.js';
 import {FlowMonitorWorkspace} from './FlowMonitorWorkspace.jsx';
-import {FlowsIndex} from './FlowsIndex.jsx';
+import {FlowBaseHome} from './FlowBaseHome.jsx';
 import {FlowUrlMonitor} from './FlowUrlMonitor.jsx';
 import {flowOriginRows} from './flowOriginSummary.js';
 import {FlowInspector} from './FlowInspector.jsx';
@@ -93,6 +93,8 @@ export function Flow(props) {
     query.addEventListener('change', update);
     return () => query.removeEventListener('change', update);
   }, []);
+  // Fluxos is the base flow. A drawn flow opens only by its own address (editor, monitor), which keeps working.
+  if(!flowEditorId()&&new URLSearchParams(location.search).get('flow_view')!=='monitor')return <FlowBaseHome data={props.data}/>;
   const requiresEditorCanvas=Boolean(flowEditorId())&&!/\/monitor\/?$/.test(location.pathname);
   return <>
     {!supported&&requiresEditorCanvas&&<section className="reports-flow-device-message"><h2>Abra este fluxo em um tablet ou computador.</h2><p>A mesa de fluxos precisa de uma tela maior para organizar etapas e conexões. Se estiver em um computador, amplie a janela.</p><ReportsActionButton color="secondary" size="sm" onClick={async()=>{try{await navigator.clipboard.writeText(location.href);setLinkCopied(true);}catch(_){setLinkCopied(false);}}}>{linkCopied?'Link copiado':'Copiar link'}</ReportsActionButton><a href={reportUrl('overview')}>Voltar ao Reports</a></section>}{(supported||!requiresEditorCanvas)&&<div><FlowDesktop key={props.data.client.client_id} {...props}/></div>}
@@ -744,7 +746,6 @@ function FlowDesktop({data, save, busy, filters, refreshRevision}) {
     {flowView==='edit'&&validationOpen&&<section className="reports-flow-validation" aria-label="Pendências do fluxo"><div className="reports-flow-validation__head"><div><h2>Pendências</h2><small>{validationIssues.length?`${blockingIssues.length} bloqueantes · ${validationIssues.filter(item=>item.severity==='warning').length} avisos${validationIssues.some(item=>item.severity==='info')?` · ${validationIssues.filter(item=>item.severity==='info').length} planejados`:''}`:'Fluxo pronto para publicar'}</small></div><ReportsActionButton color="tertiary" size="sm" onClick={()=>setValidationOpen(false)} aria-label="Fechar pendências">×</ReportsActionButton></div>{validationIssues.length?<>{[['Pendências que impedem publicar',blockingIssues],['Avisos de leitura e coleta',validationIssues.filter(item=>item.severity==='warning')],['Planejados, fora da medição',validationIssues.filter(item=>item.severity==='info')]].map(([heading,items])=>items.length>0&&<div key={heading} className="reports-flow-validation__group"><h3>{heading}</h3><ul>{items.map((issue,index)=><li className={`is-${issue.severity}`} key={`${issue.code}:${issue.nodeId||issue.edgeId||index}`}><span>{issue.message}</span><small>{issue.consequence}</small><ReportsActionButton color="link-color" size="sm" onClick={()=>focusIssue(issue)}>{issueActionLabel(issue)}</ReportsActionButton></li>)}</ul></div>)}</>:<p>Nenhuma pendência encontrada nesta revisão.</p>}</section>}
     <FlowConnectSite open={connectSiteOpen} clientId={data.client.client_id} data={data} onConnect={connectSite} onClose={()=>setConnectSiteOpen(false)}/>
     {versions&&<section className="reports-flow-history"><h3>Versões publicadas</h3><ReportsActionButton color="secondary" size="sm" onClick={()=>{setVersions(null);setVersionComparison(null);}}>Fechar histórico</ReportsActionButton>{versionComparison&&<p role="status">v{versionComparison.revision} → rascunho: etapas +{versionComparison.nodes.added} / −{versionComparison.nodes.removed} / {versionComparison.nodes.updated} alteradas; conexões +{versionComparison.edges.added} / −{versionComparison.edges.removed} / {versionComparison.edges.updated} alteradas.</p>}{versions.length?versions.map(item=><div key={item.revision}><span>Versão {item.revision} — {item.name}</span><ReportsActionButton color="secondary" size="sm" onClick={()=>compareVersion(item.revision)}>Comparar com rascunho</ReportsActionButton><ReportsActionButton color="secondary" size="sm" disabled={readOnly||busy} onClick={()=>restoreVersion(item.revision)}>Restaurar como rascunho</ReportsActionButton></div>):<p>Nenhuma versão publicada.</p>}</section>}
-    {flowView==='create'&&<FlowsIndex data={data} flows={flow.flows||[]} supertagSites={flow.supertag_sites||[]} save={save} busy={busy} loading={!flowLoaded}/>}
     {flowView==='edit'&&(selectedFlow?<>
       <section className={`reports-panel reports-flow-builder is-${editorMode}${workspaceV2?' is-workspace-v2':''}`} {...(commandBusy?{inert:'','aria-busy':true}:{})}>
         <header className="reports-flow-topbar reports-flow-editor-topbar">

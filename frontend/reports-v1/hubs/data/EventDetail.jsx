@@ -27,7 +27,6 @@ export function EventDetail({event, rows, onClose}) {
     footer={event && <div className="rs-actions">
       {isConversion && <AppLink className="rs-link" href={reportUrl('journey/conversions')}>Ver conversões</AppLink>}
       <AppLink className="rs-link" href={reportUrl('journey/navigation')}>Ver navegação</AppLink>
-      <AppLink className="rs-link" href={reportUrl('flows')}>Usar em um fluxo</AppLink>
     </div>}>
     {event && <div className="rs-stack rs-drawer-body">
       <MetricGroup label="Resumo do evento" items={[

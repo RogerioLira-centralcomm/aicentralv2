@@ -360,17 +360,10 @@ async function main() {
     await page.getByText('O clique chega ao destino.').waitFor();
 
     await page.getByRole('navigation', {name: 'Seções do Reports'}).getByRole('link', {name: 'Fluxos'}).click();
-    await page.getByRole('button', {name: 'Novo fluxo'}).click();
-    await page.getByRole('radio', {name: /Testar a página inicial/}).check();
-    await page.getByPlaceholder('www.exemplo.com.br ou exemplo.com.br').fill('https://example.test');
-    await page.getByRole('button', {name: 'Validar domínio'}).click();
-    await page.getByText('example.test · HTTP 200').waitFor();
-    await page.getByLabel('Nome do fluxo').fill('Fluxo de teste');
-    // Cliente e campanha ficam num fieldset sempre visível ("Cliente e campanha · Opcional").
-    await page.getByLabel('Cliente / anunciante').selectOption(String(customerId));
-    await page.locator('.reports-flow-new__links label').filter({hasText: /^Campanha/}).locator('select').selectOption('77');
-    await page.getByRole('button', {name: 'Criar fluxo', exact: true}).click();
-    await page.waitForURL(`**/connect/app/flows/${flowId}**`);
+    assert.equal(await page.getByRole('button', {name: 'Novo fluxo'}).count(), 0, 'Fluxos mostra só o fluxo base');
+    // Um fluxo desenhado continua abrindo pelo próprio endereço.
+    state.flows = [{...makeFlow(), name: 'Fluxo de teste'}];
+    await page.goto(`http://127.0.0.1:${address.port}/connect/app/flows/${flowId}`);
     await page.getByRole('button', {name: 'Adicionar ao mapa'}).click();
     const flowNodes = page.locator('.reports-flow-canvas .react-flow__node:not([data-id="__exit"])');
     await page.getByRole('button', {name: 'Página / URL'}).click();

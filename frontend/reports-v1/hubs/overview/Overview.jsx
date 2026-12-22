@@ -173,8 +173,6 @@ function RollingTable({compare, code}) {
 }
 
 const RUNNING = new Set(['ENABLED', 'active']);
-const FLOW_MONITOR = {online: ['Online', 'is-success'], degraded: ['Com falhas', 'is-warning'], offline: ['Offline', 'is-error']};
-
 /**
  * Campaigns running for this client, with what each one spent in the period; running without delivery is flagged.
  * `spend` is null when per-campaign numbers are unknown (imported files, failed load): then nothing is flagged.
@@ -218,26 +216,7 @@ function SitesCard({domains, sites, loading}) {
   </Section>;
 }
 
-/** Published flows (with their monitor) and drafts still being built. */
-function FlowsCard({state}) {
-  const flows = state.body?.flows || [];
-  const published = flows.filter(item => item.status === 'published');
-  const drafts = flows.length - published.length;
-  return <Section title="Fluxos" description={state.loading && !state.body ? 'Carregando…' : flows.length ? `${published.length} ${published.length === 1 ? 'publicado' : 'publicados'} · ${drafts} ${drafts === 1 ? 'rascunho' : 'rascunhos'}` : 'Nenhum fluxo criado'}
-    action={more(reportUrl('journey/flows'), 'Fluxos')}>
-    {state.loading && !state.body ? <LoadingState rows={3}/> : state.error ? <p className="rs-muted">Fluxos indisponíveis agora.</p>
-      : !published.length ? <p className="rs-muted">{drafts ? 'Publique um rascunho para começar a medir a jornada.' : 'Crie um fluxo para medir a jornada entre anúncio, site e conversão.'}</p>
-      : <ul className="ov-list">{published.slice(0, 5).map(item => {
-        const [label, tone] = item.monitor_enabled ? FLOW_MONITOR[item.monitor_status] || ['Verificando', 'is-low'] : ['Sem monitor', ''];
-        return <li key={item.id}>
-          <span className="ov-list__copy"><AppLink href={reportUrl('journey/flows', {flow_id: item.id})}>{item.name}</AppLink><small>{item.allowed_host || 'Sem site'}{item.campaign_names ? ` · ${item.campaign_names}` : ''}</small></span>
-          <span className={`rs-badge ${tone}`}>{label}</span>
-        </li>;
-      })}</ul>}
-  </Section>;
-}
-
-/** The client at a glance: headline numbers, daily trend of campaigns and site, what is running (campaigns, sites, flows), alerts and data health. */
+/** The client at a glance: headline numbers, daily trend of campaigns and site, what is running (campaigns, sites), alerts and data health. */
 export function Overview({data}) {
   const {period} = useReportsContext();
   // Everything here is the chosen client's (sidebar picker); the API narrows each list and metric to it.
@@ -250,7 +229,6 @@ export function Overview({data}) {
   const [improvements, retryImprovements] = useApi(apiUrl('/alerts', {kind: 'opportunity', customer_id, per_page: 50}));
   const [sites] = useApi(apiUrl('/supertag/sites', {customer_id}));
   const [sources] = useApi(apiUrl('/ingest-keys', {customer_id}));
-  const [flows] = useApi(apiUrl('/flow', {view: 'edit', customer_id}));
   const campaigns = (data.campaigns || []).filter(item => !customer_id || String(item.customer_id || '') === customer_id);
   const [busy, setBusy] = useState('');
   const [actionError, setActionError] = useState('');
@@ -306,10 +284,9 @@ export function Overview({data}) {
       </TrendAside>}
     </TrendGrid>
     {!summary && settled && <EmptyState title="Sem dados de mídia neste período" description="Conecte uma fonte ou envie um arquivo para ver investimento e resultados." action={<ReportsActionButton color="secondary" size="sm" href={reportUrl('media/data')}>Conectar fonte</ReportsActionButton>}/>}
-    <div className="ov-grid3">
+    <div className="ov-grid2">
       <CampaignsCard campaigns={campaigns} spend={summary && summary.origin === 'Google Ads Script' ? summary.campaigns : null} code={code} loading={media.loading}/>
       <SitesCard domains={domains.body?.domains} sites={sites.body?.sites} loading={sites.loading && !sites.body}/>
-      <FlowsCard state={flows}/>
     </div>
     <div className="ov-row ov-row--even">
       <div className="ov-alerts-wrap">

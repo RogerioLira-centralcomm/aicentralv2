@@ -200,7 +200,7 @@ export function CampaignDetail({data, detail, error, tab, setTab, close, filters
         <Card flush title="Conversões observadas no site" badge={<Badge type="pill-color" size="sm" color="gray">{rows.length}</Badge>} description={`Eventos da Super Tag · ${period}`}>
           {toolbar({placeholder: 'Conversão, página ou origem', sources: sourcesOf(conversions)})}
           {rows.length ? <Table rowKey={(row, index) => `${row.event_name}:${row.page_path}:${index}`} rows={rows} columns={eventColumns}/>
-            : <EmptyNote title="Nenhuma conversão no período">Configure uma etapa de conversão em Fluxos ou chame trackConversion no site depois da ação confirmada.</EmptyNote>}
+            : <EmptyNote title="Nenhuma conversão no período">Configure uma regra de conversão em Sites e domínios ou chame trackConversion no site depois da ação confirmada.</EmptyNote>}
         </Card>
         <div className="grid gap-6 lg:grid-cols-2">
           <Card title="Ações antes da conversão" description="Formulários e cliques no WhatsApp atribuídos à campanha, sem somar às conversões.">

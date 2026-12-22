@@ -122,8 +122,8 @@ for (const item of [...boot.campaigns, ...boot.accounts]) item.site_ids = SITE_O
     // Cliente sem site: orienta a conectar, não mostra dados de outro.
     await pickClient('Construtora Horizonte');
     await page.getByRole('heading', {name: 'Este cliente ainda não tem um site conectado'}).waitFor();
-    await page.getByRole('button', {name: 'Adicionar site, fluxo e Super Tag'}).click();
-    await page.getByRole('dialog', {name: 'Site, fluxo e Super Tag'}).waitFor();
+    await page.getByRole('button', {name: 'Adicionar site e Super Tag'}).click();
+    await page.getByRole('dialog', {name: 'Site e Super Tag'}).waitFor();
     await page.keyboard.press('Escape');
 
     // Um fluxo aberto pelo próprio endereço (editor) não ganha ?customer= nem some atrás do aviso de "sem site".

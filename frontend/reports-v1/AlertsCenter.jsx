@@ -429,7 +429,7 @@ function MonitorsList({client}) {
   return <div className="al-monitors">
     {state.error && <div className="reports-error" role="alert">{state.error}</div>}
     {state.loading && !body && <div className="rs-loading reports-loading" role="status"><i className="rs-spinner" aria-hidden="true"/>Carregando monitores…</div>}
-    {body && !body.urls.length && <Empty message="Nenhuma URL monitorada. Publique um fluxo com monitoramento de páginas para acompanhar a saúde de cada URL."/>}
+    {body && !body.urls.length && <Empty message="Nenhuma URL monitorada neste cliente."/>}
     {body?.urls.length > 0 && <section className="al-list-wrap" aria-label="UTI das URLs">
       <div className="al-toolbar">
         <CaduInput className="al-search" size="sm" type="search" value={search} onChange={event => setSearch(event.target.value)} placeholder="Buscar URL ou fluxo…" aria-label="Buscar URL ou fluxo"

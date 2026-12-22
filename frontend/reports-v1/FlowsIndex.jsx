@@ -16,7 +16,6 @@ import {FlowGenerator} from './FlowGenerator.jsx';
 import {Empty, flowEditorUrl, json, reportUrl} from './reportsCommon.jsx';
 import {friendlyAgo, friendlyDateTime} from './friendlyDates.js';
 import {COLLECTION_DAYS, flowCollection, flowItemCount, flowResults, formatRate} from './flowCollection.js';
-import {FlowBase, FlowBaseEntry} from './FlowBase.jsx';
 import './flows-index.css';
 
 
@@ -45,16 +44,13 @@ function FirstFlow({canCreate,onCreate,onModels,siteLabel}){
 }
 
 /** Flow list and creation: the entry screen of Fluxos. Owns its own form state; the editor never reads it. */
+/** List of drawn flows, templates and creation. Out of the interface since 2026-12-22 (Fluxos shows only the base flow); kept, not mounted. */
 export function FlowsIndex({data, flows, supertagSites, save, busy, loading}) {
   const {scope}=useReportsContext();
   const [flowHost, setFlowHost] = useState(()=>new URLSearchParams(location.search).get('site_host')||'');
   const [flowCreateOpen,setFlowCreateOpen]=useState(()=>Boolean(new URLSearchParams(location.search).get('site_host')));
   const [flowTagFilter,setFlowTagFilter]=useState('');
   const [indexView,setIndexView]=useState(()=>new URLSearchParams(location.search).get('modelos')==='1'?'models':'flows');
-  // The base flow opens on its own address (?base=1), so it can be sent and the back button returns to the list.
-  const [baseOpen,setBaseOpen]=useState(()=>new URLSearchParams(location.search).get('base')==='1');
-  const showBase=open=>{const url=new URL(location.href);if(open)url.searchParams.set('base','1');else url.searchParams.delete('base');history.pushState(history.state,'',url);setBaseOpen(open);};
-  useEffect(()=>{const sync=()=>setBaseOpen(new URLSearchParams(location.search).get('base')==='1');window.addEventListener('popstate',sync);return ()=>window.removeEventListener('popstate',sync);},[]);
   const [flowSiteCheck, setFlowSiteCheck] = useState(null);
   const [flowSiteChecking, setFlowSiteChecking] = useState(false);
   const [flowSiteKind,setFlowSiteKind]=useState('');
@@ -119,7 +115,6 @@ export function FlowsIndex({data, flows, supertagSites, save, busy, loading}) {
   const siteCheckSequence=useRef(0);
   const checkFlowSite = async () => {const url=flowHost.trim();if(!url)return;const sequence=++siteCheckSequence.current;setFlowSiteChecking(true);setFlowSiteCheck(null);setLocalError('');try{const fullUrl = url.includes('://') ? url : `https://${url}`;const result=await json(`/connect/api/v2/reports/supertag/site-check?url=${encodeURIComponent(fullUrl)}`);if(sequence===siteCheckSequence.current)setFlowSiteCheck({...result,verifiedUrl:url});}catch(failure){if(sequence===siteCheckSequence.current)setFlowSiteCheck({error:failure.message});}finally{if(sequence===siteCheckSequence.current)setFlowSiteChecking(false);}};
   const newFlow = async event => {event.preventDefault(); try {if(!planWithoutSite&&(!flowSiteCheck||flowSiteCheck.error||flowSiteCheck.verifiedUrl!==flowHost.trim()))throw new Error('Verifique o domínio atual antes de criar o fluxo.');if(fromStrategy&&!strategyReady)throw new Error('Escolha uma estratégia e ao menos um canal.');const name=finalName;const config=fromStrategy?(teamTemplate?instantiateTemplate(teamTemplate.config):buildStrategyConfig(strategy,strategyChannels)):fromPath?{...buildPathConfig(pathSeed,flowSiteCheck.host),...(flowSiteKind?{site_kind:flowSiteKind}:{})}:{nodes:[],edges:[],...(flowSiteKind?{site_kind:flowSiteKind}:{})};const result = await save('/flow/flows', planWithoutSite?{name, plan_only:true, customer_id:flowCustomerId||null,campaign_id:flowCampaignId||null,config}:{name, allowed_host: flowSiteCheck.host, customer_id:flowCustomerId||null,campaign_id:flowCampaignId||null,config}, false);location.assign(flowEditorUrl(result.flow.id,fromStrategy||fromPath?{}:{testar:1}));} catch (failure) {setLocalError(failure.message);}};
-  if(baseOpen&&scopedSite)return <section className="reports-flow-index"><FlowBase site={scopedSite} onBack={()=>showBase(false)} csrf={data.csrf} canEdit={data.client.role!=='viewer'}/></section>;
   return <>
     {localError&&<div className="reports-error" role="alert">{localError}</div>}
     <section className="reports-flow-index">
@@ -127,7 +122,6 @@ export function FlowsIndex({data, flows, supertagSites, save, busy, loading}) {
         <CaduTabs className="reports-flow-index__views" label="Fluxos e modelos" value={indexView} onChange={setIndexView} items={[{id:'flows',label:'Fluxos',count:scopedFlows.length},{id:'models',label:'Modelos',count:FLOW_STRATEGIES.length+teamTemplates.length}]}/>
         {data.client.role!=='viewer'&&<ReportsActionButton color="primary" size="sm" className="reports-flow-index__new" iconLeading={Plus} onClick={()=>setFlowCreateOpen(true)}>Novo fluxo</ReportsActionButton>}
       </div>
-      {indexView==='flows'&&scopedSite&&<FlowBaseEntry site={scopedSite} onOpen={()=>showBase(true)}/>}
       {indexView==='flows'&&scopedSite&&<FlowGenerator site={scopedSite} canCreate={data.client.role!=='viewer'} save={save}/>}
       {indexView==='models'?<FlowTemplateGallery canCreate={data.client.role!=='viewer'} onUse={startFromTemplate} teamTemplates={teamTemplates} onUseTeam={startFromTeamTemplate} onDeleteTeam={deleteTeamTemplate}/>:<>
       {allTags.length>0&&<div className="reports-flow-index__tools">

@@ -1,4 +1,4 @@
-// Site, fluxo e Super Tag: site criado ao sair do 1º passo, código para instalar, fluxo e regra de conversão no fim.
+// Site e Super Tag: site criado ao sair do 1º passo, código para instalar e regra de conversão no fim. Nenhum fluxo é criado.
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const http = require('node:http');
@@ -39,7 +39,6 @@ const SITE = {id: '11111111-1111-4111-8111-111111111111', label: 'Padaria Sol', 
       if (request.method() !== 'GET') {
         calls.push({method: request.method(), path: pathname, body: request.postDataJSON()});
         if (pathname === '/supertag/sites') {sites = [SITE]; return route.fulfill({status: 201, json: {site: SITE}});}
-        if (pathname === '/flow/flows') return route.fulfill({status: 201, json: {flow: {id: 'flow-9'}}});
         return route.fulfill({json: {ok: true}});
       }
       if (pathname === '/bootstrap') return route.fulfill({json: boot});
@@ -50,8 +49,8 @@ const SITE = {id: '11111111-1111-4111-8111-111111111111', label: 'Padaria Sol', 
       return route.fulfill({json: {}});
     });
     await page.goto(`http://127.0.0.1:${server.address().port}/connect/app/supertag`);
-    await page.getByRole('button', {name: /Assistente: site, fluxo e Super Tag/}).click();
-    const dialog = page.getByRole('dialog', {name: 'Site, fluxo e Super Tag'});
+    await page.getByRole('button', {name: /Assistente: site e Super Tag/}).click();
+    const dialog = page.getByRole('dialog', {name: 'Site e Super Tag'});
     await dialog.waitFor();
 
     // 1 · site: só avança com o domínio verificado; o site é criado ao sair do passo.
@@ -78,24 +77,18 @@ const SITE = {id: '11111111-1111-4111-8111-111111111111', label: 'Padaria Sol', 
     assert.ok((await dialog.getByLabel('Código da Super Tag').textContent()).includes('gtm'));
     await dialog.getByRole('button', {name: 'Continuar'}).click();
 
-    // 3 · fluxo · voltar e avançar não cria o site de novo.
-    await dialog.getByRole('heading', {name: 'Monte o caminho do visitante'}).waitFor();
+    // 3 · conversão · voltar e avançar não cria o site de novo; página específica exige endereço válido.
+    await dialog.getByRole('heading', {name: 'O que conta como resultado?'}).waitFor();
     await dialog.getByRole('button', {name: 'Voltar'}).click();
     await dialog.getByRole('button', {name: 'Continuar'}).click();
     assert.equal(calls.filter(call => call.path === '/supertag/sites').length, 1);
-    await dialog.getByLabel('Nome do fluxo').fill('Jornada Padaria');
-    await dialog.getByRole('button', {name: 'Continuar'}).click();
-
-    // 4 · conversão: página específica exige endereço válido.
-    await dialog.getByRole('heading', {name: 'O que conta como resultado?'}).waitFor();
     await dialog.getByRole('radio', {name: /Uma página específica/}).click();
     assert.ok(await dialog.getByRole('button', {name: 'Continuar'}).isDisabled());
     await dialog.getByLabel('Endereço da página').fill('/obrigado');
     await dialog.getByRole('button', {name: 'Continuar'}).click();
 
-    // 5 · revisão
+    // 4 · revisão
     await dialog.getByRole('heading', {name: 'Publicar e começar a medir'}).waitFor();
-    assert.ok(await dialog.getByText('Jornada Padaria').isVisible());
     if (shots) {
       for (const [name, width, height] of [['tablet', 820, 1100], ['phone', 390, 844]]) {
         await page.setViewportSize({width, height}); await page.waitForTimeout(150);
@@ -104,12 +97,11 @@ const SITE = {id: '11111111-1111-4111-8111-111111111111', label: 'Padaria Sol', 
       }
       await page.setViewportSize({width: 1440, height: 900});
     }
-    await dialog.getByRole('button', {name: 'Criar fluxo e abrir o editor'}).click();
-    await page.waitForURL(url => url.pathname.includes('/flows/flow-9'));
+    await dialog.getByRole('button', {name: 'Concluir e ver o fluxo'}).click();
+    await page.waitForURL(url => url.pathname === '/connect/app/journey/flows' && url.searchParams.get('scope_site') === SITE.id);
     const patch = calls.find(call => call.method === 'PATCH');
     assert.deepEqual(patch.body.conversion_rules, [{type: 'path', match: 'exact', value: '/obrigado'}]);
-    const flow = calls.find(call => call.path === '/flow/flows');
-    assert.deepEqual({name: flow.body.name, host: flow.body.allowed_host}, {name: 'Jornada Padaria', host: 'padaria.test'});
+    assert.ok(!calls.some(call => call.path === '/flow/flows'), 'o fluxo base se monta sozinho: nenhum fluxo é criado');
     assert.deepEqual(errors, []);
     console.log('ok');
   } finally {await browser.close(); server.close();}

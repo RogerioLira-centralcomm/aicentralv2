@@ -330,7 +330,7 @@ function App() {
   const page = !data ? <LoadingState rows={4} label="Carregando Super Tag…"/>
     : !data.ready ? <Empty message="A base de Reports V1 ainda precisa da migração de dados." />
     : waitingForSite || waitingForMediaSite ? <LoadingState rows={4} label="Carregando o site…"/>
-    : customerHasNoSite ? <section className="untitled-scope rs-nosite"><h2>Este cliente ainda não tem um site conectado</h2><p>Fluxos, Ao vivo e Páginas mostram o que as pessoas fazem no site do cliente escolhido. Conecte o site e instale a Super Tag para começar.</p>{data.client.role !== 'viewer' && <UntitledButton size="md" color="primary" onPress={() => setSiteWizard(true)}>Adicionar site, fluxo e Super Tag</UntitledButton>}</section>
+    : customerHasNoSite ? <section className="untitled-scope rs-nosite"><h2>Este cliente ainda não tem um site conectado</h2><p>Fluxos, Ao vivo e Páginas mostram o que as pessoas fazem no site do cliente escolhido. Conecte o site e instale a Super Tag para começar.</p>{data.client.role !== 'viewer' && <UntitledButton size="md" color="primary" onPress={() => setSiteWizard(true)}>Adicionar site e Super Tag</UntitledButton>}</section>
     : {
       overview: () => <Overview data={data}/>,
       onboarding: () => <Onboarding data={data} save={save} busy={busy} reload={() => load(data.client.client_id)}/>,

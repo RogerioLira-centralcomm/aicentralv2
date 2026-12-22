@@ -128,7 +128,7 @@ export function Navigation() {
         ]}/>
     </Section>
     <Section title="Caminhos completos" description={`Sequências de 2 a 5 páginas por sessão${chosen ? ` · ${chosen.label}` : ''}`}
-      action={<AppLink className="rs-link" href={reportUrl('flows')}>Ver Fluxos<ArrowRight size={14} aria-hidden="true"/></AppLink>}>
+      action={<AppLink className="rs-link" href={reportUrl('flows')}>Ver fluxo base<ArrowRight size={14} aria-hidden="true"/></AppLink>}>
       <DataTable label="Caminhos completos" rows={body.sequences} rowKey={row => `${row.site_id}:${row.pages.join('>')}`}
         empty={<p className="rs-muted">Nenhuma sessão passou por duas páginas diferentes.</p>} columns={[
           {key: 'pages', label: term('Caminho', HINTS.path), sortable: false, render: row => <ol className="rs-nav__path" aria-label={`Caminho: ${row.pages.join(', depois ')}`}>
@@ -139,7 +139,6 @@ export function Navigation() {
           {key: 'share', label: term('Das sessões', HINTS.share), numeric: true, sort: row => row.sessions, render: row => rate(sessions >= minimum ? row.share : null, sessions, minimum)},
           {key: 'conversion_rate', label: term('Conversão', HINTS.conversion_rate), numeric: true, sort: row => row.conversion_rate ?? -1,
             render: row => row.conversion_rate == null ? <span title={`${number(row.converted_sessions)} de ${number(row.sessions)} converteram; base pequena para taxa`}>{number(row.converted_sessions)}<span className="rs-muted"> de {number(row.sessions)}</span></span> : rate(row.conversion_rate, row.sessions, minimum)},
-          {key: 'flow', label: <span className="sr-only">Ação</span>, sortable: false, render: row => <AppLink className="rs-link" href={reportUrl('flows', {site_host: row.host, caminho: JSON.stringify(row.pages)})}>Criar fluxo<span className="sr-only"> a partir deste caminho</span></AppLink>},
         ]}/>
     </Section>
     {body.paths.length > 1 && <Section title="Mapa de passos" description="Os 10 passos entre páginas mais comuns"><PathsSankey paths={body.paths} sessions={sessions}/></Section>}

@@ -106,7 +106,7 @@ export function Onboarding({data, save, busy, reload}) {
   const ACTIONS = {
     client: {done: status.client.done && status.account.done, text: status.client.text + (status.account.done ? ' · ' + status.account.text : ''), label: status.client.done ? 'Adicionar outro cliente' : 'Criar cliente e conta', allowed: canManageClients, blocked: 'Só administradores criam clientes.'},
     google: {done: status.google.done, text: status.google.text, label: status.google.done ? 'Conectar outra conta' : 'Conectar o Google Ads', allowed: canEdit, blocked: 'Seu acesso é só de leitura.'},
-    site: {done: status.site.done, text: status.site.text, label: status.site.done ? 'Adicionar outro site' : 'Adicionar site, fluxo e Super Tag', allowed: canEdit, blocked: 'Seu acesso é só de leitura.'},
+    site: {done: status.site.done, text: status.site.text, label: status.site.done ? 'Adicionar outro site' : 'Adicionar site e Super Tag', allowed: canEdit, blocked: 'Seu acesso é só de leitura.'},
   };
   const checklist = [
     ['Cliente cadastrado', status.client, 'client'], ['Conta de mídia', status.account, 'client'], ['Fonte do Google Ads', status.google, 'google'],

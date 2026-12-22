@@ -6,7 +6,7 @@ import {ReportsWizard} from './ReportsWizard.jsx';
 import {ReportsFieldInput} from './ReportsFieldInput.jsx';
 import {ReportsNativeSelect} from './ReportsNativeSelect.jsx';
 import {buildRule} from './SuperTagPage.jsx';
-import {flowEditorUrl, json} from './reportsCommon.jsx';
+import {json, reportUrl} from './reportsCommon.jsx';
 import {customerParam} from './shell/customerScope.js';
 
 const API = '/connect/api/v2/reports';
@@ -14,9 +14,8 @@ const ART = '/static/images/reports/illustrations/';
 const STEPS = [
   {key: 'site', label: 'Site', art: 'site-1-dominio.webp', focus: '40%', title: 'Qual é o site?', text: 'Conferimos se o endereço responde antes de gerar o código. A coleta começa na primeira visita.'},
   {key: 'supertag', label: 'Super Tag', art: 'site-2-supertag.webp', focus: '40%', title: 'Instale a Super Tag', text: 'Cole o código no <head> do site (ou numa tag HTML do Google Tag Manager, não nos dois). Dá para instalar depois.'},
-  {key: 'fluxo', label: 'Fluxo', art: 'site-3-fluxo.webp', focus: '30%', title: 'Monte o caminho do visitante', text: 'O fluxo liga anúncio, página, formulário e conversão. Aqui você dá o nome; os passos se desenham no editor.'},
   {key: 'conversao', label: 'Conversão', art: 'site-4-conversao.webp', focus: '45%', title: 'O que conta como resultado?', text: 'Escolha o momento que vale como conversão neste site. Dá para mudar depois em Super Tag › Conversões.'},
-  {key: 'revisao', label: 'Revisão', art: 'site-5-revisao.webp', focus: '55%', title: 'Publicar e começar a medir', text: 'Confira o resumo. Ao concluir, abrimos o editor do fluxo para desenhar os passos.'},
+  {key: 'revisao', label: 'Revisão', art: 'site-5-revisao.webp', focus: '55%', title: 'Publicar e começar a medir', text: 'Confira o resumo. Ao concluir, abrimos o fluxo base, que se monta sozinho com as primeiras visitas.'},
 ];
 const CONVERSIONS = [
   ['auto', 'Página de obrigado (automático)', 'Páginas com obrigad, thank, sucesso ou confirmac no endereço. Não cria regra.'],
@@ -64,14 +63,14 @@ function Install({site, call}) {
 }
 
 /**
- * "Adicionar site, fluxo e Super Tag": o domínio, o código a instalar, o fluxo e o que conta como conversão.
- * O site é criado ao sair do primeiro passo; o fluxo e a regra de conversão só no fim, e então abre o editor do fluxo.
+ * "Adicionar site e Super Tag": o domínio, o código a instalar e o que conta como conversão.
+ * O site é criado ao sair do primeiro passo; a regra de conversão só no fim, e então abre o fluxo base.
  */
 export function NewSiteWizard({data, onClose}) {
   const call = (path, method = 'POST', payload) => json(`${API}${path}`, method === 'GET' ? undefined
     : {method, headers: {'Content-Type': 'application/json', 'X-CSRF-Token': data.csrf}, body: JSON.stringify({...payload})});
   const customers = (data.customers || []).filter(item => item.status !== 'archived');
-  const [form, setForm] = useState(() => ({url: '', label: '', customerId: customerParam(), flowName: '', campaignId: '', conversion: 'auto', conversionValue: ''}));
+  const [form, setForm] = useState(() => ({url: '', label: '', customerId: customerParam(), conversion: 'auto', conversionValue: ''}));
   const [check, setCheck] = useState(null);
   const [checking, setChecking] = useState(false);
   const [site, setSite] = useState(null);
@@ -80,8 +79,6 @@ export function NewSiteWizard({data, onClose}) {
   const set = patch => setForm(value => ({...value, ...patch}));
   const trimmed = form.url.trim();
   const verified = Boolean(check && !check.error && check.verifiedUrl === trimmed);
-  const campaigns = (data.campaigns || []).filter(item => !form.customerId || String(item.customer_id || '') === form.customerId);
-  const flowName = form.flowName.trim() || `Jornada ${site?.allowed_host || check?.host || ''}`.trim();
   const rule = form.conversion === 'auto' ? null : buildRule(form.conversion, form.conversionValue, '');
 
   const verify = async () => {
@@ -95,7 +92,7 @@ export function NewSiteWizard({data, onClose}) {
   };
   // Todo site pertence a um cliente; só a operação sem nenhum cliente cadastrado cria site solto.
   const canContinue = index => index === 0 ? verified && Boolean((form.label || check?.host || '').trim()) && (!customers.length || Boolean(form.customerId))
-    : index === 3 ? !rule || !rule.error : true;
+    : index === 2 ? !rule || !rule.error : true;
   // The site exists from the first step on; going back and forward again must not create it twice.
   const onNext = async index => {
     if (index !== 0 || site) return;
@@ -106,8 +103,7 @@ export function NewSiteWizard({data, onClose}) {
     setBusy(true); setError('');
     try {
       if (rule && !rule.error) await call(`/supertag/sites/${site.id}`, 'PATCH', {conversion_rules: [rule.rule]});
-      const created = await call('/flow/flows', 'POST', {name: flowName, allowed_host: site.allowed_host, customer_id: form.customerId || null, campaign_id: form.campaignId || null, config: {nodes: [], edges: []}});
-      location.assign(flowEditorUrl(created.flow.id));
+      location.assign(reportUrl('flows', {customer: form.customerId, scope_site: site.id}));
     } catch (failure) {setError(failure.message || 'Não foi possível concluir.'); setBusy(false);}
   };
 
@@ -122,18 +118,12 @@ export function NewSiteWizard({data, onClose}) {
           <div className="min-w-0 flex-1"><p className="truncate text-sm font-semibold text-primary">{check.title || check.host || 'Site encontrado'}</p><p className="text-xs text-tertiary">{check.host}{check.status ? ` · HTTP ${check.status}` : ''}</p></div>
           <BadgeWithDot type="pill-color" size="sm" color="success">Respondeu</BadgeWithDot></div>)}
       <ReportsFieldInput label="Nome desta instalação" required maxLength={120} disabled={Boolean(site)} value={form.label} onChange={event => set({label: event.target.value})} placeholder={check?.title || 'Preenchido ao verificar'}/>
-      <ReportsNativeSelect label="Cliente / anunciante" required={customers.length > 0} disabled={Boolean(site)} value={form.customerId} onChange={event => set({customerId: event.target.value, campaignId: ''})}>
+      <ReportsNativeSelect label="Cliente / anunciante" required={customers.length > 0} disabled={Boolean(site)} value={form.customerId} onChange={event => set({customerId: event.target.value})}>
         <option value="">{customers.length ? 'Escolha o cliente' : 'Nenhum cliente cadastrado'}</option>{customers.map(item => <option key={item.id} value={item.id}>{item.name}</option>)}
       </ReportsNativeSelect>
     </div>;
     if (index === 1) return site ? <Install site={site} call={call}/> : null;
     if (index === 2) return <div className="rw__fields">
-      <ReportsFieldInput label="Nome do fluxo" maxLength={120} value={form.flowName} onChange={event => set({flowName: event.target.value})} placeholder={flowName}/>
-      <ReportsNativeSelect label="Campanha (opcional)" value={form.campaignId} onChange={event => set({campaignId: event.target.value})}>
-        <option value="">Sem campanha</option>{campaigns.map(item => <option key={item.id} value={item.id}>{item.name}</option>)}
-      </ReportsNativeSelect>
-    </div>;
-    if (index === 3) return <div className="rw__fields">
       <div className="rw__options" role="radiogroup" aria-label="Conversão">
         {CONVERSIONS.map(([id, title, text]) => <button key={id} type="button" role="radio" aria-checked={form.conversion === id} className={`rw__option${form.conversion === id ? ' is-chosen' : ''}`} onClick={() => set({conversion: id, conversionValue: ''})}>
           <span style={{flex: 1}}><strong>{title}</strong><small>{text}</small></span>{form.conversion === id && <Check size={18} aria-hidden="true"/>}</button>)}
@@ -145,11 +135,10 @@ export function NewSiteWizard({data, onClose}) {
     return <dl className="rw__summary">
       <div><dt>Site</dt><dd>{site?.allowed_host}</dd></div>
       <div><dt>Super Tag</dt><dd>Instalação criada</dd></div>
-      <div><dt>Fluxo</dt><dd>{flowName}</dd></div>
       <div><dt>Conversão</dt><dd>{CONVERSIONS.find(item => item[0] === form.conversion)[1]}{FIELD[form.conversion] && form.conversionValue ? ` · ${form.conversionValue}` : ''}</dd></div>
     </dl>;
   };
 
-  return <ReportsWizard label="Site, fluxo e Super Tag" steps={STEPS} artBase={ART} renderStep={renderStep} canContinue={index => index === 3 && FIELD[form.conversion] ? Boolean(rule && !rule.error) : canContinue(index)}
-    onNext={onNext} onFinish={finish} onClose={onClose} finishLabel="Criar fluxo e abrir o editor" busy={busy} error={error}/>;
+  return <ReportsWizard label="Site e Super Tag" steps={STEPS} artBase={ART} renderStep={renderStep} canContinue={index => index === 2 && FIELD[form.conversion] ? Boolean(rule && !rule.error) : canContinue(index)}
+    onNext={onNext} onFinish={finish} onClose={onClose} finishLabel="Concluir e ver o fluxo" busy={busy} error={error}/>;
 }

@@ -12,7 +12,7 @@ export const HUBS = {
   },
   flows: {
     title: 'Fluxos', description: 'O caminho das visitas, da origem à conversão.',
-    tabs: [['journey/flows', 'Fluxos'], ['journey/conversions', 'Conversões']],
+    tabs: [['journey/flows', 'Visão geral'], ['journey/conversions', 'Conversões']],
   },
   pages: {
     title: 'Páginas', description: 'Cada página do site: desempenho, conteúdo e onde as pessoas clicam.',

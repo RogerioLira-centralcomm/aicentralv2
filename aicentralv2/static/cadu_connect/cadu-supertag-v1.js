@@ -30,7 +30,7 @@
   function siteFromSource(src) {
     try { return new URL(src, location.href).searchParams.get('id') || ''; } catch (_) { return ''; }
   }
-  if (!siteId || !/^[A-Za-z0-9_-]{1,64}$/.test(siteId) || !window.crypto || !window.crypto.randomUUID) return;
+  if (!siteId || !/^[A-Za-z0-9_-]{1,64}$/.test(siteId) || !window.crypto || !window.crypto.getRandomValues) return;
   // Old snippets carry data-cadu-config; the one-line snippet lets the tag find the config next to its own URL.
   var configUrl = script.getAttribute('data-cadu-config') || defaultConfigUrl();
   // data-cadu-scroll="manual": the page reports reading itself with CaduSuperTag.progress() (decks, screens that
@@ -44,6 +44,16 @@
     var prefix = source.pathname.replace(/\/(?:v1\/supertag|static\/cadu_connect\/cadu-supertag-v1(?:\.min)?)\.js$/, '');
     if (prefix === source.pathname) prefix = '';
     return source.origin + prefix + '/connect/public/supertag/v1/' + siteId + '/config.json';
+  }
+
+  // randomUUID is missing on http pages and on older browsers (Safari before 15.4).
+  function uuid() {
+    if (crypto.randomUUID) return crypto.randomUUID();
+    var bytes = crypto.getRandomValues(new Uint8Array(16));
+    bytes[6] = (bytes[6] & 15) | 64;
+    bytes[8] = (bytes[8] & 63) | 128;
+    var hex = Array.prototype.map.call(bytes, function (value) { return (value + 256).toString(16).slice(1); }).join('');
+    return [hex.slice(0, 8), hex.slice(8, 12), hex.slice(12, 16), hex.slice(16, 20), hex.slice(20)].join('-');
   }
 
   var parsedConfigUrl;
@@ -73,7 +83,7 @@
   var seenVisibility = Object.create(null);
   var lastScrollDepth = 0;
   // Core Web Vitals of the page the browser loaded (a route change inside an app loads nothing, so it has none).
-  var vitals = {path: '', lcp: 0, slow: [], cls: 0, shifts: false, sent: false};   // slow: the 10 longest interactions
+  var vitals = {path: '', lcp: 0, slow: [], cls: 0, shifts: false, leave: ''};   // slow: the 10 longest interactions
   var campaignScope = '';
   var sessionAttribution = null;
   var lastMeaningfulAt = 0;
@@ -81,6 +91,15 @@
   var flushTimer = 0;
   var heartbeatTimer = 0;
   var flushInFlight = false;
+  var failures = 0;
+  var retryAt = 0;
+  // Calls made before the configuration arrives wait here; null once it has arrived or will not come.
+  var waiting = [];
+  // One page_leave per page view: hiding the page sends it, coming back and leaving again sends the same id with more time.
+  var leaveId = '';
+  var leaveSentMs = -1;
+  var gestureAt = Date.now();
+  var idleMs = 5 * 60 * 1000;
   var observers = [];
   var listenersInstalled = false;
   var visibilityDomReadyScheduled = false;
@@ -142,6 +161,7 @@
   // A page that does not scroll (slides, steps, a deck moving sideways) says how much was seen: every mark up to
   // that point is recorded once per page path, as a scroll_depth event.
   function progress(value) {
+    if (waits(function () { progress(value); })) return true;
     if (!started || optedOut || typeof value !== 'number' || !isFinite(value)) return false;
     var percent = Math.max(0, Math.min(100, value));
     var path = location.pathname || '/';
@@ -175,7 +195,7 @@
       if (value && value.length <= 160 && value.indexOf('@') === -1) values[key] = value;
     });
     var clickId = query.get('gclid') || query.get('gbraid') || query.get('wbraid') || query.get('fbclid');
-    if (clickId && clickId.length <= 160) values.click_id = clickId;
+    if (clickId && clickId.length <= 512) values.click_id = clickId;
     return values;
   }
 
@@ -203,7 +223,7 @@
 
   function freshSessionIfIdle() {
     if (!lastMeaningfulAt || Date.now() - lastMeaningfulAt <= sessionIdleMs) return false;
-    sessionId = crypto.randomUUID();
+    sessionId = uuid();
     lastMeaningfulAt = Date.now();
     campaignScope = '';
     sessionAttribution = null;
@@ -301,8 +321,17 @@
     return external ? {type: 'outbound', host: url.hostname.toLowerCase()} : null;
   }
 
+  // Keeps a call for when the tag starts. False when there is nothing to wait for.
+  function waits(call) {
+    if (started || optedOut || internal || !waiting || waiting.length >= 20) return false;
+    waiting.push(call);
+    return true;
+  }
+
   // Returns the event id, so a form submit can link the lead it captures to its own event.
-  function pushEvent(kind, data, name, pathOverride) {
+  function pushEvent(kind, data, name, pathOverride, ownId) {
+    // A newer copy of the same event (a page left again) takes the place of the one still waiting to go.
+    if (ownId) buffer = buffer.filter(function (item) { return item.event_id !== ownId; });
     if (!started || optedOut || buffer.length >= maxBuffer) return null;
     if (kind !== 'heartbeat' && kind !== 'page_leave') {
       if (freshSessionIfIdle() && kind !== 'page_view') trackPage();
@@ -310,7 +339,7 @@
       try { sessionStorage.setItem(cookieName + '_active_at', String(lastMeaningfulAt)); } catch (_) { /* Optional persistence. */ }
     }
     var size = viewport();
-    var id = crypto.randomUUID();
+    var id = ownId || uuid();
     buffer.push({event_id: id, visitor_id: visitorId, session_id: sessionId,
       kind: kind, event_name: name || undefined, path: pathOverride || location.pathname || '/', referrer_host: referrerHost(),
       attribution: withLink(attributionForSession()), data: data || {}, viewport_width: size.width,
@@ -323,15 +352,10 @@
     return pushEvent(kind, data, name, pathOverride) !== null;
   }
 
-  function idsOf(batch) {
-    var ids = Object.create(null);
-    batch.forEach(function (item) { ids[item.event_id] = true; });
-    return ids;
-  }
-
-  // Removes by id, never by position: a beacon may have emptied the buffer while a fetch was still on its way.
-  function removeSent(ids) {
-    buffer = buffer.filter(function (item) { return !ids[item.event_id]; });
+  // Removes the very items that were sent, never by position or id: a beacon may have emptied the buffer while a fetch was
+  // still on its way, and a newer copy of a page_leave carries the same id.
+  function removeSent(batch) {
+    buffer = buffer.filter(function (item) { return batch.indexOf(item) === -1; });
   }
 
   function beaconAll() {
@@ -341,7 +365,7 @@
       try {
         if (!navigator.sendBeacon(endpoint, new Blob([JSON.stringify({events: batch})], {type: 'text/plain;charset=UTF-8'}))) return false;
       } catch (_) { return false; }
-      removeSent(idsOf(batch));
+      removeSent(batch);
     }
     return true;
   }
@@ -349,9 +373,8 @@
   function flush(beacon) {
     if (optedOut || !buffer.length) return;
     if (beacon && navigator.sendBeacon && beaconAll()) return;
-    if (flushInFlight) return;
+    if (flushInFlight || (!beacon && Date.now() < retryAt)) return;
     var batch = buffer.slice(0, 25);
-    var ids = idsOf(batch);
     flushInFlight = true;
     activeController = typeof AbortController !== 'undefined' ? new AbortController() : null;
     fetch(endpoint, {method: 'POST', mode: 'cors', keepalive: true,
@@ -359,14 +382,23 @@
       headers: {'Content-Type': 'text/plain;charset=UTF-8'}, body: JSON.stringify({events: batch})})
       .then(function (response) {
         // A 4xx (other than 429) will never be accepted: drop the batch instead of resending it forever.
-        if (response.ok || (response.status >= 400 && response.status < 500 && response.status !== 429)) removeSent(ids);
+        if (response.ok || (response.status >= 400 && response.status < 500 && response.status !== 429)) {
+          removeSent(batch);
+          failures = 0;
+        } else wait();
       })
-      .catch(function () {})
+      .catch(wait)
       .finally(function () {
         activeController = null;
         flushInFlight = false;
         if (!optedOut && buffer.length >= 10) flush(false);
       });
+  }
+
+  // After a failure the next try waits 10 s, 20 s, 40 s... up to 5 minutes, instead of insisting every 5 s.
+  function wait() {
+    failures += 1;
+    retryAt = Date.now() + Math.min(300000, 5000 * Math.pow(2, failures));
   }
 
   function trackHistoryPage() {
@@ -387,11 +419,15 @@
     if (lastPath) leaveCurrentPage();
     lastPath = path;
     activePath = location.pathname || '/';
+    leaveId = uuid();
+    leaveSentMs = -1;
     pageActiveDuration = 0;
     pageActiveSince = document.visibilityState === 'visible' ? Date.now() : 0;
     seenVisibility = Object.create(null);
     lastScrollDepth = 0;
     event('page_view', pageViewData(), undefined, activePath);
+    // Soon, not at the next 5 s turn: a phone may close the page before that without telling anyone.
+    window.setTimeout(function () { flush(false); }, 800);
     observeMarkedElements();
   }
 
@@ -466,10 +502,10 @@
     return vitals.slow[Math.min(vitals.slow.length - 1, Math.floor(count / 50))].duration;
   }
 
-  // Once per page load, with the first leave of the page that was loaded.
+  // Only in the leave of the page that was loaded, the first one with that path.
   function withVitals(data, path) {
-    if (vitals.sent || path !== vitals.path) return data;
-    vitals.sent = true;
+    if (path !== vitals.path || (vitals.leave && vitals.leave !== leaveId)) return data;
+    vitals.leave = leaveId;
     if (vitals.lcp > 0) data.lcp = Math.min(60000, Math.round(vitals.lcp));
     var inp = interactionTime();
     if (inp > 0) data.inp = Math.min(60000, Math.round(inp));
@@ -477,10 +513,18 @@
     return data;
   }
 
-  function leaveCurrentPage() {
+  function recordLeave() {
     if (!lastPath) return;
     pauseActivePage();
-    event('page_leave', withVitals({duration_ms: Math.min(600000, Math.round(pageActiveDuration))}, activePath || '/'), undefined, activePath || '/');
+    var spent = Math.min(600000, Math.round(pageActiveDuration));
+    if (spent <= leaveSentMs) return;
+    leaveSentMs = spent;
+    pushEvent('page_leave', withVitals({duration_ms: spent}, activePath || '/'), undefined, activePath || '/', leaveId);
+  }
+
+  function leaveCurrentPage() {
+    if (!lastPath) return;
+    recordLeave();
     lastPath = '';
     activePath = '';
     pageActiveDuration = 0;
@@ -612,6 +656,8 @@
   function onVideo(eventObject) {
     var media = eventObject.target;
     if (!videoState || !started || optedOut || !media || media.tagName !== 'VIDEO' || !measures('video')) return;
+    // Watching with sound is being there, even without touching the page. Muted loops in the background are not.
+    if (eventObject.type === 'timeupdate' && !media.muted) gestureAt = Date.now();
     if (media.closest && media.closest('[data-cadu-ignore]')) return;
     var state = videoState.get(media);
     if (!state || state.page !== lastPath) { state = {page: lastPath, started: false, progress: 0, done: false}; videoState.set(media, state); }
@@ -633,9 +679,9 @@
 
   // Short readable name of the clicked element for the heatmap ranking: its accessible name, visible text, image alt
   // or, for icon links, the destination. Anything that looks like personal data (e-mail, phone, document) is dropped.
-  function elementLabel(target) {
+  function elementLabel(target, visibleText) {
     var text = target.getAttribute('aria-label') || '';
-    if (!text.trim()) text = target.innerText || target.textContent || '';
+    if (!text.trim()) text = visibleText;
     if (!text.trim()) {
       var image = target.querySelector && target.querySelector('img[alt]');
       text = (image && image.getAttribute('alt')) || target.getAttribute('title') || '';
@@ -651,8 +697,7 @@
     return text.length > 60 ? text.slice(0, 59) + '…' : text;
   }
 
-  function elementKind(target) {
-    var visibleText = (target.innerText || target.textContent || '').trim();
+  function elementKind(target, visibleText) {
     if (!visibleText && target.querySelector && target.querySelector('img')) return 'image';
     if (!visibleText) return 'icon';
     return target.tagName === 'A' ? 'link' : target.tagName === 'BUTTON' || target.getAttribute('role') === 'button' ? 'button' : 'element';
@@ -661,10 +706,11 @@
   function clickPosition(eventObject, target) {
     var size = viewport();
     var doc = documentBox();
+    var visibleText = (target.innerText || target.textContent || '').trim();
     var data = {x: Math.max(0, Math.min(1000, Math.round(eventObject.clientX / Math.max(size.width, 1) * 1000))),
       y: Math.max(0, Math.min(1000, Math.round(eventObject.clientY / Math.max(size.height, 1) * 1000))),
-      element_id: elementId(target), el_kind: elementKind(target)};
-    var label = elementLabel(target);
+      element_id: elementId(target), el_kind: elementKind(target, visibleText)};
+    var label = elementLabel(target, visibleText);
     if (label) data.el_label = label;
     if (doc) {
       // Position inside the whole page, so clicks made at different scroll offsets land in the same place.
@@ -690,18 +736,26 @@
     return typeof name === 'string' && /^[A-Za-z][A-Za-z0-9_]{0,79}$/.test(name);
   }
 
+  // An event the site names itself, on the page where it was called.
+  function named(kind, params, name) {
+    if (!validName(name)) return false;
+    var data = eventParams(params);
+    var path = location.pathname || '/';
+    return waits(function () { event(kind, data, name, path); }) || event(kind, data, name);
+  }
+
   function start() {
     if (!config || optedOut || started || internal) return;
     started = true;
-    visitorId = readCookie(cookieName) || crypto.randomUUID();
+    visitorId = readCookie(cookieName) || uuid();
     writeCookie(visitorId, config.audience_days || 365);
     try {
-      sessionId = sessionStorage.getItem(cookieName + '_session') || crypto.randomUUID();
+      sessionId = sessionStorage.getItem(cookieName + '_session') || uuid();
       lastMeaningfulAt = Number(sessionStorage.getItem(cookieName + '_active_at')) || Date.now();
       sessionAttribution = JSON.parse(sessionStorage.getItem(cookieName + '_attribution') || 'null');
       sessionStorage.setItem(cookieName + '_session', sessionId);
       campaignScope = sessionStorage.getItem(cookieName + '_campaign') || '';
-    } catch (_) { sessionId = crypto.randomUUID(); lastMeaningfulAt = Date.now(); sessionAttribution = null; }
+    } catch (_) { sessionId = uuid(); lastMeaningfulAt = Date.now(); sessionAttribution = null; }
     currentCampaignScope();
     trackPage();
     if (!vitals.path) watchVitals();
@@ -746,7 +800,17 @@
         // The page usually navigates right after a submit.
         flush(true);
       }, true);
+      ['pointerdown', 'pointermove', 'keydown', 'scroll'].forEach(function (type) {
+        window.addEventListener(type, function () { gestureAt = Date.now(); }, {passive: true, capture: true});
+      });
+      // Reading the page height makes the browser recompute the layout: at most once per frame.
+      var scrollQueued = false;
       window.addEventListener('scroll', function () {
+        if (scrollQueued) return;
+        scrollQueued = true;
+        window.requestAnimationFrame(function () { scrollQueued = false; onScroll(); });
+      }, {passive: true});
+      var onScroll = function () {
         if (!started || optedOut || manualScroll || !measures('scroll')) return;
         var doc = document.documentElement;
         var max = Math.max(doc.scrollHeight - window.innerHeight, 1);
@@ -761,7 +825,7 @@
           lastScrollDepth = percent;
           event('scroll_depth', {depth: percent});
         }
-      }, {passive: true});
+      };
       // Single-page apps: history changes count as page views (the same path is never counted twice).
       window.addEventListener('popstate', trackHistoryPage);
       window.addEventListener('hashchange', trackHistoryPage);
@@ -781,21 +845,29 @@
       });
       ['play', 'timeupdate', 'ended'].forEach(function (type) { document.addEventListener(type, onVideo, true); });
       window.addEventListener('pagehide', function () { leaveCurrentPage(); flush(true); });
+      // Back or forward to a page the browser kept in memory: nothing loads again, but it is a new view.
+      window.addEventListener('pageshow', function (eventObject) { if (eventObject.persisted) trackPage(); });
       document.addEventListener('visibilitychange', function () {
-        if (document.visibilityState === 'hidden') pauseActivePage();
-        else resumeActivePage();
+        // Phones often close a hidden page without any other notice: this may be the last chance to send.
+        if (document.visibilityState === 'hidden') { recordLeave(); flush(true); }
+        else { gestureAt = Date.now(); resumeActivePage(); }
       });
     }
     flushTimer = window.setInterval(function () { flush(false); }, 5000);
     heartbeatTimer = window.setInterval(function () {
-      if (started && !optedOut && document.visibilityState === 'visible') event('heartbeat');
+      // A page open with nobody touching it for 5 minutes stops saying someone is there; any gesture resumes it.
+      if (started && !optedOut && document.visibilityState === 'visible' && Date.now() - gestureAt < idleMs) event('heartbeat');
     }, 30000);
     observeMarkedElements();
+    var calls = waiting || [];
+    waiting = null;
+    calls.forEach(function (call) { call(); });
   }
 
   function stop() {
     started = false;
     buffer = [];
+    if (waiting) waiting = [];
     lastPath = '';
     activePath = '';
     pageActiveSince = 0;
@@ -860,28 +932,25 @@
     // 'page_view' records the current page (for SPAs that route on their own).
     event: function (name, params) {
       if (name === 'page_view') { trackPage(); return started && !optedOut; }
-      if (!validName(name)) return false;
-      return event(params && params.conversion === true ? 'conversion' : 'custom_event', eventParams(params), name);
+      return named(params && params.conversion === true ? 'conversion' : 'custom_event', params, name);
     },
     trackEvent: function (name, params) {
-      if (!validName(name)) return false;
-      return event('custom_event', eventParams(params), name);
+      return named('custom_event', params, name);
     },
     trackConversion: function (name, params) {
-      if (!validName(name)) return false;
-      return event('conversion', eventParams(params), name);
+      return named('conversion', params, name);
     }
   });
   window.addEventListener('cadu:consent', function (eventObject) {
     var detail = eventObject && eventObject.detail;
     if (detail && Object.prototype.hasOwnProperty.call(detail, 'analytics')) setConsent(detail.analytics);
   });
-  fetch(configUrl, {mode: 'cors', credentials: 'omit', cache: 'force-cache'})
+  fetch(configUrl, {mode: 'cors', credentials: 'omit', cache: 'default'})
     .then(function (response) { if (!response.ok) throw new Error('config'); return response.json(); })
     .then(function (value) {
-      if (value.site_id !== siteId) return;
+      if (value.site_id !== siteId) { waiting = null; return; }
       config = value;
       start();
     })
-    .catch(function () {});
+    .catch(function () { if (!started) waiting = null; });
 })();

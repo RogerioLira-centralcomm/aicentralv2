@@ -503,16 +503,24 @@ def create_app(config_class=Config):
         from .apresentacoes import bp as apresentacoes_bp
         app.register_blueprint(apresentacoes_bp)
 
+        from .cadu_connect.tag_files import gzip_static
+
         # Public, path-versioned URLs for website installations. The original
         # /static URLs remain available for snippets already deployed.
         def serve_reports_tag(filename):
-            response = send_from_directory(
-                os.path.join(app.static_folder or 'static', 'cadu_connect'),
-                filename,
-                mimetype='application/javascript',
-                conditional=True,
-                max_age=3600,
-            )
+            folder = os.path.join(app.static_folder or 'static', 'cadu_connect')
+            # Compressed here, whatever the web server in front is set to do: the file goes to every visitor of every site.
+            packed = gzip_static(os.path.join(folder, filename)) if 'gzip' in request.accept_encodings else None
+            if packed:
+                body, etag = packed
+                response = app.response_class(body, mimetype='application/javascript')
+                response.headers['Content-Encoding'] = 'gzip'
+                response.set_etag(etag)
+                response = response.make_conditional(request)
+            else:
+                response = send_from_directory(folder, filename, mimetype='application/javascript',
+                                               conditional=True, max_age=3600)
+            response.vary.add('Accept-Encoding')
             response.headers['Cache-Control'] = 'public, max-age=3600, stale-while-revalidate=86400'
             response.headers['X-Content-Type-Options'] = 'nosniff'
             return response

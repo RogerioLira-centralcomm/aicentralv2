@@ -293,3 +293,5 @@ migrations/run_sql_migration.py create_reports_supertag_daily.sql
 migrations/run_sql_migration.py create_reports_forecasts.sql
 # Super Tag · Ao vivo: aparência da vista 3D por site (aditivo, idempotente).
 migrations/run_sql_migration.py create_reports_live_themes.sql
+# Super Tag: código de clique até 512 e total de eventos recusados por dia (idempotente; antes do código da coleta v2).
+migrations/run_sql_migration.py upgrade_reports_supertag_collect_v2.sql

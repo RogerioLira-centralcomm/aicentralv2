@@ -1,11 +1,14 @@
 """Independent public Cadu Super Tag configuration and event collection."""
 import json
+import logging
 import codecs
 import hashlib
 import hmac
 import re
 import secrets
 import uuid
+from collections import Counter
+from contextlib import nullcontext
 from datetime import datetime, timedelta, timezone
 from html import unescape
 from urllib.parse import urljoin, urlparse
@@ -25,6 +28,8 @@ from .reports_v1 import _customer_id, _customer_scope, _rows, _selection, _write
 from . import reports_supertag_leads as leads
 from . import reports_tech as tech
 
+logger = logging.getLogger(__name__)
+
 # Browsers cap first-party cookies at ~400 days, so the identifier stops at 395; event retention has no such cap.
 AUDIENCE_DAYS_CHOICES = (30, 60, 90, 180, 365, 395)
 RETENTION_DAYS_CHOICES = (30, 60, 90, 180, 365, 730, 1095, 1825)
@@ -33,7 +38,9 @@ DEFAULT_RETENTION_DAYS = 365
 DEFAULT_SCROLL_MARKS = (25, 50, 75, 100)
 MAX_EXTRA_SCROLL_MARKS = 6
 MAX_BATCH_EVENTS = 25
-MAX_BATCH_BYTES = 32 * 1024
+MAX_BATCH_BYTES = 64 * 1024   # 25 events with a long ad click code each; also the browser's own beacon limit
+MAX_CLICK_ID = 512            # fbclid grows with time: 160 dropped most of them
+LATE_EVENT = timedelta(hours=24)
 MAX_SITE_EVENTS_PER_MINUTE = 10_000
 MAX_IP_EVENTS_PER_MINUTE = 1_000
 EVENT_KINDS = {'page_view', 'page_leave', 'heartbeat', 'click', 'whatsapp_click', 'form_submit',
@@ -44,6 +51,7 @@ EVENT_KINDS = {'page_view', 'page_leave', 'heartbeat', 'click', 'whatsapp_click'
 ENHANCED_KEYS = ('page_changes', 'scroll', 'clicks', 'outbound', 'contacts', 'downloads', 'forms', 'video')
 ENHANCED_BY_KIND = {'scroll_depth': 'scroll', 'click': 'clicks', 'outbound_click': 'outbound', 'contact_click': 'contacts',
                     'whatsapp_click': 'contacts', 'file_download': 'downloads', 'form_submit': 'forms', 'video': 'video'}
+ATTRIBUTION_KEYS = {'utm_source', 'utm_medium', 'utm_campaign', 'utm_id', 'click_id', 'link'}
 CLICK_DATA = {'x', 'y', 'element_id', 'dx', 'dy', 'dh', 'el_label', 'el_kind'}
 ELEMENT_KINDS = ('link', 'button', 'icon', 'image', 'element')
 VITAL_LIMITS = {'lcp': 60000, 'inp': 60000, 'cls': 100}   # LCP and INP in milliseconds; CLS has no unit
@@ -248,8 +256,37 @@ def _flow_listens_to(flow, site, nodes, page_host):
                for node in nodes if isinstance(node, dict))
 
 
-def _fanout_flow_events(site, prepared, page_host):
-    """Mirror Super Tag events into published flows on the same site."""
+def _update_flow_leaves(leaves):
+    """A page left more than once (hidden, back, left for good) keeps one event: the mirrored copy grows with it."""
+    for item in leaves:
+        duration = (json.loads(item[10] or '{}') or {}).get('duration_ms')
+        _rows('''UPDATE cadu_reports_flow_events SET duration_ms=%s,occurred_at=GREATEST(occurred_at,%s)
+            WHERE tag_id IN (SELECT tag_id FROM cadu_reports_flow_registry WHERE client_id=%s AND tag_id IS NOT NULL)
+                AND source_event_id=%s AND session_id=%s AND event_kind='page_leave'
+                AND COALESCE(duration_ms,0)<%s''', (duration, item[13], item[2], item[0], item[4], duration))
+
+
+def _record_rejections(site, reasons):
+    """How many events were refused per day and why, so a contract problem shows up instead of vanishing."""
+    for reason, total in sorted(Counter(reasons).items()):
+        _rows('''INSERT INTO cadu_reports_supertag_rejections (site_id,day,reason,total)
+            VALUES (%s,(NOW() AT TIME ZONE 'America/Sao_Paulo')::date,%s,%s)
+            ON CONFLICT (site_id,day,reason) DO UPDATE
+                SET total=cadu_reports_supertag_rejections.total+EXCLUDED.total,last_at=NOW()''',
+            (site['id'], str(reason or 'Sem motivo')[:160], total))
+
+
+def _optional(conn, label, work, *args):
+    """Runs secondary work in a savepoint: its failure is logged and never costs the events of the batch."""
+    try:
+        with conn.transaction():
+            work(*args)
+    except Exception:
+        logger.warning('Super Tag: %s falhou; os eventos do lote foram mantidos', label, exc_info=True)
+
+
+def _fanout_flow_events(site, prepared, page_host, savepoint=nullcontext):
+    """Mirror Super Tag events into published flows on the same site. Each flow runs in its own savepoint."""
     flow_rows = _rows('''SELECT f.id,f.client_id,f.site_id,f.flow_code,f.config,t.id AS tag_id,t.allowed_host
         FROM cadu_reports_flow_registry f JOIN cadu_reports_site_tags t ON t.id=f.tag_id
         WHERE f.client_id=%s AND f.status='published' AND t.revoked_at IS NULL''',
@@ -257,11 +294,9 @@ def _fanout_flow_events(site, prepared, page_host):
     from .reports_flow_versions import session_snapshot, match_version_step
     from .reports_flow_lifecycle import is_outbound, target_host
     from .reports_flow_matching import OUTBOUND_PREFIX, outbound_event_name
-    for flow in flow_rows:
-        nodes = (flow.get('config') or {}).get('nodes', [])
-        # A flow listens to its own site and to any other installation of the client that one of its steps lives on.
-        if not _flow_listens_to(flow, site, nodes, page_host):
-            continue
+
+    def mirror(flow, nodes):
+        snapshots, steps = {}, {}
         for item in prepared:
             (event_id, _site_id, _client_id, visitor_id, session_id, kind,
              event_name, path, referrer, attribution_json, data_json, _width, _height,
@@ -299,8 +334,14 @@ def _fanout_flow_events(site, prepared, page_host):
             attribution = json.loads(attribution_json or '{}')
             event_data = json.loads(data_json or '{}')
             safe_path = _safe_path(path)
-            snapshot = session_snapshot(flow, session_id)
-            step = match_version_step(snapshot, safe_path, page_host, kind, event_name)
+            # One lookup per session and per step in a batch: they do not change while it is being stored.
+            if session_id not in snapshots:
+                snapshots[session_id] = session_snapshot(flow, session_id)
+            snapshot = snapshots[session_id]
+            step_key = (session_id, safe_path, kind, event_name)
+            if step_key not in steps:
+                steps[step_key] = match_version_step(snapshot, safe_path, page_host, kind, event_name)
+            step = steps[step_key]
             mapped_kind = kind
             if mapped_kind == 'page_view' and step and step.get('step_kind') == 'conversion':
                 mapped_kind = 'conversion'
@@ -318,6 +359,17 @@ def _fanout_flow_events(site, prepared, page_host):
                  attribution.get('utm_source'), attribution.get('utm_medium'), attribution.get('utm_campaign'),
                  attribution.get('utm_id'), attribution.get('click_id'),
                  step.get('id') if step else None, campaign_id, method, duration_ms, occurred_at,snapshot['published_revision'],event_id))
+
+    for flow in flow_rows:
+        nodes = (flow.get('config') or {}).get('nodes', [])
+        # A flow listens to its own site and to any other installation of the client that one of its steps lives on.
+        if not _flow_listens_to(flow, site, nodes, page_host):
+            continue
+        try:
+            with savepoint():
+                mirror(flow, nodes)
+        except Exception:
+            logger.warning('Super Tag: fluxo %s não recebeu o lote', flow['id'], exc_info=True)
 
 
 def _base_url():
@@ -363,7 +415,9 @@ def _event(raw, site):
         'outbound_click': {'link_host'}, 'file_download': {'file_ext', 'link_host'}, 'contact_click': {'channel'},
         'video': {'action', 'percent'},
     }[kind]
-    if set(data) - allowed_data:
+    # Page measures (screen, speed) may gain keys in a tag newer than this server: those are ignored, never stored, and the
+    # view is kept. Every other kind refuses extra keys outright, as they could be field values or contact data.
+    if kind not in ('page_view', 'page_leave') and set(data) - allowed_data:
         abort(400, description='Metadados não permitidos. Valores de campos não podem ser enviados.')
     # A switch turned off in the panel wins over a tag that still runs with a cached config: the event is dropped
     # (counted as rejected). A WhatsApp click without the contacts switch still feeds the click map as a plain click.
@@ -509,23 +563,29 @@ def _event(raw, site):
     except (ValueError, TypeError):
         abort(400, description='Horário do evento inválido.')
     now = datetime.now(timezone.utc)
-    occurred_at = min(max(occurred_at.astimezone(timezone.utc), now - timedelta(days=30)), now + timedelta(minutes=5))
+    occurred_at = min(occurred_at.astimezone(timezone.utc), now + timedelta(minutes=5))
+    if now - occurred_at > LATE_EVENT:
+        # A clock days behind (robots, mostly) would write visits into days already reported: the arrival time is used.
+        occurred_at = now
+        clean_data['late'] = True
     referrer_host = raw.get('referrer_host') or None
     if referrer_host is not None:
         if not isinstance(referrer_host, str) or len(referrer_host) > 253 or '@' in referrer_host:
             abort(400, description='Origem de navegação inválida.')
         referrer_host = _host(referrer_host)
     attribution = raw.get('attribution') or {}
-    if not isinstance(attribution, dict) or set(attribution) - {'utm_source', 'utm_medium', 'utm_campaign', 'utm_id', 'click_id', 'link'}:
+    if not isinstance(attribution, dict):
         abort(400, description='Atribuição inválida.')
     clean_attribution = {}
     for key, value in attribution.items():
-        if value in (None, ''):
+        if key not in ATTRIBUTION_KEYS or value in (None, ''):
             continue
+        if key == 'click_id' and isinstance(value, str) and len(value) > MAX_CLICK_ID:
+            continue   # the visit is worth more than its click code
         # A send link's code (?cl=), kept by the tag on the browser; see reports_supertag_links.
         if key == 'link' and not re.fullmatch(r'[A-Za-z0-9_-]{6,24}', value if isinstance(value, str) else ''):
             abort(400, description='Atribuição inválida.')
-        if not isinstance(value, str) or len(value) > 160 or '@' in value:
+        if not isinstance(value, str) or len(value) > (MAX_CLICK_ID if key == 'click_id' else 160) or '@' in value:
             abort(400, description='Atribuição inválida.')
         clean_attribution[key] = value
     config = site.get('config') or {}
@@ -955,15 +1015,20 @@ def register(bp):
             abort(403)
         # One bad event must not poison the batch: it is dropped and counted, the rest is stored, and the answer
         # stays 202 so the tag never resends the same batch forever.
-        prepared, rejected = [], 0
+        prepared, reasons = [], []
         for item in events:
             try:
                 prepared.append(_event(item, site))
             except HTTPException as exc:
                 if exc.code != 400:
                     raise
-                rejected += 1
+                reasons.append(exc.description)
+        rejected = len(reasons)
         if not prepared:
+            # Nothing to store; only the count of what was refused is kept.
+            conn = get_db()
+            _optional(conn, 'contagem de recusados', _record_rejections, site, reasons)
+            conn.commit()
             return jsonify(accepted=0, rejected=rejected), 202
         ip_digest = _ip_digest()
         retention_days = (site.get('config') or {}).get('retention_days', DEFAULT_RETENTION_DAYS)
@@ -984,6 +1049,7 @@ def register(bp):
                 (site['id'], [item[0] for item in prepared]))
             existing_ids = {str(item['event_id']) for item in existing_events}
             new_events = []
+            known_leaves = [item for item in prepared if item[5] == 'page_leave' and str(item[0]) in existing_ids]
             for item in prepared:
                 event_id = str(item[0])
                 if event_id not in existing_ids:
@@ -1020,7 +1086,13 @@ def register(bp):
                     (event_id,site_id,client_id,visitor_id,session_id,event_kind,event_name,page_path,referrer_host,attribution,event_data,viewport_width,viewport_height,occurred_at,expires_at)
                     VALUES (%s,%s,%s,%s,%s,%s,%s,%s,%s,%s::jsonb,%s::jsonb,%s,%s,%s,
                         NOW() + (%s * INTERVAL '1 day'))
-                    ON CONFLICT (site_id,event_id) DO NOTHING''',
+                    ON CONFLICT (site_id,event_id) DO UPDATE SET
+                        event_data=cadu_reports_supertag_events.event_data || EXCLUDED.event_data,
+                        occurred_at=GREATEST(cadu_reports_supertag_events.occurred_at,EXCLUDED.occurred_at)
+                    WHERE cadu_reports_supertag_events.event_kind='page_leave' AND EXCLUDED.event_kind='page_leave'
+                        AND cadu_reports_supertag_events.session_id=EXCLUDED.session_id
+                        AND (EXCLUDED.event_data->>'duration_ms')::int
+                            > COALESCE((cadu_reports_supertag_events.event_data->>'duration_ms')::int,-1)''',
                     [(*event, retention_days) for event in stored + derived])
                 session_rollup = {}
                 for event in prepared:
@@ -1050,7 +1122,11 @@ def register(bp):
                         expires_at=EXCLUDED.expires_at''',
                     [(site['id'], str(session_id), str(visitor_id), digest, started, latest, campaign, retention_days)
                      for session_id, (visitor_id, digest, started, latest, campaign) in session_rollup.items()])
-            _fanout_flow_events(site, new_events, parsed.hostname.lower().rstrip('.'))
+            _fanout_flow_events(site, new_events, parsed.hostname.lower().rstrip('.'), conn.transaction)
+            if known_leaves:
+                _optional(conn, 'tempo de página nos fluxos', _update_flow_leaves, known_leaves)
+            if reasons:
+                _optional(conn, 'contagem de recusados', _record_rejections, site, reasons)
             # A deduped conversion still happened: it may confirm a lead the stored one is too far from.
             leads.confirm_leads(site['id'], kept + dropped)
             conn.commit()

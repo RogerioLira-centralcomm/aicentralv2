@@ -66,7 +66,8 @@ async function run(browser, file, enhanced) {
     assert.ok(!raw.includes(secret), `${file}: não envia ${secret}`);
   }
   assert.ok(events.every(item => !item.path.includes('?') && !item.path.includes('#')), `${file}: caminhos sem query string ou fragmento`);
-  return events;
+  // Leaving while a batch is on its way sends it again, with the same ids; the server stores each id once.
+  return events.filter((item, index) => events.findIndex(other => other.event_id === item.event_id) === index);
 }
 
 const of = (events, kind) => events.filter(item => item.kind === kind);

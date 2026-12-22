@@ -1,6 +1,7 @@
 import json
 import uuid
-from datetime import datetime, timezone
+from contextlib import nullcontext
+from datetime import datetime, timedelta, timezone
 from pathlib import Path
 from unittest import TestCase, mock
 
@@ -40,6 +41,9 @@ class FakeDb:
                 db.executemany_calls.append((sql, list(rows)))
 
         return Cursor()
+
+    def transaction(self):
+        return nullcontext()
 
     def commit(self):
         self.committed = True
@@ -185,13 +189,48 @@ class ReportsSuperTagPoisonedBatchTest(SuperTagAppTest):
 
     @mock.patch('aicentralv2.cadu_connect.reports_supertag.get_db')
     @mock.patch('aicentralv2.cadu_connect.reports_supertag._site_by_public_id')
-    def test_batch_with_only_invalid_events_answers_202_without_touching_the_database(self, lookup, get_db):
+    def test_batch_with_only_invalid_events_answers_202_and_stores_only_the_count(self, lookup, get_db):
         lookup.return_value = self.site
-        response = self.client.post('/connect/public/supertag/v1/public-id/collect', headers={'Origin': 'https://example.test'},
-                                    data=json.dumps({'events': [raw_event(path='sem-barra')]}), content_type='text/plain')
+        db = FakeDb()
+        get_db.return_value = db
+        with mock.patch.object(reports_supertag, '_rows', return_value=[]) as rows:
+            response = self.client.post('/connect/public/supertag/v1/public-id/collect', headers={'Origin': 'https://example.test'},
+                                        data=json.dumps({'events': [raw_event(path='sem-barra')] * 2}), content_type='text/plain')
         self.assertEqual(response.status_code, 202)
-        self.assertEqual(response.get_json(), {'accepted': 0, 'rejected': 1})
-        get_db.assert_not_called()
+        self.assertEqual(response.get_json(), {'accepted': 0, 'rejected': 2})
+        self.assertEqual(db.executemany_calls, [])
+        self.assertEqual([call.args[1] for call in rows.call_args_list], [(SITE_ID, 'Caminho da página inválido.', 2)])
+
+    @mock.patch('aicentralv2.cadu_connect.reports_supertag.get_db')
+    @mock.patch('aicentralv2.cadu_connect.reports_supertag._site_by_public_id')
+    def test_a_failing_count_never_breaks_the_answer(self, lookup, get_db):
+        lookup.return_value = self.site
+        get_db.return_value = FakeDb()
+        with mock.patch.object(reports_supertag, '_rows', side_effect=RuntimeError('tabela ausente')):
+            response = self.client.post('/connect/public/supertag/v1/public-id/collect', headers={'Origin': 'https://example.test'},
+                                        data=json.dumps({'events': [raw_event(kind='nope')]}), content_type='text/plain')
+        self.assertEqual(response.status_code, 202)
+
+    def test_a_newer_tag_does_not_lose_events_on_this_server(self):
+        stored = reports_supertag._event(raw_event(data={'sw': 390, 'futuro': 'x'}, attribution={'utm_source': 'g', 'utm_futuro': 'y'}), self.site)
+        self.assertNotIn('futuro', stored[10])
+        self.assertEqual(json.loads(stored[9]), {'utm_source': 'g'})
+
+    def test_long_meta_click_codes_are_kept_and_absurd_ones_only_lose_the_code(self):
+        code = 'IwY2xjaw' + 'a' * 300
+        stored = reports_supertag._event(raw_event(attribution={'click_id': code}), self.site)
+        self.assertEqual(json.loads(stored[9]), {'click_id': code})
+        stored = reports_supertag._event(raw_event(attribution={'click_id': 'a' * 513, 'utm_source': 'fb'}), self.site)
+        self.assertEqual(json.loads(stored[9]), {'utm_source': 'fb'})
+
+    def test_a_clock_days_behind_uses_the_arrival_time(self):
+        now = datetime.now(timezone.utc)
+        stored = reports_supertag._event(raw_event(occurred_at=(now - timedelta(days=40)).isoformat()), self.site)
+        self.assertLess(abs((stored[13] - now).total_seconds()), 5)
+        self.assertTrue(json.loads(stored[10])['late'])
+        recent = reports_supertag._event(raw_event(occurred_at=(now - timedelta(hours=3)).isoformat()), self.site)
+        self.assertAlmostEqual((now - recent[13]).total_seconds(), 3 * 3600, delta=5)
+        self.assertNotIn('late', json.loads(recent[10]))
 
     @mock.patch('aicentralv2.cadu_connect.reports_supertag._site_by_public_id')
     def test_foreign_origin_is_still_refused(self, lookup):

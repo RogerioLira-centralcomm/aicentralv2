@@ -9,12 +9,11 @@ import {createFromGoogle, loadUnlinkedGoogleCampaigns} from './GoogleCampaignLin
 import {json} from './reportsCommon.jsx';
 import {APP_BASE} from './shell/routes.js';
 
-const ART = '/static/images/reports/illustrations/';
 const STEPS = [
-  {key: 'fonte', label: 'Fonte', art: 'gads-1-fonte.webp', focus: '45%', title: 'De onde vêm os dados?', text: 'Escolha a conta do Google Ads (ou a MCC) onde o script vai rodar. Ele só lê métricas; nada é alterado na conta.'},
-  {key: 'script', label: 'Script', art: 'gads-2-script.webp', focus: '45%', title: 'Cole o script no Google Ads', text: 'Geramos o script com a chave da sua conta. Em Ferramentas › Scripts, crie um script novo e cole o código.'},
-  {key: 'campanha', label: 'Campanha', art: 'gads-3-campanha.webp', focus: '42%', optional: true, title: 'Qual campanha acompanhar?', text: 'Os relatórios saem por campanha. Cadastre agora com o ID do Google Ads ou espere o primeiro envio para criar a partir do que chegar.'},
-  {key: 'aguardando', label: 'Primeiro envio', art: 'gads-4-aguardando.webp', focus: '40%', title: 'Conectado. Esperando os dados', text: 'Depois que o script rodar pela primeira vez, os dados aparecem em Mídia. Você pode fechar e voltar depois.'},
+  {key: 'fonte', label: 'Fonte', title: 'De onde vêm os dados?', text: 'Escolha a conta do Google Ads (ou a MCC) onde o script vai rodar. Ele só lê métricas; nada é alterado na conta.'},
+  {key: 'script', label: 'Script', title: 'Cole o script no Google Ads', text: 'Geramos o script com a chave da sua conta. Em Ferramentas › Scripts, crie um script novo e cole o código.'},
+  {key: 'campanha', label: 'Campanha', optional: true, title: 'Qual campanha acompanhar?', text: 'Os relatórios saem por campanha. Cadastre agora com o ID do Google Ads ou espere o primeiro envio para criar a partir do que chegar.'},
+  {key: 'aguardando', label: 'Primeiro envio', title: 'Conectado. Esperando os dados', text: 'Depois que o script rodar pela primeira vez, os dados aparecem em Mídia. Você pode fechar e voltar depois.'},
 ];
 const radio = 'size-4 accent-brand-600';
 
@@ -189,6 +188,6 @@ export function ConnectGoogleAdsWizard({data, save, busy, reload, onDone, onClos
     : <Waiting keyIds={keyIds}/>;
   const canContinue = index => index === 0 ? Boolean(sourceReady) : index === 1 ? state.scripts.length > 0 : true;
 
-  return <ReportsWizard label="Conectar o Google Ads" steps={STEPS} artBase={ART} renderStep={renderStep} canContinue={canContinue} onFinish={finish} onClose={onClose}
+  return <ReportsWizard label="Conectar o Google Ads" steps={STEPS} renderStep={renderStep} canContinue={canContinue} onFinish={finish} onClose={onClose}
     finishLabel="Concluir" busy={generating || busy} error={error}/>;
 }

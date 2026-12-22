@@ -4,7 +4,9 @@ import {PRESETS, addDays, matchPreset, todayIso} from '../friendlyDates.js';
 
 export const ReportsContext = createContext({period: null, setPeriod: () => {}, switchClient: () => {}, scope: {account: '', campaign: '', site: ''}, setScope: () => {},
   // Client and (on the screens that follow it) site chosen in the sidebar, ready to spread into an API query.
-  narrow: {customer_id: '', site_id: ''}});
+  narrow: {customer_id: '', site_id: ''},
+  // True on the site screens while there are too few sessions for a variation or a rate to mean anything.
+  smallSample: false});
 export const useReportsContext = () => useContext(ReportsContext);
 
 const ISO = /^\d{4}-\d{2}-\d{2}$/;

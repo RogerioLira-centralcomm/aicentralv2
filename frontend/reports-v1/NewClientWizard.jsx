@@ -6,11 +6,10 @@ import {ReportsNativeSelect} from './ReportsNativeSelect.jsx';
 import {FlowPlatformLogo} from './FlowPlatformLogo.jsx';
 import {platformName} from './shell/media.jsx';
 
-const ART = '/static/images/reports/illustrations/';
 const STEPS = [
-  {key: 'cliente', label: 'Cliente', art: 'conta-1-cliente.webp', focus: '42%', title: 'Quem é o cliente?', text: 'O nome aparece nos relatórios, nos filtros e no seletor da barra lateral. Dá para vincular a marca do Workspace.'},
-  {key: 'midia', label: 'Conta de mídia', art: 'conta-2-midia.webp', focus: '38%', optional: true, title: 'Em que plataforma ele anuncia?', text: 'Cadastre a conta de anúncios para receber investimento e resultado. Se preferir, adicione depois.'},
-  {key: 'revisao', label: 'Revisão', art: 'conta-3-revisao.webp', focus: '48%', title: 'Tudo certo?', text: 'Confira o resumo. Você pode editar tudo depois em Clientes e contas.'},
+  {key: 'cliente', label: 'Cliente', title: 'Quem é o cliente?', text: 'O nome aparece nos relatórios, nos filtros e no seletor da barra lateral. Dá para vincular a marca do Workspace.'},
+  {key: 'midia', label: 'Conta de mídia', optional: true, title: 'Em que plataforma ele anuncia?', text: 'Cadastre a conta de anúncios para receber investimento e resultado. Se preferir, adicione depois.'},
+  {key: 'revisao', label: 'Revisão', title: 'Tudo certo?', text: 'Confira o resumo. Você pode editar tudo depois em Clientes e contas.'},
 ];
 const PLATFORMS = ['google_ads', 'meta_ads', 'microsoft_ads', 'linkedin_ads', 'tiktok_ads', 'other'];
 const blank = {name: '', brand: '', platform: '', accountName: '', externalId: ''};
@@ -77,6 +76,6 @@ export function NewClientWizard({freeBrands = [], save, send, reload, onDone, on
     </dl>;
   };
 
-  return <ReportsWizard label="Novo cliente e conta" steps={STEPS} artBase={ART} renderStep={renderStep} canContinue={canContinue} onFinish={finish} onClose={onClose}
+  return <ReportsWizard label="Novo cliente e conta" steps={STEPS} renderStep={renderStep} canContinue={canContinue} onFinish={finish} onClose={onClose}
     finishLabel="Criar cliente" busy={busy} error={error}/>;
 }

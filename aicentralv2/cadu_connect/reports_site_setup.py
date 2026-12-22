@@ -382,9 +382,13 @@ def add_stage(sites, client_id):
     if setup_ready():
         setups = {str(row['site_id']): row for row in _rows('''SELECT site_id,description,objective,favicon,reading,read_at,tag_seen_at,first_event_at,
                 (installing_email_at IS NOT NULL) AS email_sent FROM cadu_reports_site_setup WHERE client_id=%s''', (client_id,))}
+    monitors = {}
+    if _rows("SELECT to_regclass('cadu_reports_site_monitor') IS NOT NULL AS ready")[0]['ready']:
+        monitors = {str(row['site_id']): row['status'] for row in _rows('SELECT site_id,status FROM cadu_reports_site_monitor WHERE client_id=%s', (client_id,))}
     for site in sites:
         setup = setups.get(str(site['id']))
         site['sessions_30d'] = int(counts.get(str(site['id'])) or 0)
+        site['monitor_status'] = monitors.get(str(site['id']))
         site['sessions_needed'] = MIN_RELIABLE_SESSIONS
         site['stage'] = site_stage({**site, 'first_event_at': (setup or {}).get('first_event_at')})
         site['setup'] = {key: setup[key] for key in ('description', 'objective', 'favicon', 'read_at', 'tag_seen_at', 'email_sent')} | {

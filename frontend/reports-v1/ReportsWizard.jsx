@@ -3,15 +3,38 @@ import {XClose} from '@untitledui/icons';
 import {Button} from '../cadu-design-system/untitled-kit/button.tsx';
 import './reports-wizard.css';
 
+/** Behaviour of a full-screen dialog: Escape leaves, the page behind neither scrolls nor takes focus. Returns the ref of the dialog. */
+export function useFullScreenDialog({busy, onClose}) {
+  useEffect(() => {
+    const onKey = event => {if (event.key === 'Escape' && !busy) onClose();};
+    const previous = document.body.style.overflow;
+    document.body.style.overflow = 'hidden';
+    addEventListener('keydown', onKey);
+    return () => {removeEventListener('keydown', onKey); document.body.style.overflow = previous;};
+  }, [busy, onClose]);
+  // The page behind the wizard stays mounted (it keeps its state); make it inert so Tab and screen readers stay in the dialog.
+  const dialog = useRef(null);
+  useEffect(() => {
+    const quieted = [];
+    for (let node = dialog.current; node && node.id !== 'cadu-reports-v1-root' && node.parentElement; node = node.parentElement) {
+      for (const sibling of node.parentElement.children) {
+        if (sibling !== node && !sibling.inert) {sibling.inert = true; quieted.push(sibling);}
+      }
+    }
+    return () => quieted.forEach(element => {element.inert = false;});
+  }, []);
+  return dialog;
+}
+
 /**
- * Full-screen guided flow shared by the Reports setup wizards: one question per step, a scene per step,
- * progress that can go back, Escape to leave. The caller supplies the steps and renders each one.
+ * Full-screen guided flow shared by the Reports setup wizards: one question per step, progress that can go back,
+ * Escape to leave. The caller supplies the steps and renders each one.
  *
- * steps: [{key, label, art, title, text, optional?, focus?}] · art is a file in `artBase`; `focus` is the vertical % kept visible when the scene becomes a banner (tablet).
+ * steps: [{key, label, title, text, optional?}]
  * renderStep(index) → the fields · canContinue(index) → boolean · onFinish() → promise (the caller closes on success)
  * onNext(index) → optional promise run before leaving a step (a thrown error stays on the step and is shown).
  */
-export function ReportsWizard({label, steps, artBase, renderStep, canContinue = () => true, onNext, onFinish, onClose, finishLabel = 'Concluir', busy = false, error = ''}) {
+export function ReportsWizard({label, steps, renderStep, canContinue = () => true, onNext, onFinish, onClose, finishLabel = 'Concluir', busy = false, error = ''}) {
   const [step, setStep] = useState(0);
   const [moving, setMoving] = useState(false);
   const [stepError, setStepError] = useState('');
@@ -21,13 +44,6 @@ export function ReportsWizard({label, steps, artBase, renderStep, canContinue = 
   const current = steps[step];
   const go = next => {const bounded = Math.max(0, Math.min(steps.length - 1, next)); setStep(bounded); setReached(value => Math.max(value, bounded));};
   useEffect(() => {panel.current?.querySelector('input, select, textarea, button.rw__option')?.focus?.({preventScroll: true});}, [step]);
-  useEffect(() => {
-    const onKey = event => {if (event.key === 'Escape' && !busy) onClose();};
-    const previous = document.body.style.overflow;
-    document.body.style.overflow = 'hidden';
-    addEventListener('keydown', onKey);
-    return () => {removeEventListener('keydown', onKey); document.body.style.overflow = previous;};
-  }, [busy, onClose]);
   const submit = async event => {
     event.preventDefault();
     if (!canContinue(step) || busy || moving) return;
@@ -40,26 +56,13 @@ export function ReportsWizard({label, steps, artBase, renderStep, canContinue = 
     }
     go(step + 1);
   };
-  // The page behind the wizard stays mounted (it keeps its state); make it inert so Tab and screen readers stay in the dialog.
-  const dialog = useRef(null);
-  useEffect(() => {
-    const quieted = [];
-    for (let node = dialog.current; node && node.id !== 'cadu-reports-v1-root' && node.parentElement; node = node.parentElement) {
-      for (const sibling of node.parentElement.children) {
-        if (sibling !== node && !sibling.inert) {sibling.inert = true; quieted.push(sibling);}
-      }
-    }
-    return () => quieted.forEach(element => {element.inert = false;});
-  }, []);
+  const dialog = useFullScreenDialog({busy, onClose});
   return <div ref={dialog} className="rw untitled-scope" role="dialog" aria-modal="true" aria-label={label}>
     <header className="rw__bar">
       <span className="rw__brand"><img src="/static/images/cadu/products/connect-icon.png" alt=""/>Super Tag</span>
       <span className="rw__title">{label}</span>
       <Button size="sm" color="tertiary" iconLeading={XClose} isDisabled={busy} onPress={onClose}>Sair</Button>
     </header>
-    <aside className="rw__art" aria-hidden="true">
-      {steps.map((item, index) => <img key={item.key} className={`rw__scene${index === step ? ' is-current' : ''}`} style={item.focus ? {'--rw-focus': item.focus} : undefined} src={artBase + item.art} alt="" loading={index === 0 ? 'eager' : 'lazy'}/>)}
-    </aside>
     <main className="rw__main">
       <ol className="rw__progress" aria-label="Progresso">
         <li className="rw__count">{step + 1} de {steps.length}</li>

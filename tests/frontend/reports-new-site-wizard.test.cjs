@@ -1,4 +1,4 @@
-// Site e Super Tag: site criado ao sair do 1º passo, código para instalar e regra de conversão no fim. Nenhum fluxo é criado.
+// Novo site: um formulário só. O endereço é lido, preenche o resto, e a instalação abre na mesma tela. Também cobre a faixa das fases do site.
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const http = require('node:http');
@@ -25,84 +25,159 @@ const boot = {ready: true, features: {}, csrf: 't', reports: [], link_tests: [],
 const SITE = {id: '11111111-1111-4111-8111-111111111111', label: 'Padaria Sol', allowed_host: 'padaria.test', enabled: true, config: {}, config_version: 1, customer_id: 10,
   snippet: '<script src="https://x.test/v1/supertag.js" data-site="pub_123" async></script>', snippet_gtm: '<script>/* gtm */</script>'};
 
+const NO_TAG = {status: 'absent'};
+const READING = {reachable: true, host: 'padaria.test', status: 200, title: 'Padaria Sol', description: 'Pães todos os dias', favicon: '', token: 'selo',
+  objective: {value: 'leads', reason: 'Encontramos 1 formulário de contato.'},
+  items: {sitemap: {status: 'ok', pages: 142}, llms: NO_TAG, analytics: {status: 'unverified'}, gtm: {status: 'ok', ids: ['GTM-ABCD']}, pixels: {status: 'ok', names: ['Meta Pixel']}, consent: NO_TAG, supertag: NO_TAG}};
+
 (async () => {
   await new Promise(resolve => server.listen(0, '127.0.0.1', resolve));
+  const base = `http://127.0.0.1:${server.address().port}`;
   const browser = await chromium.launch({headless: true, ...(process.env.CHROME_PATH ? {executablePath: process.env.CHROME_PATH} : {})});
-  try {
+  /** A page with the API faked; `state` is what each scenario changes. */
+  const open = async (path, state) => {
     const page = await browser.newPage({viewport: {width: 1440, height: 900}});
     page.setDefaultTimeout(8000);
-    const calls = [], errors = [];
-    let sites = [];
+    const calls = [], errors = [], gets = [];
     page.on('pageerror', error => errors.push(error.message));
-    await page.route('**/connect/api/**', route => {
-      const request = route.request(), pathname = new URL(request.url()).pathname.replace('/connect/api/v2/reports', '');
+    await page.route('**/connect/api/**', async route => {
+      const request = route.request(), url = new URL(request.url()), pathname = url.pathname.replace('/connect/api/v2/reports', '');
       if (request.method() !== 'GET') {
         calls.push({method: request.method(), path: pathname, body: request.postDataJSON()});
-        if (pathname === '/supertag/sites') {sites = [SITE]; return route.fulfill({status: 201, json: {site: SITE}});}
+        if (pathname === '/supertag/sites') return route.fulfill({status: 201, json: {site: SITE, reused: Boolean(state.reused)}});
+        if (pathname.endsWith('/install-email')) return route.fulfill({json: state.email || {sent: ['ana@x.com'], failed: []}});
         return route.fulfill({json: {ok: true}});
       }
+      gets.push(pathname + url.search);
       if (pathname === '/bootstrap') return route.fulfill({json: boot});
       if (pathname === '/workspace/map') return route.fulfill({json: fixture['/workspace/map']});
-      if (pathname === '/supertag/site-check') return route.fulfill({json: {host: 'padaria.test', title: 'Padaria Sol', status: 200}});
-      if (pathname === '/supertag/sites') return route.fulfill({json: {sites}});
-      if (pathname.endsWith('/verify-install')) return route.fulfill({json: {host: 'padaria.test', reachable: true, status: 200, tag_in_html: true, gtm_detected: false}});
+      if (pathname === '/supertag/site-check') return route.fulfill(state.checkFails ? {status: 400, json: {error: 'O site não respondeu.'}} : {json: {host: 'padaria.test', title: 'Início', status: 200}});
+      if (pathname === '/supertag/site-read') {
+        if (state.gate) await state.gate;
+        return route.fulfill({json: typeof state.reading === 'function' ? state.reading(url.searchParams.get('url')) : state.reading || READING});
+      }
+      if (pathname === '/supertag/sites') return route.fulfill({json: {sites: state.sites || []}});
+      if (pathname.endsWith('/verify-install')) return route.fulfill({json: state.verify || {state: 'waiting', live: true, reachable: true, tag_in_html: false, tag_in_gtm: false, gtm_detected: true}});
       return route.fulfill({json: {}});
     });
-    await page.goto(`http://127.0.0.1:${server.address().port}/connect/app/supertag`);
-    await page.getByRole('button', {name: /Assistente: site e Super Tag/}).click();
-    const dialog = page.getByRole('dialog', {name: 'Site e Super Tag'});
-    await dialog.waitFor();
-
-    // 1 · site: só avança com o domínio verificado; o site é criado ao sair do passo.
-    assert.ok(await dialog.getByRole('button', {name: 'Continuar'}).isDisabled());
-    await dialog.getByLabel('Endereço do site').fill('padaria.test');
-    await dialog.getByRole('button', {name: 'Verificar'}).click();
-    await dialog.getByText('Respondeu').waitFor();
-    assert.equal(await dialog.getByLabel('Nome desta instalação').inputValue(), 'Padaria Sol');
-    if (shots) await page.screenshot({path: path.join(shots, 'site-1440.png')});
-    assert.equal(calls.length, 0, 'nada é criado antes de continuar');
-    assert.ok(await dialog.getByRole('button', {name: 'Continuar'}).isDisabled(), 'todo site pertence a um cliente');
-    await dialog.getByLabel('Cliente / anunciante').selectOption('10');
-    await dialog.getByRole('button', {name: 'Continuar'}).click();
-    await dialog.getByRole('heading', {name: 'Instale a Super Tag'}).waitFor();
-    assert.deepEqual(calls.map(call => call.path), ['/supertag/sites']);
-    assert.equal(calls[0].body.allowed_host, 'padaria.test');
-    assert.equal(calls[0].body.customer_id, '10', 'o site nasce no cliente escolhido');
-
-    // 2 · Super Tag: código e verificação.
-    await dialog.getByLabel('Código da Super Tag').getByText(/supertag\.js/).waitFor();
-    await dialog.getByRole('button', {name: 'Verificar instalação'}).click();
-    await dialog.getByText('Super Tag encontrada no site').waitFor();
-    await dialog.getByRole('radio', {name: 'Google Tag Manager'}).click();
-    assert.ok((await dialog.getByLabel('Código da Super Tag').textContent()).includes('gtm'));
-    await dialog.getByRole('button', {name: 'Continuar'}).click();
-
-    // 3 · conversão · voltar e avançar não cria o site de novo; página específica exige endereço válido.
-    await dialog.getByRole('heading', {name: 'O que conta como resultado?'}).waitFor();
-    await dialog.getByRole('button', {name: 'Voltar'}).click();
-    await dialog.getByRole('button', {name: 'Continuar'}).click();
-    assert.equal(calls.filter(call => call.path === '/supertag/sites').length, 1);
-    await dialog.getByRole('radio', {name: /Uma página específica/}).click();
-    assert.ok(await dialog.getByRole('button', {name: 'Continuar'}).isDisabled());
-    await dialog.getByLabel('Endereço da página').fill('/obrigado');
-    await dialog.getByRole('button', {name: 'Continuar'}).click();
-
-    // 4 · revisão
-    await dialog.getByRole('heading', {name: 'Publicar e começar a medir'}).waitFor();
-    if (shots) {
-      for (const [name, width, height] of [['tablet', 820, 1100], ['phone', 390, 844]]) {
-        await page.setViewportSize({width, height}); await page.waitForTimeout(150);
-        await page.screenshot({path: path.join(shots, `site-${name}.png`)});
-        assert.equal(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), true, `sem rolagem horizontal em ${width}px`);
-      }
-      await page.setViewportSize({width: 1440, height: 900});
+    await page.goto(base + path);
+    return {page, calls, errors, gets};
+  };
+  const shoot = async (page, name) => {
+    for (const [size, width, height] of [['1440', 1440, 1000], ['820', 820, 1100], ['390', 390, 844]]) {
+      await page.setViewportSize({width, height}); await page.waitForTimeout(120);
+      assert.equal(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth && [...document.querySelectorAll('.ns-scroll')].every(item => item.scrollWidth <= item.clientWidth)), true, `${name}: sem rolagem horizontal em ${width}px`);
+      if (shots) await page.screenshot({path: path.join(shots, `${name}-${size}.png`)});
     }
-    await dialog.getByRole('button', {name: 'Concluir e ver o fluxo'}).click();
-    await page.waitForURL(url => url.pathname === '/connect/app/journey/flows' && url.searchParams.get('scope_site') === SITE.id);
-    const patch = calls.find(call => call.method === 'PATCH');
-    assert.deepEqual(patch.body.conversion_rules, [{type: 'path', match: 'exact', value: '/obrigado'}]);
-    assert.ok(!calls.some(call => call.path === '/flow/flows'), 'o fluxo base se monta sozinho: nenhum fluxo é criado');
-    assert.deepEqual(errors, []);
+    await page.setViewportSize({width: 1440, height: 900});
+  };
+  const start = async state => {
+    const opened = await open('/connect/app/supertag', state);
+    await opened.page.getByRole('button', {name: 'Conectar site'}).click();
+    const dialog = opened.page.getByRole('dialog', {name: 'Novo site'});
+    await dialog.waitFor();
+    return {...opened, dialog};
+  };
+  try {
+    // Leitura com sucesso: preenche o que está vazio e nunca troca o que a pessoa escreveu.
+    {
+      let release; const state = {gate: new Promise(resolve => {release = resolve;})};
+      const {page, dialog, calls, errors} = await start(state);
+      const save = dialog.getByRole('button', {name: 'Salvar e instalar a tag'});
+      assert.equal(await page.getByRole('button', {name: /Assistente/}).count(), 0, 'um caminho só');
+      assert.equal(await dialog.locator('img[src*="illustrations"]').count(), 0, 'sem ilustração');
+      assert.ok(await save.isDisabled());
+      await dialog.getByLabel('Endereço do site').fill('padaria.test');
+      await dialog.getByLabel('Descrição').fill('Texto da pessoa');
+      await page.waitForFunction(() => [...document.querySelectorAll('.ns input')].some(input => input.value === 'Início'));
+      await dialog.getByText('Você já pode salvar').waitFor();
+      release();
+      await dialog.getByText('142 páginas').waitFor();
+      assert.equal(await dialog.getByLabel('Nome').inputValue(), 'Padaria Sol');
+      assert.equal(await dialog.getByLabel('Descrição').inputValue(), 'Texto da pessoa');
+      assert.ok(await dialog.getByRole('radio', {name: 'Leads'}).isChecked());
+      await dialog.getByText('Pode estar dentro do GTM').waitFor();
+      assert.ok(await save.isDisabled(), 'todo site pertence a um cliente');
+      await dialog.getByLabel('Cliente').selectOption('10');
+      await dialog.getByLabel('E-mail de quem vai instalar (opcional)').fill('dev@x.com');
+      await shoot(page, 'form');
+      assert.equal(calls.length, 0, 'nada é criado antes de salvar');
+      await save.click();
+
+      // Instalação na mesma tela, já na aba do GTM que o site usa.
+      await dialog.getByRole('heading', {name: 'Instalar a Super Tag'}).waitFor();
+      const created = calls.find(call => call.path === '/supertag/sites').body;
+      assert.deepEqual(created, {label: 'Padaria Sol', allowed_host: 'padaria.test', description: 'Texto da pessoa', objective: 'leads', favicon: '', installer_email: 'dev@x.com', reading: 'selo', customer_id: '10'});
+      assert.equal(await dialog.getByRole('button', {name: 'Google Tag Manager'}).getAttribute('aria-pressed'), 'true');
+      assert.ok((await dialog.getByLabel('Código da Super Tag').textContent()).includes('gtm'));
+      await dialog.getByText('Código enviado para ana@x.com.').waitFor();
+      await dialog.getByText('Aguardando a tag', {exact: true}).waitFor();
+      await dialog.getByText('ainda não está no contêiner publicado').waitFor();
+      await shoot(page, 'install');
+      state.verify = {state: 'installed', live: true, reachable: true, tag_in_gtm: true};
+      await dialog.getByRole('button', {name: 'Verificar agora'}).click();
+      await dialog.getByText('Tag instalada', {exact: true}).waitFor();
+      state.verify = {state: 'active', live: true};
+      await dialog.getByRole('button', {name: 'Verificar agora'}).click();
+      await dialog.getByText('Recebendo visitas', {exact: true}).waitFor();
+      assert.equal(await dialog.getByRole('button', {name: 'Verificar agora'}).count(), 0);
+      await dialog.getByRole('button', {name: 'Ir para o site'}).click();
+      await page.waitForURL(url => url.pathname === '/connect/app/journey/flows' && url.searchParams.get('scope_site') === SITE.id);
+      assert.equal(calls.filter(call => call.path === '/supertag/sites').length, 1);
+      assert.deepEqual(errors, []);
+      await page.close();
+    }
+    // Site que não responde: dá para preencher à mão e seguir. O e-mail que falha pode ser reenviado.
+    {
+      const state = {checkFails: true, reading: {reachable: false, host: 'padaria.test', status: 403, items: {}, objective: null, token: null}, email: {sent: [], failed: ['ana@x.com']}};
+      const {page, dialog, calls} = await start(state);
+      await dialog.getByLabel('Endereço do site').fill('https://padaria.test/loja');
+      await dialog.getByLabel('Endereço do site').press('Enter');
+      await dialog.getByText('Não conseguimos ler o site').waitFor();
+      await dialog.getByLabel('Nome').fill('Padaria');
+      await dialog.getByLabel('Cliente').selectOption('10');
+      await dialog.getByText('Vendas', {exact: true}).click();
+      await dialog.getByRole('button', {name: 'Salvar e instalar a tag'}).click();
+      await dialog.getByText('O e-mail com o código não foi enviado.').waitFor();
+      state.email = {sent: ['ana@x.com'], failed: []};
+      await dialog.getByRole('button', {name: 'Reenviar'}).click();
+      await dialog.getByText('Código enviado para ana@x.com.').waitFor();
+      const created = calls.find(call => call.path === '/supertag/sites').body;
+      assert.equal(created.allowed_host, 'padaria.test'); assert.equal(created.objective, 'sales'); assert.ok(!('reading' in created));
+      await page.close();
+    }
+    // Redireciona para outro domínio: a pessoa decide. Domínio já conectado não reenvia e-mail.
+    {
+      const state = {checkFails: true, reused: true, reading: url => url.includes('velho') ? {redirect_to: 'padaria.test'} : READING};
+      const {page, dialog, calls} = await start(state);
+      await dialog.getByLabel('Endereço do site').fill('velho.test');
+      await dialog.getByRole('button', {name: 'Ler site'}).click();
+      await dialog.getByRole('button', {name: 'Usar padaria.test'}).click();
+      await dialog.getByText('142 páginas').waitFor();
+      assert.equal(await dialog.getByLabel('Endereço do site').inputValue(), 'padaria.test');
+      await dialog.getByLabel('Cliente').selectOption('10');
+      await dialog.getByRole('button', {name: 'Salvar e instalar a tag'}).click();
+      await dialog.getByText('Já estava conectado').waitFor();
+      assert.deepEqual(calls.map(call => call.path), ['/supertag/sites']);
+      await page.close();
+    }
+    // Fases do site: sem visita, a faixa toma o lugar dos gráficos; com poucas, os números ficam sem variação.
+    const site = extra => ({...SITE, sessions_needed: 30, sessions_30d: 0, setup: {items: READING.items}, monitor_status: 'online', ...extra});
+    for (const [name, extra, text] of [
+      ['fase-instalacao', {stage: 'installing'}, 'Aguardando a Super Tag'], ['fase-primeiras', {stage: 'first', sessions_30d: 12, events_30d: 40}, '12 de 30 sessões para começar a comparar'],
+      ['fase-pouco', {stage: 'low', sessions_30d: 8, events_30d: 20}, 'Pouco tráfego nos últimos 30 dias'], ['fase-ativo', {stage: null, sessions_30d: 30, events_30d: 900}, '']]) {
+      const {page, errors} = await open(`/connect/app/journey?customer=10&scope_site=${SITE.id}`, {sites: [site(extra)]});
+      if (text) await page.getByText(text).waitFor();
+      else {await page.waitForTimeout(800); assert.equal(await page.locator('.st').count(), 0);}
+      if (name === 'fase-instalacao') {
+        await page.getByText('142 páginas').waitFor(); await page.getByText('No ar').waitFor();
+        assert.equal(await page.locator('.rs-journey-overview').count(), 0);
+      }
+      if (name === 'fase-pouco') {await page.getByRole('button', {name: 'Ver 90 dias'}).click(); await page.waitForURL(url => url.searchParams.get('period') === '90');}
+      await shoot(page, name);
+      assert.deepEqual(errors, []);
+      await page.close();
+    }
     console.log('ok');
   } finally {await browser.close(); server.close();}
 })().catch(error => {console.error(error); process.exit(1);});

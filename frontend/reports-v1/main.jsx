@@ -21,10 +21,12 @@ import {PageDetail} from './PageDetail.jsx';
 import {AlertsCenter} from './AlertsCenter.jsx';
 import {Onboarding, OnboardingHeaderActions} from './Onboarding.jsx';
 import {NewReportButton} from './ReportsLibraryList.jsx';
-import {NewSiteWizard} from './NewSiteWizard.jsx';
+import {NewSiteForm} from './NewSiteForm.jsx';
+import {SiteStage} from './SiteStage.jsx';
 import {REPORT_FILTER_DEFAULTS, ReportsFilterBar} from './PageChrome.jsx';
 import {APP_BASE, HUBS, applyLegacyRedirect, navigateOnClick, resolveRoute, useLocationKey} from './shell/routes.js';
-import {ReportsContext, periodFilters, readPeriod, readSavedScope, readScope, initialScope, initialSite, saveScope, writePeriod, writeScope} from './shell/context.js';
+import {PRESETS} from './friendlyDates.js';
+import {ReportsContext, periodDays, periodFilters, readPeriod, readSavedScope, readScope, initialScope, initialSite, saveScope, writePeriod, writeScope} from './shell/context.js';
 import {ContextSelector, PageHeader} from './shell/PageHeader.jsx';
 import {SidebarClient} from './shell/SidebarClient.jsx';
 import {customerParam, customerSearch, readCustomer, readSavedCustomer, scopeMemoryKey, writeCustomer} from './shell/customerScope.js';
@@ -312,7 +314,9 @@ function App() {
     if (route.scope === 'account' && mediaSite && scope.account && !scopeAccounts.some(item => String(item.id) === scope.account)) setScopeState(current => ({...current, account: '', campaign: ''}));
   }, [route.path, scope.account, scoped]);
   const onRefresh = () => {setRefreshRevision(value => value + 1); load(data?.client?.client_id);};
-  const context = useMemo(() => ({period, setPeriod, switchClient, scope, setScope, narrow}), [period, scope, narrow, data?.client?.client_id]);
+  // Few sessions: the numbers of the site screens show without variations or rates.
+  const smallSample = route.scope === 'site' && ['first', 'low'].includes(sites.find(item => item.id === scope.site)?.stage);
+  const context = useMemo(() => ({period, setPeriod, switchClient, scope, setScope, narrow, smallSample}), [period, scope, narrow, smallSample, data?.client?.client_id]);
   if(data?.shared)return <SharedReports key={data.client.client_id} data={data}/>;
   const hub = route.hub ? HUBS[route.hub] : null;
   const library = pageSection === 'imports' && new URLSearchParams(location.search).get('view') === 'library';
@@ -327,10 +331,16 @@ function App() {
   // then again for the chosen one (two slow readings per chart). A failed site list lets the screen show its own error.
   const waitingForSite = Boolean(data?.ready) && route.scope === 'site' && route.siteRequired && !openFlowEntity && !scope.site
     && !siteList.error && (siteList.loading || !siteList.body || sites.length > 0);
+  // A site that is still starting says so once, on top; with no visit at all the empty charts give way to that strip.
+  // Sites e domínios has its own installation area, and Visão geral keeps the media results below the strip.
+  const stageSite = Boolean(data?.ready) && !openFlowEntity && !isFlowEditor && pageSection !== 'supertag' && (route.scope === 'site' || pageSection === 'overview')
+    ? sites.find(item => item.id === scope.site && item.stage) : null;
+  const starting = stageSite?.stage === 'installing' && route.scope === 'site';
   const page = !data ? <LoadingState rows={4} label="Carregando Super Tag…"/>
     : !data.ready ? <Empty message="A base de Reports V1 ainda precisa da migração de dados." />
     : waitingForSite || waitingForMediaSite ? <LoadingState rows={4} label="Carregando o site…"/>
-    : customerHasNoSite ? <section className="untitled-scope rs-nosite"><h2>Este cliente ainda não tem um site conectado</h2><p>Fluxos, Ao vivo e Páginas mostram o que as pessoas fazem no site do cliente escolhido. Conecte o site e instale a Super Tag para começar.</p>{data.client.role !== 'viewer' && <UntitledButton size="md" color="primary" onPress={() => setSiteWizard(true)}>Adicionar site e Super Tag</UntitledButton>}</section>
+    : customerHasNoSite ? <section className="untitled-scope rs-nosite"><h2>Este cliente ainda não tem um site conectado</h2><p>Fluxos, Ao vivo e Páginas mostram o que as pessoas fazem no site do cliente escolhido. Conecte o site e instale a Super Tag para começar.</p>{data.client.role !== 'viewer' && <UntitledButton size="md" color="primary" onPress={() => setSiteWizard(true)}>Conectar site</UntitledButton>}</section>
+    : starting ? null
     : {
       overview: () => <Overview data={data}/>,
       onboarding: () => <Onboarding data={data} save={save} busy={busy} reload={() => load(data.client.client_id)}/>,
@@ -366,10 +376,10 @@ function App() {
           {data && !isFlowEditor && <PageHeader {...header} activeTab={route.path} actions={pageSection === 'onboarding' ? <OnboardingHeaderActions/> : pageSection === 'reports' && data.client.role !== 'viewer' ? <NewReportButton/> : pageSection === 'accounts' && data.can_manage_clients ? <NewClientButton/> : undefined}
             context={<ContextSelector accounts={route.scope === true || route.scope === 'account' ? scopeAccounts : undefined} campaigns={route.scope === true ? scopeCampaigns : undefined} sites={route.scope === 'site' ? sites : undefined} siteRequired={Boolean(route.siteRequired)} showPeriod={Boolean(route.period) && !(pageSection === 'pages' && new URLSearchParams(location.search).get('site_id'))}/>}/>}
           {showFilterBar && <ReportsFilterBar data={scoped} filters={filters} onChange={updateFilters} onRefresh={onRefresh} />}
-          <div className="reports-content">{error && <div className="reports-error" role="alert">{error}</div>}<PageErrorBoundary key={`${clientKey}:${route.path}${route.bySite ? `:${customer}:${mediaSite}` : ''}`}>{route.hub === 'media' && pageSection !== 'campaigns' && !waitingForMediaSite && <UnlinkedNote count={scoped?.unlinkedCampaigns?.length}/>}{page}</PageErrorBoundary></div>
+          <div className="reports-content">{error && <div className="reports-error" role="alert">{error}</div>}<PageErrorBoundary key={`${clientKey}:${route.path}${route.bySite ? `:${customer}:${mediaSite}` : ''}`}>{route.hub === 'media' && pageSection !== 'campaigns' && !waitingForMediaSite && <UnlinkedNote count={scoped?.unlinkedCampaigns?.length}/>}{stageSite && <SiteStage site={stageSite} onActive={reloadSites} onLongerPeriod={route.period && periodDays(period) < 90 ? () => setPeriod(PRESETS.find(item => item.id === '90').range()) : null}/>}{page}</PageErrorBoundary></div>
       </>
     </main>
-    {siteWizard && <NewSiteWizard data={data} onClose={() => setSiteWizard(false)}/>}
+    {siteWizard && <NewSiteForm data={data} onClose={() => setSiteWizard(false)}/>}
   </div></ReportsContext.Provider>;
 }
 

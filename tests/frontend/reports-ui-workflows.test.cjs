@@ -133,9 +133,13 @@ async function main() {
       assert.equal(url.searchParams.get('url'), 'https://example.test');
       return route.fulfill({json: {host: 'example.test', title: 'Site de teste', status: 200}});
     }
+    if (pathName === '/supertag/site-read' && method === 'GET') return route.fulfill({json: {reachable: false, host: 'example.test', items: {}, objective: null, token: null}});
+    if (/^\/supertag\/sites\/[^/]+\/(prepare|install-email)$/.test(pathName) && method === 'POST') return route.fulfill({json: {pages: 1, sent: ['ana@example.test'], failed: []}});
+    if (pathName === `/supertag/sites/${siteId}/verify-install` && method === 'GET') return route.fulfill({json: {state: 'waiting'}});
     if (pathName === '/supertag/sites' && method === 'GET') return route.fulfill({json: {sites: state.supertagSites}});
     if (pathName === '/supertag/sites' && method === 'POST') {
-      assert.deepEqual(body, {label: 'Site de teste', allowed_host: 'example.test'},
+      const {customer_id: _customer, ...contract} = body;
+      assert.deepEqual(contract, {label: 'Site de teste', allowed_host: 'example.test', objective: 'leads', description: '', favicon: '', installer_email: ''},
         'o cadastro da Super Tag envia somente o contrato aceito pela API');
       const site = {id: siteId, public_id: 'public-ui-1', label: body.label,
         allowed_host: body.allowed_host, enabled: true, config: {audience_days: 90, retention_days: 90},
@@ -336,12 +340,16 @@ async function main() {
     await page.getByRole('link', {name: 'Sites e domínios'}).click();
     await page.getByRole('button', {name: 'Conectar site'}).first().click();
     await page.getByLabel('Endereço do site').fill('https://example.test');
-    await page.getByRole('button', {name: 'Verificar'}).click();
-    await page.getByText('Respondeu').waitFor();
-    assert.equal(await page.getByLabel('Nome desta instalação').inputValue(), 'Site de teste', 'o título do site vira o nome da instalação');
-    await page.getByRole('button', {name: 'Criar instalação'}).click();
-    // The new installation opens selected (by path or by the header site picker).
-    await page.waitForURL(url => url.pathname === `/connect/app/supertag/sites/${siteId}` || url.searchParams.get('scope_site') === siteId);
+    const newSite = page.getByRole('dialog', {name: 'Novo site'});
+    await newSite.getByRole('button', {name: 'Ler site'}).click();
+    await page.waitForFunction(() => [...document.querySelectorAll('.ns input')].some(input => input.value === 'Site de teste'), null, {timeout: 8000}); // o título do site vira o nome
+    await newSite.getByText('Leads', {exact: true}).click();
+    if (await newSite.getByLabel('Cliente').inputValue() === '') await newSite.getByLabel('Cliente').selectOption({index: 1}).catch(() => {});
+    await newSite.getByRole('button', {name: 'Salvar e instalar a tag'}).click();
+    await newSite.getByRole('button', {name: 'Ir para o site'}).click();
+    // The new installation opens selected (by the header site picker).
+    await page.waitForURL(url => url.searchParams.get('scope_site') === siteId);
+    await page.goto(`http://127.0.0.1:${address.port}/connect/app/supertag?scope_site=${siteId}`);
     await page.getByRole('tab', {name: 'Instalação'}).click();
     await page.getByText('public-ui-1', {exact: false}).first().waitFor();
     const supertagCreateCall = state.calls.find(item => item.path === '/supertag/sites' && item.method === 'POST');

@@ -4,11 +4,10 @@ import {ReportsWizard} from './ReportsWizard.jsx';
 import {KindIcon} from './linkKinds.jsx';
 import {ReportsFieldInput} from './ReportsFieldInput.jsx';
 
-const ART = '/static/images/reports/illustrations/';
 const STEPS = [
-  {key: 'tipo', label: 'Análise', art: 'link-tester/lt-wizard-1-pergunta.webp', focus: '30%', title: 'O que você quer descobrir?', text: 'Cada análise responde a uma pergunta diferente. Escolha a que combina com o momento da campanha.'},
-  {key: 'link', label: 'Link', art: 'link-tester/lt-base.webp', focus: '50%', title: 'Qual link vamos testar?', text: 'Cole o link do anúncio, com os parâmetros UTM. Seguimos os redirecionamentos até a página final.'},
-  {key: 'revisao', label: 'Revisão', art: 'link-tester/lt-hero-destination.webp', focus: '50%', title: 'Pronto para analisar', text: 'Confira o resumo. O resultado aparece na página e fica no histórico para associar à campanha.'},
+  {key: 'tipo', label: 'Análise', title: 'O que você quer descobrir?', text: 'Cada análise responde a uma pergunta diferente. Escolha a que combina com o momento da campanha.'},
+  {key: 'link', label: 'Link', title: 'Qual link vamos testar?', text: 'Cole o link do anúncio, com os parâmetros UTM. Seguimos os redirecionamentos até a página final.'},
+  {key: 'revisao', label: 'Revisão', title: 'Pronto para analisar', text: 'Confira o resumo. O resultado aparece na página e fica no histórico para associar à campanha.'},
 ];
 const KINDS = [
   {id: 'destination', when: 'Antes de publicar o anúncio', question: 'O clique chega ao site?',
@@ -66,8 +65,6 @@ export function LinkTestWizard({sites = [], initial, onRun, onClose}) {
       <div><dt>Link</dt><dd className="break-all">{form.url.trim()}</dd></div>
     </dl>;
   };
-  // The review step shows the scene of the analysis that was chosen.
-  const steps = STEPS.map(step => step.key === 'revisao' ? {...step, art: `link-tester/lt-hero-${form.mode}.webp`} : step);
-  return <ReportsWizard label="Teste de link" steps={steps} artBase={ART} renderStep={renderStep} canContinue={index => index === 1 ? valid : index === 2 ? valid : true}
+  return <ReportsWizard label="Teste de link" steps={STEPS} renderStep={renderStep} canContinue={index => index === 1 ? valid : index === 2 ? valid : true}
     onFinish={finish} onClose={onClose} finishLabel="Analisar link" busy={busy} error={error}/>;
 }

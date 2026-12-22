@@ -3,16 +3,15 @@ import {AlertTriangle, ArrowUpRight, BarChart01, CheckCircle, ChevronRight, Code
 import {Button} from '../cadu-design-system/untitled-kit/button.tsx';
 import {Badge, BadgeWithDot} from '../cadu-design-system/untitled-kit/badges.tsx';
 import {CaduTooltip} from '../cadu-design-system/components/CaduTooltip.jsx';
-import {ReportsDrawer} from './ReportsDrawer.jsx';
 import {ReportsFieldInput} from './ReportsFieldInput.jsx';
 import {ReportsNativeSelect} from './ReportsNativeSelect.jsx';
 import {ReportsTabs} from './ReportsTabs.jsx';
 import {ReportsConfirmDialog} from './ReportsConfirmDialog.jsx';
 import {ReportsRelationships} from './ReportsRelationships.jsx';
-import {Alert, Callout, Card, DataTable, DrawerActions, EmptyNote, Stats} from './ReportsBlocks.jsx';
+import {Alert, Callout, Card, DataTable, EmptyNote, Stats} from './ReportsBlocks.jsx';
 import {decimal, integer, json, reportUrl, shortDate} from './reportsCommon.jsx';
 import {useReportsContext} from './shell/context.js';
-import {NewSiteWizard} from './NewSiteWizard.jsx';
+import {NewSiteForm} from './NewSiteForm.jsx';
 import {SuperTagLinks} from './SuperTagLinks.jsx';
 
 const API = '/connect/api/v2/reports/supertag';
@@ -92,7 +91,6 @@ export function SuperTagPage({data}) {
   const [error, setError] = useState('');
   const [notice, setNotice] = useState('');
   const [installOpen, setInstallOpen] = useState(false);
-  const [wizardOpen, setWizardOpen] = useState(false);
   const [verify, setVerify] = useState(null);
   const [verifying, setVerifying] = useState(false);
   const [revokeOpen, setRevokeOpen] = useState(false);
@@ -181,10 +179,10 @@ export function SuperTagPage({data}) {
       {notice && <Alert tone="success">{notice}</Alert>}
       {!selected && !loading && <Card><EmptyNote title={sites.length ? 'Escolha um site' : canEdit ? 'Conecte seu primeiro site' : 'Nenhum site conectado'}>
         {sites.length ? 'Escolha o site no seletor do cabeçalho para ver instalação e eventos.' : canEdit ? 'Instale a Super Tag para acompanhar visitas, eventos e conversões.' : 'Os sites autorizados para este cliente aparecem aqui.'}
-        {!sites.length && canEdit && <span className="mt-4 block"><Button size="md" color="primary" iconLeading={Plus} onPress={() => setInstallOpen(true)}>Conectar site</Button>{' '}<Button size="md" color="secondary" onPress={() => setWizardOpen(true)}>Assistente: site e Super Tag</Button></span>}
+        {!sites.length && canEdit && <span className="mt-4 block"><Button size="md" color="primary" iconLeading={Plus} onPress={() => setInstallOpen(true)}>Conectar site</Button></span>}
       </EmptyNote></Card>}
       {selected && <>
-        <SiteHeader site={selected} hasEvents={hasEvents} onAdd={canEdit ? () => setInstallOpen(true) : null} onWizard={canEdit ? () => setWizardOpen(true) : null}/>
+        <SiteHeader site={selected} hasEvents={hasEvents} onAdd={canEdit ? () => setInstallOpen(true) : null}/>
         <ReportsTabs label="Áreas do site" value={current} onChange={setTab} items={tabs}/>
         {detailLoading && <p role="status" className="rs-loading text-sm text-tertiary"><i className="rs-spinner" aria-hidden="true"/>Carregando dados do site…</p>}
         {current === 'overview' && <>
@@ -209,13 +207,12 @@ export function SuperTagPage({data}) {
         {current === 'settings' && <Settings data={data} site={selected} busy={busy} canEdit={canEdit} onUpdate={update} onRevoke={() => setRevokeOpen(true)}/>}
       </>}
     </div>
-    {wizardOpen && <NewSiteWizard data={data} onClose={() => setWizardOpen(false)}/>}
-    <InstallDrawer open={installOpen} data={data} onClose={() => setInstallOpen(false)} onCreated={site => location.assign(reportUrl('supertag', {scope_site: site.id}))}/>
+    {installOpen && <NewSiteForm data={data} onClose={() => setInstallOpen(false)}/>}
     <ReportsConfirmDialog open={revokeOpen} title="Revogar Super Tag" description="A coleta neste domínio será interrompida. Os dados já recebidos permanecem no Reports." confirmLabel="Revogar instalação" busy={busy} onCancel={() => setRevokeOpen(false)} onConfirm={revoke}/>
   </div>;
 }
 
-function SiteHeader({site, hasEvents, onAdd, onWizard}) {
+function SiteHeader({site, hasEvents, onAdd}) {
   const [state, color] = siteState(site);
   const last = site.last_event_at;
   return <section className="overflow-hidden rounded-xl bg-primary shadow-xs ring-1 ring-secondary">
@@ -227,7 +224,6 @@ function SiteHeader({site, hasEvents, onAdd, onWizard}) {
       <div className="flex flex-wrap gap-3">
         <Button size="md" color="secondary" iconTrailing={ArrowUpRight} href={`https://${site.allowed_host}`} target="_blank" rel="noopener noreferrer">Visitar site</Button>
         {onAdd && <Button size="md" color="secondary" iconLeading={Plus} onPress={onAdd}>Conectar site</Button>}
-        {onWizard && <Button size="md" color="secondary" onPress={onWizard}>Assistente completo</Button>}
       </div>
     </div>
     <dl className="grid grid-cols-2 gap-px border-t border-secondary bg-border-secondary lg:grid-cols-3">
@@ -242,8 +238,9 @@ function checks({site, verify, hasEvents}) {
   let code = ['Verificação pendente', 'warning'];
   if (hasEvents) code = ['Confirmado pelos eventos', 'success'];
   else if (verify?.tag_in_html) code = ['Encontrado no site', 'success'];
+  else if (verify?.tag_in_gtm) code = ['Encontrado no GTM', 'success'];
   else if (verify && !verify.reachable) code = ['O site não respondeu', 'error'];
-  else if (verify?.gtm_detected) code = ['Site usa GTM · confira no contêiner', 'warning'];
+  else if (verify?.gtm_detected) code = ['Fora do contêiner publicado do GTM', 'warning'];
   else if (verify) code = ['Não encontrado no HTML', 'error'];
   return [
     {id: 'code', icon: Code01, title: 'Código instalado', hint: 'O código precisa estar em todas as páginas do site, direto ou pelo Google Tag Manager.', state: code, done: ['Instalado', 'Código implementado no site']},
@@ -275,20 +272,21 @@ function InstallStatus({site, hasEvents, verify, verifying, onVerify, onCopy, on
       <Button size="md" color="secondary" iconLeading={Copy01} onPress={onCopy}>Copiar código</Button>
       <Button size="md" color="link-color" iconTrailing={ChevronRight} onPress={onGuide}>Ver como instalar</Button>
     </footer>
-    {verify && !verify.tag_in_html && verify.reachable && <p className="border-t border-secondary px-6 py-3 text-sm text-tertiary">{GTM_VERIFY_NOTE}</p>}
+    {verify && !verify.tag_in_html && !verify.tag_in_gtm && verify.gtm_detected && verify.reachable && <p className="border-t border-secondary px-6 py-3 text-sm text-tertiary">{GTM_VERIFY_NOTE}</p>}
   </section>;
 }
 
-const GTM_VERIFY_NOTE = 'Se a instalação foi pelo Google Tag Manager, o código não aparece no HTML da página. Confirme no modo Visualizar do GTM ou aguarde a primeira visita.';
+const GTM_VERIFY_NOTE = 'O site usa Google Tag Manager, mas a Super Tag não está no contêiner publicado. Publique a tag com Enviar e verifique de novo.';
 
 /** The same check as the overview, next to the code: reads the home page HTML and the events already received. */
 function VerifyCard({hasEvents, verify, verifying, onVerify}) {
   let result = null;
   if (hasEvents) result = <Callout tone="success">Eventos chegando: a instalação está funcionando.</Callout>;
+  else if (verify?.tag_in_gtm) result = <Callout tone="success">Código encontrado no contêiner publicado do Google Tag Manager. Os eventos aparecem depois da primeira visita.</Callout>;
   else if (verify?.tag_in_html) result = <Callout tone="success">Código encontrado na página inicial. Os eventos aparecem depois da primeira visita.</Callout>;
   else if (verify && !verify.reachable) result = <Callout tone="error">O site não respondeu{verify.status ? ` (HTTP ${verify.status})` : ''}. Confira se ele está no ar e tente de novo.</Callout>;
   else if (verify) result = <Callout tone="warning">{verify.gtm_detected ? GTM_VERIFY_NOTE : 'O código não foi encontrado no HTML da página inicial. Confira se ele foi publicado em todas as páginas.'}</Callout>;
-  return <Card title="Verificar instalação" description="Procura o código na página inicial do site e confere se já chegaram eventos.">
+  return <Card title="Verificar instalação" description="Procura o código na página inicial e no contêiner do Google Tag Manager, e confere se já chegaram eventos.">
     <div className="flex flex-col gap-4">
       {result}
       <span><Button size="md" color="secondary" iconLeading={RefreshCw01} isDisabled={verifying} isLoading={verifying} onPress={onVerify}>Verificar instalação</Button></span>
@@ -633,62 +631,4 @@ function LeadCapture({site, disabled, onUpdate}) {
       </div>
     </div>
   </Card>;
-}
-
-function InstallDrawer({open, data, onClose, onCreated}) {
-  const [host, setHost] = useState('');
-  const [label, setLabel] = useState('');
-  const [labelWasEdited, setLabelWasEdited] = useState(false);
-  const [customerId, setCustomerId] = useState('');
-  const [check, setCheck] = useState(null);
-  const [checking, setChecking] = useState(false);
-  const [busy, setBusy] = useState(false);
-  const [error, setError] = useState('');
-  useEffect(() => {if (open) {setHost(''); setLabel(''); setLabelWasEdited(false); setCustomerId(''); setCheck(null); setError('');}}, [open]);
-  const verify = async () => {
-    if (!host.trim()) return;
-    setChecking(true); setCheck(null); setError('');
-    try {const result = await json(`${API}/site-check?url=${encodeURIComponent(host.includes('://') ? host : `https://${host}`)}`); setCheck(result); if (result.title && !labelWasEdited) setLabel(result.title.slice(0, 120));}
-    catch (failure) {setCheck({error: failure.message});} finally {setChecking(false);}
-  };
-  const handleHostChange = (value) => {
-    setHost(value);
-    setCheck(null);
-  };
-  const handleLabelChange = (value) => {
-    setLabel(value);
-    setLabelWasEdited(true);
-  };
-  const submit = async event => {
-    event.preventDefault(); setBusy(true); setError('');
-    try {
-      const checkedHost = new URL(host.includes('://') ? host : `https://${host}`).host;
-      const payload = {label: label || checkedHost, allowed_host: checkedHost};
-      if (customerId) payload.customer_id = customerId;
-      const result = await json(`${API}/sites`, {method: 'POST', headers: {'Content-Type': 'application/json', 'X-CSRF-Token': data.csrf}, body: JSON.stringify(payload)});
-      if (check?.favicon) faviconCache.set(checkedHost, check.favicon);
-      await onCreated(result.site);
-    } catch (failure) {setError(failure.message);} finally {setBusy(false);}
-  };
-  return <ReportsDrawer open={open} onOpenChange={value => {if (!value) onClose();}} title="Conectar site" context={data.client.client_name} description="Informe o endereço do site. Conferimos se ele responde antes de gerar o código.">
-    <form className="untitled-scope flex flex-col gap-5" onSubmit={submit}>
-      {error && <Alert>{error}</Alert>}
-      <div className="flex items-end gap-3">
-        <div className="flex-1"><ReportsFieldInput label="Endereço do site" required type="url" value={host} onChange={event => handleHostChange(event.target.value)} placeholder="www.exemplo.com.br ou exemplo.com.br"/></div>
-        <Button type="button" size="md" color="secondary" isDisabled={!host.trim() || checking} isLoading={checking} onPress={verify}>Verificar</Button>
-      </div>
-      {check && (check.error ? <Callout tone="error" title="Não foi possível acessar o site">{check.error}</Callout>
-        : <div className="flex items-center gap-3 rounded-lg p-4 ring-1 ring-secondary ring-inset">
-          <span className="flex size-10 shrink-0 items-center justify-center overflow-hidden rounded-lg ring-1 ring-secondary">{check.favicon ? <img src={check.favicon} alt="" className="size-6"/> : <span className="text-tertiary">◎</span>}</span>
-          <div className="min-w-0 flex-1"><p className="truncate text-sm font-semibold text-primary">{check.title || check.host || 'Site encontrado'}</p><p className="text-xs text-tertiary">{check.host}{check.status ? ` · HTTP ${check.status}` : ''}</p></div>
-          <BadgeWithDot type="pill-color" size="sm" color="success">Respondeu</BadgeWithDot>
-        </div>)}
-      <ReportsFieldInput label="Nome desta instalação" required maxLength={120} value={label} onChange={event => handleLabelChange(event.target.value)} placeholder={check?.title || 'Será preenchido automaticamente'}/>
-      <ReportsNativeSelect label="Cliente / anunciante" value={customerId} onChange={event => setCustomerId(event.target.value)}>
-        <option value="">Sem cliente</option>{(data.customers || []).filter(item => item.status !== 'archived').map(item => <option key={item.id} value={item.id}>{item.name}</option>)}
-      </ReportsNativeSelect>
-      <p className="text-sm text-tertiary">A coleta começa na primeira visita. O aviso de cookies e a política de privacidade continuam sendo do site.</p>
-      <DrawerActions onCancel={onClose} busy={busy} label="Criar instalação" disabled={!check || Boolean(check.error)}/>
-    </form>
-  </ReportsDrawer>;
 }

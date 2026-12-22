@@ -3,17 +3,19 @@ import {AlertCircle, ArrowDown, ArrowUp, RefreshCw01} from '@untitledui/icons';
 import {Table} from '../../cadu-design-system/untitled-kit/table.tsx';
 import {cx} from '../../cadu-design-system/untitled-kit/utils/cx';
 import {ReportsActionButton} from '../ReportsActionButton.jsx';
+import {useReportsContext} from './context.js';
 import {navigateOnClick} from './routes.js';
 
 /** One row of numbers separated by dividers — a summary strip, not a card per metric. */
 export function MetricGroup({items, label = 'Resumo', changeLabel = 'vs período anterior'}) {
+  const {smallSample} = useReportsContext();
   return <section className="rs-metrics" aria-label={label} style={{'--rs-metric-count': items.length}}>
     {items.map(item => <div key={item.label} className="rs-metric">
       <span className="rs-metric__label">{item.label}</span>
       <strong className="rs-metric__value">{item.value ?? '—'}</strong>
-      {item.change != null && Number.isFinite(item.change)
+      {!smallSample && item.change != null && Number.isFinite(item.change)
         ? <small className={`rs-metric__change ${(item.change >= 0) !== Boolean(item.inverse) ? 'is-up' : 'is-down'}`}>{item.change >= 0 ? <ArrowUp size={12} aria-hidden="true"/> : <ArrowDown size={12} aria-hidden="true"/>}{Math.abs(item.change).toLocaleString('pt-BR', {maximumFractionDigits: 1})}%<span> {changeLabel}</span></small>
-        : item.detail ? <small className="rs-metric__detail">{item.detail}</small> : null}
+        : item.detail && !(smallSample && /%|^—/.test(String(item.detail))) ? <small className="rs-metric__detail">{item.detail}</small> : null}
     </div>)}
   </section>;
 }

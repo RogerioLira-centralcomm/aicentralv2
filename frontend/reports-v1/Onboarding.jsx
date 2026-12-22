@@ -4,7 +4,7 @@ import {Button} from '../cadu-design-system/untitled-kit/button.tsx';
 import {BadgeWithDot} from '../cadu-design-system/untitled-kit/badges.tsx';
 import {NewClientWizard} from './NewClientWizard.jsx';
 import {ConnectGoogleAdsWizard} from './ConnectGoogleAdsWizard.jsx';
-import {NewSiteWizard} from './NewSiteWizard.jsx';
+import {NewSiteForm} from './NewSiteForm.jsx';
 import {json, reportUrl} from './reportsCommon.jsx';
 import {APP_BASE, navigateOnClick} from './shell/routes.js';
 import {apiUrl, useApi} from './shell/useApi.js';
@@ -64,7 +64,7 @@ function Scene({chapter, index}) {
 export function Onboarding({data, save, busy, reload}) {
   const [index, setIndex] = useState(() => Math.min(readSaved().at ?? 0, CHAPTERS.length - 1));
   const [open, setOpen] = useState('');
-  const [sites] = useApi(apiUrl('/supertag/sites'));
+  const [sites, retrySites] = useApi(apiUrl('/supertag/sites'));
   const [keys, retryKeys] = useApi(apiUrl('/ingest-keys'));
   const [map] = useApi(apiUrl('/workspace/map'));
   const chapter = CHAPTERS[index];
@@ -106,7 +106,7 @@ export function Onboarding({data, save, busy, reload}) {
   const ACTIONS = {
     client: {done: status.client.done && status.account.done, text: status.client.text + (status.account.done ? ' · ' + status.account.text : ''), label: status.client.done ? 'Adicionar outro cliente' : 'Criar cliente e conta', allowed: canManageClients, blocked: 'Só administradores criam clientes.'},
     google: {done: status.google.done, text: status.google.text, label: status.google.done ? 'Conectar outra conta' : 'Conectar o Google Ads', allowed: canEdit, blocked: 'Seu acesso é só de leitura.'},
-    site: {done: status.site.done, text: status.site.text, label: status.site.done ? 'Adicionar outro site' : 'Adicionar site e Super Tag', allowed: canEdit, blocked: 'Seu acesso é só de leitura.'},
+    site: {done: status.site.done, text: status.site.text, label: status.site.done ? 'Conectar outro site' : 'Conectar site', allowed: canEdit, blocked: 'Seu acesso é só de leitura.'},
   };
   const checklist = [
     ['Cliente cadastrado', status.client, 'client'], ['Conta de mídia', status.account, 'client'], ['Fonte do Google Ads', status.google, 'google'],
@@ -176,6 +176,6 @@ export function Onboarding({data, save, busy, reload}) {
 
     {open === 'client' && <NewClientWizard freeBrands={freeBrands} save={save} send={send} reload={reload} onDone={async () => {await reload(); close();}} onClose={close}/>}
     {open === 'google' && <ConnectGoogleAdsWizard data={data} save={save} busy={busy} reload={async () => {await reload(); retryKeys();}} onClose={close}/>}
-    {open === 'site' && <NewSiteWizard data={data} onClose={close}/>}
+    {open === 'site' && <NewSiteForm data={data} onClose={close} onSaved={() => {retrySites(); close();}}/>}
   </div>;
 }

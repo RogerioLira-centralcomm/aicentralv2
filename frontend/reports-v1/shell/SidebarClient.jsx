@@ -31,7 +31,9 @@ export function SidebarClient({clients = [], customers = [], client, needsCustom
   const sitesOf = id => sites.filter(item => String(item.customer_id ?? '') === id);
   const withSites = active.filter(item => sitesOf(String(item.id)).length), without = active.filter(item => !withSites.includes(item));
   const loose = bySite || needsCustomer && active.length ? [] : sites.filter(item => item.customer_id == null);
-  const looseMedia = !needsCustomer && !bySite && !loose.length && active.length > 0 && [...accounts, ...campaigns].some(item => item.customer_id == null);
+  // Chosen with no site of its own to show, "Sem cliente" is always on the list: the menu never names something else.
+  const looseMedia = !needsCustomer && !bySite && (requested === NO_CUSTOMER && !current
+    || !loose.length && active.length > 0 && [...accounts, ...campaigns].some(item => item.customer_id == null));
   const showAll = !needsCustomer && !oneSite && (active.length > 1 || everything && (active.length > 0 || sites.length > 0));
   const rest = listed ? 'Sem site' : 'Clientes';
   const items = [

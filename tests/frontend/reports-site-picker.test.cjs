@@ -147,6 +147,9 @@ async function main() {
   const none = await open('settings/accounts?customer=none', {accounts: [{id: 1, customer_id: null, name: 'Conta solta', platform: 'meta', account_kind: 'advertiser', status: 'active'}]});
   await shown(none, 'Sem cliente');
   await none.close();
+  const mixed = await open('settings/accounts?customer=none', {sites: [SITES[0], site(4, 'solto.test', null)], customers: [CUSTOMERS[0]]});
+  await shown(mixed, 'Sem cliente');
+  await mixed.close();
   // A site that gets a client moves in the menu without reopening the page.
   const moving = [SITES[0], site(4, 'solto.test', null)];
   const moved = await open('settings/accounts?customer=7', {sites: moving});

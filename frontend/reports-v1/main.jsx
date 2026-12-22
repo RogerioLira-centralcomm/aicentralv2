@@ -217,8 +217,8 @@ function App() {
   // Single-client screens never show "all": open on the saved client, else the first one.
   useEffect(() => {
     const list = (data?.customers || []).filter(item => item.status !== 'archived');
-    // A client remembered from another account matches nobody here: go back to all.
-    if (data?.ready && /^\d+$/.test(readCustomer()) && !(data.customers || []).some(item => String(item.id) === readCustomer())) {writeCustomer(ALL_CUSTOMERS); return;}
+    // A client remembered from another account, or since archived, matches nobody here: go back to all.
+    if (data?.ready && /^\d+$/.test(readCustomer()) && !list.some(item => String(item.id) === readCustomer())) {writeCustomer(ALL_CUSTOMERS); return;}
     if (!data?.ready || !(route.needsCustomer || phoneScoped(route)) || openFlowEntity || !list.length) return;
     if (list.some(item => String(item.id) === readCustomer())) return;
     const saved = readSavedCustomer();

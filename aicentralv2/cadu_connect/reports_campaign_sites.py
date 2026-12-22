@@ -189,13 +189,23 @@ def site_campaign_ids(selected):
 
 
 def scoped_campaign_ids(selected):
-    """Registered campaigns of ?site_id=, else of ?customer_id=; None when neither narrows."""
-    found = site_campaign_ids(selected)
-    customer = _customer_scope(selected) if found is None else None
-    if not customer:
-        return found
-    return [row['id'] for row in _rows('SELECT id FROM cadu_reports_campaigns WHERE client_id=%s AND customer_id=%s',
-                                       (selected['client_id'], customer))]
+    """Registered campaigns of ?site_id= (plus its advertiser's with no site found), else of ?customer_id=; None when neither narrows."""
+    site = site_param(selected)
+    if site:
+        links = load_links(selected['client_id'])
+        owner = next((item['customer_id'] for item in links.sites if item['id'] == site), None)
+        params = (selected['client_id'], owner)
+    else:
+        customer = _customer_scope(selected)
+        if not customer:
+            return None
+        params = (selected['client_id'], customer)
+    ids = [row['id'] for row in _rows('SELECT id FROM cadu_reports_campaigns WHERE client_id=%s AND customer_id=%s', params)]
+    if not site:
+        return ids
+    # A campaign nobody linked to a site must not vanish: its conflicts would have no screen to be resolved on.
+    unlinked = [value for value in ids if not links.by_campaign.get(value, ([], ''))[0]]
+    return sorted(set(scope_of(links, site).campaigns) | set(unlinked))
 
 
 def scoped_tag_ids(selected):

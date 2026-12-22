@@ -41,6 +41,16 @@
 .ov-pages__problems small,.ov-pages__problems .ov-pages__rest{color:var(--color-text-tertiary);font-size:12px;line-height:16px}
 .ov-pages__problems .ov-pages__rest{border-left-color:transparent}
 
+/* Online now beside the last 6 hours */
+.ov-online__body{display:grid;grid-template-columns:200px minmax(0,1fr);gap:16px;align-items:center}
+.ov-online__now{display:grid;gap:2px}
+.ov-online__now strong{display:flex;align-items:center;gap:8px;color:var(--color-text-primary);font-size:36px;font-weight:600;line-height:44px;letter-spacing:-.02em;font-variant-numeric:tabular-nums}
+.ov-online__now i{width:10px;height:10px;border-radius:50%;background:var(--color-fg-quaternary,#98a2b3)}
+.ov-online__now .is-on i{background:var(--color-bg-success-solid,#079455)}
+.ov-online__now span{color:var(--color-text-secondary);font-size:13px;font-weight:500;line-height:18px}
+.ov-online__now small{color:var(--color-text-tertiary);font-size:12px;line-height:18px}
+.ov-online__chart{min-width:0}
+
 /* Data health next to the page title */
 .rs-header__title{display:flex;align-items:center;flex-wrap:wrap;gap:4px 10px;min-width:0}
 .ov-datahealth{display:inline-flex;align-items:center;gap:6px;padding:2px 8px;border:1px solid var(--color-border-secondary);border-radius:999px;background:var(--color-bg-primary);color:var(--color-text-secondary);font:inherit;font-size:12px;font-weight:500;line-height:18px;white-space:nowrap;cursor:pointer}
@@ -108,6 +118,7 @@
   .ov-row,.ov-row--even,.ov-top{grid-template-columns:minmax(0,1fr)}
 }
 @media (max-width:760px){
+  .ov-online__body{grid-template-columns:minmax(0,1fr);gap:8px}
   .ov-kpis__grid{grid-template-columns:repeat(2,minmax(0,1fr))}
   .ov-kpis__grid .ov-kpi{margin:0;padding:12px;border:0}
   .ov-kpis__grid .ov-kpi__value{font-size:20px;line-height:28px}

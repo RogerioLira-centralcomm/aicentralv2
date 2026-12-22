@@ -167,6 +167,9 @@ def _bounds(first, last):
 
 
 def register(bp):
+    from .reports_online import register as register_online
+    register_online(bp)
+
     @bp.get('/api/v2/reports/overview/compare')
     @login_required_api
     def reports_overview_compare():

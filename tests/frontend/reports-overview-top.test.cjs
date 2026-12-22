@@ -42,7 +42,10 @@ const board = pages => {
 };
 const stable = count => Array.from({length: count}, (_, index) => pageRow(index));
 const forecast = {ready: true, can_run: true, current: null, latest: {data_day: day(1), result: {forecast: {horizons: {30: {conversions: {total: 118, range80: [96.4, 141.2]}}}}}}};
+const online = {online: 0, people: 41, peak: 6, hours: 6, slot_minutes: 5, active_seconds: 90,
+  points: Array.from({length: 72}, (_, index) => ({at: ago((71 - index) * 5), people: index % 7}))};
 const base = {
+  '/overview/online': online,
   '/pages/domains': {domains: [domainRow(SITE, 'exemplo.com.br')]}, '/overview/compare': compare, '/supertag/sites': {sites: [siteRow(SITE, 'exemplo.com.br')]}, '/ingest-keys': {keys: []},
   '/alerts': {alerts: []}, '/alerts/summary': {lost_conversions: 12, tabs: {incidents: 0, monitors: 23, opportunities: 0}}, '/forecast': forecast,
   '/alerts/pages': board([pageRow('a', 'critical', {path: '/matricula', reason: 'offline', http_status: 503}), pageRow('b', 'attention', {path: '/cursos', reason: 'slow', average_ms: 3400}), ...stable(20)]),
@@ -89,6 +92,11 @@ async function main() {
   has(cards[5], '118', '96 a 141');
   has(await page.locator('.ov-pages').innerText(), '20 de 22', '/matricula', 'erro 503', '/cursos', '3,4 s');
   assert.equal(await page.locator('.ov-pages__grid i').count(), 22);
+  // Nobody at this very moment is normal on a small site: the last 6 hours stay next to the zero.
+  await page.locator('.ov-online__now').waitFor();
+  has(await page.locator('.ov-online').innerText(), 'Online agora', '0', 'pessoas online', '41 pessoas em 6 horas', 'pico de 6');
+  await page.locator('.ov-online .apexcharts-area-series path').first().waitFor({state: 'attached'});
+  assert.ok((await page.locator('.ov-online a').getAttribute('href')).includes(`journey/live?scope_site=${SITE}`), 'abre o Ao vivo do site');
   await page.locator('.ov-pages__grid').focus();
   await page.keyboard.press('ArrowRight');
   has(await page.locator('.ov-pages__readout').innerText(), '/matricula', 'fora do ar');
@@ -120,6 +128,11 @@ async function main() {
   assert.ok(!/est[áa]ve/.test(stopped), 'monitor parado nunca parece saudável');
   has(await page.locator('.ov-datahealth').innerText(), 'indisponível');
   has(await page.locator('.ov-kpis__grid').innerText(), 'Não foi possível ler os alertas', 'Previsão indisponível');
+  await page.close();
+
+  page = await open({'/overview/online': 'fail'});
+  await page.locator('.ov-online').getByText('Não foi possível ler quem está online agora').waitFor();
+  assert.equal(await page.locator('.ov-kpis__grid .ov-kpi').count(), 6, 'o resto da página continua');
   await page.close();
 
   page = await open({'/alerts/pages': board([pageRow('pdf', 'critical', {reason: 'offline', http_status: 200})])});

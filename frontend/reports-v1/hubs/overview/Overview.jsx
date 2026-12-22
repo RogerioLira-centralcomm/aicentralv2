@@ -10,6 +10,7 @@ import {TrendAside, TrendGrid, daySeries} from '../../shell/TrendGrid.jsx';
 import {AppLink, ErrorState, LoadingState, Section} from '../../shell/primitives.jsx';
 import {compact, compactCurrency, currency, number, siteTotals, useMedia} from '../shared.jsx';
 import {OriginResults} from './OriginResults.jsx';
+import {OnlineNow} from './OnlineNow.jsx';
 import {PagesBoard} from './PagesBoard.jsx';
 import {OverviewSetup} from './OverviewSetup.jsx';
 import './overview.css';
@@ -300,6 +301,7 @@ export function Overview({data}) {
       </div>
       {current.media && (current.site || domains.error) && <MediaKpis {...kpis}/>}
       {previousPeriod && <p className="ov-kpis__note">Variação contra {formatRange(previousPeriod.start, previousPeriod.end)}, o período anterior de mesma duração.</p>}
+      {ownSites.length > 0 && <OnlineNow key={customer_id} customer={customer_id} site={forecastSite} several={ownSites.length > 1}/>}
     </>}
     {/* Without this, a failed reading would look like a client with no media. */}
     {settled && media.error && <ErrorState message={`Investimento e campanhas ficaram de fora: ${media.error}`} onRetry={media.retry}/>}

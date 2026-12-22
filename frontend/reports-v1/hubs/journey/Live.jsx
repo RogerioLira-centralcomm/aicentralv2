@@ -1,5 +1,6 @@
 import React, {Suspense, lazy, useEffect, useMemo, useRef, useState} from 'react';
-import {ArrowLeft, CheckCircle, Cursor02, Download01, RefreshCw01, ChevronDown, Edit05, LinkExternal01, MessageChatCircle, Phone01, PlayCircle, Zap} from '@untitledui/icons';
+import {ArrowLeft, CheckCircle, Cursor02, Download01, RefreshCw01, Settings01, ChevronDown, Edit05, LinkExternal01, MessageChatCircle, Phone01, PlayCircle, Zap} from '@untitledui/icons';
+import {createPortal} from 'react-dom';
 import {useReportsContext} from '../../shell/context.js';
 import {apiUrl, imageUrl, isPublicLink, useApi} from '../../shell/useApi.js';
 import {EmptyState, ErrorState, LoadingState} from '../../shell/primitives.jsx';
@@ -8,6 +9,9 @@ import {reportUrl} from '../../reportsCommon.jsx';
 import {customerParam} from '../../shell/customerScope.js';
 import {ChannelMark} from './ChannelMark.jsx';
 import {intentPages} from './liveFunnel.js';
+import {useLivePrefs, useLiveSound} from './livePrefs.js';
+import {speaker} from './liveSound.js';
+import {DEFAULT_THEME, normalizeTheme} from './liveTheme.js';
 import {firstPageOutcome, signalSteps, visitSummary} from './liveSignals.js';
 import {RemarketingTag} from './RemarketingTag.jsx';
 import {RobotsPanel} from './Robots.jsx';
@@ -16,6 +20,7 @@ import './live.css';
 
 // Vista 3D: Three.js only loads when someone opens it.
 const LiveWorld = lazy(() => import('./LiveWorld.jsx'));
+const LiveSettings = lazy(() => import('./LiveSettings.jsx'));
 
 /**
  * Ao vivo: people on the site as avatars inside the pages they are on (they glide when they move), and the
@@ -383,11 +388,12 @@ const NOBODY = [];
 
 export function Live({csrf, canEdit = false}) {
   const {scope} = useReportsContext();
-  const [win, setWin] = useState('60');
+  const [prefs, changePrefs] = useLivePrefs();
+  const [win, setWin] = useState(prefs.window);
   const [offset, setOffset] = useState(0);
   const [origin, setOrigin] = useState('');
   const [limit, setLimit] = useState(LIST_STEP);
-  const [stage, setStage] = useState('3d');
+  const [stage, setStage] = useState(prefs.stage);
   const long = LONG_WINDOWS.has(win);
   const [selected, setSelected] = useState('');
   const [onlySignals, setOnlySignals] = useState(false);
@@ -401,6 +407,21 @@ export function Live({csrf, canEdit = false}) {
   const [flowState] = useApi(scope.site && (long || stage === '3d') ? apiUrl(`/supertag/sites/${scope.site}/live/flow`) : '');
   const siteHost = state.body?.site?.host;
   const intent = useMemo(() => intentPages(flowState.body?.flows, siteHost), [flowState.body, siteHost]);
+  // The look of the 3D view is of the site. An open link follows a change within a minute; without an answer, the default.
+  const [themeState, readTheme] = useApi(scope.site ? apiUrl(`/supertag/sites/${scope.site}/live/theme`) : '');
+  const [theme, setTheme] = useState({site: '', value: null});
+  useEffect(() => {
+    if (themeState.body) setTheme({site: String(themeState.body.site_id || scope.site), value: normalizeTheme(themeState.body.theme)});
+    else if (themeState.error) setTheme(current => (current.site === scope.site ? current : {site: scope.site, value: DEFAULT_THEME}));
+  }, [themeState.body, themeState.error, scope.site]);
+  useEffect(() => {const timer = setInterval(readTheme, LONG_REFRESH_MS); return () => clearInterval(timer);}, [readTheme]);
+  // Configurações: while someone who edits the site is choosing, the scene shows the choice (draft) and nobody else sees it.
+  const [settings, setSettings] = useState(false);
+  const [draft, setDraft] = useState(null);
+  useEffect(() => {setSettings(false); setDraft(null);}, [scope.site]);
+  const savedLook = theme.site === scope.site ? theme.value : null, look = draft || savedLook;
+  const [soundMode, toggleSound] = useLiveSound(prefs, changePrefs, look?.sound || DEFAULT_THEME.sound);
+  const closeSettings = () => {setSettings(false); setDraft(null);};
   const now = useNow();
   useEffect(() => {const timer = setInterval(retry, long ? LONG_REFRESH_MS : REFRESH_MS); return () => clearInterval(timer);}, [retry, long]);
   useEffect(() => {setSelected(''); setOffset(0);}, [scope.site]);
@@ -454,7 +475,13 @@ export function Live({csrf, canEdit = false}) {
       <button type="button" role="tab" aria-selected={view === 'people'} onClick={() => setView('people')}>Pessoas</button>
       <button type="button" role="tab" aria-selected={view === 'robots'} onClick={() => setView('robots')}>Robôs</button>
     </div>
-    {!isPublicLink() && <ShareLive key={scope.site} site={scope.site} csrf={csrf} canEdit={canEdit}/>}</div>
+    <div className="live-topbar__actions">
+      <button type="button" className="live-button" aria-expanded={settings} onClick={() => (settings ? closeSettings() : setSettings(true))}><Settings01 size={16}/> Configurações</button>
+      {!isPublicLink() && <ShareLive key={scope.site} site={scope.site} csrf={csrf} canEdit={canEdit}/>}</div></div>
+    {settings && savedLook && createPortal(<Suspense fallback={null}>
+      <LiveSettings site={scope.site} csrf={csrf} canEdit={canEdit && !isPublicLink()} pages={pages} pageName={pageName} theme={look} saved={savedLook} prefs={prefs} onPrefs={changePrefs}
+        soundMode={soundMode} onToggleSound={toggleSound} windows={WINDOW_OPTIONS} onPreviewSound={() => speaker.preview()} onClose={closeSettings}
+        onChange={value => {setDraft(value); setView('people'); setStage('3d');}} onSaved={value => {setTheme({site: scope.site, value}); closeSettings();}}/></Suspense>, document.body)}
     {view === 'people' && <div className="live-summary" role="status">
       {!long && <span><b>{number(body.totals.people_active)}</b> online agora</span>}
       <span><b>{number(totalPeople)}</b> {long ? 'visitas de pessoas' : 'pessoas'} {long ? `· ${windowLabel.toLowerCase()}` : `em ${windowLabel}`}</span>
@@ -502,9 +529,10 @@ export function Live({csrf, canEdit = false}) {
                 <button type="button" role="tab" aria-selected={stage === 'screens'} onClick={() => setStage('screens')}>Telas</button></div>}</div></header>
           <OriginLegend sessions={people}/>
           {long || stage === '3d'
-            ? <Suspense fallback={<LoadingState rows={3} label="Montando a vista 3D…"/>}>
+            ? !look ? <LoadingState rows={3} label="Montando a vista 3D…"/> : <Suspense fallback={<LoadingState rows={3} label="Montando a vista 3D…"/>}>
               <LiveWorld key={long ? `replay:${win}:${offset}` : 'live'} sessions={people} periodTotal={partial && !body.only_converted ? totalPeople : 0} intent={intent} pageName={pageName} colorOf={colorOf} onSelect={pick}
-                selectedId={chosen?.session_id} live={!long} windowStart={body.window_start} windowEnd={body.window_end}/></Suspense>
+                selectedId={chosen?.session_id} live={!long} windowStart={body.window_start} windowEnd={body.window_end}
+                theme={look} site={scope.site} prefs={prefs} soundMode={soundMode} onToggleSound={toggleSound}/></Suspense>
             : <ScreensBoard sessions={people} pages={pages} now={now} onSelect={pick} pageName={pageName} bursts={fresh}/>}
         </section>
         {!body.only_converted && <SupervisionCards people={people} pageName={pageName} site={scope.site} converted={body.totals.people_with_signal} total={totalPeople} partial={partial} onSignals={() => chooseSignals(true)} onOrigin={setOrigin}/>}

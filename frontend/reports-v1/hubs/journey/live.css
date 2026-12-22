@@ -214,6 +214,7 @@
 
 /* Public link of Ao vivo. */
 .live-topbar{display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap}
+.live-topbar__actions{display:flex;flex-wrap:wrap;gap:8px;align-items:center}
 .live-share{position:relative}
 .live-share__panel{position:absolute;right:0;top:calc(100% + 8px);z-index:30;width:min(420px,90vw);background:#fff;border:1px solid #eaecf0;border-radius:12px;box-shadow:0 12px 32px rgba(16,24,40,.14);padding:16px;display:grid;gap:10px}
 .live-share__panel strong{font-size:14px;color:#101828}

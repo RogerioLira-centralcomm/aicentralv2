@@ -1,0 +1,45 @@
+/* "Configurações": a drawer on the right (on the phone, the lower half), so the scene stays in sight while choosing. */
+.live-theme{position:fixed;top:0;right:0;bottom:0;z-index:60;box-sizing:border-box;width:min(360px,100vw);box-shadow:-12px 0 32px rgba(16,24,40,.12);display:flex;flex-direction:column;font-family:Inter,-apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif;border-left:1px solid #d0d5dd;background:#fff;color:#344054;font-size:13px;overflow:hidden}
+.live-theme>header{display:flex;align-items:flex-start;justify-content:space-between;gap:8px;padding:12px 14px;border-bottom:1px solid #eaecf0}
+.live-theme h3{margin:0;font-size:15px;font-weight:600;color:#101828}
+.live-theme h4{margin:10px 0 0;font-size:13px;font-weight:600;color:#101828}
+.live-theme__body>h4:first-child{margin-top:0}
+.live-theme p{margin:0;font-size:12px;line-height:1.45;color:#475467}
+.live-theme small{font-size:12px;line-height:1.4;color:#667085}
+.live-theme__close{display:grid;place-items:center;width:32px;height:32px;border:0;border-radius:8px;background:none;color:#475467;cursor:pointer}
+.live-theme__close:hover{background:#f2f4f7}
+.live-theme__body{flex:1;min-height:0;overflow-y:auto;display:flex;flex-direction:column;gap:8px;padding:14px}
+.live-theme__body>.live-button{align-self:flex-start}
+.live-theme__cards{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}
+.live-theme__cards.is-people{grid-template-columns:repeat(3,minmax(0,1fr))}
+.live-theme__cards button,.live-theme__screens button{display:grid;gap:4px;justify-items:center;align-content:start;min-width:0;padding:4px 4px 7px;border:1px solid #d0d5dd;border-radius:10px;background:#fff;color:#344054;font:inherit;font-size:12px;line-height:1.25;text-align:center;cursor:pointer}
+.live-theme__cards button:hover,.live-theme__screens button:hover{border-color:#84adff}
+.live-theme__cards button:is([aria-pressed=true],[aria-checked=true]),.live-theme__screens button[aria-pressed=true]{border-color:#2554eb;box-shadow:0 0 0 1px #2554eb;color:#101828;font-weight:600}
+.live-theme__cards span{display:block;width:100%;aspect-ratio:1.7;border-radius:7px;background:#eef4ff;overflow:hidden}
+.live-theme__cards.is-people span{aspect-ratio:1}
+.live-theme__cards span.is-dark{background:#0d1730}
+.live-theme__cards img{display:block;width:100%;height:100%;object-fit:contain}
+.live-theme__pills{display:flex;flex-wrap:wrap;gap:6px}
+.live-theme__pills button{display:inline-flex;align-items:center;gap:6px;min-height:32px;padding:4px 10px;border:1px solid #d0d5dd;border-radius:8px;background:#fff;color:#344054;font:inherit;font-size:12px;cursor:pointer}
+.live-theme__pills button[aria-checked=true]{border-color:#2554eb;box-shadow:0 0 0 1px #2554eb;color:#101828;font-weight:600}
+.live-theme__pills i{width:16px;height:16px;border-radius:5px;border:1px solid rgba(16,24,40,.12)}
+.live-theme__check{display:flex;align-items:center;gap:8px;min-height:28px;cursor:pointer}
+.live-theme__check input[type=checkbox]{width:16px;height:16px;margin:0;accent-color:#2554eb}
+.live-theme__check input[type=color]{width:36px;height:28px;margin-left:auto;padding:2px;border:1px solid #d0d5dd;border-radius:8px;background:#fff;cursor:pointer}
+.live-theme__screens{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px}
+.live-theme__screens img,.live-theme__screens span{display:block;width:100%;height:76px;border-radius:7px;object-fit:cover;object-position:top;background:#f2f4f7}
+.live-theme__screens span{display:grid;place-items:center;color:#667085}
+.live-theme__screens em{max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-style:normal}
+.live-theme>footer{display:flex;flex-wrap:wrap;gap:8px;justify-content:flex-end;padding:10px 14px;border-top:1px solid #eaecf0}
+.live-theme>footer .live-button:first-of-type{margin-right:auto}
+.live-theme>footer p{flex:0 0 100%;color:#b42318}
+.live-theme button:focus-visible,.live-theme input:focus-visible{outline:2px solid #2554eb;outline-offset:2px}
+.live-theme__tabs{display:flex;gap:4px;padding:8px 14px 0;border-bottom:1px solid #eaecf0}
+.live-theme__tabs button{flex:1;min-height:36px;border:0;border-bottom:2px solid transparent;background:none;color:#475467;font:inherit;font-weight:500;cursor:pointer}
+.live-theme__tabs button[aria-selected=true]{border-color:#2554eb;color:#101828;font-weight:600}
+.live-theme__range,.live-theme__select{display:flex;align-items:center;gap:10px;min-height:32px}
+.live-theme__range input{flex:1;min-width:0;accent-color:#2554eb}
+.live-theme__range output{min-width:38px;text-align:right;font-variant-numeric:tabular-nums}
+.live-theme__select select{flex:1;min-height:34px;padding:4px 8px;border:1px solid #d0d5dd;border-radius:8px;background:#fff;font:inherit}
+@media(max-width:760px){.live-theme{top:auto;left:0;width:auto;height:56vh;border:0;border-top:1px solid #d0d5dd;border-radius:14px 14px 0 0;box-shadow:0 -12px 32px rgba(16,24,40,.16)}
+  .live-theme__pills button,.live-theme__check{min-height:40px}}

@@ -91,6 +91,12 @@ async function main() {
       await journey.getByRole('button', {name: /Conversões/}).click();
       await page.evaluate(() => scrollTo(0, 0));
     }
+    // The settings of the device work in the link; the look of the site is not there to change.
+    await page.getByRole('button', {name: 'Configurações'}).click();
+    await page.getByRole('switch', {name: 'Som ligado'}).waitFor();
+    assert.equal(await page.getByText('Aparência do site').count() + await page.getByRole('button', {name: 'Salvar'}).count(), 0, 'sem aparência do site no link');
+    await shot(page, `live-public-${name}-settings.png`);
+    await page.getByRole('button', {name: 'Fechar'}).click();
     await page.getByRole('tab', {name: 'Telas'}).click();
     await page.waitForTimeout(300);
     const wide = await page.evaluate(() => document.documentElement.scrollWidth - innerWidth);

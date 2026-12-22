@@ -6,6 +6,7 @@ const fs = require('node:fs');
 const http = require('node:http');
 const path = require('node:path');
 const {chromium} = require(process.env.PLAYWRIGHT_MODULE || 'playwright');
+const {behaviour} = require('./reports-behaviour.fixture.cjs');
 
 const root = path.resolve(__dirname, '../..');
 const buildDir = process.env.REPORTS_BUILD_DIR || path.join(root, 'aicentralv2/static/cadu_connect/react');
@@ -62,8 +63,10 @@ async function main() {
   const browser = await chromium.launch({headless: true, ...(process.env.CHROME_PATH ? {executablePath: process.env.CHROME_PATH} : {})});
   const errors = [];
   const answers = {...base, '/alerts': {alerts: [alert(1, 'high', 'Página indisponível')]},
-    '/journey/navigation': {pages: Array.from({length: 5}, (_, index) => ({site_id: SITE, host: 'exemplo.com.br', path: `/p-${index}`, entries: 9, exit_rate: 10})),
-      origins: Array.from({length: 7}, (_, index) => ({platform: `o${index}`, label: `Origem ${index}`, sessions: 10}))}, '/journey/content': {sections: []}};
+    '/journey/overview': behaviour(SITE),
+    '/journey/channels': {channels: Array.from({length: 7}, (_, index) => ({origin: `o${index}`, label: `Origem ${index}`, sessions: 100, converted_sessions: 10, conversion_rate: 10, views_per_session: 1.2,
+      single_page_rate: 50, daily: [50, 50], devices: [], campaigns: [], landings: [], types: []})), days: [day(2), day(1)], totals: {sessions: 700, converted_sessions: 70, conversion_rate: 10}, previous: null, changes: null,
+      quality: {min_sessions: 30, rate_min_base: 10, gaps: []}, tech: {sessions: 0, coverage: 0, os: [], browser: [], resolution: []}}};
   /** `held` readings only answer after release(name); `counts` says how many times each one was asked for. */
   const open = async (address, held, viewport = {width: 1440, height: 900}) => {
     const page = await browser.newPage({viewport, reducedMotion: 'reduce'});
@@ -160,14 +163,26 @@ async function main() {
   await page.locator('.ov-top.is-waiting').waitFor();
   await page.close();
 
+  // Comportamento: the blocks are there before the numbers, with one circle by the title, and all of them come in one reading.
+  const behave = await open('/journey', ['/journey/overview']);
+  await behave.page.getByRole('heading', {name: 'Onde entram e onde desistem'}).waitFor();
+  await behave.page.locator('.rs-busy .rs-spinner').waitFor();
+  await oneCircle(behave.page, 'comportamento');
+  behave.release('/journey/overview');
+  await behave.page.locator('.rs-behave__week').waitFor();
+  assert.equal(behave.counts['/journey/overview'], 1);
+  for (const name of ['/pages/domains', '/journey/navigation', '/journey/content']) assert.equal(behave.counts[name], undefined, `${name} não é lido nesta tela`);
+  await behave.page.close();
+
   // What is below the fold is asked for only on the way to it.
-  const below = await open('/journey', [], {width: 1280, height: 300});
-  await below.page.locator('.rs-journey-overview').waitFor();
+  const below = await open('/journey/channels', [], {width: 1280, height: 300});
+  await below.page.locator('.rs-chan__table').waitFor();
   await below.page.waitForTimeout(300);
-  assert.equal(below.counts['/journey/content'], undefined, 'conteúdos esperam a rolagem');
+  assert.equal(below.counts['/journey/attribution'], undefined, 'a atribuição espera a rolagem');
   await below.page.locator('.rs-later').last().scrollIntoViewIfNeeded();
-  await below.page.getByRole('heading', {name: 'Conteúdos em destaque'}).waitFor();
-  assert.equal(below.counts['/journey/content'], 1);
+  await below.page.waitForFunction(() => !document.querySelector('.rs-later'));
+  await below.page.waitForTimeout(200);
+  assert.equal(below.counts['/journey/attribution'], 1);
   await below.page.close();
 
   // A reading asked for before something was saved is not shared with the screen opened after it.

@@ -1,131 +1,136 @@
-import React, {useMemo} from 'react';
-import {ArrowRight} from '@untitledui/icons';
+import React from 'react';
+import {ArrowDown, ArrowRight, ArrowUp} from '@untitledui/icons';
 import {reportUrl} from '../../reportsCommon.jsx';
 import {dayLabel} from '../../friendlyDates.js';
 import {useReportsContext} from '../../shell/context.js';
 import {apiUrl, useApi} from '../../shell/useApi.js';
 import {customerParam} from '../../shell/customerScope.js';
-import {Chart} from '../../shell/media.jsx';
-import {AppLink, Async, DataTable, ErrorState, FIRST_READ, Later, MetricGroup, PageLoading, Section} from '../../shell/primitives.jsx';
-import {compact, number, percent, siteTotals} from '../shared.jsx';
-import {sectionName} from './Contents.jsx';
-import {Donut} from './TechPanel.jsx';
+import {Chart, FewData} from '../../shell/media.jsx';
+import {Count, MotionScreen} from '../../shell/motion.jsx';
+import {AppLink, EmptyState, ErrorState, LoadingState, Section} from '../../shell/primitives.jsx';
+import {compact, number} from '../shared.jsx';
+import {ChannelIcon} from './Channels.jsx';
 import './journey.css';
 
 const link = (href, label) => <AppLink className="rs-link" href={href}>{label}<ArrowRight size={14} aria-hidden="true"/></AppLink>;
-const seconds = value => value == null ? '—' : value < 60 ? `${Math.round(value)} s` : `${Math.floor(value / 60)} min ${String(Math.round(value % 60)).padStart(2, '0')} s`;
+const decimal = value => Number(value).toLocaleString('pt-BR', {maximumFractionDigits: 1});
+const pct = value => value == null ? '—' : `${decimal(value)}%`;
+const WEEKDAYS = ['Seg', 'Ter', 'Qua', 'Qui', 'Sex', 'Sáb', 'Dom'];
+const WEEKDAY_NAMES = ['segunda', 'terça', 'quarta', 'quinta', 'sexta', 'sábado', 'domingo'];
+const CHANNELS = 5;
 
-/** Sum rows that share a key (the same page or device seen on several domains). */
-function merge(rows, key, fields) {
-  const map = new Map();
-  rows.forEach(row => {
-    const current = map.get(key(row)) || {...row, ...Object.fromEntries(fields.map(field => [field, 0]))};
-    fields.forEach(field => {current[field] += Number(row[field] || 0);});
-    map.set(key(row), current);
-  });
-  return [...map.values()];
+/** The headline numbers, each with its variation and, below it, what it means per visit. */
+function Kpis({body}) {
+  const {smallSample} = useReportsContext();
+  const {totals, changes} = body || {};
+  const items = [
+    {key: 'visitors', label: 'Usuários', value: totals && compact(totals.visitors)},
+    {key: 'sessions', label: 'Sessões', value: totals && compact(totals.sessions)},
+    {key: 'views', label: 'Visualizações', value: totals && compact(totals.views), detail: totals?.views_per_session != null && `${decimal(totals.views_per_session)} por sessão`},
+    {key: 'conversions', label: 'Conversões', value: totals && number(totals.conversions), detail: !smallSample && totals?.conversion_rate != null && `${pct(totals.conversion_rate)} das sessões`},
+    {key: 'returning_sessions', label: 'Visitas de quem voltou', value: totals && compact(totals.returning_sessions), detail: !smallSample && totals?.returning_rate != null && `${pct(totals.returning_rate)} das sessões`},
+  ];
+  return <section className="rs-metrics" aria-label="Resumo do site" style={{'--rs-metric-count': items.length}}>{items.map(item => {
+    const change = smallSample ? null : changes?.[item.key];
+    return <div key={item.key} className="rs-metric">
+      <span className="rs-metric__label">{item.label}</span>
+      <strong className="rs-metric__value">{item.value ? <Count text={item.value}/> : '\u00a0'}</strong>
+      {change != null && <small className={`rs-metric__change ${change >= 0 ? 'is-up' : 'is-down'}`}>{change >= 0 ? <ArrowUp size={12} aria-hidden="true"/> : <ArrowDown size={12} aria-hidden="true"/>}<Count text={`${decimal(Math.abs(change))}%`}/><span>vs período anterior</span></small>}
+      <small className="rs-metric__detail">{item.detail || '\u00a0'}</small>
+    </div>;
+  })}</section>;
 }
 
-/** Share of the total as a bar with its number, for the channel table. */
-const Share = ({value, total}) => <span className="rs-share"><i><b style={{width: `${Math.max(2, value * 100 / (total || 1))}%`}}/></i><span>{percent(value, total)}</span></span>;
-
-/** The sections of the site that attract and convert the most; read when the person scrolls down to them. */
-function Highlights({range, site}) {
-  const [content, retryContent] = useApi(apiUrl('/journey/content', {...range, site_id: site || undefined}), {keep: true});
-  const sections = (content.body?.sections || []).filter(item => !site || item.site_id === site);
-  return <Section title="Conteúdos em destaque" description="Seções do site que mais atraem e convertem" action={link(reportUrl('journey/content'), 'Ver todos')}>
-    <Async state={content} onRetry={retryContent} isEmpty={() => !sections.length} empty={<p className="rs-muted">Sem conteúdos visitados no período.</p>}>
-      {() => <DataTable label="Conteúdos em destaque" limit={5} rows={sections} rowKey={row => `${row.site_id}${row.section}`} initialSort={{key: 'views', dir: 'desc'}} columns={[
-        {key: 'section', label: 'Conteúdo', sortable: false, render: row => <strong>{sectionName(row.section)}</strong>},
-        {key: 'views', label: 'Visualizações', numeric: true, sortable: false, render: row => number(row.views)},
-        {key: 'converted_sessions', label: 'Conversões', numeric: true, sortable: false, render: row => number(row.converted_sessions)},
-        {key: 'rate', label: 'Taxa', numeric: true, sortable: false, sort: row => row.converted_sessions / (row.sessions || 1), render: row => percent(row.converted_sessions, row.sessions)},
-      ]}/>}
-    </Async>
-  </Section>;
+/** Label, share as a bar, amount and conversion rate: the same line for channels, devices, depth and kinds of visitor. */
+function Shares({rows, name}) {
+  const {smallSample} = useReportsContext();
+  const top = Math.max(1, ...rows.map(row => row.share || 0));
+  return <table className="rs-behave__shares">
+    <thead><tr><th scope="col">{name}</th><th scope="col">Sessões</th><th scope="col">Convertem</th></tr></thead>
+    <tbody>{rows.map(row => <tr key={String(row.key)}>
+      <th scope="row">{row.icon}<span>{row.label}</span></th>
+      <td><div><i aria-hidden="true"><b style={{width: `${Math.max(1, row.share * 100 / top)}%`}}/></i><span><Count text={number(row.sessions)}/>{!smallSample && <small><Count text={pct(row.share)}/></small>}</span></div></td>
+      <td>{smallSample || row.conversion_rate == null ? <span className="rs-muted" title="Poucas sessões para calcular uma taxa.">—</span> : <Count text={pct(row.conversion_rate)}/>}</td>
+    </tr>)}</tbody>
+  </table>;
 }
 
-/** "O que as pessoas fazem depois de chegar?" — KPIs, traffic and channels, entries and devices, pages and contents. The heatmap lives in its own tab. */
+/** Where visits start, split by what came of them: went on, or left without seeing anything else nor converting. */
+function Entries({rows, site}) {
+  const {smallSample} = useReportsContext();
+  const top = Math.max(1, ...rows.map(row => row.entries));
+  return <><p className="rs-behave__key"><span><i/>Seguiram ou converteram</span><span><i className="is-lost"/>Saíram sem fazer nada</span></p>
+    <table className="rs-behave__shares is-entries">
+      <thead><tr><th scope="col">Página</th><th scope="col">Entradas</th><th scope="col">Desistem</th><th scope="col">Convertem</th></tr></thead>
+      <tbody>{rows.map(row => <tr key={row.path}>
+        <th scope="row"><AppLink className="rs-path" href={reportUrl('pages', {site_id: site, path: row.path})}><span title={row.path}>{row.path}</span></AppLink></th>
+        <td><div><i aria-hidden="true"><b style={{width: `${(row.entries - row.lost) * 100 / top}%`}}/><b className="is-lost" style={{width: `${row.lost * 100 / top}%`}}/></i><span><Count text={number(row.entries)}/></span></div></td>
+        {[row.lost_rate, row.conversion_rate].map((rate, index) => <td key={index}>{smallSample || rate == null ? <span className="rs-muted" title="Poucas entradas para calcular uma taxa.">—</span> : <Count text={pct(rate)}/>}</td>)}
+      </tr>)}</tbody>
+    </table></>;
+}
+
+/** The busiest weekday and hour, or null when no hour repeats enough to be a habit. */
+export const busiest = hours => hours.reduce((best, item) => item.sessions > (best?.sessions || 0) ? item : best, null);
+
+/** A usual week, hour by hour. The scale ends in the busiest hour. */
+function Hours({hours}) {
+  const {sample} = useReportsContext();
+  const peak = busiest(hours);
+  if (!peak) return <p className="rs-muted">Ainda não há visitas suficientes para mostrar um horário de costume.</p>;
+  const at = new Map(hours.map(item => [`${item.weekday}-${item.hour}`, item.sessions]));
+  const text = `Mais movimento: ${WEEKDAY_NAMES[peak.weekday - 1]}, às ${peak.hour}h, com cerca de ${decimal(peak.sessions)} ${peak.sessions === 1 ? 'visita' : 'visitas'} na hora.`;
+  return <><FewData sample={sample}/><p className="rs-behave__peak">{text}</p>
+    <div className="rs-behave__week" role="img" aria-label={text}>
+      {WEEKDAYS.map((name, row) => <React.Fragment key={name}><span>{name}</span>{Array.from({length: 24}, (_, hour) => {
+        const value = at.get(`${row + 1}-${hour}`);
+        return <i key={hour} title={value == null ? `${name}, ${hour}h: fora do período` : `${name}, ${hour}h: ${decimal(value)} ${value === 1 ? 'visita' : 'visitas'}`}
+          style={{'--level': `${value ? Math.round(12 + 88 * value / peak.sessions) : 0}%`, '--i': hour / 23}}/>;
+      })}</React.Fragment>)}
+      <span/>{Array.from({length: 24}, (_, hour) => <small key={hour}>{hour % 3 ? '' : `${hour}h`}</small>)}
+    </div></>;
+}
+
+/** "O que as pessoas fazem depois de chegar?" — one reading of the site: volume, channels, where visits give up, device, time and depth. */
 export function JourneyOverview() {
   const {period, scope} = useReportsContext();
-  const range = {start_date: period.start, end_date: period.end, customer_id: customerParam()};
-  const [domains, retryDomains] = useApi(apiUrl('/pages/domains', range), {keep: true});
-  const [navigation, retryNavigation] = useApi(apiUrl('/journey/navigation', {...range, site_id: scope.site, customer_id: customerParam()}), {keep: true});
-  const inScope = item => !scope.site || item.site_id === scope.site;
-  const scoped = useMemo(() => (domains.body?.domains || []).filter(inScope), [domains.body, scope.site]);
-  const site = domains.body ? siteTotals(scoped) : null;
-  const entries = (navigation.body?.pages || []).filter(inScope).filter(row => row.entries > 0);
-  const devices = useMemo(() => merge(scoped.flatMap(domain => domain.devices), item => item.device, ['sessions']).sort((a, b) => b.sessions - a.sessions), [scoped]);
-  const pages = useMemo(() => merge(scoped.flatMap(domain => domain.top_pages.map(page => ({...page, site_id: domain.site_id, host: domain.host}))), page => `${page.site_id}${page.path}`, ['views', 'sessions', 'conversions']), [scoped]);
-  if (domains.error) return <ErrorState message={domains.error} onRetry={retryDomains}/>;
-  if (!site) return <PageLoading hint={FIRST_READ}/>;
-  const deviceTotal = devices.reduce((sum, item) => sum + item.sessions, 0);
-  const viewsPerSession = site.sessions ? (site.views / site.sessions).toLocaleString('pt-BR', {maximumFractionDigits: 1}) : null;
-  return <div className="rs-stack rs-journey-overview">
-    <MetricGroup label="Resumo do site" items={[
-      {label: 'Usuários', value: compact(site.visitors), change: site.visitorsChange},
-      {label: 'Sessões', value: compact(site.sessions), change: site.sessionsChange},
-      {label: 'Visualizações', value: compact(site.views), change: site.viewsChange, detail: viewsPerSession ? `${viewsPerSession} por sessão` : undefined},
-      {label: 'Conversões', value: number(site.conversions), change: site.conversionsChange, detail: `${percent(site.conversions, site.sessions)} das sessões`},
-    ]}/>
-    <div className="rs-journey-overview__main">
-      <Section title="Evolução de tráfego" description="Sessões por dia no período">
-        {site.daily.length > 1
-          ? <Chart type="area" height={240} labels={site.daily.map(day => dayLabel(day.date))} series={[{name: 'Sessões', data: site.daily.map(day => day.sessions)}]} legend={false}/>
-          : <p className="rs-muted">Sem visitas suficientes no período.</p>}
+  // Waits for the site (the route needs one).
+  const [state, retry] = useApi(scope.site ? apiUrl('/journey/overview', {start_date: period.start, end_date: period.end, site_id: scope.site, customer_id: customerParam()}) : '', {keep: true});
+  if (state.error) return <ErrorState message={state.error} onRetry={retry}/>;
+  const body = state.body;
+  if (body && !body.totals.sessions) return <EmptyState title="Sem visitas no período" description="Os números aparecem quando a Super Tag recebe visitas. Confira a instalação ou escolha outro período."/>;
+  // The blocks are on screen from the start and keep their place; the entrance starts with the numbers they belong to.
+  const take = body ? `journey|${body.site_id}|${body.window.since}|${body.window.until}` : 'journey|';
+  const block = (rows, draw) => body ? draw() : <LoadingState rows={rows}/>;
+  const compared = body?.previous_daily.length === body?.daily.length && body?.previous_daily.some(day => day.sessions);
+  return <MotionScreen key={take} className="rs-stack rs-journey-overview" take={take} ready={Boolean(body)}>
+    <Kpis body={body}/>
+    <div className="rs-behave__row">
+      <Section title="Evolução de tráfego" description="Sessões por dia" action={compared ? <p className="rs-behave__key"><span><i/>Período</span><span><i className="is-previous"/>Período anterior</span></p> : null}>
+        {block(6, () => body.daily.length > 1
+          ? <Chart type="area" height={270} labels={body.daily.map(day => dayLabel(day.date))} format={number} legend={false} colors={['#175cd3', '#98a2b3']} dash={compared ? [0, 4] : undefined}
+            series={[{name: 'Período', data: body.daily.map(day => day.sessions)}, ...(compared ? [{name: 'Anterior', data: body.previous_daily.map(day => day.sessions)}] : [])]}/>
+          : <p className="rs-muted">Escolha um período maior para ver a evolução.</p>)}
       </Section>
-      <Section title="Principais canais de origem" description="Primeiro contato de cada sessão" action={link(reportUrl('journey/navigation'), 'Ver navegação')}>
-        <Async state={navigation} onRetry={retryNavigation} isEmpty={body => !body.origins.length} empty={<p className="rs-muted">Sem visitas no período.</p>}>
-          {body => {
-            const total = body.origins.reduce((sum, item) => sum + item.sessions, 0);
-            return <DataTable label="Principais canais de origem" limit={7} rows={body.origins} rowKey={row => row.platform} initialSort={{key: 'sessions', dir: 'desc'}} columns={[
-              {key: 'label', label: 'Canal', sortable: false},
-              {key: 'sessions', label: 'Sessões', numeric: true, sortable: false, render: row => number(row.sessions)},
-              {key: 'share', label: 'Participação', sortable: false, render: row => <Share value={row.sessions} total={total}/>},
-            ]}/>;
-          }}
-        </Async>
+      <Section title="Canais" description="De onde vem e quanto converte" action={link(reportUrl('journey/channels'), 'Ver canais')}>
+        {block(6, () => <Shares name="Canal" rows={body.origins.slice(0, CHANNELS).map(item => ({...item, key: item.origin, icon: <ChannelIcon origin={item.origin}/>}))}/>)}
       </Section>
     </div>
-    <div className="rs-grid rs-grid--2">
-      <Section title="Principais entradas" description="Páginas onde as visitas começam" action={link(reportUrl('journey/navigation'), 'Ver todas')}>
-        <Async state={navigation} onRetry={retryNavigation} isEmpty={() => !entries.length} empty={<p className="rs-muted">Sem visitas no período.</p>}>
-          {() => {
-            const total = entries.reduce((sum, row) => sum + row.entries, 0);
-            return <DataTable label="Principais entradas" limit={5} rows={entries} rowKey={row => row.host + row.path} initialSort={{key: 'entries', dir: 'desc'}} columns={[
-              {key: 'path', label: 'Página', sortable: false, render: row => <span className="rs-path" title={`${row.host}${row.path}`}>{row.path}</span>},
-              {key: 'entries', label: 'Entradas', numeric: true, sortable: false, render: row => number(row.entries)},
-              {key: 'share', label: '%', numeric: true, sortable: false, sort: row => row.entries, render: row => percent(row.entries, total)},
-              {key: 'exit_rate', label: 'Saída', numeric: true, sortable: false, render: row => `${row.exit_rate.toLocaleString('pt-BR')}%`},
-            ]}/>;
-          }}
-        </Async>
+    <div className="rs-behave__row">
+      <Section title="Onde entram e onde desistem" description="Primeira página da visita" action={link(reportUrl('journey/navigation'), 'Ver navegação')}>
+        {block(6, () => <Entries rows={body.entries} site={body.site_id}/>)}
       </Section>
-      <Section title="Dispositivos" description="Sessões por tipo de aparelho">
-        {devices.length
-          ? <Donut items={devices.map(item => ({key: item.device, label: item.label, sessions: item.sessions}))} total={deviceTotal} label="Sessões por tipo de aparelho"/>
-          : <p className="rs-muted">Sem dados de dispositivo.</p>}
+      <Section title="Aparelhos" description="Quem converte mais: celular ou computador">
+        {block(4, () => <Shares name="Aparelho" rows={body.devices}/>)}
       </Section>
     </div>
-    <div className="rs-grid rs-grid--2">
-      <Section title="Páginas mais vistas" description="Abra uma página para ver cliques, rolagem e origem" action={link(reportUrl('journey/pages'), 'Ver todas')}>
-        {pages.length ? <DataTable label="Páginas mais vistas" limit={5} rows={pages} rowKey={row => `${row.site_id}${row.path}`} initialSort={{key: 'views', dir: 'desc'}} columns={[
-          {key: 'path', label: 'Página', sortable: false, render: row => <AppLink className="rs-path" href={reportUrl('pages', {site_id: row.site_id, path: row.path})}>{row.path}{scoped.length > 1 && <small>{row.host}</small>}</AppLink>},
-          {key: 'views', label: 'Visualizações', numeric: true, sortable: false, render: row => number(row.views)},
-          {key: 'sessions', label: 'Sessões', numeric: true, sortable: false, render: row => number(row.sessions)},
-          {key: 'avg_active_seconds', label: 'Tempo médio', numeric: true, sortable: false, render: row => seconds(row.avg_active_seconds)},
-        ]}/> : <p className="rs-muted">Nenhuma página vista no período.</p>}
+    <div className="rs-behave__row">
+      <Section title="Dia e hora de mais movimento" description="Visitas numa semana comum, no horário de Brasília">
+        {block(6, () => <Hours hours={body.hours}/>)}
       </Section>
-      <Later rows={8}><Highlights range={range} site={scope.site}/></Later>
+      <Section title="Quanto exploram o site" description="Páginas vistas por visita e quem já conhecia o site">
+        {block(6, () => <div className="rs-behave__pair"><Shares name="Páginas" rows={body.depth}/><Shares name="Visitante" rows={body.visitors}/></div>)}
+      </Section>
     </div>
-    {scoped.length > 1 && <Section title="Domínios" description={`${scoped.length} domínios monitorados`}>
-      <DataTable label="Domínios" rows={scoped} rowKey={row => row.site_id} initialSort={{key: 'sessions', dir: 'desc'}} columns={[
-        {key: 'host', label: 'Domínio', sort: row => row.host, render: row => <AppLink className="rs-path" href={reportUrl('journey/pages', {scope_site: row.site_id})}>{row.host}</AppLink>},
-        {key: 'sessions', label: 'Sessões', numeric: true, sort: row => row.metrics.sessions, render: row => number(row.metrics.sessions)},
-        {key: 'visitors', label: 'Usuários', numeric: true, sort: row => row.metrics.visitors, render: row => number(row.metrics.visitors)},
-        {key: 'views', label: 'Visualizações', numeric: true, sort: row => row.metrics.views, render: row => number(row.metrics.views)},
-        {key: 'conversions', label: 'Conversões', numeric: true, sort: row => row.metrics.conversions, render: row => number(row.metrics.conversions)},
-      ]}/>
-    </Section>}
-  </div>;
+  </MotionScreen>;
 }

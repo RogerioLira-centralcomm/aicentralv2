@@ -8,18 +8,57 @@
 .rs-journey-overview .rs-metric__value{font-size:22px;line-height:28px}
 .rs-journey-overview .rs-section{padding:14px 16px}
 .rs-journey-overview .rs-section__head{margin-bottom:10px}
-.rs-journey-overview .rs-grid--2{gap:12px}
-.rs-journey-overview__main{display:grid;grid-template-columns:minmax(0,3fr) minmax(0,2fr);gap:12px;align-items:start}
-.rs-journey-overview__main>.rs-section,.rs-journey-overview .rs-grid--2>.rs-section{min-width:0}
-.rs-journey-overview .rs-path{max-width:220px}
-.rs-share{display:inline-flex;align-items:center;gap:8px;min-width:120px}
-.rs-share i{flex:1;height:6px;border-radius:999px;background:var(--color-bg-tertiary);overflow:hidden}
-.rs-share b{display:block;height:100%;border-radius:inherit;background:var(--rs-brand)}
-.rs-share span{min-width:44px;font-variant-numeric:tabular-nums;text-align:right}
-@media (max-width:900px){.rs-journey-overview__main{grid-template-columns:1fr}}
+.rs-journey-overview .rs-metric__detail{display:block}
+.rs-behave__row{display:grid;grid-template-columns:minmax(0,3fr) minmax(0,2fr);gap:12px}
+.rs-behave__key{display:flex;flex-wrap:wrap;gap:4px 16px;margin:0 0 10px;color:var(--rs-muted);font-size:12px;line-height:18px}
+.rs-section__head .rs-behave__key{margin:0}
+.rs-behave__key span{display:inline-flex;align-items:center;gap:6px}
+.rs-behave__key i{width:12px;height:8px;border-radius:2px;background:#175cd3}
+.rs-behave__key i.is-lost{background:#fdb022}
+.rs-behave__key i.is-previous{height:0;border-top:2px dashed #98a2b3;border-radius:0;background:none}
+.rs-behave__shares{width:100%;table-layout:fixed;border-collapse:collapse;font-size:13px;line-height:18px}
+.rs-behave__shares :is(th,td){height:40px;padding:4px 0 4px 12px;border-top:1px solid var(--rs-line);text-align:right;white-space:nowrap;font-variant-numeric:tabular-nums}
+.rs-behave__shares thead th{height:28px;border-top:0;color:var(--rs-muted);font-size:12px;font-weight:500}
+.rs-behave__shares :is(th,td):first-child{padding-left:0;text-align:left}
+.rs-behave__shares :is(th,td):nth-child(2){text-align:left}
+.rs-behave__shares thead th:first-child{width:40%}
+.rs-behave__shares.is-entries thead th:first-child{width:36%}
+.rs-behave__shares thead th:nth-child(n+3){width:80px}
+.rs-behave__shares tbody th{overflow:hidden;color:var(--rs-ink);font-weight:500}
+.rs-behave__shares tbody th>:is(span,a):last-child{display:inline-block;max-width:calc(100% - 34px);overflow:hidden;text-overflow:ellipsis;vertical-align:middle}
+.rs-behave__shares tbody th>:only-child{max-width:100%}
+.rs-behave__shares tbody th>span:last-child{line-height:16px;white-space:normal}
+.rs-behave__shares .rs-chan__icon{margin-right:8px;vertical-align:middle}
+.rs-behave__shares td>div{display:grid;grid-template-columns:minmax(24px,1fr) auto;align-items:center;gap:10px}
+.rs-behave__shares td i{display:flex;height:8px;border-radius:4px;background:var(--color-bg-tertiary);overflow:hidden}
+.rs-behave__shares td i b{display:block;height:100%;background:#175cd3}
+.rs-behave__shares td i b.is-lost{background:#fdb022}
+.rs-behave__shares td div>span{min-width:96px;text-align:right}
+.rs-behave__shares.is-entries td div>span{min-width:48px}
+.rs-behave__shares td small{display:inline-block;min-width:46px;margin-left:4px;color:var(--rs-muted);font-size:12px}
+.rs-behave__pair{display:grid;gap:12px}
+.rs-behave__peak{margin:0 0 10px;color:var(--rs-ink);font-size:13px;line-height:18px}
+.rs-behave__week{display:grid;grid-template-columns:32px repeat(24,minmax(0,1fr));gap:3px;align-items:center}
+.rs-behave__week span{color:var(--rs-muted);font-size:12px}
+.rs-behave__week i{height:26px;border-radius:4px;background:color-mix(in srgb,#175cd3 var(--level),var(--color-bg-secondary,#f9fafb))}
+.rs-behave__week small{color:var(--rs-muted);font-size:11px;white-space:nowrap}
+/* The entrance (motion.jsx): bars grow with the numbers and the week lights up from midnight on. */
+.is-entering .rs-behave__shares td i b{transform-origin:0 50%;animation:rs-behave-grow 5s cubic-bezier(.33,1,.68,1) both}
+.is-entering .rs-behave__shares td i b.is-lost{animation-name:rs-appear}
+.is-entering .rs-behave__week i{animation:rs-appear .6s ease-out calc(var(--i,0) * 4.4s) both}
+@keyframes rs-behave-grow{from{transform:scaleX(0)}}
+@media (max-width:1000px){.rs-behave__row{grid-template-columns:minmax(0,1fr)}}
 @media (max-width:560px){
   .rs-journey-overview>.rs-metrics,.rs-nav>.rs-metrics{grid-template-columns:repeat(2,minmax(0,1fr))}
   .rs-journey-overview .rs-metric:nth-child(odd),.rs-nav>.rs-metrics .rs-metric:nth-child(odd){border-left:0}
+  .rs-behave__shares thead th:nth-child(n+3){width:76px}
+  .rs-behave__shares:not(.is-entries) thead th:first-child{width:46%}
+  .rs-journey-overview>.rs-metrics>.rs-metric:nth-child(5){display:grid;grid-column:1/-1}
+  .rs-behave__shares.is-entries td i,.rs-behave__shares td small{display:none}
+  .rs-behave__shares.is-entries td>div{grid-template-columns:1fr}
+  .rs-behave__shares td div>span,.rs-behave__shares.is-entries td div>span{min-width:44px}
+  .rs-journey-overview .rs-behave__key:not(.rs-section__head *){display:none}
+  .rs-behave__week{grid-template-columns:28px repeat(24,minmax(0,1fr));gap:1px}
   .rs-journey-overview .rs-metric:nth-child(n+3),.rs-nav>.rs-metrics .rs-metric:nth-child(n+3){border-top:1px solid var(--rs-line)}
 }
 

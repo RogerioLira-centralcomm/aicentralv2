@@ -857,6 +857,29 @@ def collection_gaps(rows, since, until, today):
     return [day.isoformat() for day in days if totals.get(day, 0) < median * GAP_SHARE]
 
 
+# Page views per day of the other measured sites, of any client: tells a stop of one site from a stop of the whole collection.
+_OTHER_SITES_DAILY_SQL = f"""SELECT (e.occurred_at AT TIME ZONE 'America/Sao_Paulo')::date AS day,COUNT(*)::bigint AS sessions
+    FROM {EVENT_TABLE} e JOIN cadu_reports_supertag_sites s ON s.id=e.site_id
+    WHERE s.revoked_at IS NULL AND e.expires_at>NOW() AND e.event_kind='page_view'
+        AND e.occurred_at>=%(since)s AND e.occurred_at<%(until)s AND (%(site)s::uuid IS NULL OR e.site_id<>%(site)s::uuid)
+    GROUP BY day"""
+
+
+def service_gaps(gaps, site, since, until, today):
+    """The days of ``gaps`` when the other sites stopped too: a failure of the service, not of this site."""
+    if not gaps:
+        return []
+    everywhere = set(collection_gaps(_rows(_OTHER_SITES_DAILY_SQL, {'site': site, 'since': since, 'until': until}), since, until, today))
+    return [day for day in gaps if day in everywhere]
+
+
+def site_only_gaps(gaps, site, since, until, today):
+    """The days without collection that are of this site alone, which its owner can act on. A failure of the service is not
+    announced to the client."""
+    ours = service_gaps(gaps, site, since, until, today)
+    return [day for day in gaps if day not in ours]
+
+
 def _lead_params(client_id, since, until, customer=None, site=None):
     """Query parameters with the lead actions of the window, as parallel lists: visit, page and kind of action."""
     from .reports_conversion_panel import action_type, client_actions      # that module reads this one: imported when used
@@ -968,6 +991,9 @@ def _bare_host(host):
 
 
 def register(bp):
+    from .reports_journey_overview import register as register_overview      # that module reads this one: imported when used
+    register_overview(bp)
+
     @bp.get('/api/v2/reports/journey/monitors')
     @login_required_api
     def reports_journey_monitors():
@@ -1090,11 +1116,12 @@ def register(bp):
             read_from = previous_since if previous else since
             daily = _rows(narrow(_CHANNELS_DAILY_SQL), {**scope, 'since': read_from})
             days = channel_daily(channels, daily, since, until)
+            today = datetime.now(since.tzinfo).date()
             return dict(window=_window_json(since, until, days_count), channels=channels, tech=tech, days=days,
                         previous_window=_window_json(previous_since, previous_until, days_count) if previous else None,
                         totals=totals, previous=previous, changes=totals_changes(totals, previous),
                         quality={'min_sessions': MIN_SESSIONS, 'rate_min_base': RATE_MIN_BASE, 'low_sample': totals['sessions'] < MIN_SESSIONS,
-                                 'gaps': collection_gaps(daily, read_from, until, datetime.now(since.tzinfo).date())})
+                                 'gaps': site_only_gaps(collection_gaps(daily, read_from, until, today), site, read_from, until, today)})
 
         return jsonify(remembered(('journey-channels', client_id, since.isoformat(), until.isoformat(), site, customer), compute))
 

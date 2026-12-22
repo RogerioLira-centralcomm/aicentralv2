@@ -1,0 +1,137 @@
+<!doctype html>
+{# Planos do Reports. Página de preços, não apresentação: por isso não usa o motor de telas.
+   Preços e margens: output/custos-dominios/base-custos-dominios.xlsx (aba Planos). Recursos "Em breve" ainda não existem. #}
+{% set volumes = ['50 mil', '250 mil', '500 mil', '1 milhão', '2 milhões', '3 milhões'] %}
+{% set planos = {
+  'essencial': {'preco': [397, 897, 1497, 2497, 4497, 6497], 'dominios': [2, 5, 10, 15, 25, 40], 'creditos': [500, 750, 1000, 1500, 2000, 3000]},
+  'avancado': {'preco': [997, 1997, 2997, 4997, 7997, 11997], 'dominios': [3, 10, 20, 30, 50, 80], 'creditos': [2000, 3000, 5000, 8000, 12000, 16000]},
+} %}
+{% macro mil(n) %}{{ '{:,}'.format(n).replace(',', '.') }}{% endmacro %}
+<html lang="pt-BR">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <title>{{ deck.titulo }} · Centralcomm</title>
+  <meta name="description" content="{{ deck.descricao }}">
+  <meta name="robots" content="noindex, nofollow">
+  <meta name="theme-color" content="#0a1f17">
+  <link rel="canonical" href="{{ canonical }}">
+  <meta property="og:type" content="website">
+  <meta property="og:title" content="{{ deck.titulo }} · Centralcomm">
+  <meta property="og:description" content="{{ deck.descricao }}">
+  <meta property="og:image" content="{{ og_image }}">
+  <link rel="icon" href="{{ url_for('static', filename='images/logo-centralcomm.png') }}">
+  <link rel="stylesheet" href="{{ asset('planos/planos.css') }}">
+  <script async src="/v1/supertag.js" data-cadu-site="{{ supertag_site }}"></script>
+</head>
+<body>
+  <a class="pular" href="#planos">Ir para os planos</a>
+  <header class="topo"><div class="largura">
+    <a href="https://www.centralcomm.media/"><img src="{{ asset('logo-centralcomm-escuro.png') }}" alt="Centralcomm Media Hub" width="260" height="94"></a>
+    <a class="botao" href="{{ deck.contato }}" data-conversao="falar_executivo">Falar com a gente</a>
+  </div></header>
+
+  <main>
+    <section class="inicio"><div class="largura">
+      <h1>Um pacote para todos os seus sites</h1>
+      <p>Some os visitantes de todos os domínios e pague uma faixa só. Todo plano inclui créditos de IA por mês.</p>
+
+      <form class="escolha" id="escolha">
+        <fieldset><legend>Visitantes por mês, somando os domínios</legend><div class="opcoes">
+          {% for v in volumes %}<label><input type="radio" name="volume" value="{{ loop.index0 }}"{% if loop.first %} checked{% endif %}><span>{{ v }}</span></label>{% endfor %}
+        </div></fieldset>
+        <fieldset><legend>Contrato</legend><div class="opcoes">
+          <label><input type="radio" name="periodo" value="mensal"><span>Mensal</span></label>
+          <label><input type="radio" name="periodo" value="anual" checked><span>1 ano <b>40% menos</b></span></label>
+          <label><input type="radio" name="periodo" value="bienal"><span>2 anos <b>50% menos</b></span></label>
+        </div></fieldset>
+      </form>
+    </div></section>
+
+    <section class="planos" id="planos"><div class="largura duas" aria-live="polite">
+      {% for chave, nome, frase in [('essencial', 'Essencial', 'Para saber o que acontece nos seus sites.'), ('avancado', 'Avançado', 'Para agir também nas campanhas do Google Ads.')] %}
+      {% set p = planos[chave] %}
+      <article class="plano {{ chave }}" data-plano="{{ chave }}">
+        <h2>{{ nome }}</h2><p>{{ frase }}</p>
+        <p class="preco"><strong data-preco>R$ {{ '%.2f'|format(p.preco[0] * 0.6)|replace('.', ',') }}</strong> por mês</p>
+        <p class="total" data-total>R$ {{ mil((p.preco[0] * 7.2)|int) }},{{ '%02d'|format(((p.preco[0] * 72)|round|int % 10) * 10) }} por ano. No mensal, R$ {{ mil(p.preco[0]) }} por mês.</p>
+        <dl>
+          <div><dt>Visitantes por mês</dt><dd data-visitantes>{{ volumes[0] }}</dd></div>
+          <div><dt>Domínios</dt><dd data-dominios>até {{ p.dominios[0] }}</dd></div>
+          <div><dt>Créditos por mês</dt><dd data-creditos>{{ mil(p.creditos[0]) }}</dd></div>
+        </dl>
+        <a class="botao" href="{{ deck.contato }}" data-conversao="solicitar_plano" data-contratar>Pedir o {{ nome }}</a>
+      </article>
+      {% endfor %}
+    </div></section>
+
+    <section class="claro"><div class="largura">
+      <h2>O que vem em cada plano</h2>
+      <table class="recursos">
+        <thead><tr><th scope="col">Recurso</th><th scope="col">Essencial</th><th scope="col">Avançado</th></tr></thead>
+        <tbody>
+        {% set sim, nao, breve = 'Incluído', '–', 'Em breve' %}
+        {% for r, e, a in [
+          ('Visitas, páginas, cliques e conversões', sim, sim),
+          ('Ao vivo e fluxo de páginas', sim, sim),
+          ('Velocidade real das páginas', sim, sim),
+          ('Separação de visitas de robôs', sim, sim),
+          ('Alertas no painel', sim, sim),
+          ('Análise de alertas com IA', sim, sim),
+          ('Google Ads: campanhas, termos e palavras-chave', nao, sim),
+          ('Google Ads: ações aprovadas por você, com desfazer', nao, sim),
+          ('Google Ads: termos negativos revisados por IA', nao, sim),
+          ('Análise de página com IA e melhorias', breve, breve),
+          ('Fechamento da semana com IA', breve, breve),
+          ('Leitura do fluxo e fechamento do dia com IA', nao, breve),
+          ('Alertas por e-mail', breve, breve),
+          ('Alertas por webhook', nao, breve),
+          ('MCP e chave de API com os dados da Super Tag', nao, breve),
+        ] %}
+        <tr><th scope="row">{{ r }}</th>{% for v in (e, a) %}<td class="{{ {'Incluído': 'sim', '–': 'nao', 'Em breve': 'breve'}[v] }}">{% if v == nao %}<span aria-hidden="true">–</span><span class="oculto">Não incluído</span>{% else %}{{ v }}{% endif %}</td>{% endfor %}</tr>
+        {% endfor %}
+        </tbody>
+      </table>
+    </div></section>
+
+    <section class="claro linha"><div class="largura lado">
+      <div><h2>Os créditos pagam a IA</h2><p>Eles renovam todo mês e valem para todos os domínios do pacote.</p></div>
+      <table class="creditos">
+        <thead><tr><th scope="col">Uso</th><th scope="col">Créditos</th></tr></thead>
+        <tbody>
+        {% for u, c, b in [('Print de uma página', '1', false), ('Análise de um alerta', '10', false), ('Análise de uma página', '15', true), ('Leitura do fluxo ou fechamento do dia', '20', true), ('Fechamento da semana', '40', true), ('Alerta por e-mail ou webhook', 'Sem custo', true)] %}
+        <tr><th scope="row">{{ u }}{% if b %} <small>Em breve</small>{% endif %}</th><td>{{ c }}</td></tr>
+        {% endfor %}
+        </tbody>
+      </table>
+    </div></section>
+
+    <section class="claro linha"><div class="largura">
+      <h2>Todos os preços</h2>
+      <p>Valor por mês, em reais.</p>
+      <div class="rola" tabindex="0" role="region" aria-label="Tabela de preços por volume e contrato"><table class="precos">
+        <thead>
+          <tr><th rowspan="2" scope="col">Visitantes por mês</th><th colspan="3" scope="colgroup">Essencial</th><th colspan="3" scope="colgroup">Avançado</th></tr>
+          <tr>{% for i in range(2) %}<th scope="col">Mensal</th><th scope="col">1 ano</th><th scope="col">2 anos</th>{% endfor %}</tr>
+        </thead>
+        <tbody>
+        {% for v in volumes %}{% set i = loop.index0 %}
+        <tr><th scope="row">{{ v }}</th>{% for k in ('essencial', 'avancado') %}{% set c = planos[k].preco[i] %}{% for f in (1, 0.6, 0.5) %}{% set x = ('%.2f'|format(c * f)).split('.') %}<td>{{ mil(x[0]|int) }},{{ x[1] }}</td>{% endfor %}{% endfor %}</tr>
+        {% endfor %}
+        </tbody>
+      </table></div>
+      <h3>Como contamos</h3>
+      <p>Visitante é cada navegador que acessa um domínio no mês, contado uma vez. Robôs identificados ficam fora. Acima de 3 milhões, fale com a gente.</p>
+    </div></section>
+
+    <section class="fim"><div class="largura">
+      <h2>Conte quantos sites você tem</h2>
+      <p>Respondemos com a faixa certa para o seu volume.</p>
+      <a class="botao" href="{{ deck.contato }}" data-conversao="falar_executivo">Falar com a gente</a>
+      <p class="nota">Planos do Reports, dezembro de 2026. Recursos em breve ainda não estão disponíveis.</p>
+    </div></section>
+  </main>
+  <script id="dados" type="application/json">{{ {'volumes': volumes, 'planos': planos}|tojson }}</script>
+  <script src="{{ asset('planos/planos.js') }}" defer></script>
+</body>
+</html>

@@ -42,6 +42,13 @@ DECKS = {
             "foto": "centralcomm/equipe/alexandre-borges.webp",
         },
     },
+    # Página de preços (não é apresentação: tem CSS e JS próprios em static/planos/).
+    "planos": {
+        "titulo": "Planos do Reports",
+        "descricao": "Um pacote para todos os seus sites: visitantes somados, créditos de IA por mês e desconto em contratos de 1 e 2 anos.",
+        "imagem": "centralcomm/abertura-poster.jpg",
+        "contato": "mailto:contato@centralcomm.media?subject=Planos%20do%20Reports",
+    },
 }
 
 _versions = {}

@@ -107,3 +107,24 @@ def test_media_kit_does_not_mention_cadu(client):
     html = client.get('/connect/a/centralcomm').get_data(as_text=True)
     sem_tag = re.sub(r'data-cadu-[a-z-]+="[^"]*"', '', html)
     assert 'cadu' not in sem_tag.lower()
+
+
+def test_pricing_page_discounts_and_honest_labels(client):
+    """Planos do Reports: logo oficial, 40% e 50% de desconto em todas as faixas e nada pronto que ainda não existe."""
+    response = client.get('/connect/a/planos')
+    assert response.status_code == 200
+    html = response.get_data(as_text=True)
+    assert 'logo-centralcomm-escuro.png' in html and f'data-cadu-site="{routes.SUPERTAG_SITE}"' in html
+    table = re.search(r'<table class="precos">.*?</table>', html, flags=re.S).group(0)
+    values = [float(v.replace('.', '').replace(',', '.')) for v in re.findall(r'<td>([\d.]+,\d\d)</td>', table)]
+    assert len(values) == 6 * 2 * 3
+    for month, year, two_years in zip(values[::3], values[1::3], values[2::3]):
+        assert year == pytest.approx(month * 0.6) and two_years == pytest.approx(month * 0.5)
+    assert 'R$ 2.858,40 por ano' in html and 'R$ 7.178,40 por ano' in html
+    for feature in ('Alertas por webhook', 'MCP e chave de API', 'Análise de página com IA'):
+        row = re.search(rf'<th scope="row">{feature}.*?</tr>', html, flags=re.S).group(0)
+        assert 'Em breve' in row and 'Incluído' not in row
+    for internal in ('margem', 'custo de', 'Batista', 'Energy Future'):
+        assert internal.lower() not in html.lower()
+    for url in set(re.findall(r'"(/connect/a/_/[^"?]+)\?v=[0-9a-f]{10}"', html)):
+        assert client.get(url).status_code == 200, url

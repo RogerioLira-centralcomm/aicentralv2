@@ -18,9 +18,11 @@ from .reports_swr import remembered
 from .reports_v1 import _customer_scope, _rows, _selection
 
 ENTRIES_LIMIT = 6
+RETURN_DAYS = 30       # as in Ao vivo
 DEPTHS = ((1, '1 página'), (2, '2 páginas'), (3, '3 páginas'), (4, '4 ou mais'))
 
-# `came_back`: the visitor's first known visit is another, earlier one (the rule of Ao vivo).
+# `came_back`: the same browser opened another visit in the 30 days before this one (the rule of Ao vivo). A fixed look back:
+# with the whole history, the later period would always find more returns than the one before it.
 # `lost`: entered, saw nothing else and did not convert; a WhatsApp click on the landing page is not a visit lost.
 _OVERVIEW_SQL = f'''WITH ev AS MATERIALIZED (
     SELECT e.id,e.session_id,e.visitor_id,{_PATH} AS path,e.occurred_at,e.referrer_host,e.attribution,e.viewport_width,s.allowed_host AS site_host
@@ -30,16 +32,17 @@ _OVERVIEW_SQL = f'''WITH ev AS MATERIALIZED (
 ), lengths AS (
     SELECT session_id,COUNT(*) AS length FROM ev GROUP BY session_id
 ), seen AS (
-    SELECT DISTINCT ON (visitor_id) visitor_id,session_id,started_at FROM cadu_reports_supertag_sessions
-    WHERE site_id=%(site)s::uuid ORDER BY visitor_id,started_at,session_id
+    SELECT session_id,started_at-LAG(started_at) OVER (PARTITION BY visitor_id ORDER BY started_at,session_id) AS since_last
+    FROM cadu_reports_supertag_sessions
+    WHERE site_id=%(site)s::uuid AND started_at>=%(since)s-INTERVAL '{RETURN_DAYS} days' AND started_at<%(until)s
 ), sess AS MATERIALIZED (
     SELECT f.visitor_id,f.path,(f.occurred_at AT TIME ZONE 'America/Sao_Paulo')::date AS local_day,
         EXTRACT(HOUR FROM f.occurred_at AT TIME ZONE 'America/Sao_Paulo')::int AS local_hour,
         {origin_group_sql()} AS origin,{DEVICE_SQL.format(width='viewport_width')} AS device,
         l.length,LEAST(l.length,{DEPTHS[-1][0]})::int AS depth,
-        COALESCE(p.session_id<>f.session_id AND p.started_at<f.occurred_at,FALSE) AS came_back,
+        COALESCE(p.since_last<=INTERVAL '{RETURN_DAYS} days',FALSE) AS came_back,
         (f.session_id IN (SELECT UNNEST(%(leads)s::uuid[]))) AS converted
-    FROM firsts f JOIN lengths l ON l.session_id=f.session_id LEFT JOIN seen p ON p.visitor_id=f.visitor_id
+    FROM firsts f JOIN lengths l ON l.session_id=f.session_id LEFT JOIN seen p ON p.session_id=f.session_id
 )
 SELECT CASE WHEN GROUPING(local_hour)=0 THEN 'hour' WHEN GROUPING(local_day)=0 THEN 'day' WHEN GROUPING(origin)=0 THEN 'origin' WHEN GROUPING(device)=0 THEN 'device'
         WHEN GROUPING(path)=0 THEN 'entry' WHEN GROUPING(depth)=0 THEN 'depth' WHEN GROUPING(came_back)=0 THEN 'came_back'
@@ -47,7 +50,9 @@ SELECT CASE WHEN GROUPING(local_hour)=0 THEN 'hour' WHEN GROUPING(local_day)=0 T
     local_day,origin,device,path,depth,came_back,local_hour,
     COUNT(*)::bigint AS sessions,SUM(length)::bigint AS views,COUNT(*) FILTER (WHERE converted)::bigint AS converted_sessions,
     COUNT(*) FILTER (WHERE length=1 AND NOT converted)::bigint AS lost,
-    CASE WHEN GROUPING(local_day,origin,device,path,depth,came_back)=63 THEN (SELECT COUNT(DISTINCT visitor_id) FROM sess) END::bigint AS visitors
+    CASE WHEN GROUPING(local_day,origin,device,path,depth,came_back)=63 THEN (SELECT COUNT(DISTINCT visitor_id) FROM sess) END::bigint AS visitors,
+    CASE WHEN GROUPING(local_day,origin,device,path,depth,came_back)=63 THEN
+        (SELECT MIN(started_at) FROM cadu_reports_supertag_sessions WHERE site_id=%(site)s::uuid) END AS measured_since
 FROM sess GROUP BY GROUPING SETS ((),(local_day),(origin),(device),(path),(depth),(came_back),(local_day,local_hour))'''
 
 
@@ -85,11 +90,11 @@ def _daily(rows, since, until, unread=()):
     return [{'date': day.isoformat(), 'sessions': None if day.isoformat() in unread else found.get(day, 0)} for day in days]
 
 
-def _hours(rows, since, until, today):
+def _hours(rows, since, until, today, unread=()):
     """Visits of a usual weekday at each hour: the median of those days, so one day with a burst does not become the
-    habit of its weekday. Today is still running and stays out, unless it is the whole period."""
+    habit of its weekday. Today is still running and stays out, unless it is the whole period; so do the ``unread`` days."""
     days = [since.date() + timedelta(days=index) for index in range((until - since).days)]
-    days = [day for day in days if day < today] or days
+    days = [day for day in days if day < today and day.isoformat() not in unread] or days
     found = {(row['local_day'], row['local_hour']): int(row['sessions']) for row in rows}
     out = []
     for weekday in range(1, 8):
@@ -105,11 +110,13 @@ def _entries(rows, sessions):
              'conversion_rate': _rate(int(row['converted_sessions']), int(row['sessions']))} for row in top]
 
 
-def _changes(totals, previous):
-    """Percent change of each total; None when either period has too few visits to compare."""
+def _changes(totals, previous, returns_known=True):
+    """Percent change of each total; None when either period has too few visits to compare. ``returns_known``: the site was
+    already measured 30 days before the previous period; otherwise that period could not see who was coming back."""
     if not previous or min(totals['sessions'], previous['sessions']) < MIN_SESSIONS:
         return None
-    return {key: _change(totals[key], previous[key]) for key in ('visitors', 'sessions', 'views', 'conversions', 'returning_sessions')}
+    keys = ('visitors', 'sessions', 'views', 'conversions') + (('returning_sessions',) if returns_known else ())
+    return {key: _change(totals[key], previous[key]) for key in keys}
 
 
 def register(bp):
@@ -145,17 +152,19 @@ def register(bp):
             days_read = [{'day': row['local_day'], 'sessions': row['sessions']} for row in before.get('day', []) + blocks.get('day', [])]
             read_from = before_since if previous else since
             unread = service_gaps(collection_gaps(days_read, read_from, until, now.date()), site, read_from, until, now.date())
+            measured = (blocks.get('total') or [{}])[0].get('measured_since')
+            returns_known = bool(measured) and measured <= before_since - timedelta(days=RETURN_DAYS)
             return dict(site_id=site, window=_window_json(since, until, days),
                         previous_window=_window_json(before_since, before_until, days) if previous else None,
-                        totals=totals, previous=previous, changes=_changes(totals, previous),
+                        totals=totals, previous=previous, changes=_changes(totals, previous, returns_known),
                         daily=_daily(blocks.get('day', []), since, until, unread),
                         previous_daily=_daily(before['day'], before_since, before_until, unread) if before.get('day') else [],
                         origins=sorted((item for item in origins if item['sessions']), key=lambda item: -item['sessions']),
                         devices=sorted(_split(blocks.get('device', []), 'device', [(key, DEVICE_LABELS[key]) for key in CHANNEL_DEVICES]), key=lambda item: -item['sessions']),
                         depth=_split(blocks.get('depth', []), 'depth', DEPTHS),
-                        visitors=_split(blocks.get('came_back', []), 'came_back', ((False, 'Primeira visita'), (True, 'Já tinham vindo'))),
+                        visitors=_split(blocks.get('came_back', []), 'came_back', ((False, 'Primeira em 30 dias'), (True, 'Voltaram em 30 dias'))),
                         entries=_entries(blocks.get('entry', []), totals['sessions']),
-                        hours=_hours(blocks.get('hour', []), since, until, now.date()),
+                        hours=_hours(blocks.get('hour', []), since, until, now.date(), unread),
                         quality={'min_sessions': MIN_SESSIONS, 'rate_min_base': RATE_MIN_BASE})
 
         return jsonify(remembered(('journey-overview', client_id, since.isoformat(), until.isoformat(), site, customer), compute))

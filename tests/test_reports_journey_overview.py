@@ -33,14 +33,14 @@ def client():
     return client
 
 
-def ask(client, query, sessions=(100, 50)):
+def ask(client, query, sessions=(100, 50), measured_days=90):
     seen = []
 
     def fake_rows(sql, params=()):
         seen.append((sql, params))
         count = sessions[len(seen) - 1]
         day = params['since'].date()
-        return [row('total', count, visitors=count - 10), row('day', count, local_day=day), row('origin', count, origin='direct'),
+        return [row('total', count, visitors=count - 10, measured_since=datetime.now(ZONE) - timedelta(days=measured_days)), row('day', count, local_day=day), row('origin', count, origin='direct'),
                 row('device', count - 5, device='mobile'), row('device', 5, device='desktop'), row('entry', count - 5, path='/b'), row('entry', 5, path='/a'),
                 row('depth', count, depth=1), row('came_back', count - 20, came_back=False), row('came_back', 20, came_back=True),
                 row('hour', count, local_day=day, local_hour=9)]
@@ -74,6 +74,14 @@ def test_needs_a_site_and_does_not_compare_small_periods(client):
     assert ask(client, f'site_id={SITE}&{PERIOD}', sessions=(100, 25))[0].get_json()['changes'] is None
 
 
+def test_returning_visits_are_compared_only_with_enough_history(client):
+    known = ask(client, f'site_id={SITE}&{PERIOD}')[0].get_json()['changes']
+    recent = ask(client, f'site_id={SITE}&{PERIOD}', measured_days=20)[0].get_json()
+    assert known['returning_sessions'] == 0.0
+    assert 'returning_sessions' not in recent['changes'] and recent['changes']['sessions'] == 100.0
+    assert recent['totals']['returning_sessions'] == 20
+
+
 def test_hours_show_the_usual_day_and_not_one_burst():
     since, until = datetime(2026, 11, 2, tzinfo=ZONE), datetime(2026, 11, 30, tzinfo=ZONE)      # four whole weeks, from a Monday
     rows = [{'local_day': date(2026, 11, day), 'local_hour': 14, 'sessions': count} for day, count in ((5, 900), (12, 10), (19, 12), (26, 11), (6, 80))]
@@ -81,6 +89,9 @@ def test_hours_show_the_usual_day_and_not_one_burst():
     assert hours[(4, 14)] == 11.5                       # not (900+10+12+11)/4
     assert hours[(5, 14)] == 0                          # a single Friday out of four is not a habit
     assert len(hours) == 7 * 24
+    # The days the service was down are not days without visits.
+    down = overview._hours(rows, since, until, date(2026, 12, 1), ['2026-11-12', '2026-11-19'])
+    assert {(item['weekday'], item['hour']): item['sessions'] for item in down}[(4, 14)] == 455.5
     today_only = overview._hours([{'local_day': date(2026, 11, 2), 'local_hour': 9, 'sessions': 3}], since, since + timedelta(days=1), date(2026, 11, 2))
     assert len(today_only) == 24 and today_only[9]['sessions'] == 3
 

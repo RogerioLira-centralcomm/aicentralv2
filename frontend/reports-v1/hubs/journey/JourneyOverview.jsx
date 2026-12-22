@@ -97,7 +97,8 @@ export function JourneyOverview() {
   // Waits for the site (the route needs one).
   const [state, retry] = useApi(scope.site ? apiUrl('/journey/overview', {start_date: period.start, end_date: period.end, site_id: scope.site, customer_id: customerParam()}) : '', {keep: true});
   if (state.error) return <ErrorState message={state.error} onRetry={retry}/>;
-  const body = state.body;
+  // While another site loads, useApi still holds the previous one's answer: it must not show under the new name.
+  const body = state.body?.site_id === scope.site ? state.body : null;
   if (body && !body.totals.sessions) return <EmptyState title="Sem visitas no período" description="Os números aparecem quando a Super Tag recebe visitas. Confira a instalação ou escolha outro período."/>;
   // The blocks are on screen from the start and keep their place; the entrance starts with the numbers they belong to.
   const take = body ? `journey|${body.site_id}|${body.window.since}|${body.window.until}` : 'journey|';

@@ -13,7 +13,7 @@ exports.behaviour = (site, changes = {}) => ({
   origins: [origin('meta_ads', 'Meta Ads', 8700, 471), origin('google_ads', 'Google Ads', 4900, 1103), origin('direct', 'Direto', 830, 27), origin('organic', 'Orgânico', 340, 60), origin('unknown', 'Origem desconhecida', 200, 10), origin('social', 'Redes sociais', 30, 5)],
   devices: [share('mobile', 'Celular', 13000, 1400, 15000), share('desktop', 'Computador', 1992, 300, 15000), share('tablet', 'Tablet', 8, 1, 15000)],
   depth: [share(1, '1 página', 13000, 1100, 15000), share(2, '2 páginas', 1300, 377, 15000), share(3, '3 páginas', 400, 110, 15000), share(4, '4 ou mais', 300, 100, 15000)],
-  visitors: [share(false, 'Primeira visita', 12600, 1387, 15000), share(true, 'Já tinham vindo', 2400, 320, 15000)],
+  visitors: [share(false, 'Primeira em 30 dias', 12600, 1387, 15000), share(true, 'Voltaram em 30 dias', 2400, 320, 15000)],
   entries: [entry('/cbm', 10200, 8400, 1078), entry('/cbb', 3200, 2300, 469), entry('/', 600, 420, 35), entry('/uma/pagina-com-um-endereco-bem-comprido-para-caber', 8, 5, 1)],
   hours: Array.from({length: 168}, (_, index) => ({weekday: Math.floor(index / 24) + 1, hour: index % 24, sessions: index === 24 + 20 ? 46 : (index * 7) % 40})),
   quality: {min_sessions: 30, rate_min_base: 10}, ...changes,

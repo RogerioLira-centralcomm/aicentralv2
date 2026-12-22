@@ -9,7 +9,10 @@ import {busy} from './busy.js';
 const inflight = new Map();
 const shared = url => {
   const key = `${activeClient}|${url}`;
-  if (!inflight.has(key)) inflight.set(key, json(url).finally(() => inflight.delete(key)));
+  if (!inflight.has(key)) {
+    const reading = json(url).finally(() => {if (inflight.get(key) === reading) inflight.delete(key);});
+    inflight.set(key, reading);
+  }
   return inflight.get(key);
 };
 
@@ -18,9 +21,9 @@ const shared = url => {
 const KEEP_MS = 5 * 60000;
 const KEEP_MAX = 40;
 const kept = new Map();
-// An answer asked for before the change may still arrive with the old numbers: `writes` tells it apart.
+// An answer asked for before the change may still arrive with the old numbers: `writes` tells it apart, and no other screen shares it.
 let writes = 0;
-onWrite(() => {writes += 1; kept.clear();});
+onWrite(() => {writes += 1; kept.clear(); inflight.clear();});
 const remember = (key, body) => {
   kept.delete(key);
   kept.set(key, {body, at: Date.now()});

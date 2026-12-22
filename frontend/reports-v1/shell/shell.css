@@ -457,6 +457,7 @@ div.rs-asset-type{cursor:default}
 .rs-page-loading small{max-width:360px;font-size:13px;animation:rs-appear .3s ease-out both}
 /* The first paint, before the app (app_v1.html): the circle sits where the app will put it, right of the menu. */
 .rs-boot{display:grid;min-height:100dvh;align-content:center}
+.rs-boot button{padding:4px;border:0;background:none;cursor:pointer}
 @media (min-width:1101px){.rs-boot{padding-left:239px}}
 @media (min-width:761px) and (max-width:1100px){.rs-boot{padding-left:58px}}
 .rs-placeholder{border-radius:10px;background:var(--color-bg-secondary);animation:rs-appear .3s ease-out .2s both}

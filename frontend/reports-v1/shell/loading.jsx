@@ -69,6 +69,8 @@ export function Later({rows = 6, id, children}) {
 // A tab left open across a deploy asks for a file that no longer exists: opening the screen reloads the app, once.
 const RELOAD_KEY = 'cadu-reports-reloaded-at';
 const reloadOnce = failure => {
+  // Offline, reloading would trade the whole app for the browser's own error page.
+  if (navigator.onLine === false) throw failure;
   let last = 0;
   try {
     last = Number(sessionStorage.getItem(RELOAD_KEY)) || 0;
@@ -81,6 +83,11 @@ const reloadOnce = failure => {
   throw failure;
 };
 
+// React keeps the failure of a lazy component for good. The ones that failed are made again only when the person tries again:
+// doing it as soon as they fail would download in a loop.
+const failed = new Set();
+export const retryScreens = () => {failed.forEach(renew => renew()); failed.clear();};
+
 /** A screen whose code is downloaded when it is opened. `load()` starts the download before that. */
 export const lazyPage = (read, name) => {
   let wait = null;
@@ -89,7 +96,10 @@ export const lazyPage = (read, name) => {
     wait ||= read().then(module => ({default: module[name]})).catch(failure => {wait = null; throw failure;});
     return wait;
   };
-  const Page = React.lazy(() => load().catch(reloadOnce));
+  let Screen;
+  const renew = () => {Screen = React.lazy(() => load().catch(reloadOnce).catch(failure => {failed.add(renew); throw failure;}));};
+  renew();
+  const Page = props => <Screen {...props}/>;
   Page.load = () => load().catch(() => {});
   return Page;
 };

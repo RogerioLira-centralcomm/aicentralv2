@@ -1,4 +1,4 @@
-import {LoadingState, PageLoading} from './shell/primitives.jsx';
+import {LoadingState} from './shell/primitives.jsx';
 import React, {useEffect, useState} from 'react';
 import {AlertTriangle, ArrowUpRight, BarChart01, CheckCircle, ChevronRight, Code01, Copy01, Download01, Plus, RefreshCw01, Send01, Target04, Trash01} from '@untitledui/icons';
 import {Button} from '../cadu-design-system/untitled-kit/button.tsx';
@@ -185,12 +185,13 @@ export function SuperTagPage({data}) {
       {selected && <>
         <SiteHeader site={selected} hasEvents={hasEvents} onAdd={canEdit ? () => setInstallOpen(true) : null}/>
         <ReportsTabs label="Áreas do site" value={current} onChange={setTab} items={tabs}/>
-        {detailLoading && <PageLoading/>}
         {current === 'overview' && <>
           <InstallStatus site={selected} hasEvents={hasEvents} verify={verify} verifying={verifying} onVerify={verifyInstall} onCopy={() => copy(code(selected))} onGuide={() => setTab('install')}/>
           {hasEvents && detail && <Audience detail={detail}/>}
         </>}
         {current === 'activity' && detail && <Activity detail={detail}/>}
+        {/* Below what is already on screen, so nothing that can be read moves. */}
+        {detailLoading && !detail && ['overview', 'activity'].includes(current) && <LoadingState rows={8}/>}
         {current === 'links' && <SuperTagLinks data={data} site={selected}/>}
         {current === 'measurement' && <Measurement site={selected} disabled={disabled} onUpdate={update} onInstall={() => setTab('install')}/>}
         {current === 'conversions' && <div className="grid items-start gap-6 xl:grid-cols-2">

@@ -13,7 +13,7 @@ import {ReportsContext, periodDays, periodFilters, readPeriod, readSavedScope, r
 import {ContextSelector, PageHeader} from './shell/PageHeader.jsx';
 import {PickerWait, SidebarClient} from './shell/SidebarClient.jsx';
 import {ALL_CUSTOMERS, customerParam, customerSearch, readCustomer, readSavedCustomer, scopeMemoryKey, writeCustomer} from './shell/customerScope.js';
-import {PageLoading, lazyPage} from './shell/loading.jsx';
+import {PageLoading, lazyPage, retryScreens} from './shell/loading.jsx';
 import {apiUrl, setActiveClient, useApi} from './shell/useApi.js';
 import {DataHealth} from './hubs/overview/DataHealth.jsx';
 import {dropClientFromUrl, flowEditorId, reportUrl, json, Empty} from './reportsCommon.jsx';
@@ -310,7 +310,7 @@ function App() {
   const page = !data ? error ? null : <PageLoading/>
     : !data.ready ? <Empty message="A base de Reports V1 ainda precisa da migração de dados." />
     : waitingForSite || waitingForMediaSite ? <PageLoading/>
-    : customerHasNoSite ? <section className="untitled-scope rs-nosite"><h2>Este cliente ainda não tem um site conectado</h2><p>Fluxos, Ao vivo e Páginas mostram o que as pessoas fazem no site do cliente escolhido. Conecte o site e instale a Super Tag para começar.</p>{data.client.role !== 'viewer' && <UntitledButton size="md" color="primary" onPress={() => setSiteWizard(true)}>Conectar site</UntitledButton>}</section>
+    : customerHasNoSite ? <section className="untitled-scope rs-nosite"><h2>Este cliente ainda não tem um site conectado</h2><p>Fluxos, Ao vivo e Páginas mostram o que as pessoas fazem no site do cliente escolhido. Conecte o site e instale a Super Tag para começar.</p>{data.client.role !== 'viewer' && <UntitledButton size="md" color="primary" onPress={() => {setError(''); setSiteWizard(true);}}>Conectar site</UntitledButton>}</section>
     : starting ? null
     : {
       overview: () => <Overview data={data}/>,
@@ -345,13 +345,14 @@ function App() {
       sites={route.bySite && !customer ? [] : sites} site={scope.site} onSiteChange={site => setScope({...scope, site})} waitingSites={siteList.loading && !siteList.body && !(route.bySite && !customer)}/> : error ? null : <div className="rs-sidebar-client"><PickerWait count={collapsed ? 1 : 2}/></div>} />}
     <main className="reports-main">
       <>
-          {!isFlowEditor && <PageHeader {...header} status={data && pageSection === 'overview' && data.ready ? <DataHealth key={`${clientKey}:${customer}`}/> : undefined} activeTab={route.path} actions={!data ? undefined : <Suspense fallback={null}>{pageSection === 'onboarding' ? <OnboardingHeaderActions/> : pageSection === 'reports' && data.client.role !== 'viewer' ? <NewReportButton/> : pageSection === 'accounts' && data.can_manage_clients ? <NewClientButton/> : null}</Suspense>}
+          {!isFlowEditor && <PageHeader {...header} status={data && pageSection === 'overview' && data.ready ? <DataHealth key={`${clientKey}:${customer}`}/> : undefined} activeTab={route.path} actions={!data ? undefined : <OptionalPart key={route.path}><Suspense fallback={null}>{pageSection === 'onboarding' ? <OnboardingHeaderActions/> : pageSection === 'reports' && data.client.role !== 'viewer' ? <NewReportButton/> : pageSection === 'accounts' && data.can_manage_clients ? <NewClientButton/> : null}</Suspense></OptionalPart>}
             context={<ContextSelector accounts={route.scope === true || route.scope === 'account' ? scopeAccounts : undefined} campaigns={route.scope === true ? scopeCampaigns : undefined} sites={route.scope === 'site' ? sites : undefined} siteRequired={Boolean(route.siteRequired)} showPeriod={Boolean(route.period) && !(pageSection === 'pages' && new URLSearchParams(location.search).get('site_id'))}/>}/>}
           {showFilterBar && <ReportsFilterBar data={scoped} filters={filters} onChange={updateFilters} onRefresh={onRefresh} />}
           <div className="reports-content">{error && <div className="reports-error" role="alert">{error}</div>}<PageErrorBoundary key={`${clientKey}:${route.path}${route.bySite ? `:${customer}:${mediaSite}` : route.page === 'overview' ? `:${customer}` : ''}`}>{route.hub === 'media' && pageSection !== 'campaigns' && !waitingForMediaSite && <UnlinkedNote count={scoped?.unlinkedCampaigns?.length}/>}{stageSite && <SiteStage key={stageSite.id} site={stageSite} onActive={reloadSites} onLongerPeriod={route.period && periodDays(period) < 90 ? () => setPeriod(PRESETS.find(item => item.id === '90').range()) : null}/>}<Suspense fallback={<PageLoading/>}>{page}</Suspense></PageErrorBoundary></div>
       </>
     </main>
-    {siteWizard && <Suspense fallback={null}><NewSiteForm data={data} onClose={() => setSiteWizard(false)}/></Suspense>}
+    {siteWizard && <OptionalPart onFail={() => {setSiteWizard(false); setError('Não foi possível abrir o cadastro do site. Confira a conexão e tente de novo.');}}>
+      <Suspense fallback={null}><NewSiteForm data={data} onClose={() => setSiteWizard(false)}/></Suspense></OptionalPart>}
   </div></ReportsContext.Provider>;
 }
 
@@ -370,15 +371,41 @@ class PageErrorBoundary extends React.Component {
     console.error('Reports page render failed:', error);
   }
 
+  componentWillUnmount() {
+    if (this.state.failed) retryScreens();
+  }
+
   render() {
     if (!this.state.failed) return this.props.children;
     return <div className="untitled-scope" role="alert">
       <div className="rounded-xl bg-primary px-6 py-10 text-center shadow-xs ring-1 ring-secondary">
         <p className="text-md font-semibold text-primary">Não foi possível exibir esta tela</p>
         <p className="mx-auto mt-1 max-w-md text-sm text-tertiary">O restante do Reports continua disponível. Tente de novo ou escolha outra área no menu.</p>
-        <div className="mt-4"><UntitledButton size="md" color="secondary" onPress={() => this.setState({failed: false})}>Tentar de novo</UntitledButton></div>
+        <div className="mt-4"><UntitledButton size="md" color="secondary" onPress={() => {retryScreens(); this.setState({failed: false});}}>Tentar de novo</UntitledButton></div>
       </div>
     </div>;
+  }
+}
+
+/** A button or form with its own file: when it cannot be shown it is left out, and the screen around it stays. */
+class OptionalPart extends React.Component {
+  constructor(props) {
+    super(props);
+    this.state = {failed: false};
+  }
+
+  static getDerivedStateFromError() {
+    return {failed: true};
+  }
+
+  componentDidCatch(error) {
+    console.error('Reports part failed:', error);
+    retryScreens();
+    this.props.onFail?.();
+  }
+
+  render() {
+    return this.state.failed ? null : this.props.children;
   }
 }
 

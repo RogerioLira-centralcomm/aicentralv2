@@ -170,6 +170,62 @@ async function main() {
   assert.equal(below.counts['/journey/content'], 1);
   await below.page.close();
 
+  // A reading asked for before something was saved is not shared with the screen opened after it.
+  const race = await open('', []);
+  await race.page.locator('.ov-alert-list li').first().waitFor();
+  await race.page.getByRole('link', {name: 'Relatórios'}).first().click();
+  await race.page.locator('.ov-page').waitFor({state: 'detached'});
+  race.hold('/pages/domains');
+  await race.page.getByRole('link', {name: 'Visão geral'}).first().click();
+  await race.page.locator('.ov-alert-list button').first().click();
+  await race.page.waitForTimeout(400);
+  const before = race.counts['/pages/domains'];
+  await race.page.getByRole('link', {name: 'Relatórios'}).first().click();
+  await race.page.locator('.ov-page').waitFor({state: 'detached'});
+  await race.page.getByRole('link', {name: 'Visão geral'}).first().click();
+  await race.page.locator('.ov-page').waitFor();
+  await race.page.waitForTimeout(300);
+  assert.equal(race.counts['/pages/domains'], before + 1, 'depois de salvar, a leitura é pedida de novo');
+  await race.page.close();
+
+  // Without a connection a screen not downloaded yet says so, the app stays, and "Tentar de novo" works when it is back.
+  const lost = await open('', []);
+  await lost.page.locator('.ov-page').waitFor();
+  await lost.page.context().setOffline(true);
+  await lost.page.getByRole('link', {name: 'Clientes e contas'}).first().click();
+  await lost.page.getByText('Não foi possível exibir esta tela').waitFor();
+  assert.ok(await lost.page.locator('.cadu-solution-sidebar').isVisible(), 'o menu continua');
+  await lost.page.context().setOffline(false);
+  await lost.page.getByRole('button', {name: 'Tentar de novo'}).click();
+  await lost.page.getByText('Não foi possível exibir esta tela').waitFor({state: 'detached'});
+  await lost.page.waitForTimeout(500);
+  assert.equal(await lost.page.getByText('Não foi possível exibir').count(), 0, 'a tela abre quando a conexão volta');
+  await lost.page.close();
+
+  // A header button that cannot be downloaded is left out; the screen stays.
+  const part = await browser.newPage({viewport: {width: 1440, height: 900}});
+  await part.route('**/connect/api/v2/reports/**', route => {
+    const name = new URL(route.request().url()).pathname.replace('/connect/api/v2/reports', '');
+    return route.fulfill({json: name === '/bootstrap' ? {ready: true, client: {client_id: 1, client_name: 'Cliente', role: 'admin'}, csrf: 'x', clients: [{id: 1, name: 'Cliente'}],
+      customers: [{id: 7, name: 'Cliente', status: 'active'}], accounts: [], campaigns: [], reports: [], link_tests: [], workspace_projects: [], features: {}} : answers[name] || {}});
+  });
+  await part.route(/ReportsLibraryList-[^/]*\.js/, route => route.abort());
+  await part.goto(`${origin}/connect/app/reports`);
+  await part.waitForTimeout(2500);
+  assert.ok(await part.locator('.cadu-solution-sidebar').isVisible(), 'o menu continua sem o botão');
+  assert.equal(await part.getByText('Não foi possível exibir o Reports').count(), 0);
+  await part.close();
+
+  // The app itself cannot be downloaded: the first circle gives way to a message.
+  const dead = await browser.newPage();
+  await dead.route(/assets\/main-[^/]*\.js/, route => route.abort());
+  await dead.route('**/connect/app', route => route.fulfill({contentType: 'text/html', body: html.replace('data-user-name="Teste">', 'data-user-name="Teste"><div class="rs-boot"><div class="rs-page-loading" role="status"><i class="rs-spinner is-large"></i><span>Carregando…</span></div></div>')}));
+  await dead.goto(`${origin}/connect/app`);
+  await dead.getByRole('button', {name: 'Tentar de novo'}).waitFor();
+  assert.equal(await dead.locator('.rs-spinner').count(), 0, 'nenhum círculo sem fim');
+  await shot(dead, 'app-sem-conexao');
+  await dead.close();
+
   assert.deepEqual(errors, []);
   await browser.close();
   server.close();

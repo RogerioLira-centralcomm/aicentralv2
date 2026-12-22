@@ -32,7 +32,8 @@ GLOBE = (b'<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="non
 UNREADABLE = (HTTPException, OtherDomain, OSError, ValueError, SyntaxError, urllib3.exceptions.HTTPError,
               Image.DecompressionBombError)
 # The document itself is an SVG; a page with a drawing inside is not.
-_SVG = re.compile(rb'(?:\xef\xbb\xbf)?\s*(?:<\?xml.*?\?>\s*|<!--.*?-->\s*|<!doctype\s+svg\b[^>\[]*(?:\[.*?\]\s*)?>\s*)*<svg\b', re.I | re.S)
+# Possessive (*+, ?+): what was skipped is never read again, so a page made of comments cannot hold the server.
+_SVG = re.compile(rb'(?:\xef\xbb\xbf)?+\s*+(?:(?><\?xml.*?\?>|<!--.*?-->|<!doctype\s+svg\b[^>\[]*+(?:\[.*?\]\s*+)?+>)\s*+)*+<svg\b', re.I | re.S)
 
 
 def _attribute(tag, name):

@@ -103,3 +103,14 @@ def test_missing_icon_is_asked_again_only_after_the_retry_time(monkeypatch):
         swr._cache[key] = (swr._cache[key][0] - icon.RETRY - 1, None)
         icon.icon_response('sol.com')
     assert len(asked) == 2
+
+
+def test_svg_check_is_quick_on_hostile_content():
+    from time import monotonic
+    started = monotonic()
+    for content in (b'<!---->' * 580 + b'x', b'<?xml ?>' * 500, b' ' * 4096):
+        with pytest.raises(icon.UNREADABLE):
+            icon.as_icon(content)
+    assert monotonic() - started < 1
+    svg = b'\xef\xbb\xbf<?xml version="1.0"?>\n<!DOCTYPE svg PUBLIC "-//W3C//DTD SVG 1.1//EN" "x.dtd">\n<!-- a --><!-- b -->\n<svg/>'
+    assert icon.as_icon(svg)[1] == 'image/svg+xml'

@@ -28,7 +28,7 @@ async function main() {
   const browser = await chromium.launch({executablePath: process.env.CHROME_PATH || undefined, args: ['--use-angle=swiftshader', '--enable-unsafe-swiftshader']});
   const page = await browser.newPage({viewport: {width: 1440, height: 900}});
   const errors = [], notes = () => page.evaluate(() => window.notes);
-  let arrived = false, saved = null, idle = false, hiddenOne = false, release = null;
+  let arrived = false, saved = null, idle = false, hiddenOne = false, release = null, older = false;
   page.on('pageerror', error => errors.push(error.message));
   await page.addInitScript(() => {
     window.notes = [];
@@ -54,6 +54,8 @@ async function main() {
     }
     if (name.endsWith('/live')) {
       const sessions = [converted('antiga'), ...(arrived ? [converted('nova')] : []), ...(hiddenOne ? [converted('escondida')] : [])];
+      // Converted two hours ago, outside the window until now.
+      if (older) sessions.push({...converted('retorno'), started_at: at(7300), steps: converted('retorno').steps.map(step => ({...step, at: at(7200)}))});
       // Away long enough to be off the board.
       if (idle) Object.assign(sessions[0], {active: false, started_at: at(900), last_seen_at: at(600)});
       return route.fulfill({json: {generated_at: at(0), window_minutes: 60, site: {id: site, host: 'escola.com.br'}, offset: 0, page_size: 300, pages: {}, sessions, robots: [], truncated: false,
@@ -84,6 +86,7 @@ async function main() {
   idle = true;
   await page.waitForTimeout(11000);
   idle = false;
+  older = true;
   await page.waitForTimeout(29000);
   assert.ok((await notes()).includes(784), 'quem voltou percorre o funil de novo');
   assert.equal(await wins(), 0, 'sem anunciar a conversão antiga');

@@ -32,6 +32,7 @@ const ITEMS = 4;                  // lines of each stage in the panel under the 
 const CALM_MS = 30;               // nobody walking and the camera still: half of the frames are enough
 const SLOW_MS = 24, SAMPLE = 45;  // frames slower than this on average: draw fewer pixels
 const TOAST_MS = 5000;
+const NEWS_MS = 5 * 60000;        // a conversion older than this, by the visit's own clock, is not announced
 
 const visitsText = count => `${number(count)} ${count === 1 ? 'visita' : 'visitas'}`;
 const hash = text => { let value = 2166136261; for (const char of String(text)) value = Math.imul(value ^ char.charCodeAt(0), 16777619);
@@ -93,15 +94,17 @@ export default function LiveWorld({sessions, periodTotal, intent, pageName, colo
   const people = useMemo(() => sessions.filter(session => !session.bot).map(session => ({
     id: session.session_id, active: session.active, color: colorOf(session), origin: session.origin_label,
     ring: session.signals?.length ? '#12b76a' : session.returning ? '#f79009' : null,
+    won: Math.max(0, ...(session.steps || []).filter(step => step.signal).map(step => Date.parse(step.at) || 0)),
     start: Date.parse(session.started_at), end: Date.parse(session.last_seen_at), ...visitStage(session, intent),
   })).filter(person => Number.isFinite(person.start) && Number.isFinite(person.end)), [sessions, colorOf, intent]);
-  // Conversions already told, live: the ones from before the screen opened are not news. In a background tab nothing is drawn,
+  // Conversions already told, live: the ones from before the screen opened are not news, nor an old one of who came back. In a background tab nothing is drawn,
   // so nobody would reach the end of the funnel: there the sound comes with the data.
   const told = useRef(null);
   useEffect(() => {
     if (!live) return;
     const converted = people.filter(person => person.reach === LAST);
     if (!told.current) { told.current = new Set(converted.map(person => person.id)); return; }
+    converted.forEach(person => {if (person.end - person.won > NEWS_MS) told.current.add(person.id);});
     if (!document.hidden) return;
     const news = converted.filter(person => !told.current.has(person.id));
     news.forEach(person => {told.current.add(person.id); if (prefs.notices) announce(person);});

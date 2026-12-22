@@ -18,7 +18,7 @@ from ..db import get_db
 from .report_sources import prepare_image
 from .reports_import_parser import (ALIASES, FIELD_BY_HEADER, MAX_FILE_BYTES,
                                     normalized_header, normalized_platform, parse_record, read_export)
-from .reports_campaign_sites import scoped_campaign_ids
+from .reports_campaign_sites import scoped_campaign_ids, site_campaign_ids
 from .reports_v1 import _customer_scope, _rows, _selection, _write_guard
 
 logger = logging.getLogger(__name__)

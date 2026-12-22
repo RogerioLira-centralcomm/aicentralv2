@@ -58,6 +58,11 @@ export function siteTotals(domains = []) {
   const change = (current, before) => before ? (current - before) * 100 / before : null;
   const previous = previousSum('sessions');
   const sessions = sum('sessions');
+  const origins = new Map();
+  domains.forEach(domain => (domain.sources || []).forEach(item => {
+    const current = origins.get(item.platform) || {key: item.platform, label: item.label, sessions: 0, conversions: 0};
+    current.sessions += item.sessions; current.conversions += item.conversions || 0; origins.set(item.platform, current);
+  }));
   const days = new Map();
   domains.forEach(domain => (domain.daily || []).forEach(day => {
     const current = days.get(day.date) || {date: day.date, sessions: 0, conversions: 0};
@@ -69,6 +74,7 @@ export function siteTotals(domains = []) {
     visitorsChange: change(sum('visitors'), previousSum('visitors')),
     viewsChange: change(sum('views'), previousSum('views')),
     conversionsChange: change(sum('conversions'), previousSum('conversions')),
+    origins: [...origins.values()].sort((a, b) => b.sessions - a.sessions),
     daily: [...days.values()].sort((a, b) => a.date.localeCompare(b.date)),
   };
 }

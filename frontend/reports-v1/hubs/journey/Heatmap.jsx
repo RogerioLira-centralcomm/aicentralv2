@@ -92,7 +92,7 @@ const heatColor = amount => {
 };
 
 /** Click heat over the capture: wide gaussian-like spots summed and coloured by the heat scale; the soft edge fades into the page. */
-function HeatCanvas({heat, width, height}) {
+export function HeatCanvas({heat, width, height}) {
   const ref = useRef(null);
   useEffect(() => {
     const canvas = ref.current;
@@ -128,7 +128,7 @@ function HeatCanvas({heat, width, height}) {
 }
 
 /** Scroll reach over the capture: a smooth heat gradient down the page (hot where almost everyone reached, cold where few did), with a line and a label at each quarter. */
-function ScrollOverlay({summary, full}) {
+export function ScrollOverlay({summary, full}) {
   const reach = [100, summary.scroll_25, summary.scroll_50, summary.scroll_75, summary.scroll_100];
   if (reach.slice(1).every(value => value == null)) return null;
   const stops = reach.map((value, index) => `${heatColor((value ?? 0) / 100)} ${index * 25}%`).join(',');

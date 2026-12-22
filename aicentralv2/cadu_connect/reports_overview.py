@@ -46,13 +46,12 @@ def _site_filter(customer=None, site=None):
 
 
 def _site_sql(windows, customer=None, site=None):
-    """One pass over the events: distinct sessions/visitors and conversions per window, plus the previous period by day."""
+    """One pass over the events: distinct sessions and visitors per window (conversions follow the Conversions panel rule, in Python)."""
     columns = []
     for key in windows:
         inside = f"e.occurred_at>=%({key}_since)s AND e.occurred_at<%({key}_until)s"
         columns.append(f"COUNT(DISTINCT e.session_id) FILTER (WHERE e.event_kind='page_view' AND {inside})::bigint AS {key}_sessions")
         columns.append(f"COUNT(DISTINCT e.visitor_id) FILTER (WHERE e.event_kind='page_view' AND {inside})::bigint AS {key}_visitors")
-        columns.append(f"COUNT(*) FILTER (WHERE e.event_kind='conversion' AND {inside})::bigint AS {key}_conversions")
     return f'''SELECT {",".join(columns)}
         FROM {EVENT_TABLE} e JOIN cadu_reports_supertag_sites s ON s.id=e.site_id
         WHERE s.client_id=%(client)s AND s.revoked_at IS NULL AND e.expires_at>NOW(){_site_filter(customer, site)}
@@ -60,8 +59,7 @@ def _site_sql(windows, customer=None, site=None):
 
 
 _SITE_DAILY_SQL = f'''SELECT (e.occurred_at AT TIME ZONE 'America/Sao_Paulo')::date AS date,
-        COUNT(DISTINCT e.session_id) FILTER (WHERE e.event_kind='page_view')::bigint AS sessions,
-        COUNT(*) FILTER (WHERE e.event_kind='conversion')::bigint AS conversions
+        COUNT(DISTINCT e.session_id) FILTER (WHERE e.event_kind='page_view')::bigint AS sessions
     FROM {EVENT_TABLE} e JOIN cadu_reports_supertag_sites s ON s.id=e.site_id
     WHERE s.client_id=%(client)s AND s.revoked_at IS NULL AND e.expires_at>NOW(){{customer_filter}}
         AND e.occurred_at>=%(since)s AND e.occurred_at<%(until)s
@@ -216,12 +214,21 @@ def register(bp):
                 # Event readings through a one-minute cache (key = query + client + windows).
                 from .reports_swr import remembered_rows
                 row = (remembered_rows(_rows, _site_sql(live, customer, site_id), site_params) or [{}])[0]
-                site = {key: ({field: int(row.get(f'{key}_{field}') or 0) for field in SITE_FIELDS} if key in live else None)
+                site = {key: ({field: int(row.get(f'{key}_{field}') or 0) for field in SITE_FIELDS[:2]} if key in live else None)
                         for key in WINDOW_KEYS}
+                from .reports_conversion_panel import client_actions, summarize_site_actions
+                actions = client_actions(_rows, selected['client_id'], site_params['since'], site_params['until'], customer, site_id)
+                leads = {key: summarize_site_actions([row for row in actions if site_params[f'{key}_since'] <= row['occurred_at'] < site_params[f'{key}_until']])
+                         for key in live}
+                for key in live:
+                    site[key]['conversions'] = leads[key]['conversions']
                 if 'period_previous' in live:
                     since, until = _bounds(previous_first, previous_last)
                     site_daily = remembered_rows(_rows, _SITE_DAILY_SQL.format(customer_filter=_site_filter(customer, site_id)),
                                        {'client': selected['client_id'], 'since': since, 'until': until, **narrowed})
+                    by_day = {date.fromisoformat(item['day']): item['conversions'] for item in leads['period_previous']['daily']}
+                    days = {row['date']: {**row, 'conversions': by_day.get(row['date'], 0)} for row in site_daily}
+                    site_daily = [days.get(day) or {'date': day, 'sessions': 0, 'conversions': by_day.get(day, 0)} for day in {*days, *by_day}]
         previous_days = [previous_first + timedelta(days=offset) for offset in range((previous_last - previous_first).days + 1)]
         return jsonify(
             currency=currency, media_source=source, windows=serial,

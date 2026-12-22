@@ -48,9 +48,9 @@ DICTIONARY = [
     {'key': 'form_submits', 'label': 'Envios de formulário', 'unit': 'count', 'source': 'Super Tag',
      'definition': 'Formulários enviados nesta página. Nunca inclui o conteúdo dos campos.'},
     {'key': 'conversions_on_page', 'label': 'Conversões na página', 'unit': 'count', 'source': 'Super Tag',
-     'definition': 'Eventos de conversão registrados nesta página.'},
+     'definition': 'Sessões que fizeram a ação de conversão nesta própria página.'},
     {'key': 'converted_sessions', 'label': 'Sessões que converteram', 'unit': 'count', 'source': 'Super Tag',
-     'definition': 'Sessões que viram a página e tiveram qualquer conversão em qualquer página do site na mesma sessão.'},
+     'definition': 'Sessões que viram a página e, em qualquer página do site, enviaram formulário, clicaram no WhatsApp, saíram para a inscrição, ligaram ou mandaram e-mail. Cada sessão conta uma vez, como no painel de Conversões; login, vagas e área do cliente ficam fora.'},
     {'key': 'session_conversion_rate', 'label': 'Taxa de conversão da sessão', 'unit': 'percent', 'source': 'Super Tag',
      'definition': 'Sessões que converteram dividido por sessões da página. É associação, não prova de que a página causou a conversão.',
      'denominator': 'sessions'},
@@ -172,7 +172,7 @@ def build_conversion_map(rows, origin_label, crm_available):
     """Sankey data (origin -> page -> next step -> result) plus the CRM stage strip.
 
     Every link value is a count of sessions, and each column sums to the same total, so nothing is invented or lost.
-    ``rows`` are grouped session rows: origin (platform key), kind (page|form|whatsapp|exit|active), next_path,
+    ``rows`` are grouped session rows: origin (platform key), kind (page|form|whatsapp|phone|email|signup|exit|active), next_path,
     converted, sessions, lead, qualified, sale.
     """
     total = sum(int(row['sessions']) for row in rows)
@@ -181,7 +181,8 @@ def build_conversion_map(rows, origin_label, crm_available):
         if row['kind'] == 'page':
             page_totals[row['next_path']] = page_totals.get(row['next_path'], 0) + int(row['sessions'])
     top = {path for path, _ in sorted(page_totals.items(), key=lambda item: -item[1])[:TOP_NEXT_PAGES]}
-    labels = {'form': 'Enviou formulário', 'whatsapp': 'Clicou no WhatsApp', 'exit': 'Saiu do site', 'active': 'Sessão em andamento',
+    labels = {'form': 'Enviou formulário', 'whatsapp': 'Clicou no WhatsApp', 'phone': 'Ligou',
+              'email': 'Mandou e-mail', 'signup': 'Foi para a inscrição', 'exit': 'Saiu do site', 'active': 'Sessão em andamento',
               'other': 'Outras páginas', 'yes': 'Converteu no site', 'no': 'Não converteu'}
     links, nodes = {}, {'page': {'id': 'page', 'column': 1, 'label': 'Esta página'}}
 

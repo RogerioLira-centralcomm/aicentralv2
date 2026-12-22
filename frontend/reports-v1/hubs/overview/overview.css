@@ -99,3 +99,17 @@ a.ov-page .rs-empty{padding:16px}
 @keyframes ovAlertIn{from{opacity:0;transform:translateY(6px)}to{opacity:1;transform:none}}
 .ov-alert-list li{animation:ovAlertIn .32s cubic-bezier(.2,.7,.2,1) both;animation-delay:calc(var(--i,0) * 60ms)}
 @media (prefers-reduced-motion:reduce){.ov-alert-list li{animation:none}}
+
+/* Visits × conversions by origin: two bars per origin on one scale (share of each total) */
+.ov-origins{display:grid;gap:9px;margin:0;padding:6px 0 10px;list-style:none;font-size:12px}
+.ov-origins li{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:0 10px}
+.ov-origins li>span{overflow:hidden;color:var(--color-text-secondary);font-weight:600;text-overflow:ellipsis;white-space:nowrap}
+.ov-origins li>small{color:var(--color-text-tertiary);font-size:12px;font-variant-numeric:tabular-nums}
+.ov-origins div{display:grid;grid-column:1/-1;grid-template-columns:minmax(0,1fr) 92px;align-items:center;gap:10px;line-height:15px}
+.ov-origins div i{display:block;height:7px;border-radius:0 4px 4px 0;background:#175cd3}
+.ov-origins div.is-conversions i{background:#12b76a}
+.ov-origins div b{color:var(--color-text-primary);font-weight:600;font-variant-numeric:tabular-nums;text-align:right;white-space:nowrap}
+.ov-origins div b em{color:var(--color-text-tertiary);font-style:normal;font-weight:400}
+.ov-origins-key{display:flex;gap:14px;margin:0;color:var(--color-text-tertiary);font-size:12px}
+.ov-origins-key i{display:inline-block;width:10px;height:7px;margin-right:5px;border-radius:2px;background:#175cd3}
+.ov-origins-key i.is-conversions{background:#12b76a}

@@ -13,7 +13,7 @@ from ..auth import login_required_api
 from .reports_page_metrics import RETENTION_DAYS, pct
 from .reports_flow_metrics import (AI_AGENTS, NOT_SEARCH, PLATFORM_ALIASES, PLATFORM_LABELS, SEARCH_ENGINES, ai_agent_for, origin_platform, parse_origin,
                                    search_engine_for_host, search_engine_label)
-from .reports_page_identity import sql_normalized_path
+from .reports_page_identity import normalize_path, sql_normalized_path
 from .reports_pages import EVENT_TABLE, _window
 from .reports_swr import remembered_rows
 from .reports_v1 import _customer_scope, _column_exists, _rows, _selection
@@ -486,9 +486,16 @@ _HEAT_GRID_SQL = f'''SELECT FLOOR((e.event_data->>'dx')::numeric*{HEAT_COLUMNS}/
     {_ONE_PAGE} AND e.event_kind IN ('click','whatsapp_click') AND ({{device}})
         AND e.event_data->>'dx' ~ '^[0-9]{{1,4}}$' AND e.event_data->>'dy' ~ '^[0-9]{{1,4}}$'
     GROUP BY 1,2'''
+# Where in the document each click fell (per mille of its width and height); older tags did not send it.
+_ONE_PAGE_PLACED = _ONE_PAGE.replace('WHERE', '''CROSS JOIN LATERAL (SELECT CASE WHEN ok THEN (e.event_data->>'dx')::numeric END AS x,
+        CASE WHEN ok THEN (e.event_data->>'dy')::numeric END AS y
+        FROM (SELECT COALESCE(e.event_data->>'dx' ~ '^[0-9]{1,4}$' AND e.event_data->>'dy' ~ '^[0-9]{1,4}$',FALSE) AS ok) valid) p
+    WHERE''', 1)
 _HEAT_ELEMENTS_SQL = f'''SELECT e.event_data->>'element_id' AS element_id,e.event_data->>'el_label' AS label,
-        e.event_data->>'el_kind' AS kind,COUNT(*)::bigint AS clicks
-    {_ONE_PAGE} AND e.event_kind IN ('click','whatsapp_click') AND ({{device}})
+        e.event_data->>'el_kind' AS kind,COUNT(*)::bigint AS clicks,COUNT(p.y)::bigint AS placed,
+        PERCENTILE_CONT(0.5) WITHIN GROUP (ORDER BY p.x) AS x,PERCENTILE_CONT(0.5) WITHIN GROUP (ORDER BY p.y) AS y,
+        PERCENTILE_CONT(0.9) WITHIN GROUP (ORDER BY p.y)-PERCENTILE_CONT(0.1) WITHIN GROUP (ORDER BY p.y) AS spread
+    {_ONE_PAGE_PLACED} AND e.event_kind IN ('click','whatsapp_click') AND ({{device}})
     GROUP BY 1,2,3'''
 _HEAT_DEVICES_SQL = f'''SELECT CASE WHEN e.viewport_width<768 THEN 'mobile' WHEN e.viewport_width<1024 THEN 'tablet'
         ELSE 'desktop' END AS device,
@@ -519,12 +526,17 @@ def heat_zones(grid):
             for (label, span), clicks in zip(ZONES, per_zone)]
 
 
+FLOATING_SPREAD = 150       # per mille of the page height: beyond it the clicks are not in one place of the document
+
+
 def heat_elements(rows, total_clicks):
     """Most clicked elements: a marked element (data-cadu-element) by its id, any other by its name and type.
 
     Clicks without a name (older tags, or a name dropped as personal data) are only counted, never guessed.
+    ``x``/``y`` say where on the page it was clicked (per mille); ``floating`` marks one clicked at many heights, such as
+    a bar fixed on the screen or a repeated button, which has no single place to point at.
     """
-    groups, unnamed = {}, 0
+    groups, unnamed, placed = {}, 0, {}
     for row in rows:
         clicks = int(row['clicks'])
         element_id, label, kind = row.get('element_id'), (row.get('label') or '').strip(), row.get('kind')
@@ -534,8 +546,14 @@ def heat_elements(rows, total_clicks):
         key = ('id', element_id) if element_id else ('label', label, kind)
         item = groups.setdefault(key, {'element_id': element_id, 'label': label or element_id, 'kind': kind, 'clicks': 0})
         item['clicks'] += clicks
+        if int(row.get('placed') or 0):
+            placed.setdefault(key, []).append((int(row['placed']), float(row['x']), float(row['y']), float(row['spread'])))
         if label and item['label'] == element_id:
             item['label'] = label
+    for key, item in groups.items():
+        spots = sorted(placed.get(key, []), reverse=True)      # the variant with most clicks says where it is
+        item['floating'] = bool(spots) and (spots[0][3] > FLOATING_SPREAD or any(abs(spot[2] - spots[0][2]) > FLOATING_SPREAD for spot in spots[1:]))
+        item['x'], item['y'] = (round(spots[0][1]), round(spots[0][2])) if spots and not item['floating'] else (None, None)
     items = sorted(groups.values(), key=lambda item: (-item['clicks'], item['label']))
     for item in items:
         item['kind_label'] = ELEMENT_KIND_LABELS.get(item['kind'])
@@ -1029,6 +1047,7 @@ def register(bp):
         path = request.args.get('path', '')
         if not site or not path.startswith('/') or len(path) > 500 or re.search(r'\s', path):
             abort(400, description='Informe o site e o caminho da página.')
+        path = normalize_path(path)
         scope = {'client': selected['client_id'], 'since': since, 'until': until, 'site': site, 'path': path}
         on_device = HEATMAP_DEVICES[device]
         summary = heat_summary((_read(_HEAT_SUMMARY_SQL.replace('{device}', on_device), scope) or [{}])[0])

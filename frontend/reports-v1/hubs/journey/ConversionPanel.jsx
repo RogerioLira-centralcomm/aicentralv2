@@ -11,7 +11,7 @@ import './conversion-panel.css';
  * Conversions read like an ads manager: scorecards with the change against the previous period, a daily chart for the
  * chosen metric and one table by origin that opens into campaigns. One conversion = one visit with a lead action.
  */
-const TYPE_COLORS = {form: '#175cd3', whatsapp: '#12b76a', signup: '#7a5af8', phone: '#f79009', email: '#98a2b3'};
+export const TYPE_COLORS = {form: '#175cd3', whatsapp: '#12b76a', signup: '#7a5af8', phone: '#f79009', email: '#98a2b3'};
 const CRM = {lead: 'leads', qualified_lead: 'leads qualificados', sale: 'vendas'};
 const pct = value => value == null ? '—' : `${Number(value).toLocaleString('pt-BR', {maximumFractionDigits: value < 10 ? 2 : 1})}%`;
 

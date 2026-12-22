@@ -1,4 +1,4 @@
-from datetime import date, timedelta
+from datetime import date, datetime, time, timedelta, timezone
 from unittest import mock
 
 import pytest
@@ -61,10 +61,17 @@ def test_compare_is_scoped_to_the_client_and_filters(http):
         if 'cadu_reports_campaign_daily_metrics' in sql:
             return [{'date': start + timedelta(days=4), 'impressions': 1000, 'clicks': 40, 'cost_micros': 20_000_000,
                      'conversions': 2, 'currencies': ['BRL']}]
+        if 'AS link_host' in sql:
+            # Two visits converted in the period and one on the last day before it; a login form is not a conversion.
+            action = {'site_id': 's', 'customer_id': 1, 'event_kind': 'whatsapp_click', 'path': '/', 'site_host': 'x.com.br', 'channel': None, 'link_host': None}
+            at = datetime.combine(start, time(12), timezone.utc)
+            return [{**action, 'session_id': 'a', 'occurred_at': at}, {**action, 'session_id': 'a', 'occurred_at': at}, {**action, 'session_id': 'b', 'occurred_at': at},
+                    {**action, 'session_id': 'c', 'occurred_at': at - timedelta(days=1)},
+                    {**action, 'session_id': 'd', 'occurred_at': at, 'event_kind': 'form_submit', 'path': '/login'}]
         if 'GROUP BY 1' in sql:
-            return [{'date': start - timedelta(days=1), 'sessions': 7, 'conversions': 1}]
+            return [{'date': start - timedelta(days=1), 'sessions': 7}]
         if 'supertag_events' in sql:
-            return [{'period_sessions': 10, 'period_visitors': 8, 'period_conversions': 2, 'period_previous_sessions': 5}]
+            return [{'period_sessions': 10, 'period_visitors': 8, 'period_previous_sessions': 5}]
         return []
     with mock.patch.object(overview, '_rows', rows), mock.patch.object(overview, '_ready', return_value=True), \
          mock.patch.object(overview, '_selection', return_value={'client_id': 7, 'role': 'admin', 'user_id': 42}):

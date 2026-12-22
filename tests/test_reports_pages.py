@@ -96,6 +96,11 @@ def client():
     return http
 
 
+NOW = datetime.datetime(2026, 12, 21, 21, 0, tzinfo=datetime.timezone.utc)
+LEAD_ROW = {'session_id': 's1', 'first_view': NOW - datetime.timedelta(hours=1), 'occurred_at': NOW, 'event_kind': 'whatsapp_click',
+            'path': '/contato', 'site_host': 'exemplo.com.br', 'channel': None, 'link_host': None}
+
+
 def fake_rows(site_found=True, paid_table=True):
     counts = {'views': 3, 'sessions': 3, 'visitors': 3, 'clicks': 1, 'form_submits': 0, 'conversions_on_page': 1,
               'measured_visits': 2, 'avg_active_ms': 8000, 'median_active_ms': 8000,
@@ -111,6 +116,8 @@ def fake_rows(site_found=True, paid_table=True):
             return [{'id': SITE, 'label': 'Site', 'allowed_host': 'www.exemplo.com.br'}] if site_found else []
         if 'to_regclass' in sql:
             return [{'ok': paid_table}]
+        if 'AS link_host' in sql:
+            return [LEAD_ROW]
         if 'COUNT(*) FILTER (WHERE event_kind=' in sql:
             return [counts]
         if 'WITH ps AS' in sql:
@@ -293,6 +300,8 @@ def map_rows(crm_events=5, with_visitor=3, table=True):
             return [{'ok': table}]
         if 'AS with_visitor' in sql:
             return [{'events': crm_events, 'with_visitor': with_visitor}]
+        if 'AS link_host' in sql:
+            return []
         if 'WITH ps AS' in sql:
             assert ('external_conversions x' in sql) is (with_visitor > 0), 'CRM columns only when visitor-level events exist'
             return [{**row, 'origin': {'google': 'utm:google', 'direct': None}[row['origin']]} for row in MAP_ROWS]
@@ -329,3 +338,35 @@ def test_document_grid_has_twenty_bands_and_reports_how_many_clicks_it_covers():
     assert grid['coverage'] == 25.0 and grid['median_height'] == 4800
     empty = build_document_grid([], 0, 0, None)
     assert empty['coverage'] is None and empty['median_height'] is None and empty['total'] == 0
+
+
+def test_domains_count_conversions_by_the_panel_rule_and_by_origin(client):
+    today = datetime.datetime.now(datetime.timezone.utc)
+    action = {'site_id': SITE, 'customer_id': None, 'path': '/lp', 'site_host': 'exemplo.com.br', 'channel': None, 'link_host': None, 'occurred_at': today}
+    seen = []
+
+    def rows(sql, params=()):
+        if 'AS link_host' in sql:
+            if params['until'] <= today:
+                return []
+            return [{**action, 'session_id': 'a', 'event_kind': 'whatsapp_click'}, {**action, 'session_id': 'a', 'event_kind': 'whatsapp_click'},
+                    {**action, 'session_id': 'b', 'event_kind': 'form_submit', 'path': '/login'}]
+        if 'AS converted' in sql:
+            seen.append(params['leads'])
+            return [{'site_id': SITE, 'origin': 'utm:google', 'device': 'mobile', 'sessions': 4, 'converted': 1}]
+        if 'AS rn' in sql:
+            return [{'site_id': SITE, 'path': '/lp', 'views': 5, 'sessions': 4, 'avg_active_ms': None}]
+        if 'AS day' in sql:
+            return []
+        if 'last_event_at' in sql:
+            return [{'site_id': SITE, 'sessions': 4, 'views': 5}]
+        return [{'id': SITE, 'label': 'Site', 'allowed_host': 'exemplo.com.br', 'enabled': True}]
+    with mock.patch.object(pages, '_rows', rows), mock.patch.object(pages, '_selection', return_value={'client_id': 7}), \
+         mock.patch.object(pages, '_customer_scope', return_value=None):
+        site = client.get('/connect/api/v2/reports/pages/domains?days=7').get_json()['domains'][0]
+    # Two WhatsApp clicks of one visit are one conversion; the login form is none.
+    assert seen == [['a']]
+    assert site['metrics']['conversions'] == 1 and site['metrics']['conversion_rate'] == 25
+    assert sum(day['conversions'] for day in site['daily']) == 1
+    assert site['top_pages'][0]['conversions'] == 1
+    assert (site['sources'][0]['sessions'], site['sources'][0]['conversions']) == (4, 1)

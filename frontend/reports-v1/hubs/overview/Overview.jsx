@@ -10,6 +10,7 @@ import {platformName} from '../../shell/media.jsx';
 import {TrendAside, TrendGrid, daySeries} from '../../shell/TrendGrid.jsx';
 import {AppLink, EmptyState, LoadingState, Section} from '../../shell/primitives.jsx';
 import {SourceHealth, compact, compactCurrency, currency, number, siteTotals, useMedia} from '../shared.jsx';
+import {OriginResults} from './OriginResults.jsx';
 import {OverviewSetup} from './OverviewSetup.jsx';
 import './overview.css';
 
@@ -288,6 +289,8 @@ export function Overview({data}) {
   ].map(item => ({...item, format: integer, href: reportUrl('journey'), points: daySeries(period.start, period.end, site.daily, item.field),
     previous: previousSite.map(row => Number(row[item.field] || 0)), total: formatValue(item.metric, item.metric.get(current), code)})) : [];
   const charts = [...mediaCharts, ...siteCharts];
+  // Always the third card: traffic against conversion by origin. It is taller, so the charts beside it grow with it.
+  if (current.site?.origins.length) charts.splice(0, 2, ...charts.slice(0, 2).map(item => ({...item, height: 270})), {key: 'origins', card: <OriginResults site={current.site} action={more(reportUrl('journey/conversions'), 'Conversões')}/>});
   const platforms = summary?.platforms || [];
   // Cards fill whole rows: 2 or 4 in two columns, otherwise three (the channel breakdown counts as one card).
   const trendCount = charts.length + (platforms.length > 0 ? 1 : 0);

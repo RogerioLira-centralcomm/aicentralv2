@@ -1,17 +1,21 @@
-import {ReportsActionButton} from './ReportsActionButton.jsx';
-import {ReportsTabs} from './ReportsTabs.jsx';
 import React, {useCallback, useEffect, useMemo, useRef, useState} from 'react';
 import {Empty, integer, json, reportUrl} from './reportsCommon.jsx';
 import {ReportsNativeSelect} from './ReportsNativeSelect.jsx';
 import {sankeyLayout} from './sankeyLayout.js';
 import {PagesList} from './hubs/journey/PagesList.jsx';
+import {HeatmapExplorer} from './HeatmapExplorer.jsx';
+import {PageFold} from './PageFold.jsx';
+import {PageHeat, mainDevice} from './PageHeat.jsx';
+import {PageVitals, SegmentTable, WeeklyTrend} from './PageAnalytics.jsx';
+import {TrendLine} from './FlowMonitorCharts.jsx';
+import {apiUrl, useApi} from './shell/useApi.js';
 import {periodDays, useReportsContext} from './shell/context.js';
 import './page-detail.css';
 
 const PERIODS = [7, 14, 30, 60, 90];
 const dash = '—';
 const number = value => value == null ? dash : integer(value);
-const percent = value => value == null ? dash : `${Number(value).toLocaleString('pt-BR', {maximumFractionDigits: 1})}%`;
+const percent = value => value == null ? dash : `${Number(value).toLocaleString('pt-BR', {maximumFractionDigits: Math.abs(value) < 1 ? 2 : 1})}%`;
 const seconds = value => {
   if (value == null) return dash;
   const total = Math.round(value);
@@ -27,22 +31,14 @@ function Change({change, unit}) {
   const {absolute, relative} = change;
   if (!absolute) return <small className="page-detail-change">Estável vs. período anterior</small>;
   const sign = absolute > 0 ? '▲' : '▼';
-  const text = unit === 'percent' ? `${Math.abs(absolute).toLocaleString('pt-BR', {maximumFractionDigits: 1})} p.p.`
+  const text = unit === 'percent' ? `${Math.abs(absolute).toLocaleString('pt-BR', {maximumFractionDigits: Math.abs(absolute) < 1 ? 2 : 1})} p.p.`
     : relative == null ? `${Math.abs(absolute).toLocaleString('pt-BR')}` : `${Math.abs(relative).toLocaleString('pt-BR', {maximumFractionDigits: 1})}%`;
   return <small className="page-detail-change">{sign} {text} vs. período anterior</small>;
 }
 
-function Metric({label, value, change, unit, hint}) {
-  return <article className="reports-kpi page-detail-kpi" title={hint}><span>{label}</span><strong>{value}</strong><Change change={change} unit={unit}/></article>;
-}
-
-function Bars({rows}) {
-  const max = Math.max(1, ...rows.map(row => row.sessions || 0));
-  return rows.length ? <ul className="page-detail-bars">{rows.map(row => <li key={row.key}>
-    <span>{row.label}</span>
-    <div className="page-detail-bar" role="img" aria-label={`${row.label}: ${number(row.sessions)} sessões`}><i style={{width: `${Math.max(2, 100 * row.sessions / max)}%`}}/></div>
-    <b>{number(row.sessions)}</b><small>{row.converted ? `${number(row.converted)} converteram` : ''}</small>
-  </li>)}</ul> : <Empty message="Sem sessões no período."/>;
+function Metric({label, value, change, unit, hint, trend, color}) {
+  return <article className="reports-kpi page-detail-kpi" title={hint}><span>{label}</span><strong>{value}</strong><Change change={change} unit={unit}/>
+    {trend && <TrendLine values={trend} color={color} label={`${label} ao longo do período`}/>}</article>;
 }
 
 /** The behavior numbers in plain words, each marked good, bad or neutral, so the block says what to think of them. */
@@ -64,9 +60,10 @@ function readings(m, change) {
   if (m.clicks_per_session != null) add(m.clicks_per_session < 1 ? 'neutral' : 'good',
     m.clicks_per_session < 1 ? `${m.clicks_per_session.toLocaleString('pt-BR')} clique por sessão: boa parte não clica em nada. Veja onde clicam no Mapa de interação.`
       : `${m.clicks_per_session.toLocaleString('pt-BR')} cliques por sessão.`);
-  const results = (m.form_submits || 0) + (m.conversions_on_page || 0);
-  add(results ? 'good' : 'bad', results ? `${number(m.form_submits)} envios de formulário e ${number(m.conversions_on_page)} conversões aconteceram nesta página.`
-    : 'Nenhum envio de formulário nem conversão aconteceu nesta página: o resultado, se existe, está em outra etapa ou não está sendo medido.');
+  const here = m.conversions_on_page || 0, elsewhere = Math.max(0, (m.converted_sessions || 0) - here);
+  add(here || elsewhere ? 'good' : 'bad', here || elsewhere
+    ? `${number(here)} ${here === 1 ? 'sessão converteu' : 'sessões converteram'} nesta página${elsewhere ? ` e ${number(elsewhere)} em outra página do site` : ''}.`
+    : 'Nenhuma sessão desta página converteu: o resultado, se existe, está em outro site ou não está sendo medido.');
   if (m.views && m.entrances != null) add('neutral', `${percent(100 * m.entrances / m.views)} das visualizações são a primeira página da sessão: ${m.entrances / m.views >= 0.8 ? 'a maioria chega direto aqui, por anúncio ou link.' : 'boa parte chega vindo de outras páginas do site.'}`);
   return out;
 }
@@ -115,6 +112,15 @@ function PaidOrigin({paid}) {
 }
 
 
+/** Which actions made the conversions, and what looked like one but was left out, so a low rate explains itself. */
+function ConversionSummary({metrics, types, excluded}) {
+  return <p className="page-detail-conversions">
+    <b>{number(metrics.converted_sessions)} {metrics.converted_sessions === 1 ? 'sessão converteu' : 'sessões converteram'}</b>
+    {types.map(item => <span key={item.key}>{item.label} <b>{number(item.sessions)}</b></span>)}
+    {excluded.map(item => <span key={item.reason} className="is-excluded" title={item.examples.join(', ')}>Fora da conta: {item.label} <b>{number(item.sessions)}</b></span>)}
+  </p>;
+}
+
 const SEVERITY = {high: 'Prioridade alta', medium: 'Prioridade média', low: 'Prioridade baixa'};
 function evidenceValue(item) {
   if (item.value == null) return dash;
@@ -147,8 +153,7 @@ function Suggestions({siteId, path, days, client}) {
       <header><span className="page-suggestion-badge">{SEVERITY[item.severity]}</span><h3>{item.title}</h3></header>
       <p>{item.summary}</p>
       <dl className="page-suggestion-evidence">{item.evidence.map((entry, index) => <div key={index}><dt>{entry.label}</dt><dd>{evidenceValue(entry)}</dd></div>)}</dl>
-      <p className="page-suggestion-action"><b>O que verificar:</b> {item.action}</p>
-      <a className="reports-inline-link" href={`#${item.anchor}`}>Ver os dados</a>
+      <p className="page-suggestion-action"><b>O que verificar:</b> {item.action} <a className="reports-inline-link" href={`#${item.anchor}`}>Ver os dados</a></p>
     </li>)}</ol>}
     {body?.skipped.map(note => <p key={note} className="page-detail-note" role="note">{note}</p>)}
     {body && <details className="page-detail-rules"><summary>Como decidimos</summary>
@@ -209,33 +214,6 @@ function ConversionMap({siteId, path, days, client}) {
   </article>;
 }
 
-const DEVICE_OPTIONS = [['all', 'Todos os dispositivos'], ['mobile', 'Celular'], ['tablet', 'Tablet'], ['desktop', 'Computador']];
-
-function ClickGrid({grid}) {
-  const label = (x, y, value) => `Coluna ${x + 1}, linha ${y + 1}: ${value} ${value === 1 ? 'clique' : 'cliques'}`;
-  return <div className="page-detail-grid-wrap">
-    <div className="page-detail-heat" role="img" aria-label={`Mapa de cliques da primeira tela. Total de ${grid.total} cliques; maior concentração com ${grid.peak}.`}>
-      {grid.cells.flatMap((line, y) => line.map((value, x) => <i key={`${y}-${x}`} title={label(x, y, value)}
-        style={{'--heat': grid.peak ? value / grid.peak : 0}} data-empty={value === 0 ? '' : undefined}>{value ? value : ''}</i>))}
-    </div>
-    <div className="page-detail-legend" aria-hidden="true"><span>Menos cliques</span><b/><span>Mais cliques</span></div>
-  </div>;
-}
-
-function DocumentGrid({document: doc}) {
-  if (!doc || !doc.total) return <Empty message="Ainda não há cliques com posição na página inteira. Eles passam a aparecer quando a Super Tag atualizada for carregada pelos visitantes."/>;
-  return <div className="page-detail-grid-wrap">
-    <div className="page-detail-heat page-detail-heat--page" role="img" aria-label={`Mapa de cliques da página inteira em ${doc.rows} faixas. Total de ${doc.total} cliques; maior concentração com ${doc.peak}.`}>
-      {doc.cells.flatMap((line, y) => line.map((value, x) => <i key={`${y}-${x}`} title={`Faixa ${y + 1} de ${doc.rows}, coluna ${x + 1}: ${value} ${value === 1 ? 'clique' : 'cliques'}`}
-        style={{'--heat': doc.peak ? value / doc.peak : 0}} data-empty={value === 0 ? '' : undefined}>{value ? value : ''}</i>))}
-    </div>
-    <div className="page-detail-legend" aria-hidden="true"><span>Topo da página</span><b/><span>Rodapé</span></div>
-    <p className="page-detail-note">{percent(doc.coverage)} dos cliques têm posição na página inteira{doc.median_height ? ` · altura mediana ${integer(doc.median_height)} px` : ''}. Sem imagem da página: as faixas são proporcionais à altura.</p>
-  </div>;
-}
-
-const SCROLL_BANDS = [['scroll_25', '0–25%'], ['scroll_50', '25–50%'], ['scroll_75', '50–75%'], ['scroll_100', '75–100%']];
-
 export const NO_CREDITS = 'Saldo de tokens insuficiente para capturar.';
 
 /** Capture (screenshot) of one page on one device: loads it, polls while it is being taken and starts a new one on demand. */
@@ -271,85 +249,6 @@ export function usePageCapture({siteId, path, device, client, csrf, auto = false
     capture();
   }, [auto, starting, body, siteId, path, device]);
   return {state, starting, capture, ready: Boolean(body?.image_url && (body.status === 'ready' || body.status === 'failed'))};
-}
-
-/** Capture of one page on one device with the click or scroll heat on top (Páginas → page detail). */
-function CaptureHeat({siteId, path, device, document: doc, metrics, canEdit, client, csrf}) {
-  const [mode, setMode] = useState('clicks');
-  const [intensity, setIntensity] = useState(70);
-  const {state, starting, capture, ready} = usePageCapture({siteId, path, device, client, csrf});
-  const body = state.body;
-  return <div className="page-detail-capture">
-    {state.error && <div className="reports-error" role="alert">{state.error}</div>}
-    {state.loading && <div className="rs-loading reports-loading" role="status"><i className="rs-spinner" aria-hidden="true"/>Verificando captura…</div>}
-    {body && !ready && <div className="page-detail-capture-empty">
-      <p>{body.status === 'capturing' ? 'Capturando a página… isso leva cerca de um minuto.' : body.status === 'failed' ? (body.message || 'A captura falhou.') : 'Ainda não há captura desta página neste dispositivo.'}</p>
-      {body.status !== 'capturing' && (!body.available ? <p className="page-detail-note">A captura depende da integração Firecrawl, que não está configurada neste ambiente.</p>
-        : canEdit ? <><ReportsActionButton color="secondary" size="sm" className="page-detail-button" disabled={starting} onClick={capture}>Capturar a página</ReportsActionButton>
-          <p className="page-detail-note">A captura usa tokens do provedor e só acontece quando você pede.</p></>
-        : <p className="page-detail-note">Peça a alguém com permissão de edição para capturar a página.</p>)}
-    </div>}
-    {ready && <>
-      <div className="page-detail-capture-tools">
-        <ReportsTabs className="page-detail-views" label="Camada do calor" value={mode} onChange={setMode} items={[{id: 'clicks', label: 'Cliques'}, {id: 'scroll', label: 'Rolagem'}]}/>
-        <label className="page-detail-inline">Intensidade<input type="range" min="10" max="100" value={intensity} aria-label="Intensidade do calor" onChange={event => setIntensity(Number(event.target.value))}/></label>
-        {canEdit && body.status !== 'capturing' && <ReportsActionButton color="tertiary" size="sm" className="page-detail-button is-quiet" disabled={starting} onClick={capture}>Capturar de novo</ReportsActionButton>}
-      </div>
-      {body.status === 'failed' && <p className="page-detail-warning" role="note">{body.message} Mostrando a captura anterior.</p>}
-      <div className="page-detail-capture-stage" style={{aspectRatio: `${body.width} / ${body.height}`, '--intensity': intensity / 100}}>
-        <img src={body.image_url} alt={`Captura da página ${path} no dispositivo ${DEVICE_OPTIONS.find(([key]) => key === device)?.[1] || device}`}/>
-        {mode === 'clicks' && doc?.total > 0 && <div className="page-detail-overlay" aria-hidden="true">{doc.cells.flatMap((line, y) => line.map((value, x) =>
-          <i key={`${y}-${x}`} style={{'--heat': doc.peak ? value / doc.peak : 0}} data-empty={value === 0 ? '' : undefined}/>))}</div>}
-        {mode === 'scroll' && <div className="page-detail-overlay page-detail-overlay--bands" aria-hidden="true">{SCROLL_BANDS.map(([key, label]) =>
-          <i key={key} style={{'--heat': (metrics[key] ?? 0) / 100}} data-empty={metrics[key] ? undefined : ''}><b>{label} · {percent(metrics[key])}</b></i>)}</div>}
-      </div>
-      <p className="page-detail-note">Captura de {dateTime((body.captured_at || 0) * 1000)}. {mode === 'scroll'
-        ? 'Cada faixa mostra a % das sessões que chegaram até o fim dela.'
-        : doc?.total ? `Calor de ${number(doc.total)} cliques com posição na página inteira, em faixas proporcionais à altura.` : 'Ainda não há cliques com posição na página inteira para sobrepor.'}
-        {' Se a página mudou depois da captura, o calor pode não coincidir com o desenho: capture de novo.'}</p>
-    </>}
-  </div>;
-}
-
-function Interactions({siteId, path, days, client, metrics, canEdit, csrf}) {
-  const [device, setDevice] = useState('all');
-  const [view, setView] = useState('screen');
-  const [state, setState] = useState({loading: true, error: '', body: null});
-  useEffect(() => {
-    let active = true;
-    setState(current => ({...current, loading: true, error: ''}));
-    json(`/connect/api/v2/reports/pages/interactions?${new URLSearchParams({site_id: siteId, path, days, device})}`)
-      .then(body => { if (active) setState({loading: false, error: '', body}); })
-      .catch(failure => { if (active) setState({loading: false, error: failure.message, body: null}); });
-    return () => { active = false; };
-  }, [siteId, path, days, client, device]);
-  const body = state.body;
-  return <article className="reports-panel"><div className="reports-panel-head"><h2>Mapa de interação</h2>
-    <label className="page-detail-inline">Dispositivo<ReportsNativeSelect value={device} onChange={event => setDevice(event.target.value)} aria-label="Dispositivo do mapa de interação">
-      {DEVICE_OPTIONS.map(([value, text]) => <option key={value} value={value}>{text}</option>)}</ReportsNativeSelect></label></div>
-    {state.error && <div className="reports-error" role="alert">{state.error}</div>}
-    {state.loading && !body && <div className="rs-loading reports-loading" role="status"><i className="rs-spinner" aria-hidden="true"/>Carregando interações…</div>}
-    {body && !body.has_data && <Empty message="Nenhum clique registrado nesta página para o dispositivo e o período escolhidos."/>}
-    {body?.has_data && <>
-      {body.mixed_layouts && <p className="page-detail-warning" role="note">Esta página tem cliques de mais de um tipo de dispositivo. Os layouts são diferentes: escolha um dispositivo para ler o mapa com segurança.</p>}
-      {!body.reliable && <p className="page-detail-warning" role="note">Poucos cliques ({number(body.clicks)}): a distribuição varia muito com amostras pequenas.</p>}
-      <div className="page-detail-interactions">
-        <div><ReportsTabs className="page-detail-views" label="Área do mapa" value={view} onChange={setView} items={[{id: 'screen', label: 'Primeira tela'}, {id: 'page', label: 'Página inteira'}, {id: 'capture', label: 'Sobre a captura'}]}/>
-          <h3>{view === 'screen' ? 'Onde clicam · primeira tela' : view === 'page' ? 'Onde clicam · página inteira' : 'Calor sobre a página'}</h3>
-          {view === 'screen' ? <ClickGrid grid={body.grid}/> : view === 'page' ? <DocumentGrid document={body.document}/>
-            : device === 'all' ? <Empty message="Escolha um dispositivo (celular, tablet ou computador) para sobrepor o calor à captura da página."/>
-            : <CaptureHeat siteId={siteId} path={path} device={device} document={body.document} metrics={metrics} canEdit={canEdit} client={client} csrf={csrf}/>}
-          <p className="page-detail-note">{number(body.clicks)} cliques em {number(body.sessions)} sessões. {number(body.unidentified_clicks)} sem identificação de elemento aparecem somente na grade.</p></div>
-        <div><h3>Elementos marcados</h3>
-          {body.marked_elements ? <Table head={['Elemento', 'Cliques', 'Sessões que clicaram', '% das sessões', 'Viram o elemento', 'Clicaram entre os que viram']}
-            rows={body.elements.map(item => [item.element_id, number(item.clicks), number(item.click_sessions), percent(item.share_of_sessions),
-              number(item.seen_sessions), percent(item.click_rate_of_seen)])} empty=""/>
-            : <Empty message="Nenhum elemento marcado recebeu cliques. Marque botões e links importantes com data-cadu-element para ver o ranking."/>}
-          {body.marked_elements && !body.visibility_tracked && <p className="page-detail-note">A taxa entre os que viram o elemento só existe para elementos com data-cadu-track.</p>}</div>
-      </div>
-      <ul className="page-detail-notes">{body.notes.map(note => <li key={note}>{note}</li>)}</ul>
-    </>}
-  </article>;
 }
 
 function Health({health}) {
@@ -424,14 +323,17 @@ export function PageDetail({data}) {
     history.replaceState(null, '', url);
   }, [days, siteId, path]);
   const body = state.body;
-  const sources = useMemo(() => (body?.sources || []).map(item => ({key: item.platform, label: item.label, sessions: item.sessions, converted: item.converted_sessions})), [body]);
-  const devices = useMemo(() => (body?.devices || []).map(item => ({key: item.device, label: item.label, sessions: item.sessions, converted: item.converted_sessions})), [body]);
+  // Weeks, sparklines and speed load on their own, so the main numbers never wait for them.
+  const [trendState, retryTrend] = useApi(siteId && path ? apiUrl('/pages/trend', {site_id: siteId, path, days}) : null);
   if (!siteId || !path) return <PagesList/>;
   if (state.loading) return <div className="rs-loading reports-loading" role="status"><i className="rs-spinner" aria-hidden="true"/>Carregando página…</div>;
   if (state.error) return <div className="reports-error" role="alert">{state.error} <a className="reports-inline-link" href={reportUrl('pages')}>Escolher outra página</a></div>;
   const m = body.metrics;
   const change = body.change || {};
-  return <div className="page-detail">
+  const trend = trendState.body?.items ? trendState.body : null;
+  const line = key => trend?.items.map(item => item[key]);
+  const main = mainDevice(body.devices);
+  return <PageHeat key={`${siteId}${body.page.path}`} siteId={siteId} path={body.page.path} days={days} main={main} client={client} csrf={data.csrf} canEdit={data.client.role !== 'viewer'}><div className="page-detail">
     <header className="page-detail-head">
       <div><a className="reports-inline-link" href={reportUrl('pages')}>← Todas as páginas</a>
         <h2>{body.page.path}</h2>
@@ -444,17 +346,26 @@ export function PageDetail({data}) {
     {!body.has_data && <Empty message="Nenhuma visita registrada para esta página no período. Confira o caminho, o período e se a Super Tag está instalada."/>}
     {body.has_data && !m.reliable && <p className="page-detail-warning" role="note">Amostra pequena ({number(m.sessions)} sessões): percentuais variam muito com poucas visitas.</p>}
     {body.has_data && <>
+      <PageVitals state={trendState} retry={retryTrend} main={main}/>
       <section className="page-detail-kpis" id="numeros" aria-label="Números da página">
-        <Metric label="Sessões" value={number(m.sessions)} change={change.sessions} hint="Sessões com ao menos uma visualização desta página"/>
-        <Metric label="Visitantes únicos" value={number(m.visitors)} change={change.visitors}/>
-        <Metric label="Conversão da sessão" value={percent(m.session_conversion_rate)} change={change.session_conversion_rate} unit="percent" hint="Sessões que converteram ÷ sessões da página"/>
-        <Metric label="Taxa de saída" value={percent(m.exit_rate)} change={change.exit_rate} unit="percent"/>
-        <Metric label="Tempo ativo médio" value={seconds(m.avg_active_seconds)} change={change.avg_active_seconds}/>
+        <Metric label="Sessões" value={number(m.sessions)} change={change.sessions} hint="Sessões com ao menos uma visualização desta página" trend={line('sessions')} color="#175cd3"/>
+        <Metric label="Visitantes únicos" value={number(m.visitors)} change={change.visitors} trend={line('visitors')} color="#175cd3"/>
+        <Metric label="Conversão da sessão" value={percent(m.session_conversion_rate)} change={change.session_conversion_rate} unit="percent"
+          hint="Sessões que converteram ÷ sessões da página, pela mesma regra do painel de Conversões" trend={line('conversion_rate')} color="#12b76a"/>
+        <Metric label="Taxa de saída" value={percent(m.exit_rate)} change={change.exit_rate} unit="percent" trend={line('exit_rate')} color="#f79009"/>
+        <Metric label="Tempo ativo médio" value={seconds(m.avg_active_seconds)} change={change.avg_active_seconds} trend={line('avg_active_seconds')} color="#7a5af8"/>
       </section>
-      <Suggestions siteId={siteId} path={path} days={days} client={client}/>
+      <ConversionSummary metrics={m} types={body.conversion_types || []} excluded={body.conversion_excluded || []}/>
+      <div className="page-detail-split">
+        <Suggestions siteId={siteId} path={path} days={days} client={client}/>
+        <PageFold/>
+      </div>
+      <WeeklyTrend state={trendState} retry={retryTrend}/>
       <div className="page-detail-grid">
-        <article className="reports-panel"><div className="reports-panel-head"><h2>Origem do tráfego</h2><span>Sessões</span></div><Bars rows={sources}/></article>
-        <article className="reports-panel"><div className="reports-panel-head"><h2>Dispositivos</h2><span>Sessões</span></div><Bars rows={devices}/></article>
+        <article className="reports-panel"><div className="reports-panel-head"><h2>Origem do tráfego</h2><span>Volume e conversão</span></div>
+          <SegmentTable label="Origem" total={m.sessions} rows={(body.sources || []).map(item => ({key: item.platform, ...item}))}/></article>
+        <article className="reports-panel"><div className="reports-panel-head"><h2>Dispositivos</h2><span>Volume e conversão</span></div>
+          <SegmentTable label="Dispositivo" total={m.sessions} rows={(body.devices || []).map(item => ({key: item.device, ...item}))}/></article>
         <article className="reports-panel"><div className="reports-panel-head"><h2>Rolagem</h2><span>% das sessões</span></div><Scroll metrics={m}/></article>
         <article className="reports-panel" id="comportamento"><div className="reports-panel-head"><h2>Comportamento</h2><span>O que os números dizem</span></div>
           <ul className="page-detail-readings">{readings(m, change).map((item, index) => <li key={index} className={`is-${item.tone}`}>{item.text}</li>)}</ul>
@@ -471,10 +382,10 @@ export function PageDetail({data}) {
       </div>
     </>}
     <ConversionMap siteId={siteId} path={path} days={days} client={client}/>
-    <Interactions siteId={siteId} path={path} days={days} client={client} metrics={m} canEdit={data.client.role !== 'viewer'} csrf={data.csrf}/>
+    {body.has_data && <HeatmapExplorer/>}
     <article className="reports-panel" id="origem-paga"><div className="reports-panel-head"><h2>Origem paga</h2><span>Google Ads × Super Tag</span></div><PaidOrigin paid={body.paid}/></article>
     <article className="reports-panel" id="saude"><div className="reports-panel-head"><h2>Saúde da página</h2><span>Monitor HTTP</span></div><Health health={body.health}/></article>
     <details className="reports-panel page-detail-dictionary"><summary>Como lemos esses números</summary>
       <dl>{body.dictionary.map(item => <div key={item.key}><dt>{item.label} <small>({item.source})</small></dt><dd>{item.definition}</dd></div>)}</dl></details>
-  </div>;
+  </div></PageHeat>;
 }

@@ -10,9 +10,13 @@ const root = path.resolve(__dirname, '../..');
 const buildDir = process.env.REPORTS_BUILD_DIR || path.join(root, 'aicentralv2/static/cadu_connect/react');
 const clientId = 1000000000;
 const siteId = '8f1f2c3a-0000-4000-8000-000000000001';
-const html = `<!doctype html><html data-cadu-theme="light" data-cadu-skin="workspace"><head><meta charset="utf-8"><link rel="stylesheet" href="/static/cadu_connect/react/app.css"></head><body class="portal--workspace"><div id="cadu-reports-v1-root" data-user-name="Teste"></div><script type="module" src="/static/cadu_connect/react/app.js"></script></body></html>`;
+const html = `<!doctype html><html data-cadu-theme="light" data-cadu-skin="workspace"><head><meta charset="utf-8"><link rel="stylesheet" href="/static/cadu_connect/react/app.css"></head><body class="portal--workspace"><div id="cadu-reports-v1-root" data-user-name="Teste"></div><script src="/static/js/vendor/apexcharts.min.js"></script><script type="module" src="/static/cadu_connect/react/app.js"></script></body></html>`;
 const server = http.createServer((req, res) => {
   const url = new URL(req.url, 'http://127.0.0.1');
+  if (url.pathname === '/static/js/vendor/apexcharts.min.js') {
+    res.writeHead(200, {'Content-Type': 'text/javascript'});
+    return res.end(fs.readFileSync(path.join(root, 'aicentralv2/static/js/vendor/apexcharts.min.js')));
+  }
   if (url.pathname.startsWith('/static/cadu_connect/react/')) {
     const file = path.join(buildDir, url.pathname.slice('/static/cadu_connect/react/'.length));
     res.writeHead(200, {'Content-Type': file.endsWith('.css') ? 'text/css' : 'text/javascript'});
@@ -33,6 +37,8 @@ const overview = {
   window: {days: 30, since: '2026-09-01T00:00:00Z', until: '2026-10-01T00:00:00Z', timezone: 'America/Sao_Paulo', rolling: true},
   has_data: true, metrics, previous: {...metrics, sessions: 100},
   previous_unavailable: null, change: {sessions: {absolute: 24, relative: 24}, session_conversion_rate: {absolute: -1.2, relative: -12}},
+  conversion_types: [{key: 'whatsapp', label: 'WhatsApp', sessions: 8}, {key: 'form', label: 'Formulário', sessions: 4}],
+  conversion_excluded: [{reason: 'portal', label: 'Saída para área de clientes ou outro site da marca', sessions: 7, examples: ['portal.exemplo.com.br']}],
   sources: [{platform: 'google', label: 'Google Ads', sessions: 80, converted_sessions: 9}, {platform: 'direct', label: 'Acesso direto', sessions: 44, converted_sessions: 2}],
   devices: [{device: 'mobile', label: 'Celular', sessions: 90, converted_sessions: 8}, {device: 'desktop', label: 'Computador', sessions: 34, converted_sessions: 3}],
   paid: {available: true, note: 'Nota de teste.', campaigns: [{campaign_external_id: '111', campaign_name: 'Verão Search', currency: 'BRL', clicks: 100, cost_micros: 50000000, conversions: 5, cost_per_conversion_micros: 10000000}],
@@ -43,6 +49,20 @@ const overview = {
     timeline: [{status: 'online', checked_at: '2026-10-01T12:00:00Z'}, {status: 'offline', checked_at: '2026-10-01T11:00:00Z'}]},
   dictionary: [{key: 'sessions', label: 'Sessões', source: 'Super Tag', definition: 'Sessões distintas.'}],
 };
+
+const week = (index, sessions, conversions) => ({start: `2026-09-${String(3 + 7 * index).padStart(2, '0')}`, end: index === 3 ? '2026-09-30' : `2026-09-${String(9 + 7 * index).padStart(2, '0')}`,
+  sessions, visitors: sessions - 3, conversions, conversion_rate: 100 * conversions / sessions, exit_rate: 40 + 3 * index, avg_active_seconds: 70 + 4 * index, reliable: true,
+  types: {form: 1, whatsapp: conversions - 1, signup: 0, phone: 0, email: 0}, sources: {google: sessions - 10, direct: 10}, lcp: {mobile: index ? 3100 - 200 * index : null, desktop: 1800}});
+const trend = {unit: 'week', left_out_days: 2, items: [week(0, 24, 2), week(1, 28, 2), week(2, 30, 3), week(3, 36, 4)],
+  sources: [{key: 'google', label: 'Google Ads'}, {key: 'direct', label: 'Acesso direto'}], types: [{key: 'form', label: 'Formulário'}, {key: 'whatsapp', label: 'WhatsApp'}],
+  vitals: {min_samples: 10, ranges: {lcp: {good: 2500, poor: 4000}, inp: {good: 200, poor: 500}, cls: {good: 0.1, poor: 0.25}},
+    devices: {mobile: {samples: 64, grade: 'improve', metrics: {lcp: {value: 2900, grade: 'improve'}, inp: {value: 180, grade: null}, cls: {value: 0.31, grade: 'poor'}}}}}};
+const heatDetail = device => ({device, page: {site_id: siteId, path: '/lp/verao'}, summary: {views: 100, sessions: 90, clicks: 50, scroll_25: 80, scroll_50: 55, scroll_75: 30, scroll_100: 12},
+  heat: {columns: 100, rows: 300, peak: 30, total: 40, points: [[50, 60, 30], [40, 250, 10]]},
+  elements: {named: 3, unnamed_clicks: 4, unnamed_share: 8, items: [{element_id: null, label: 'Inscreva-se', kind: 'button', kind_label: 'Botão', clicks: 30, share: 60, x: 505, y: 202, floating: false},
+    {element_id: null, label: 'Fale conosco', kind: 'link', kind_label: 'Link', clicks: 10, share: 20, x: 405, y: 835, floating: false}, {element_id: null, label: 'WhatsApp', kind: 'icon', kind_label: 'Ícone', clicks: 6, share: 12, x: null, y: null, floating: true}]},
+  zones: [{label: 'Topo', range: '0–25%', clicks: 30, share: 75}, {label: 'Meio alto', range: '25–50%', clicks: 0, share: 0}, {label: 'Meio baixo', range: '50–75%', clicks: 0, share: 0}, {label: 'Fim', range: '75–100%', clicks: 10, share: 25}],
+  devices: []});
 
 async function main() {
   await new Promise(resolve => server.listen(0, '127.0.0.1', resolve));
@@ -60,6 +80,8 @@ async function main() {
     if (name === '/bootstrap') return route.fulfill({json: {ready: true, client: {client_id: clientId, client_name: 'Cliente', role: 'admin'}, csrf: 'x',
       clients: [{id: clientId, name: 'Cliente'}], accounts: [], campaigns: [], reports: [], link_tests: [], workspace_projects: [], features: {}}});
     if (name === '/pages/overview') return route.fulfill({json: overview});
+    if (name === '/pages/trend') return route.fulfill({json: trend});
+    if (name === '/journey/heatmap-detail') return route.fulfill({json: heatDetail(url.searchParams.get('device'))});
     if (name === '/pages/capture' && route.request().method() === 'GET') return route.fulfill({json: captureState});
     if (name === '/pages/capture' && route.request().method() === 'POST') {
       captureCalls.push({csrf: route.request().headers()['x-csrf-token'], body: route.request().postDataJSON()});
@@ -82,12 +104,6 @@ async function main() {
         {source: 'page', target: 'n:exit', value: 60}, {source: 'n:page:/contato', target: 'r:yes', value: 25}, {source: 'n:page:/contato', target: 'r:no', value: 15}, {source: 'n:exit', target: 'r:no', value: 60}],
       crm: {available: true, stages: [{key: 'lead', label: 'Lead', sessions: 12, rate: 12}, {key: 'qualified', label: 'Lead qualificado', sessions: 5, rate: 5}, {key: 'sale', label: 'Venda', sessions: 2, rate: 2}]},
       crm_coverage: {events: 20, with_visitor: 18}, notes: ['Nota A.', 'Nota B.']}});
-    if (name === '/pages/interactions') return route.fulfill({json: {device: url.searchParams.get('device'), has_data: true, reliable: true, mixed_layouts: url.searchParams.get('device') === 'all',
-      clicks: 60, unidentified_clicks: 20, sessions: 100, marked_elements: true, visibility_tracked: true,
-      elements: [{element_id: 'cta-principal', clicks: 40, click_sessions: 30, share_of_sessions: 30, seen_sessions: 50, click_rate_of_seen: 60}],
-      grid: {size: 10, peak: 40, total: 60, cells: Array.from({length: 10}, (_, y) => Array.from({length: 10}, (_, x) => x === 4 && y === 2 ? 40 : 0))},
-      document: {columns: 10, rows: 20, peak: 30, total: 30, coverage: 50, median_height: 5400, cells: Array.from({length: 20}, (_, y) => Array.from({length: 10}, (_, x) => x === 3 && y === 7 ? 30 : 0))},
-      notes: ['Nota 1.', 'Nota 2.', 'Nota 3.']}});
     if (name === '/journey/navigation') return route.fulfill({json: {totals: {sessions: 100, views: 140, single_page_sessions: 20}, paths: [], origins: [],
       pages: [{site_id: siteId, host: 'exemplo.com.br', path: '/lp/verao', views: 140, visitors: 90, entries: 80, exits: 50, single_page: 20, conversions: 4, avg_active_seconds: 42, exit_rate: 35.7}]}});
     if (name === '/supertag/sites') return route.fulfill({json: {sites: [{id: siteId, label: 'Site principal', allowed_host: 'exemplo.com.br'}]}});
@@ -101,6 +117,23 @@ async function main() {
   for (const expected of ['124', '8,9%', '1 min 23 s', 'Google Ads', 'Celular', 'Verão Search', 'R$', 'tênis de verão', 'Sem correspondência', 'Disponível', 'Como lemos esses números']) {
     assert.ok(text.includes(expected), `a página deve mostrar "${expected}"`);
   }
+  // Speed comes first, on the device with more visits; the conversion says what it is made of.
+  await page.getByRole('heading', {name: 'Core Web Vitals'}).waitFor();
+  const vitals = await page.locator('#velocidade').innerText();
+  for (const expected of ['Mais acessos', '2,9 s', 'Melhorar', '180 ms', 'Poucos dados', '0,31', 'Ruim', 'Sem medições neste aparelho']) assert.ok(vitals.includes(expected), `a velocidade deve mostrar "${expected}"`);
+  const top = selector => page.locator(selector).first().evaluate(node => node.getBoundingClientRect().top);
+  assert.ok(await top('#velocidade') < await top('#numeros'), 'a velocidade vem antes dos números');
+  const conversions = await page.locator('.page-detail-conversions').innerText();
+  for (const expected of ['11 sessões converteram', 'WhatsApp 8', 'Fora da conta']) assert.ok(conversions.includes(expected), `o resumo de conversões deve mostrar "${expected}"`);
+  await page.getByRole('heading', {name: 'Evolução semanal'}).waitFor();
+  assert.ok((await page.locator('#evolucao').innerText()).includes('os 2 dias mais antigos ficam fora'), 'diz quais dias não formam semana');
+  await page.locator('.page-trend-figure .apexcharts-svg').nth(4).waitFor();
+  assert.equal(await page.locator('.page-trend-figure').count(), 5, 'cinco gráficos semanais');
+  // The heat sits beside the suggestions and never captures by itself.
+  await page.locator('.page-fold').getByText('Ainda não há captura desta página neste aparelho.').waitFor();
+  assert.ok(calls.some(call => call.includes('heatmap-detail') && call.includes('device=mobile')) && !calls.some(call => call.includes('heatmap-detail') && call.includes('device=desktop')), 'abre no aparelho com mais acessos');
+  assert.equal(captureCalls.length, 0, 'não captura sozinho');
+  assert.equal(await top('#acoes'), await top('.page-fold'), 'ações e heatmap lado a lado');
   assert.ok(text.includes('▲ 24 % vs. período anterior') || text.includes('▲ 24% vs. período anterior'), 'mostra a variação de sessões');
   assert.ok(calls.some(call => call.includes('/pages/overview') && call.includes('days=30') && call.includes('path=%2Flp%2Fverao')), 'consulta o endpoint com período e caminho');
   await page.screenshot({path: process.env.SCREENSHOT_DIR ? path.join(process.env.SCREENSHOT_DIR, 'page-detail-desktop.png') : undefined, fullPage: true});
@@ -119,47 +152,63 @@ async function main() {
   assert.equal(await page.locator('.page-detail-sankey-links path').count(), 7, 'uma faixa por conexão');
   const crmText = await page.locator('.page-detail-crm').innerText();
   assert.ok(crmText.includes('Lead qualificado') && crmText.includes('12'), 'mostra as etapas do CRM');
-  await page.getByText('Mapa de interação').waitFor();
-  const interactionText = await page.locator('.page-detail-interactions').innerText();
-  for (const expected of ['cta-principal', '60%', '60 cliques em 100 sessões', '20 sem identificação']) assert.ok(interactionText.includes(expected), `o mapa deve mostrar "${expected}"`);
-  assert.ok(await page.getByText('escolha um dispositivo').isVisible(), 'avisa sobre layouts misturados');
-  assert.equal(await page.locator('.page-detail-heat i').count(), 100, 'a grade tem 10x10 células');
-  await page.getByRole('tab', {name: 'Página inteira'}).click();
-  await page.getByText('Onde clicam · página inteira').waitFor();
-  assert.equal(await page.locator('.page-detail-heat--page i').count(), 200, 'a página inteira tem 10x20 faixas');
-  assert.ok((await page.locator('.page-detail-interactions').innerText()).includes('50% dos cliques têm posição na página inteira'), 'informa a cobertura');
-  await page.getByRole('tab', {name: 'Primeira tela'}).click();
-  await page.getByLabel('Dispositivo do mapa de interação').selectOption('mobile');
-  await page.getByRole('tab', {name: 'Sobre a captura'}).click();
-  await page.getByText('Ainda não há captura desta página neste dispositivo.').waitFor();
-  assert.ok((await page.locator('.page-detail-capture').innerText()).includes('usa tokens do provedor'), 'avisa sobre o custo da captura');
-  await page.getByRole('button', {name: 'Capturar a página'}).click();
-  await page.locator('.page-detail-capture-stage img').waitFor();
-  assert.equal(captureCalls[0].csrf, 'x', 'a captura envia o token CSRF');
-  assert.deepEqual([captureCalls[0].body.device, captureCalls[0].body.path], ['mobile', '/lp/verao']);
-  assert.equal(await page.locator('.page-detail-overlay i').count(), 200, 'o calor de cliques sobre a captura tem 10x20 faixas');
-  if (process.env.SCREENSHOT_DIR) await page.locator('.page-detail-interactions').screenshot({path: path.join(process.env.SCREENSHOT_DIR, 'capture-heat.png')});
-  await page.getByRole('tab', {name: 'Rolagem'}).click();
-  assert.equal(await page.locator('.page-detail-overlay--bands i').count(), 4, 'a rolagem tem 4 faixas');
-  assert.ok((await page.locator('.page-detail-overlay--bands').textContent()).includes('80%'), 'mostra a % que chegou ao fim da faixa');
-  await page.getByRole('tab', {name: 'Cliques'}).click();
-  await page.getByRole('tab', {name: 'Primeira tela'}).click();
-  await page.waitForFunction(() => !document.body.innerText.includes('escolha um dispositivo'));
-  assert.ok(calls.some(call => call.includes('/pages/interactions') && call.includes('device=mobile')), 'filtra por dispositivo');
-  await page.getByLabel('Período').selectOption('7');
+  // Without a capture the map still works on a blank page, and nothing is captured without the click.
+  const map = page.locator('.heat-explorer');
+  await map.getByRole('heading', {name: 'Mapa de interação'}).waitFor();
+  await map.locator('.heat-explorer-stage.is-blank').waitFor();
+  assert.ok((await map.innerText()).includes('usa tokens'), 'avisa sobre o custo da captura');
+  await map.getByRole('button', {name: 'Capturar'}).click();
+  await map.locator('.heat-explorer-stage img').waitFor();
+  assert.deepEqual([captureCalls.length, captureCalls[0].csrf, captureCalls[0].body.device, captureCalls[0].body.path], [1, 'x', 'mobile', '/lp/verao'], 'uma captura, com CSRF');
+  await page.locator('.page-fold-thumb').nth(1).waitFor();      // the same capture feeds the thumbs on top
+  assert.equal(await map.locator('.heat-pin').count(), 2, 'só quem tem lugar na página ganha marcador');
+  assert.ok((await map.locator('.heat-elements').innerText()).includes('em vários pontos da página'), 'diz quem não tem um lugar só');
+  // List and map point at each other.
+  await map.locator('.heat-elements button', {hasText: 'Fale conosco'}).click();
+  await map.locator('.heat-pin.is-active', {hasText: '10 cliques'}).waitFor();
+  await page.waitForFunction(() => document.querySelector('.heat-explorer-view').scrollTop > 100);
+  if (process.env.SCREENSHOT_DIR) await map.screenshot({path: path.join(process.env.SCREENSHOT_DIR, 'explorer.png')});
+  await map.locator('.heat-pin.is-active').click();
+  assert.equal(await map.locator('.heat-pin.is-active').count(), 0, 'clicar de novo solta o elemento');
+  // Reading a point with the pointer: the hot spot at 50.5% × 20.2% of the page.
+  await map.locator('.heat-explorer-view').evaluate(node => node.scrollTo({top: 0, behavior: 'instant'}));
+  await map.locator('.heat-explorer-view').scrollIntoViewIfNeeded();
+  const box = await map.locator('.heat-explorer-stage').boundingBox();
+  await page.mouse.move(box.x + box.width * 0.505, box.y + box.height * 0.19);
+  const lens = await map.locator('.heat-lens').innerText();
+  for (const expected of ['30 cliques aqui', '75% dos cliques', '85% das sessões']) assert.ok(lens.includes(expected), `a leitura do ponto deve mostrar "${expected}": ${lens}`);
+  const note = await map.locator('.heat-lens > div').boundingBox();
+  assert.ok(note.x >= box.x && note.x + note.width <= box.x + box.width, 'a leitura do ponto não sai da página');
+  if (process.env.SCREENSHOT_DIR) await page.screenshot({path: path.join(process.env.SCREENSHOT_DIR, 'lens.png')});
+  await map.getByRole('tab', {name: 'Rolagem'}).click();
+  assert.equal(await map.locator('.heat-pin').count(), 0, 'na rolagem não há marcadores');
+  await map.getByRole('tab', {name: 'Cliques'}).click();
+  await map.getByRole('tab', {name: 'Computador'}).click();
+  await page.waitForFunction(() => document.querySelector('.heat-explorer-stage')?.classList.contains('is-desktop'));
+  assert.ok(calls.some(call => call.includes('heatmap-detail') && call.includes('device=desktop')), 'filtra por dispositivo');
+  assert.ok((await map.getByRole('link', {name: 'Abrir no Heatmap'}).getAttribute('href')).includes(`scope_site=${siteId}`), 'abre o heatmap do mesmo site');
+  await page.getByLabel('Período', {exact: true}).selectOption('7');
   await page.waitForFunction(() => location.search.includes('days=7'));
   assert.ok(calls.some(call => call.includes('days=7')), 'troca de período refaz a consulta');
+
+  // With a capture, the first screen shows clicks and scroll, and each thumb opens the full heatmap on that device.
+  await page.reload();
+  await page.locator('.page-fold-thumb').nth(1).waitFor();
+  await page.getByText('75% dos cliques são na primeira tela').waitFor();
+  assert.equal(await page.locator('.page-fold-thumb').first().getAttribute('href'), '#interacao', 'a miniatura leva ao mapa da página');
+  await page.locator('.page-trend-figure .apexcharts-svg').nth(4).waitFor();
+  if (process.env.SCREENSHOT_DIR) await page.screenshot({path: path.join(process.env.SCREENSHOT_DIR, 'page-detail-capture.png'), fullPage: true});
 
   await page.setViewportSize({width: 390, height: 844});
   await page.waitForTimeout(300);
   assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth + 1), 'sem rolagem horizontal no celular');
 
   // The old address lands on Site & Jornada → Páginas, a table of every page that opens the page view.
-  await page.goto(`${base}/connect/app/pages`);
+  await page.goto(`${base}/connect/app/pages?site_id=${siteId}`);
   await page.getByRole('heading', {name: 'Páginas', level: 1}).waitFor();
   assert.match(page.url(), /\/connect\/app\/journey\/pages/, 'endereço antigo redireciona');
-  await page.getByRole('link', {name: '/lp/verao'}).waitFor();
-  const href = await page.getByRole('link', {name: '/lp/verao'}).getAttribute('href');
+  await page.getByRole('link', {name: 'Verao'}).waitFor();
+  const href = await page.getByRole('link', {name: 'Verao'}).getAttribute('href');
   assert.ok(href.includes('site_id=' + siteId) && href.startsWith('/connect/app/journey/pages'), 'a lista liga à página escolhida');
   assert.equal(await page.locator('h1').count(), 1, 'um único título na página');
   assert.deepEqual(errors, [], 'sem erros de JavaScript');

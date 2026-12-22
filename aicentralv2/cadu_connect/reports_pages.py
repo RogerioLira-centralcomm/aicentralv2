@@ -48,6 +48,14 @@ _COUNTS_SQL = f'''
           WHERE e.site_id=%(site)s AND e.expires_at>NOW() AND e.occurred_at>=%(since)s AND e.occurred_at<%(until)s
             AND {_NORM_E}=%(path)s) x'''
 
+# Sessions that converted: by the plain conversion event (alerts), or the list already read by the Conversions panel rule.
+_CONVERTED_BY_EVENT = f'''
+        SELECT DISTINCT e.session_id FROM {EVENT_TABLE} e JOIN ps ON ps.session_id=e.session_id
+        WHERE e.site_id=%(site)s AND e.expires_at>NOW() AND e.event_kind='conversion'
+            AND e.occurred_at>=%(since)s - INTERVAL '1 day' AND e.occurred_at<%(until)s + INTERVAL '1 day'
+    '''
+_CONVERTED_BY_LEAD = 'SELECT UNNEST(%(leads)s::uuid[]) AS session_id'
+
 # One row per (origin, device, campaign) group of the sessions that viewed the page.
 _GROUPS_SQL = f'''
     WITH ps AS (
@@ -70,11 +78,7 @@ _GROUPS_SQL = f'''
             (ARRAY_AGG(LOWER(COALESCE(NULLIF(attribution->>'utm_id',''),NULLIF(attribution->>'utm_campaign',''),''))
                 ORDER BY occurred_at,id))[1] AS campaign
         FROM pv GROUP BY session_id
-    ), converted AS (
-        SELECT DISTINCT e.session_id FROM {EVENT_TABLE} e JOIN ps ON ps.session_id=e.session_id
-        WHERE e.site_id=%(site)s AND e.expires_at>NOW() AND e.event_kind='conversion'
-            AND e.occurred_at>=%(since)s - INTERVAL '1 day' AND e.occurred_at<%(until)s + INTERVAL '1 day'
-    )
+    ), converted AS ({_CONVERTED_BY_EVENT})
     SELECT b.origin,
         CASE WHEN b.width IS NULL THEN 'unknown' WHEN b.width<768 THEN 'mobile' WHEN b.width<1024 THEN 'tablet' ELSE 'desktop' END AS device,
         b.campaign,COUNT(*)::bigint AS sessions,
@@ -86,6 +90,7 @@ _GROUPS_SQL = f'''
     LEFT JOIN cadu_reports_supertag_sessions st ON st.site_id=%(site)s AND st.session_id=b.session_id
     LEFT JOIN converted c ON c.session_id=b.session_id
     GROUP BY b.origin,device,b.campaign ORDER BY sessions DESC LIMIT 500'''
+_GROUPS_BY_LEAD_SQL = _GROUPS_SQL.replace(_CONVERTED_BY_EVENT, _CONVERTED_BY_LEAD)
 
 _PAID_SQL = '''
     SELECT l.account_id,a.name AS account_name,a.currency,l.campaign_external_id,
@@ -185,17 +190,16 @@ _CONVERSION_MAP_SQL = f'''
         WHERE e.site_id=%(site)s AND e.expires_at>NOW() AND e.occurred_at>=%(since)s - INTERVAL '1 day'
             AND e.occurred_at<%(until)s + INTERVAL '1 day' GROUP BY e.session_id
     ), nxt AS (
-        SELECT DISTINCT ON (e.session_id) e.session_id,
+        SELECT DISTINCT ON (session_id) session_id,kind,next_path FROM (SELECT e.session_id,
             CASE WHEN e.event_kind='page_view' THEN 'page' WHEN e.event_kind='form_submit' THEN 'form' ELSE 'whatsapp' END AS kind,
-            CASE WHEN e.event_kind='page_view' THEN {_NORM_E} END AS next_path
+            CASE WHEN e.event_kind='page_view' THEN {_NORM_E} END AS next_path,e.occurred_at AS at,e.id
         FROM {EVENT_TABLE} e JOIN ps ON ps.session_id=e.session_id
         WHERE e.site_id=%(site)s AND e.expires_at>NOW() AND e.occurred_at>ps.first_view AND e.occurred_at<%(until)s + INTERVAL '1 day'
             AND ((e.event_kind='page_view' AND {_NORM_E}<>%(path)s) OR e.event_kind IN ('form_submit','whatsapp_click'))
-        ORDER BY e.session_id,e.occurred_at,e.id
-    ), conv AS (
-        SELECT DISTINCT e.session_id FROM {EVENT_TABLE} e JOIN ps ON ps.session_id=e.session_id
-        WHERE e.site_id=%(site)s AND e.expires_at>NOW() AND e.event_kind='conversion' AND e.occurred_at>=ps.first_view
-            AND e.occurred_at<%(until)s + INTERVAL '1 day'
+        UNION ALL   -- the lead action of each visit that converted (call, e-mail, sign-up exit…): whoever converted has a step that says how
+        SELECT session_id,kind,NULL,at,NULL FROM UNNEST(%(leads)s::uuid[],%(lead_kinds)s::text[],%(lead_times)s::timestamptz[]) AS l(session_id,kind,at)
+        ) steps ORDER BY session_id,at,id
+    ), conv AS ({_CONVERTED_BY_LEAD}
     ), ses AS (
         SELECT ps.session_id,ps.first_view,f.origin,v.visitor_id,n.kind,n.next_path,
             (c.session_id IS NOT NULL) AS converted,(st.last_seen_at<NOW()-INTERVAL '30 minutes') AS ended
@@ -256,10 +260,23 @@ def _paid_rows(rows):
 
 
 def window_metrics(site_id, path, since, until):
+    """Numbers of the window with the plain conversion event: what the conversion-drop alerts compare."""
     params = {'site': site_id, 'path': path, 'since': since, 'until': until}
     counts = _rows(_COUNTS_SQL, params)[0]
     groups = _rows(_GROUPS_SQL, params)
     return build_metrics(counts, sum_groups(groups)), groups
+
+
+def page_window(site_id, path, since, until):
+    """(metrics, groups, leads) of the page view, where a conversion follows the Conversions panel rule."""
+    from .reports_page_trend import LEAD_ACTIONS_SQL, conversion_rate, read_leads      # that rule's module reads this one: imported when used
+    params = {'site': site_id, 'path': path, 'since': since, 'until': until}
+    leads = read_leads(_rows(LEAD_ACTIONS_SQL, params), path)
+    counts = {**_rows(_COUNTS_SQL, params)[0], 'conversions_on_page': leads['on_page']}
+    groups = _rows(_GROUPS_BY_LEAD_SQL, {**params, 'leads': list(leads['sessions'])})
+    metrics = build_metrics(counts, sum_groups(groups))
+    metrics['session_conversion_rate'] = conversion_rate(metrics['converted_sessions'], metrics['sessions'])
+    return metrics, groups, leads
 
 
 def paid_origin(client_id, host, path, since, until, groups):
@@ -342,7 +359,6 @@ _DOMAIN_TOTALS_SQL = f'''
         COUNT(DISTINCT e.visitor_id) FILTER (WHERE e.event_kind='page_view')::bigint AS visitors,
         COUNT(*) FILTER (WHERE e.event_kind IN ('click','whatsapp_click'))::bigint AS clicks,
         COUNT(*) FILTER (WHERE e.event_kind='form_submit')::bigint AS form_submits,
-        COUNT(*) FILTER (WHERE e.event_kind='conversion')::bigint AS conversions,
         AVG(CASE WHEN e.event_data->>'duration_ms' ~ '^[0-9]{{1,9}}$' THEN (e.event_data->>'duration_ms')::numeric END)
             FILTER (WHERE e.event_kind='page_leave') AS avg_active_ms,
         MAX(e.occurred_at) AS last_event_at
@@ -353,8 +369,7 @@ _DOMAIN_TOTALS_SQL = f'''
 
 _DOMAIN_DAILY_SQL = f'''
     SELECT e.site_id,(e.occurred_at AT TIME ZONE 'America/Sao_Paulo')::date AS day,
-        COUNT(DISTINCT e.session_id) FILTER (WHERE e.event_kind='page_view')::bigint AS sessions,
-        COUNT(*) FILTER (WHERE e.event_kind='conversion')::bigint AS conversions
+        COUNT(DISTINCT e.session_id) FILTER (WHERE e.event_kind='page_view')::bigint AS sessions
     FROM {EVENT_TABLE} e JOIN cadu_reports_supertag_sites s ON s.id=e.site_id
     WHERE s.client_id=%(client)s AND s.revoked_at IS NULL AND e.expires_at>NOW()
         AND e.occurred_at>=%(since)s AND e.occurred_at<%(until)s
@@ -365,7 +380,6 @@ _DOMAIN_PAGES_SQL = f'''
         SELECT e.site_id,{_NORM_E} AS path,
             COUNT(*) FILTER (WHERE e.event_kind='page_view')::bigint AS views,
             COUNT(DISTINCT e.session_id) FILTER (WHERE e.event_kind='page_view')::bigint AS sessions,
-            COUNT(*) FILTER (WHERE e.event_kind='conversion')::bigint AS conversions,
             AVG(CASE WHEN e.event_data->>'duration_ms' ~ '^[0-9]{{1,9}}$' THEN (e.event_data->>'duration_ms')::numeric END)
                 FILTER (WHERE e.event_kind='page_leave') AS avg_active_ms,
             ROW_NUMBER() OVER (PARTITION BY e.site_id ORDER BY COUNT(*) FILTER (WHERE e.event_kind='page_view') DESC) AS rn
@@ -379,7 +393,7 @@ _DOMAIN_PAGES_SQL = f'''
 _DOMAIN_SESSIONS_SQL = f'''
     SELECT site_id,origin,
         CASE WHEN width IS NULL THEN 'unknown' WHEN width<768 THEN 'mobile' WHEN width<1024 THEN 'tablet' ELSE 'desktop' END AS device,
-        COUNT(*)::bigint AS sessions
+        COUNT(*)::bigint AS sessions,COUNT(*) FILTER (WHERE session_id=ANY(%(leads)s::uuid[]))::bigint AS converted
     FROM (SELECT e.site_id,e.session_id,
             (ARRAY_AGG(COALESCE(NULLIF('utm:'||LOWER(COALESCE(e.attribution->>'utm_source','')),'utm:'),
                 {_CLICK_ORIGIN_E},NULLIF('ref:'||COALESCE(e.referrer_host,''),'ref:')) ORDER BY e.occurred_at,e.id))[1] AS origin,
@@ -393,10 +407,11 @@ _DOMAIN_SESSIONS_SQL = f'''
 DOMAIN_TOP_PAGES = 8
 
 
-def _domain_metrics(row):
+def _domain_metrics(row, leads=None):
+    """``leads`` is the site's entry of ``conversions_by_site``: visits that converted, by the Conversions panel rule."""
     row = row or {}
     sessions = int(row.get('sessions') or 0)
-    conversions = int(row.get('conversions') or 0)
+    conversions = int((leads or {}).get('conversions') or 0)
     avg_ms = row.get('avg_active_ms')
     return {'sessions': sessions, 'visitors': int(row.get('visitors') or 0), 'views': int(row.get('views') or 0),
             'clicks': int(row.get('clicks') or 0), 'form_submits': int(row.get('form_submits') or 0),
@@ -445,40 +460,47 @@ def register(bp):
             WHERE client_id=%s AND revoked_at IS NULL AND (%s::bigint IS NULL OR customer_id=%s)
             ORDER BY allowed_host''', (client, customer, customer))
         # Event readings through a one-minute cache (key = query + client + period): reopening the screen does not rescan.
+        from .reports_conversion_panel import client_actions, conversions_by_site, page_pattern
         from .reports_swr import remembered_rows
         read = (lambda sql, params: remembered_rows(_rows, sql, params))
         current = {str(row['site_id']): row for row in read(_DOMAIN_TOTALS_SQL, scope)}
         previous = {str(row['site_id']): row for row in read(_DOMAIN_TOTALS_SQL, previous_scope)} if has_previous else {}
-        daily, pages, origins, devices = {}, {}, {}, {}
+        leads = conversions_by_site(client_actions(_rows, client, since, until, customer))
+        previous_leads = conversions_by_site(client_actions(_rows, client, since - span, since, customer)) if has_previous else {}
+        daily, pages, origins, devices, converted = {}, {}, {}, {}, {}
         for row in read(_DOMAIN_DAILY_SQL, scope):
             daily.setdefault(str(row['site_id']), {})[row['day']] = row
         for row in read(_DOMAIN_PAGES_SQL, {**scope, 'limit': DOMAIN_TOP_PAGES}):
             pages.setdefault(str(row['site_id']), []).append(row)
-        for row in read(_DOMAIN_SESSIONS_SQL, scope):
+        for row in read(_DOMAIN_SESSIONS_SQL, {**scope, 'leads': [item for site in leads.values() for item in site['session_ids']]}):
             key = str(row['site_id'])
             platform = origin_platform(row.get('origin'))
             origins.setdefault(key, {})[platform] = origins.get(key, {}).get(platform, 0) + int(row['sessions'])
+            converted.setdefault(key, {})[platform] = converted.get(key, {}).get(platform, 0) + int(row['converted'])
             devices.setdefault(key, {})[row['device']] = devices.get(key, {}).get(row['device'], 0) + int(row['sessions'])
         first_day = since.astimezone(ZoneInfo('America/Sao_Paulo')).date()
         out = []
         for site in sites:
             key = str(site['id'])
-            metrics = _domain_metrics(current.get(key))
-            before = _domain_metrics(previous[key]) if key in previous else (_domain_metrics(None) if has_previous else None)
+            metrics = _domain_metrics(current.get(key), leads.get(key))
+            before = _domain_metrics(previous[key], previous_leads.get(key)) if key in previous else (_domain_metrics(None) if has_previous else None)
             series = daily.get(key, {})
+            found = leads.get(key) or {'daily': [], 'places': {}}
+            by_day = {item['day']: item['conversions'] for item in found['daily']}
             out.append({
                 'site_id': key, 'label': site['label'], 'host': site['allowed_host'], 'enabled': site['enabled'],
                 'metrics': metrics, 'previous': before, 'change': compare(metrics, before),
                 'last_event_at': (current.get(key) or {}).get('last_event_at'),
                 'daily': [{'date': (first_day + timedelta(days=offset)).isoformat(),
                            'sessions': int((series.get(first_day + timedelta(days=offset)) or {}).get('sessions') or 0),
-                           'conversions': int((series.get(first_day + timedelta(days=offset)) or {}).get('conversions') or 0)}
+                           'conversions': by_day.get((first_day + timedelta(days=offset)).isoformat(), 0)}
                           for offset in range(days)],
                 'top_pages': [{'path': row['path'], 'views': int(row['views']), 'sessions': int(row['sessions']),
-                               'conversions': int(row['conversions']),
+                               'conversions': found['places'].get(page_pattern(row['path']), 0),
                                'avg_active_seconds': round(float(row['avg_active_ms']) / 1000, 1) if row['avg_active_ms'] is not None else None}
                               for row in pages.get(key, [])],
-                'sources': [{'platform': platform, 'label': PLATFORM_LABELS.get(platform, platform), 'sessions': total}
+                'sources': [{'platform': platform, 'label': PLATFORM_LABELS.get(platform, platform), 'sessions': total,
+                             'conversions': converted.get(key, {}).get(platform, 0)}
                             for platform, total in sorted(origins.get(key, {}).items(), key=lambda item: -item[1])[:6]],
                 'devices': [{'device': name, 'label': DEVICE_LABELS[name], 'sessions': total}
                             for name, total in sorted(devices.get(key, {}).items(), key=lambda item: -item[1])],
@@ -495,12 +517,12 @@ def register(bp):
         host, path = canonical_page(site['allowed_host'], raw_path)
         until = datetime.now(timezone.utc)
         since = until - timedelta(days=days)
-        current, groups = window_metrics(site_id, path, since, until)
+        current, groups, leads = page_window(site_id, path, since, until)
         # The previous window only exists while its events are still inside the retention period.
         previous = None
         previous_reason = None
         if days * 2 <= RETENTION_DAYS:
-            previous, _ = window_metrics(site_id, path, since - timedelta(days=days), since)
+            previous = page_window(site_id, path, since - timedelta(days=days), since)[0]
         else:
             previous_reason = f'Os eventos ficam {RETENTION_DAYS} dias; o período anterior equivalente já não está disponível.'
         sources = [{'platform': platform, 'label': PLATFORM_LABELS.get(platform, platform),
@@ -513,10 +535,32 @@ def register(bp):
             window={'days': days, 'since': since, 'until': until, 'timezone': 'America/Sao_Paulo', 'rolling': True},
             has_data=current['sessions'] > 0 or current['views'] > 0,
             metrics=current, previous=previous, previous_unavailable=previous_reason, change=compare(current, previous),
-            sources=sources, devices=devices,
+            sources=sources, devices=devices, conversion_types=leads['types'], conversion_excluded=leads['excluded'],
             paid=paid_origin(selected['client_id'], host, path, since, until, groups),
             health=page_health(site_id, selected['client_id'], host, path),
             dictionary=DICTIONARY)
+
+    @bp.get('/api/v2/reports/pages/trend')
+    @login_required_api
+    def reports_page_trend():
+        """The page per week (per day up to 14 days) and its Core Web Vitals."""
+        from .reports_page_trend import (LEAD_ACTIONS_SQL, PAGE_VITALS_SQL, TREND_EVENTS_SQL, TREND_VISITS_SQL, build_trend, build_vitals,
+                                         read_leads, trend_buckets)
+        selected = _selection()
+        site_id, raw_path, days = _request_params()
+        site = _site(site_id, selected['client_id'])
+        host, path = canonical_page(site['allowed_host'], raw_path)
+        until = datetime.now(timezone.utc)
+        since = until - timedelta(days=days)
+        unit, buckets = trend_buckets(days, until)
+        period = {'site': site_id, 'path': path, 'since': since, 'until': until}
+        drawn = {**period, 'since': buckets[0][0], 'starts': [start for start, _ in buckets]}
+        vital_rows = _rows(PAGE_VITALS_SQL, period)
+        trend = build_trend(unit, buckets, _rows(TREND_VISITS_SQL, drawn), _rows(TREND_EVENTS_SQL, drawn),
+                            read_leads(_rows(LEAD_ACTIONS_SQL, drawn), path), vital_rows, path)
+        return jsonify(page={'site_id': site_id, 'host': host, 'path': path},
+                       window={'days': days, 'since': since, 'until': until, 'timezone': 'America/Sao_Paulo', 'rolling': True},
+                       left_out_days=days - 7 * len(buckets) if unit == 'week' else 0, vitals=build_vitals(vital_rows, path), **trend)
 
     @bp.get('/api/v2/reports/pages/interactions')
     @login_required_api
@@ -568,7 +612,10 @@ def register(bp):
             coverage = _rows(_CRM_COVERAGE_SQL, params)[0]
         crm_available = int(coverage['with_visitor'] or 0) > 0
         sql = _CONVERSION_MAP_SQL.replace('{crm}', _CRM_COLUMNS if crm_available else _NO_CRM_COLUMNS)
-        rows = _rows(sql, params)
+        from .reports_page_trend import LEAD_ACTIONS_SQL, lead_params, read_leads
+        # Only what happened after the first view of the page can be a result of the path that starts on it.
+        leads = read_leads(_rows(LEAD_ACTIONS_SQL, params), path)
+        rows = _rows(sql, {**params, **lead_params(leads)})
         result = build_conversion_map(
             [{**row, 'origin': origin_platform(row.get('origin'))} for row in rows],
             lambda platform: PLATFORM_LABELS.get(platform, platform), crm_available)
@@ -578,8 +625,8 @@ def register(bp):
             has_data=result['total'] > 0, **result,
             crm_coverage={'events': int(coverage['events'] or 0), 'with_visitor': int(coverage['with_visitor'] or 0)},
             notes=['Cada faixa é um número de sessões. As colunas somam o mesmo total.',
-                   'O próximo passo é o primeiro evento depois da primeira visualização desta página: outra página, formulário ou WhatsApp.',
-                   '"Converteu no site" é uma conversão da Super Tag na mesma sessão, depois de ver a página.',
+                   'O próximo passo é o primeiro evento depois da primeira visualização desta página: outra página, formulário, WhatsApp, ligação, e-mail ou saída para inscrição.',
+                   '"Converteu no site" é formulário, WhatsApp, saída para inscrição, ligação ou e-mail na mesma sessão, depois de ver a página: a mesma regra do painel de Conversões.',
                    'Lead, qualificado e venda vêm do CRM, ligados pelo visitante, em até 30 dias depois da primeira visualização. '
                    'Conversões do CRM sem identificação do visitante não entram aqui.',
                    'É associação observada, não prova de que a página causou a conversão.'])
@@ -593,8 +640,8 @@ def register(bp):
         host, path = canonical_page(site['allowed_host'], raw_path)
         until = datetime.now(timezone.utc)
         since = until - timedelta(days=days)
-        current, groups = window_metrics(site_id, path, since, until)
-        previous = window_metrics(site_id, path, since - timedelta(days=days), since)[0] if days * 2 <= RETENTION_DAYS else None
+        current, groups, _ = page_window(site_id, path, since, until)
+        previous = page_window(site_id, path, since - timedelta(days=days), since)[0] if days * 2 <= RETENTION_DAYS else None
         paid = paid_origin(selected['client_id'], host, path, since, until, groups)
         accounts = sorted({c['account_id'] for c in paid.get('campaigns') or []})
         pair = {'client': selected['client_id'], 'accounts': accounts, 'campaigns': [c['campaign_external_id'] for c in paid.get('campaigns') or []],

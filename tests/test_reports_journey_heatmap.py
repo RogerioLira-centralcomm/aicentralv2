@@ -1,13 +1,18 @@
+import os
 import uuid
+from datetime import datetime, timedelta, timezone
 from unittest import mock
 
+import psycopg
 import pytest
 from flask import Blueprint, Flask
+from psycopg.rows import dict_row
 
 from aicentralv2.cadu_connect import reports_journey as journey
 from aicentralv2.cadu_connect import reports_page_captures as captures
 from aicentralv2.cadu_tool_billing import InsufficientToolCredits
 
+_REAL_CONNECT = psycopg.connect   # the suite blocks real connections; this one only ever opens the test database
 SITE = str(uuid.uuid4())
 URL = '/connect/api/v2/reports/journey/heatmap-pages'
 
@@ -129,6 +134,32 @@ def test_elements_group_marked_ids_and_names_and_count_unnamed_clicks():
     assert [(item['label'], item['clicks'], item['kind_label']) for item in elements['items']] == [
         ('Fale conosco', 5, 'Botão'), ('Instagram', 4, 'Ícone'), ('Instagram', 1, 'Link')]
     assert elements['items'][0]['share'] == 25.0 and elements['unnamed_clicks'] == 10 and elements['unnamed_share'] == 50.0
+
+
+def test_elements_say_where_they_are_unless_clicked_all_over_the_page():
+    def row(label, clicks, placed, y, spread, kind='button'):
+        return {'element_id': None, 'label': label, 'kind': kind, 'clicks': clicks, 'placed': placed, 'x': 512.4 if placed else None,
+                'y': y if placed else None, 'spread': spread if placed else None}
+    rows = [row('Inscreva-se', 9, 8, 120.0, 10.0), row('WhatsApp', 7, 7, 480.0, 700.0), row('Antigo', 3, 0, None, None),
+            {**row('CTA', 6, 6, 100.0, 5.0), 'element_id': 'cta'}, {**row('CTA rodapé', 2, 2, 900.0, 5.0), 'element_id': 'cta'}]
+    found = {item['label']: (item['x'], item['y'], item['floating']) for item in journey.heat_elements(rows, 27)['items']}
+    assert found == {'Inscreva-se': (512, 120, False), 'WhatsApp': (None, None, True), 'Antigo': (None, None, False), 'CTA': (None, None, True)}
+
+
+@pytest.mark.skipif(not os.environ.get('CX_TEST_DATABASE_URL'), reason='needs the test Postgres')
+def test_postgres_places_the_elements_and_ignores_clicks_without_position():
+    with _REAL_CONNECT(os.environ['CX_TEST_DATABASE_URL'], connect_timeout=3, row_factory=dict_row) as db:
+        db.execute('''CREATE TEMP TABLE cadu_reports_supertag_sites (id uuid, allowed_host text, client_id bigint, revoked_at timestamptz);
+            CREATE TEMP TABLE cadu_reports_supertag_events (site_id uuid, event_kind text, page_path text, event_data jsonb, viewport_width smallint,
+                occurred_at timestamptz DEFAULT NOW(), expires_at timestamptz DEFAULT NOW()+INTERVAL '9 days')''')
+        db.execute("INSERT INTO cadu_reports_supertag_sites VALUES (%s,'escola.com.br',1,NULL)", (SITE,))
+        for data in ('{"el_label":"Ver","el_kind":"link","dx":500,"dy":100}', '{"el_label":"Ver","el_kind":"link","dx":520,"dy":120}', '{"el_label":"Ver","el_kind":"link"}'):
+            db.execute("INSERT INTO cadu_reports_supertag_events (site_id,event_kind,page_path,event_data,viewport_width) VALUES (%s,'click','/lp',%s,390)", (SITE, data))
+        now = datetime.now(timezone.utc)
+        rows = db.execute(journey._HEAT_ELEMENTS_SQL.replace('{device}', journey.HEATMAP_DEVICES['mobile']),
+                          {'client': 1, 'site': SITE, 'path': '/lp', 'since': now - timedelta(days=1), 'until': now + timedelta(days=1)}).fetchall()
+    item = journey.heat_elements(rows, 3)['items'][0]
+    assert (item['clicks'], item['x'], item['y'], item['floating']) == (3, 510, 110, False)
 
 
 def test_devices_keep_a_fixed_order_with_zeros():

@@ -284,6 +284,28 @@ def summarize_site_actions(rows):
             'daily': [{'day': day, 'conversions': daily[day]} for day in sorted(daily)], 'places': places}
 
 
+_CLIENT_ACTIONS_SQL = f'''SELECT e.site_id,s.customer_id,e.session_id,e.event_kind,{_PATH} AS path,s.allowed_host AS site_host,e.occurred_at,
+        e.event_data->>'channel' AS channel,e.event_data->>'link_host' AS link_host
+    {_SCOPE} AND e.event_kind IN ('conversion','form_submit','whatsapp_click','contact_click','outbound_click')
+    ORDER BY e.occurred_at DESC LIMIT {MAX_ACTIONS}'''
+
+
+def client_actions(rows_fn, client_id, since, until, customer=None, site=None):
+    """Candidate actions of every site of the client in the window, optionally of one advertiser or one site."""
+    from .reports_swr import remembered_rows
+    rows = remembered_rows(rows_fn, _CLIENT_ACTIONS_SQL, {'client': client_id, 'since': since, 'until': until})
+    return [row for row in rows if (not customer or str(row['customer_id']) == str(customer)) and (not site or str(row['site_id']) == str(site))]
+
+
+def conversions_by_site(rows):
+    """{site id: summarize_site_actions(...) plus `session_ids`, the visits that converted}."""
+    by_site = {}
+    for row in rows:
+        by_site.setdefault(str(row['site_id']), []).append(row)
+    return {site: {**summarize_site_actions(items), 'session_ids': sorted({str(row['session_id']) for row in items if (action_type(row) or ('',))[0] == 'lead'})}
+            for site, items in by_site.items()}
+
+
 def site_conversions(client_id, site_id, since, until):
     """Visits of one site that converted in the window, by the same rule as the conversion panel (WhatsApp, form,
     sign-up, call, e-mail; login, jobs and the client area left out). Cached for PANEL_CACHE_SECONDS."""

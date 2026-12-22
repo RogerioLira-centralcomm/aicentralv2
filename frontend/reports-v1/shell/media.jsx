@@ -25,7 +25,8 @@ export function Chart({type = 'bar', labels, values, series, height = 260, horiz
       grid: {borderColor: '#eaecf0', strokeDashArray: 0},
       stroke: {curve: 'smooth', width: type === 'bar' ? 0 : 2, dashArray: dash || 0},
       // A dashed comparison series stays a plain line, without the area fill of the main one.
-      fill: type === 'bar' ? {type: 'solid', opacity: 1} : {type: 'gradient', opacity: dash ? dash.map(item => item ? 0 : 1) : 1, gradient: {shadeIntensity: 0, opacityFrom: dash ? dash.map(item => item ? 0 : 0.1) : 0.1, opacityTo: 0, stops: [0, 90, 100]}},
+      // ApexCharts strokes a 'line' chart with its fill: the faint area gradient would make the line invisible.
+      fill: type === 'bar' || type === 'line' ? {type: 'solid', opacity: 1} : {type: 'gradient', opacity: dash ? dash.map(item => item ? 0 : 1) : 1, gradient: {shadeIntensity: 0, opacityFrom: dash ? dash.map(item => item ? 0 : 0.1) : 0.1, opacityTo: 0, stops: [0, 90, 100]}},
       markers: {size: 0, hover: {size: 4}},
       plotOptions: {bar: {horizontal, borderRadius: 5, columnWidth: '44%'}},
       xaxis: {categories: labels, tickPlacement: 'on', tickAmount: Math.min(6, Math.max(1, (labels?.length || 1) - 1)), labels: {rotate: 0, hideOverlappingLabels: true, style: {colors: '#667085', fontSize: '12px'}}, axisBorder: {show: false}, axisTicks: {show: false}},

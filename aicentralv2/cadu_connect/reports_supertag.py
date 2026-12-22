@@ -10,7 +10,6 @@ from datetime import datetime, timedelta, timezone
 from html import unescape
 from urllib.parse import urljoin, urlparse
 
-import urllib3
 from flask import abort, current_app, has_request_context, jsonify, make_response, request, session
 from werkzeug.exceptions import BadRequest, HTTPException
 
@@ -136,16 +135,16 @@ def _wrap_snippet(site, body):
     return f'<!-- {_snippet_title(site)} -->\n{body}\n<!-- End Cadu Super Tag -->'
 
 
-def _supertag_snippet(site):
+def _supertag_snippet(site, base=None):
     """One tag, like GA4: the tag finds its config next to its own URL. Old snippets with data-cadu-config still work."""
-    return _wrap_snippet(site, f'<script async src="{_base_url()}/v1/supertag.js" data-cadu-site="{site["public_id"]}"></script>')
+    return _wrap_snippet(site, f'<script async src="{base or _base_url()}/v1/supertag.js" data-cadu-site="{site["public_id"]}"></script>')
 
 
-def _supertag_gtm_snippet(site):
+def _supertag_gtm_snippet(site, base=None):
     """Custom HTML for Google Tag Manager: the same tag, injected by a tiny ES5 loader (GTM's editor rejects newer syntax).
     The id travels in data-cadu-site and in ?id= so the tag finds itself even if GTM rewrites the element."""
     public_id = site['public_id']
-    source = f'{_base_url()}/v1/supertag.js?id={public_id}'
+    source = f'{base or _base_url()}/v1/supertag.js?id={public_id}'
     loader = ('<script>\n(function (d) {\n'
               "  var s = d.createElement('script');\n"
               '  s.async = true;\n'
@@ -632,76 +631,30 @@ def register(bp):
     @login_required_api
     def supertag_site_check():
         selected = _selection()
-        parsed, host, addresses = _check_site_url(request.args.get('url'))
-        response = None
+        from .reports_site_setup import NETWORK_ERRORS, OtherDomain, open_page
         try:
-            response = _pinned_get(parsed.geturl(), addresses, accept='text/html')
-            response.max_bytes = SITE_CHECK_MAX_BYTES
-            if response.status_code in {301, 302, 303, 307, 308}:
-                target = urlparse(response.headers.get('Location') or '')
-                if target.hostname and target.hostname.lower().rstrip('.') != host:
-                    abort(400, description='O site redireciona para outro domínio; informe a URL final que será autorizada.')
-                abort(400, description='O endereço redireciona; informe a URL final do site.')
-            if response.status_code >= 400:
-                abort(400, description=f'O site respondeu HTTP {response.status_code}. Confira a URL e tente novamente.')
-            content_type = response.headers.get('Content-Type', '').lower()
-            chunks, size = [], 0
-            if 'html' in content_type:
-                for chunk in response.iter_content(16_384):
-                    size += len(chunk)
-                    if size > SITE_CHECK_MAX_BYTES:
-                        break
-                    chunks.append(chunk)
-            html = b''.join(chunks).decode(_html_charset(content_type), errors='replace')
-            title, icon = _site_preview(html)
-            return jsonify(host=host, status=response.status_code, title=title,
-                favicon=urljoin(parsed.geturl(), icon),
-                client_id=selected['client_id'])
-        except BadRequest:
-            raise
-        except (OSError, ValueError, urllib3.exceptions.HTTPError):
+            page = open_page(request.args.get('url'), max_bytes=SITE_CHECK_MAX_BYTES)
+        except OtherDomain as failure:
+            abort(400, description=f'O site redireciona para outro domínio ({failure.host}); informe a URL final que será autorizada.')
+        except NETWORK_ERRORS:
             abort(400, description='O site não respondeu. Confira a URL e tente novamente.')
-        finally:
-            if response is not None:
-                response.close()
+        if page['status'] >= 400:
+            abort(400, description=f"O site respondeu HTTP {page['status']}. Confira a URL e tente novamente.")
+        title, icon = _site_preview(page['html'])
+        return jsonify(host=page['host'], status=page['status'], title=title, favicon=urljoin(page['url'], icon),
+            client_id=selected['client_id'])
 
     @bp.get('/api/v2/reports/supertag/sites/<uuid:site_id>/verify-install')
     @login_required_api
     def supertag_verify_install(site_id):
-        """Looks for the tag in the site's HTML. A tag injected by GTM is invisible here, so absence is not failure."""
+        """Tag in the page code, inside the published GTM container or already sending events. ?live=0 reads only the database."""
+        from .reports_site_setup import install_check
         selected = _selection()
-        found = _rows('''SELECT public_id,allowed_host FROM cadu_reports_supertag_sites
+        found = _rows('''SELECT id,public_id,allowed_host FROM cadu_reports_supertag_sites
             WHERE id=%s AND client_id=%s AND revoked_at IS NULL''', (str(site_id), selected['client_id']))
         if not found:
             abort(404)
-        site = found[0]
-        parsed, host, addresses = _check_site_url(f"https://{site['allowed_host']}/")
-        response = None
-        try:
-            response = _pinned_get(parsed.geturl(), addresses, accept='text/html')
-            response.max_bytes = SITE_CHECK_MAX_BYTES
-            reachable = response.status_code < 400
-            html = ''
-            if reachable and 'html' in response.headers.get('Content-Type', '').lower():
-                chunks, size = [], 0
-                for chunk in response.iter_content(16_384):
-                    size += len(chunk)
-                    if size > SITE_CHECK_MAX_BYTES:
-                        break
-                    chunks.append(chunk)
-                html = b''.join(chunks).decode(_html_charset(response.headers.get('Content-Type', '')), errors='replace')
-            return jsonify(host=host, reachable=reachable, status=response.status_code,
-                tag_in_html=site['public_id'] in html,
-                gtm_detected='googletagmanager.com/gtm.js' in html or 'GTM-' in html,
-                checked_at=datetime.now(timezone.utc).isoformat())
-        except BadRequest:
-            raise
-        except (OSError, ValueError, urllib3.exceptions.HTTPError):
-            return jsonify(host=host, reachable=False, status=None, tag_in_html=False, gtm_detected=False,
-                checked_at=datetime.now(timezone.utc).isoformat())
-        finally:
-            if response is not None:
-                response.close()
+        return jsonify(**install_check(found[0], selected['client_id'], live=request.args.get('live') != '0'))
 
     @bp.after_request
     def supertag_public_cors(response):
@@ -830,13 +783,15 @@ def register(bp):
         for site in sites:
             site['script_url'] = f'{base}/v1/supertag.js'
             _with_snippets(site)
-        return jsonify(sites=sites)
+        from .reports_site_setup import add_stage
+        return jsonify(sites=add_stage(sites, selected['client_id']))
 
     @bp.post('/api/v2/reports/supertag/sites')
     @login_required_api
     def supertag_site_create():
+        from . import reports_site_setup as site_setup
         payload = request.get_json(silent=True) or {}
-        if not isinstance(payload, dict) or set(payload) - {'label', 'allowed_host', 'client_id', 'customer_id'} or not {'label', 'allowed_host'} <= set(payload):
+        if not isinstance(payload, dict) or set(payload) - ({'label', 'allowed_host', 'client_id', 'customer_id'} | site_setup.FIELDS) or not {'label', 'allowed_host'} <= set(payload):
             abort(400, description='Informe o nome da instalação e o domínio permitido.')
         selected = _selection(payload)
         _write_guard(selected)
@@ -844,6 +799,7 @@ def register(bp):
         if not label:
             abort(400, description='Informe o nome da instalação.')
         host = _host(payload['allowed_host'])
+        setup = site_setup.validate(payload)
         customer_id = _customer_id(selected, payload.get('customer_id'))
         # Todo site pertence a um cliente; só a operação sem nenhum cliente ativo cria site solto.
         if not customer_id and _rows("SELECT 1 FROM cadu_reports_customers WHERE client_id=%s AND status='active' LIMIT 1", (selected['client_id'],)):
@@ -854,6 +810,8 @@ def register(bp):
         if customer_id and (created or not site.get('customer_id')):
             _rows('UPDATE cadu_reports_supertag_sites SET customer_id=%s,updated_at=NOW() WHERE id=%s', (customer_id, str(site['id'])))
         site['customer_id'] = customer_id or site.get('customer_id')
+        if setup and created:
+            site_setup.save_setup(selected, site, setup, site_setup.open_reading(selected['client_id'], host, payload.get('reading')))
         get_db().commit()
         base = _base_url()
         site['script_url'] = f'{base}/v1/supertag.js'

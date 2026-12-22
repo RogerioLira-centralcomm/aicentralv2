@@ -236,6 +236,8 @@ register_flow_templates(bp)
 
 from .reports_site_pages import register as register_site_pages
 register_site_pages(bp)
+from .reports_site_setup import register as register_site_setup
+register_site_setup(bp)
 
 from .reports_flow_pages import register as register_flow_pages
 register_flow_pages(bp)

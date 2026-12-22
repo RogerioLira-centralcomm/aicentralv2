@@ -441,6 +441,15 @@ class PeriodicRunner:
             evaluate_all(heavy=heavy)
         except Exception:
             current_app.logger.exception('Ciclo de alertas do Reports falhou')
+        try:
+            from .reports_site_setup import process_setups
+            process_setups()
+        except Exception:
+            current_app.logger.exception('Avisos de instalação de sites falharam')
+            try:
+                get_db().rollback()
+            except Exception:
+                pass
         if heavy:
             try:
                 from .reports_ingest_v2 import prune_chunk_runs

@@ -285,3 +285,5 @@ migrations/run_sql_migration.py create_reports_supertag_links.sql
 migrations/run_sql_migration.py create_reports_site_monitor.sql
 # Mídia por site: vínculo manual campanha ↔ site da Super Tag (aditivo, idempotente; depende de add_reports_supertag_v1.sql).
 migrations/run_sql_migration.py create_reports_campaign_sites.sql
+# Novo site: leitura inicial, objetivo, andamento da instalação e e-mails (aditivo, idempotente; depende de add_reports_supertag_v1.sql).
+migrations/run_sql_migration.py create_reports_site_setup.sql

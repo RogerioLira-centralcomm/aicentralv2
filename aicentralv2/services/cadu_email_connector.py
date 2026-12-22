@@ -30,6 +30,9 @@ CADU_EMAIL_EVENTS: dict[str, dict[str, str]] = {
     "studio.work_completed": {"product": "studio", "status": "active"},
     "studio.generation_failed": {"product": "studio", "status": "active"},
     "connect.reports_alert": {"product": "connect", "status": "active"},
+    "connect.site_installing": {"product": "connect", "status": "active"},
+    "connect.site_active": {"product": "connect", "status": "active"},
+    "connect.site_reminder": {"product": "connect", "status": "active"},
 }
 
 

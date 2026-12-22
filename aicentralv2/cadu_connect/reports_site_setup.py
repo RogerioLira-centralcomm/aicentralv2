@@ -527,6 +527,7 @@ def reading_summary(reading):
 SUBJECTS = {'installing': 'Instale a Super Tag em {host}', 'active': 'Super Tag conectada em {host}', 'opened': 'O painel de {host} está liberado',
             'reminder': 'A Super Tag de {host} ainda não recebeu visitas'}
 CTA = {'active': 'Acompanhar a coleta', 'opened': 'Abrir o painel'}
+ILLUSTRATIONS = {'active': 'tag-conectada.jpg', 'opened': 'site-analisado.jpg'}
 
 
 def _send(**message):
@@ -540,7 +541,7 @@ def _send(**message):
 
 def send_setup_email(kind, site_id):
     """(sent, failed) addresses. The installer may have no account, so their copy never links to the app."""
-    from ..services.brevo_service import product_email_brand
+    from ..services.brevo_service import email_asset_url, product_email_brand
     site = _site_for_email(site_id)
     if not site:
         return [], []
@@ -560,7 +561,8 @@ def send_setup_email(kind, site_id):
                 product='connect', event=f'connect.site_{kind}',
                 template='site-em-instalacao.html', recipient=address, recipient_name=name, client_id=site['client_id'],
                 subject=SUBJECTS[kind].format(host=site['allowed_host']),
-                params={'BRAND': {**product_email_brand('connect'), 'name': 'Super Tag'}, 'KIND': kind, 'EXTERNAL': external, 'SITE_NAME': site['label'], 'HOST': site['allowed_host'],
+                params={'BRAND': {**product_email_brand('connect'), 'name': 'Super Tag'}, 'KIND': kind,
+                        'ILLUSTRATION_URL': email_asset_url(f'/static/emails/supertag/{ILLUSTRATIONS[kind]}') if kind in ILLUSTRATIONS else '', 'EXTERNAL': external, 'SITE_NAME': site['label'], 'HOST': site['allowed_host'],
                         'REQUESTED_BY': site['creator_name'] or 'A equipe', 'OBJECTIVE': OBJECTIVES[site['objective']],
                         'SUMMARY': reading_summary(site['reading']) if kind == 'installing' else [],
                         'SNIPPET': '' if connected else supertag._supertag_snippet(site, base), 'SNIPPET_GTM': '' if connected else supertag._supertag_gtm_snippet(site, base),

@@ -550,8 +550,14 @@ def test_worker_renders_the_template_outside_a_request():
             'reading': None, 'installer_email': None, 'creator_email': 'ana@sol.com', 'creator_name': 'Ana'}
     with app.app_context(), mock.patch.object(setup, '_site_for_email', return_value=site), mock.patch('aicentralv2.email_service.record_workspace_email_event'), \
             mock.patch.object(BrevoService, 'enviar_email', return_value={'success': True}) as send:
-        assert setup.send_setup_email('opened', 's1') == (['ana@sol.com'], [])
-    assert 'O painel de sol.com está liberado' in send.call_args.kwargs['html_content']
+        pages = {}
+        for kind in ('active', 'opened', 'installing'):
+            assert setup.send_setup_email(kind, 's1') == (['ana@sol.com'], [])
+            pages[kind] = send.call_args.kwargs['html_content']
+    assert 'O painel de sol.com está liberado' in pages['opened']
+    for kind, name in setup.ILLUSTRATIONS.items():
+        assert f'/static/emails/supertag/{name}"' in pages[kind] and (ROOT / 'aicentralv2/static/emails/supertag' / name).is_file()
+    assert '/emails/supertag/' not in pages['installing']
 
 
 def test_reading_saved_with_the_site(db, client):

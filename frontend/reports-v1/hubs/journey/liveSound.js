@@ -27,6 +27,8 @@ class LiveSound {
     if (!Context) return false;
     if (!this.context) {
       this.context = new Context();
+      // A locked phone or a call suspends the sound: whoever shows its state has to know.
+      this.context.addEventListener('statechange', () => this.onState?.(this.ready));
       this.output = this.context.createGain();
       this.output.gain.value = this.volume * LOUDEST;
       // Many visits at once must not distort.

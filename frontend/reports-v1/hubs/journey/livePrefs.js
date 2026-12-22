@@ -33,6 +33,7 @@ export function useLivePrefs() {
 export function useLiveSound(prefs, change, voice) {
   const [ready, setReady] = useState(speaker.ready);
   useEffect(() => { speaker.set({on: prefs.sound, volume: prefs.volume / 100, moments: prefs.moments, voice}); }, [prefs.sound, prefs.volume, prefs.moments, voice]);
+  useEffect(() => { speaker.onState = setReady; setReady(speaker.ready); return () => { speaker.onState = null; }; }, []);
   const mode = !prefs.sound ? 'off' : ready ? 'on' : 'waiting';
   const unlock = useCallback(() => speaker.unlock().then(setReady), []);
   useEffect(() => {

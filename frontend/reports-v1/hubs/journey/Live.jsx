@@ -412,7 +412,7 @@ export function Live({csrf, canEdit = false}) {
   const [theme, setTheme] = useState({site: '', value: null});
   useEffect(() => {
     if (themeState.body) setTheme({site: String(themeState.body.site_id || scope.site), value: normalizeTheme(themeState.body.theme)});
-    else if (themeState.error) setTheme(current => (current.site === scope.site ? current : {site: scope.site, value: DEFAULT_THEME}));
+    else if (themeState.error) setTheme(current => (current.site === scope.site ? current : {site: scope.site, value: DEFAULT_THEME, unread: true}));
   }, [themeState.body, themeState.error, scope.site]);
   useEffect(() => {const timer = setInterval(readTheme, LONG_REFRESH_MS); return () => clearInterval(timer);}, [readTheme]);
   // Configurações: while someone who edits the site is choosing, the scene shows the choice (draft) and nobody else sees it.
@@ -479,9 +479,9 @@ export function Live({csrf, canEdit = false}) {
       <button type="button" className="live-button" aria-expanded={settings} onClick={() => (settings ? closeSettings() : setSettings(true))}><Settings01 size={16}/> Configurações</button>
       {!isPublicLink() && <ShareLive key={scope.site} site={scope.site} csrf={csrf} canEdit={canEdit}/>}</div></div>
     {settings && savedLook && createPortal(<Suspense fallback={null}>
-      <LiveSettings site={scope.site} csrf={csrf} canEdit={canEdit && !isPublicLink()} pages={pages} pageName={pageName} theme={look} saved={savedLook} prefs={prefs} onPrefs={changePrefs}
+      <LiveSettings site={scope.site} csrf={csrf} canEdit={canEdit && !isPublicLink() && !theme.unread} pages={pages} pageName={pageName} theme={look} saved={savedLook} prefs={prefs} onPrefs={changePrefs}
         soundMode={soundMode} onToggleSound={toggleSound} windows={WINDOW_OPTIONS} onPreviewSound={() => speaker.preview()} onClose={closeSettings}
-        onChange={value => {setDraft(value); setView('people'); setStage('3d');}} onSaved={value => {setTheme({site: scope.site, value}); closeSettings();}}/></Suspense>, document.body)}
+        onChange={value => {setDraft(value); setView('people'); setStage('3d');}} onSaved={value => {setTheme(current => (current.site === scope.site ? {site: scope.site, value} : current)); readTheme(); closeSettings();}}/></Suspense>, document.body)}
     {view === 'people' && <div className="live-summary" role="status">
       {!long && <span><b>{number(body.totals.people_active)}</b> online agora</span>}
       <span><b>{number(totalPeople)}</b> {long ? 'visitas de pessoas' : 'pessoas'} {long ? `· ${windowLabel.toLowerCase()}` : `em ${windowLabel}`}</span>

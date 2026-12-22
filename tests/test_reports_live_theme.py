@@ -92,6 +92,16 @@ def test_saved_look_reaches_the_public_link(site):
     assert client.get('/public/live/other/live/theme/background').status_code == 404
 
 
+def test_transparent_picture_gets_a_white_background(site):
+    client, _, _ = site
+    logo = io.BytesIO()
+    Image.new('RGBA', (40, 40), (0, 0, 0, 0)).save(logo, format='PNG')
+    logo.seek(0)
+    upload = client.post(f'{URL}/background', data={'image': (logo, 'logo.png')}).get_json()['id']
+    with Image.open(io.BytesIO(client.get(f'{URL}/background?upload={upload}').data)) as image:
+        assert min(image.convert('RGB').getpixel((20, 20))) > 250
+
+
 def test_refuses_what_is_not_a_picture_or_is_gone(site):
     client, saved, _ = site
     for content in (b'', b'<svg xmlns="http://www.w3.org/2000/svg"/>', b'\x89PNG broken', picture(kind='GIF')):

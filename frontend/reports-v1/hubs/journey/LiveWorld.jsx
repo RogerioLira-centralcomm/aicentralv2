@@ -95,6 +95,18 @@ export default function LiveWorld({sessions, periodTotal, intent, pageName, colo
     ring: session.signals?.length ? '#12b76a' : session.returning ? '#f79009' : null,
     start: Date.parse(session.started_at), end: Date.parse(session.last_seen_at), ...visitStage(session, intent),
   })).filter(person => Number.isFinite(person.start) && Number.isFinite(person.end)), [sessions, colorOf, intent]);
+  // Conversions already told, live: the ones from before the screen opened are not news. In a background tab nothing is drawn,
+  // so nobody would reach the end of the funnel: there the sound comes with the data.
+  const told = useRef(null);
+  useEffect(() => {
+    if (!live) return;
+    const converted = people.filter(person => person.reach === LAST);
+    if (!told.current) { told.current = new Set(converted.map(person => person.id)); return; }
+    if (!document.hidden) return;
+    const news = converted.filter(person => !told.current.has(person.id));
+    news.forEach(person => {told.current.add(person.id); if (prefs.notices) announce(person);});
+    if (news.length) speaker.win();
+  }, [people, live, prefs.notices, announce]);
   const funnel = useMemo(() => buildFunnel(people), [people]);
   const colors = useMemo(() => new Map(people.map(person => [person.origin, person.color])), [people]);
   const range = useMemo(() => {
@@ -300,7 +312,8 @@ export default function LiveWorld({sessions, periodTotal, intent, pageName, colo
       if (!leaving && reached > figure.heard) {
         figure.heard = reached;
         if (reached < LAST) speaker.step(reached);
-        else {
+        else if (!live || !told.current?.has(figure.id)) {   // back on the site after leaving: the same conversion, already told
+          told.current?.add(figure.id);
           speaker.win();
           if (state.notices) state.announce(figure.person);
           if (state.theme.confetti && !reduced) confetti.burst(figure.x, figure.y, figure.z);

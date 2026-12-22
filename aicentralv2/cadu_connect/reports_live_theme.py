@@ -86,7 +86,11 @@ def store_upload(site_id, content):
         with Image.open(io.BytesIO(content), formats=('PNG', 'JPEG', 'WEBP')) as image:
             if image.width * image.height > UPLOAD_MAX_PIXELS:
                 raise ValueError('A imagem tem pixels demais. Envie uma menor.')
-            picture = ImageOps.exif_transpose(image).convert('RGB')
+            picture = ImageOps.exif_transpose(image)
+            if picture.has_transparency_data:        # a logo without background: white behind it, not black
+                picture = picture.convert('RGBA')
+                picture = Image.alpha_composite(Image.new('RGBA', picture.size, 'white'), picture)
+            picture = picture.convert('RGB')
     except (OSError, SyntaxError, Image.DecompressionBombError) as error:
         raise ValueError('Envie uma imagem PNG, JPG ou WebP.') from error
     picture.thumbnail(PICTURE_SIZE, Image.LANCZOS)

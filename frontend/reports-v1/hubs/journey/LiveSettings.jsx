@@ -72,8 +72,12 @@ export default function LiveSettings({site, csrf, canEdit, pages, pageName, them
     if (background.kind === 'page' && !found.has(background.path)) found.set(background.path, apiUrl(`/supertag/sites/${site}/live/screen`, {path: background.path}));
     return [...found].slice(0, 12);
   }, [screens, pages, site, background]);
-  const change = patch => onChange(normalizeTheme({...theme, ...patch}));
-  const picture = patch => change({background: {...background, ...patch}});
+  // An upload takes a while: its answer goes on top of what is chosen by then, and nowhere if the panel was closed.
+  const latest = useRef(theme), closed = useRef(false);
+  latest.current = theme;
+  useEffect(() => {closed.current = false; return () => {closed.current = true;};}, []);
+  const change = patch => onChange(normalizeTheme({...latest.current, ...patch}));
+  const picture = patch => change({background: {...latest.current.background, ...patch}});
   const toggle = id => change({characters: theme.characters.includes(id) ? theme.characters.filter(item => item !== id) : [...theme.characters, id]});
   const dirty = JSON.stringify(theme) !== JSON.stringify(saved);
   const upload = async event => {
@@ -86,6 +90,7 @@ export default function LiveSettings({site, csrf, canEdit, pages, pageName, them
     form.append('image', chosen);
     try {
       const body = await json(`${url}/background`, {method: 'POST', headers: {'X-CSRF-Token': csrf}, body: form});
+      if (closed.current) return;
       picture({kind: 'upload', id: body.id});
       setState({busy: '', error: ''});
     } catch (failure) { setState({busy: '', error: failure.message || 'Não foi possível enviar a imagem.'}); }

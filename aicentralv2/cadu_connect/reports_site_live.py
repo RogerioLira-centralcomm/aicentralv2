@@ -496,6 +496,14 @@ def day_totals(site, now=None):
     return dict(count_day(sessions, actions, normalize_host(site['allowed_host'])), day_start=start.isoformat())
 
 
+def bundle_version():
+    """The date of the Ao vivo build (frontend/supertag-ao-vivo) names its version, so a new deploy is never cached."""
+    from pathlib import Path
+    from flask import current_app
+    bundle = Path(current_app.static_folder) / 'cadu_connect' / 'ao_vivo' / 'app.js'
+    return int(bundle.stat().st_mtime) if bundle.exists() else 0
+
+
 def register(bp):
     @bp.get('/ao-vivo')
     @bp.get('/ao-vivo/<uuid:site_id>')
@@ -518,13 +526,8 @@ def register(bp):
         if not site:
             abort(404)
         session.setdefault('family_csrf', secrets.token_urlsafe(32))
-        # Its own build (frontend/supertag-ao-vivo): the bundle's date names the version, so a new deploy is never cached.
-        from pathlib import Path
-        from flask import current_app
-        bundle = Path(current_app.static_folder) / 'cadu_connect' / 'ao_vivo' / 'app.js'
-        version = int(bundle.stat().st_mtime) if bundle.exists() else 0
         response = make_response(render_template(
-            'cadu_connect/ao_vivo.html', site=site, client_id=selected['client_id'], asset_version=version,
+            'cadu_connect/ao_vivo.html', site=site, client_id=selected['client_id'], asset_version=bundle_version(),
             csrf=session['family_csrf'], can_edit=selected['role'] != 'viewer',
             sites=[{'id': str(row['id']), 'name': row['label'] or row['allowed_host'], 'domain': row['allowed_host']}
                    for row in sites]))

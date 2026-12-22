@@ -9,83 +9,19 @@
   <meta property="og:type" content="website">
   <meta property="og:site_name" content="Super Tag · Centralcomm">
   <meta property="og:title" content="{{ label or host }} · Ao vivo">
-  <meta property="og:description" content="Quem está no site agora, em que páginas e de onde veio. Só números agregados.">
+  <meta property="og:description" content="Quem está no site agora, por onde passou, de onde veio e o que converteu.">
   <meta property="og:image" content="{{ og_image }}">
   <meta property="og:image:type" content="image/png">
   <meta property="og:image:width" content="1200">
   <meta property="og:image:height" content="630">
   <meta name="twitter:card" content="summary_large_image">
   <meta name="twitter:image" content="{{ og_image }}">
-  <style>
-    :root{--ink:#101828;--text:#344054;--muted:#667085;--line:#eaecf0;--soft:#f9fafb;--ok:#12b76a;--accent:#1570ef;
-      font-family:Inter,-apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif;color:var(--text);background:var(--soft)}
-    *{box-sizing:border-box}body{margin:0}
-    header{background:#fff;border-bottom:1px solid var(--line);padding:14px max(20px,calc((100vw - 1200px)/2));display:flex;align-items:center;gap:14px;flex-wrap:wrap}
-    header h1{font-size:18px;margin:0;color:var(--ink);display:flex;align-items:center;gap:10px}
-    .pulse{width:10px;height:10px;border-radius:50%;background:var(--ok);box-shadow:0 0 0 0 #12b76a88;animation:pulse 1.8s infinite}
-    @keyframes pulse{70%{box-shadow:0 0 0 10px #12b76a00}100%{box-shadow:0 0 0 0 #12b76a00}}
-    header small{color:var(--muted);font-size:12px}header .grow{flex:1}
-    main{max-width:1200px;margin:20px auto 40px;padding:0 20px;display:grid;gap:16px}
-    .kpis{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:10px}
-    .kpi{background:#fff;border:1px solid var(--line);border-radius:12px;padding:14px 16px}
-    .kpi b{display:block;font-size:28px;color:var(--ink);font-variant-numeric:tabular-nums}.kpi span{font-size:13px;color:var(--muted)}
-    .kpi.is-signal b{color:#067647}
-    .cols{display:grid;grid-template-columns:minmax(0,2fr) minmax(280px,1fr);gap:16px;align-items:start}
-    @media (max-width:860px){.cols{grid-template-columns:1fr}}
-    section{background:#fff;border:1px solid var(--line);border-radius:12px;padding:16px}
-    section h2{font-size:15px;margin:0 0 4px;color:var(--ink)}section > p{font-size:12px;color:var(--muted);margin:0 0 12px}
-    .pages{display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:12px}
-    .page{border:1px solid var(--line);border-radius:10px;overflow:hidden;background:var(--soft);display:flex;flex-direction:column}
-    .page .shot{height:150px;background:#f2f4f7 center top/cover no-repeat;display:grid;place-items:center;color:#98a2b3;font-size:12px;text-align:center;padding:8px}
-    .page div{padding:8px 10px;display:grid;gap:6px}.page strong{font-size:13px;color:var(--ink);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-    .page .count{font-size:12px;color:var(--muted)}.dots{display:flex;flex-wrap:wrap;gap:3px}
-    .dot{width:12px;height:12px;border-radius:50%;display:inline-block}
-    .feed{list-style:none;margin:0;padding:0;display:grid;gap:8px}
-    .feed li{display:grid;grid-template-columns:auto 1fr auto;gap:8px;align-items:center;font-size:13px;animation:rise .5s ease-out}
-    @keyframes rise{from{opacity:0;transform:translateY(8px)}}
-    .feed b{color:#067647}.feed small{color:var(--muted);font-size:12px}.feed span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-    .bars{display:grid;gap:8px;margin-top:4px}.bar{font-size:13px}.bar header{all:unset;display:flex;justify-content:space-between;gap:8px}
-    .bar i{display:block;height:8px;border-radius:4px;margin-top:4px}
-    .empty{color:var(--muted);font-size:13px}
-    footer{max-width:1200px;margin:0 auto 30px;padding:0 20px;color:var(--muted);font-size:12px}
-  </style>
+  <link rel="stylesheet" href="{{ url_for('static', filename='cadu_connect/ao_vivo/app.css') }}?v={{ asset_version }}">
 </head>
-<body data-token="{{ token }}">
-  <header>
-    <h1><i class="pulse" aria-hidden="true"></i>{{ label or host }} · ao vivo</h1>
-    <small id="updated">Carregando…</small>
-    <span class="grow"></span>
-    <small id="expires"></small>
-  </header>
-  <main>
-    <div class="kpis" role="status">
-      <div class="kpi"><b id="k-active">–</b><span>online agora</span></div>
-      <div class="kpi"><b id="k-people">–</b><span>pessoas em 30 min</span></div>
-      <div class="kpi is-signal"><b id="k-signal">–</b><span>com sinal de conversão</span></div>
-      <div class="kpi"><b id="k-returning">–</b><span>voltaram ao site</span></div>
-      <div class="kpi"><b id="k-robots">–</b><span>robôs separados</span></div>
-    </div>
-    <div class="cols">
-      <section>
-        <h2>Páginas com gente agora</h2>
-        <p>Cada bolinha é uma pessoa online, na cor da origem.</p>
-        <div class="pages" id="pages"></div>
-      </section>
-      <div style="display:grid;gap:16px">
-        <section>
-          <h2>Conversões acontecendo</h2>
-          <p>Sinais de conversão dos últimos 30 minutos.</p>
-          <ul class="feed" id="feed"></ul>
-        </section>
-        <section>
-          <h2>De onde vêm</h2>
-          <p>Pessoas nos últimos 30 minutos, por origem.</p>
-          <div class="bars" id="origins"></div>
-        </section>
-      </div>
-    </div>
-  </main>
-  <footer>Só números agregados do site: nenhuma pessoa é identificada nem tem o caminho mostrado. Super Tag · Centralcomm</footer>
-  <script src="{{ url_for('static', filename='cadu_connect/public-live.js') }}" defer></script>
+<body>
+  {# The same screen as ao_vivo.html, read through the link: no client, no CSRF and no address of the logged-in area. #}
+  <div id="app" data-site-id="{{ site.id }}" data-sites="{{ [site]|tojson|forceescape }}"
+       data-public-base="/connect/public/live/{{ token }}/" data-expires-at="{{ expires_at }}"></div>
+  <script type="module" src="{{ url_for('static', filename='cadu_connect/ao_vivo/app.js') }}?v={{ asset_version }}"></script>
 </body>
 </html>

@@ -15,15 +15,19 @@ from .reports_flow_metrics import (AI_AGENTS, NOT_SEARCH, PLATFORM_ALIASES, PLAT
                                    search_engine_for_host, search_engine_label)
 from .reports_page_identity import normalize_path, sql_normalized_path
 from .reports_pages import EVENT_TABLE, _window
-from .reports_swr import remembered_rows
+from .reports_swr import remembered, remembered_rows
 from .reports_v1 import _customer_scope, _column_exists, _rows, _selection
 
 
 def _read(sql, params=()):
     """An event-table reading through a one-minute cache (served stale while it refreshes): the same screen opened again,
     or two screens asking the same thing, do not scan the events twice. Key = query text + parameters (client, site,
-    period), so nothing crosses clients. Only for readings of past events, never for registries people edit."""
-    return remembered_rows(_rows, sql, params)
+    period), so nothing crosses clients. Only for readings of past events, never for registries people edit.
+    The lead lists stay out of the key: they follow from the client, the period and the site, and may hold thousands of ids."""
+    if not isinstance(params, dict) or 'leads' not in params:
+        return remembered_rows(_rows, sql, params)
+    named = {key: value for key, value in params.items() if key not in ('leads', 'lead_paths', 'lead_kinds')}
+    return remembered(('lead-rows', sql, repr(named)), lambda: _rows(sql, params))
 
 NAVIGATION_LIMIT = 25
 PAGES_LIMIT = 100
@@ -45,6 +49,9 @@ DEVICE_SQL = ("CASE WHEN {width} IS NULL OR {width}<=0 THEN 'unknown' WHEN {widt
 CHANNEL_CAMPAIGNS = 5       # campaigns kept per channel
 CHANNEL_LANDINGS = 3        # landing pages kept per channel
 TECH_LIMIT = 8              # rows kept per technology dimension
+SCREEN_LIMIT = 300          # screen sizes kept: the screen groups them in bands, and the few most common are all phones
+GAP_MIN_MEDIAN = 30         # sessions a day a site needs before a day without them reads as a collection failure
+GAP_SHARE = 0.1             # a day below this share of the median day is a failure
 ROLE_MIN_VIEWS = 5          # a page needs this many views before it is given a role
 
 # Origin of a session, read from its first page view. The groups answer "where did this visit come from?" without
@@ -165,17 +172,21 @@ def origin_group_sql(attribution='attribution', referrer='referrer_host', site_h
             f"ELSE 'direct' END")
 
 
+# A session converted when it has a lead action by the rule of the Conversions panel (WhatsApp, form, sign-up, call, e-mail):
+# the sites do not send the `conversion` event on their own. %(leads)s comes from _lead_params.
+_EVENT_CONVERTED = "BOOL_OR(event_kind='conversion') AS converted"
+_LEAD_CONVERTED = '(session_id IN (SELECT UNNEST(%(leads)s::uuid[]))) AS converted'
 # Sessions of the period with their origin, length (page views) and whether they converted. {site} narrows to one site;
 # %(origin)s (NULL = every origin) keeps only the sessions of one origin group in `scoped`.
 _SESSIONS_CTE = f'''WITH ev AS (
     SELECT e.id,e.site_id,s.allowed_host AS site_host,e.session_id,e.visitor_id,e.event_kind,{_PATH} AS path,e.occurred_at,
         e.referrer_host,e.attribution,e.event_data
-    {_SCOPE} AND e.event_kind IN ('page_view','conversion','page_leave') {{site}}
+    {_SCOPE} AND e.event_kind IN ('page_view','page_leave') {{site}}
 ), firsts AS (
     SELECT DISTINCT ON (site_id,session_id) site_id,session_id,site_host,referrer_host,attribution
     FROM ev WHERE event_kind='page_view' ORDER BY site_id,session_id,occurred_at,id
 ), stats AS (
-    SELECT site_id,session_id,COUNT(*) FILTER (WHERE event_kind='page_view') AS length,BOOL_OR(event_kind='conversion') AS converted
+    SELECT site_id,session_id,COUNT(*) FILTER (WHERE event_kind='page_view') AS length,{_LEAD_CONVERTED}
     FROM ev GROUP BY site_id,session_id
 ), sess AS (
     SELECT f.site_id,f.session_id,{origin_group_sql()} AS origin,t.length,t.converted
@@ -198,11 +209,16 @@ _NAV_SUMMARY_SQL = _SESSIONS_CTE + '''
     FROM sess GROUP BY origin'''
 
 _NAV_PAGES_SQL = _VIEWS_CTE + ''', outcomes AS (
-        SELECT v.site_id,v.path,COUNT(*) FILTER (WHERE v.event_kind='conversion')::bigint AS conversions,
+        SELECT v.site_id,v.path,
             AVG(CASE WHEN v.event_data->>'duration_ms' ~ '^[0-9]{1,9}$' THEN (v.event_data->>'duration_ms')::numeric END)
-                FILTER (WHERE v.event_kind='page_leave') AS avg_active_ms
+                AS avg_active_ms
         FROM ev v JOIN scoped x ON x.site_id=v.site_id AND x.session_id=v.session_id
-        WHERE v.event_kind IN ('conversion','page_leave') GROUP BY v.site_id,v.path
+        WHERE v.event_kind='page_leave' GROUP BY v.site_id,v.path
+    ), page_leads AS (
+        -- Visits that converted on the page itself, whatever they did elsewhere.
+        SELECT x.site_id,l.path,COUNT(DISTINCT l.session_id)::bigint AS conversions
+        FROM UNNEST(%(leads)s::uuid[],%(lead_paths)s::text[]) AS l(session_id,path) JOIN scoped x ON x.session_id=l.session_id
+        GROUP BY x.site_id,l.path
     ), titles AS (
         -- The newest <title> the Super Tag saw for the page (older tags send none).
         SELECT DISTINCT ON (site_id,path) site_id,path,event_data->>'title' AS title
@@ -217,9 +233,10 @@ _NAV_PAGES_SQL = _VIEWS_CTE + ''', outcomes AS (
             COUNT(*) FILTER (WHERE position=1 AND length=1)::bigint AS single_page
         FROM views GROUP BY site_id,host,path
     )
-    SELECT p.*,COALESCE(o.conversions,0)::bigint AS conversions,
+    SELECT p.*,COALESCE(c.conversions,0)::bigint AS conversions,
         ROUND(o.avg_active_ms/1000,1) AS avg_active_seconds,t.title
     FROM pages p LEFT JOIN outcomes o ON o.site_id=p.site_id AND o.path=p.path
+    LEFT JOIN page_leads c ON c.site_id=p.site_id AND c.path=p.path
     LEFT JOIN titles t ON t.site_id=p.site_id AND t.path=p.path
     ORDER BY p.views DESC,p.path LIMIT %(pages)s'''
 
@@ -242,13 +259,13 @@ _CHANNELS_CTE = f'''WITH ev AS (
         e.referrer_host,e.attribution,e.viewport_width,e.event_data
     {_SCOPE} AND e.event_kind IN ('page_view','conversion') {{site}}
 ), firsts AS (
-    SELECT DISTINCT ON (site_id,session_id) site_id,session_id,site_host,path,referrer_host,attribution,viewport_width,event_data
+    SELECT DISTINCT ON (site_id,session_id) site_id,session_id,site_host,path,referrer_host,attribution,viewport_width,event_data,occurred_at
     FROM ev WHERE event_kind='page_view' ORDER BY site_id,session_id,occurred_at,id
 ), stats AS (
     SELECT site_id,session_id,COUNT(*) FILTER (WHERE event_kind='page_view') AS length,BOOL_OR(event_kind='conversion') AS converted
     FROM ev GROUP BY site_id,session_id
 ), chan AS (
-    SELECT f.site_id,f.site_host AS host,f.path,{origin_group_sql()} AS origin,
+    SELECT f.site_id,f.session_id,f.occurred_at AS started_at,f.site_host AS host,f.path,{origin_group_sql()} AS origin,
         LOWER(BTRIM(COALESCE(f.attribution->>'utm_campaign',''))) AS campaign,
         {DEVICE_SQL.format(width='f.viewport_width')} AS device,t.length,t.converted,
         NULLIF(f.event_data->>'os','') AS os,NULLIF(f.event_data->>'browser','') AS browser,
@@ -256,19 +273,30 @@ _CHANNELS_CTE = f'''WITH ev AS (
             THEN (f.event_data->>'sw')||'x'||(f.event_data->>'sh') END AS resolution
     FROM firsts f JOIN stats t ON t.site_id=f.site_id AND t.session_id=f.session_id
 )'''
-_CHANNELS_SUMMARY_SQL = _CHANNELS_CTE + '''
+# The alerts read _CHANNELS_CTE with the `conversion` event alone; every screen reads the panel's rule.
+_CHANNELS_LEADS_CTE = _CHANNELS_CTE.replace(_EVENT_CONVERTED, _LEAD_CONVERTED)
+_CHANNELS_SUMMARY_SQL = _CHANNELS_LEADS_CTE + '''
     SELECT origin,COUNT(*)::bigint AS sessions,SUM(length)::bigint AS views,
         COUNT(*) FILTER (WHERE length=1)::bigint AS single_page_sessions,
         COUNT(*) FILTER (WHERE converted)::bigint AS converted_sessions
     FROM chan GROUP BY origin'''
-_CHANNELS_DEVICES_SQL = _CHANNELS_CTE + '''
+_CHANNELS_DEVICES_SQL = _CHANNELS_LEADS_CTE + '''
     SELECT origin,device,COUNT(*)::bigint AS sessions,COUNT(*) FILTER (WHERE converted)::bigint AS converted_sessions
     FROM chan GROUP BY origin,device'''
-_CHANNELS_CAMPAIGNS_SQL = _CHANNELS_CTE + '''
+_CHANNELS_CAMPAIGNS_SQL = _CHANNELS_LEADS_CTE + '''
     SELECT origin,campaign,COUNT(*)::bigint AS sessions,COUNT(*) FILTER (WHERE converted)::bigint AS converted_sessions
     FROM chan WHERE campaign<>'' GROUP BY origin,campaign'''
+# Converted sessions per kind of action; a session with two kinds counts in both.
+_CHANNELS_TYPES_SQL = _CHANNELS_LEADS_CTE + '''
+    SELECT c.origin,l.kind,COUNT(DISTINCT (c.site_id,c.session_id))::bigint AS sessions
+    FROM chan c JOIN UNNEST(%(leads)s::uuid[],%(lead_kinds)s::text[]) AS l(session_id,kind) ON l.session_id=c.session_id
+    GROUP BY c.origin,l.kind'''
+# Sessions per day (São Paulo calendar) and origin, read over both periods: the trend of each channel and the days without collection.
+_CHANNELS_DAILY_SQL = _CHANNELS_LEADS_CTE + '''
+    SELECT origin,(started_at AT TIME ZONE 'America/Sao_Paulo')::date AS day,COUNT(*)::bigint AS sessions
+    FROM chan GROUP BY origin,day'''
 # Technology of the session's first view; sessions from before the tag update carry none, so coverage is reported too.
-_CHANNELS_TECH_SQL = _CHANNELS_CTE + '''
+_CHANNELS_TECH_SQL = _CHANNELS_LEADS_CTE + '''
     SELECT 'os' AS dimension,os AS value,COUNT(*)::bigint AS sessions,COUNT(*) FILTER (WHERE converted)::bigint AS converted_sessions
     FROM chan WHERE os IS NOT NULL GROUP BY os
     UNION ALL
@@ -283,16 +311,16 @@ _CHANNELS_TECH_SQL = _CHANNELS_CTE + '''
 # without an id counts as one session. Sessions older than the period are not seen, so long paths are cut at its start.
 _ATTRIBUTION_SQL = ("""WITH ev AS (
     SELECT e.site_id,s.allowed_host AS site_host,e.session_id,e.visitor_id,e.event_kind,e.occurred_at,e.id,e.referrer_host,e.attribution
-    @SCOPE@ AND e.event_kind IN ('page_view','conversion') {site}
+    @SCOPE@ AND e.event_kind='page_view' {site}
 ), firsts AS (
     SELECT DISTINCT ON (site_id,session_id) site_id,session_id,visitor_id,site_host,referrer_host,attribution,occurred_at AS started_at
     FROM ev WHERE event_kind='page_view' ORDER BY site_id,session_id,occurred_at,id
 ), converted AS (
-    SELECT DISTINCT site_id,session_id FROM ev WHERE event_kind='conversion'
+    SELECT DISTINCT UNNEST(%(leads)s::uuid[]) AS session_id
 ), sess AS (
     SELECT f.site_id,f.session_id,f.started_at,COALESCE(f.visitor_id::text,f.session_id::text) AS vkey,
         @ORIGIN@ AS origin,(c.session_id IS NOT NULL) AS converted
-    FROM firsts f LEFT JOIN converted c ON c.site_id=f.site_id AND c.session_id=f.session_id
+    FROM firsts f LEFT JOIN converted c ON c.session_id=f.session_id
 ), paths AS (
     SELECT c.site_id,c.session_id,c.origin AS own_origin,
         (ARRAY_AGG(t.origin ORDER BY t.started_at,t.session_id))[1] AS first_origin,
@@ -312,7 +340,7 @@ _ADS_COST_SQL = """SELECT SUM(m.cost_micros)::bigint AS cost_micros,SUM(m.clicks
     WHERE m.client_id=%(client)s AND a.platform='google_ads' AND m.metric_date>=%(since)s::date AND m.metric_date<%(until)s::date{customer}"""
 
 
-_CHANNELS_LANDINGS_SQL = _CHANNELS_CTE + '''
+_CHANNELS_LANDINGS_SQL = _CHANNELS_LEADS_CTE + '''
     SELECT origin,site_id,host,path,COUNT(*)::bigint AS sessions,COUNT(*) FILTER (WHERE converted)::bigint AS converted_sessions
     FROM chan GROUP BY origin,site_id,host,path'''
 
@@ -742,7 +770,7 @@ def tech_rows(rows, total_sessions):
         out[dimension] = [{'value': row['value'].replace('x', '×') if dimension == 'resolution' else row['value'],
                            'sessions': int(row['sessions']), 'share': pct(int(row['sessions']), covered),
                            'converted_sessions': int(row['converted_sessions']),
-                           'conversion_rate': _rate(int(row['converted_sessions']), int(row['sessions']))} for row in lines[:TECH_LIMIT]]
+                           'conversion_rate': _rate(int(row['converted_sessions']), int(row['sessions']))} for row in lines[:SCREEN_LIMIT if dimension == 'resolution' else TECH_LIMIT]]
     return out
 
 
@@ -760,6 +788,69 @@ def channel_changes(channels, previous_summary):
         channel['conversion_rate_change'] = (round(channel['conversion_rate'] - rate_before, 1)
                                              if usable and channel['conversion_rate'] is not None and rate_before is not None else None)
     return channels
+
+
+def channel_totals(rows):
+    sessions, converted = (sum(int(row.get(key) or 0) for row in rows) for key in ('sessions', 'converted_sessions'))
+    return {'sessions': sessions, 'converted_sessions': converted, 'conversion_rate': _rate(converted, sessions)}
+
+
+def totals_changes(totals, previous):
+    """Percent change of the sessions and of the converted ones, and the rate in points; None without a usable base."""
+    if not previous or min(totals['sessions'], previous['sessions']) < MIN_SESSIONS:
+        return None
+    return {'sessions': _change(totals['sessions'], previous['sessions']),
+            'converted_sessions': _change(totals['converted_sessions'], previous['converted_sessions']),
+            'conversion_rate': round(totals['conversion_rate'] - previous['conversion_rate'], 1)}
+
+
+def channel_types(channels, rows):
+    """Adds to every channel its converted sessions per kind of action, in the panel's order; only the kinds that happened."""
+    from .reports_conversion_panel import TYPES
+    found = {(row['origin'], row['kind']): int(row['sessions']) for row in rows}
+    for channel in channels:
+        channel['types'] = [{'key': key, 'label': label, 'sessions': found[(channel['origin'], key)]}
+                            for key, label in TYPES.items() if found.get((channel['origin'], key))]
+    return channels
+
+
+def _days_between(since, until):
+    return [since.date() + timedelta(days=index) for index in range((until - since).days)]
+
+
+def channel_daily(channels, rows, since, until):
+    """Adds to every channel its sessions on each day of the period, zeros kept, for the trend line."""
+    found = {(row['origin'], row['day']): int(row['sessions']) for row in rows}
+    days = _days_between(since, until)
+    for channel in channels:
+        channel['daily'] = [found.get((channel['origin'], day), 0) for day in days]
+    return [day.isoformat() for day in days]
+
+
+def collection_gaps(rows, since, until, today):
+    """Days between the first and the last reading with almost no session: the collection stopped, so a comparison across
+    them misleads. Needs a site with steady traffic (GAP_MIN_MEDIAN a day); today is never a gap, it is still running."""
+    totals = {}
+    for row in rows:
+        totals[row['day']] = totals.get(row['day'], 0) + int(row['sessions'])
+    days = [day for day in _days_between(since, until) if totals and min(totals) <= day < today]
+    ordered = sorted(totals.get(day, 0) for day in days)
+    median = ordered[len(ordered) // 2] if ordered else 0
+    if median < GAP_MIN_MEDIAN:
+        return []
+    return [day.isoformat() for day in days if totals.get(day, 0) < median * GAP_SHARE]
+
+
+def _lead_params(client_id, since, until, customer=None, site=None):
+    """Query parameters with the lead actions of the window, as parallel lists: visit, page and kind of action."""
+    from .reports_conversion_panel import action_type, client_actions      # that module reads this one: imported when used
+    leads = set()
+    for row in client_actions(_rows, client_id, since, until, customer, site):
+        found = action_type(row)
+        if found and found[0] == 'lead':
+            leads.add((str(row['session_id']), row['path'], found[1]))
+    leads = sorted(leads)
+    return {'leads': [item[0] for item in leads], 'lead_paths': [item[1] for item in leads], 'lead_kinds': [item[2] for item in leads]}
 
 
 def attribution_rows(rows):
@@ -920,14 +1011,16 @@ def register(bp):
         def compute():
             scope = {'client': client_id, 'since': since, 'until': until, 'limit': NAVIGATION_LIMIT,
                      'pages': PAGES_LIMIT, 'depth': SEQUENCE_DEPTH, 'sequences': SEQUENCES_LIMIT, 'origin': origin, 'site': site,
-                     'customer': customer}
+                     'customer': customer, **_lead_params(client_id, since, until, customer, site)}
             narrow = (lambda sql: sql.replace('{site}', _narrowing(site, customer)))
             summary = _rows(narrow(_NAV_SUMMARY_SQL), scope)
             totals = navigation_totals(summary, origin)
             previous_since, previous_until = previous_window(since, until)
             previous = None
             if not light and previous_since >= datetime.now(since.tzinfo) - timedelta(days=RETENTION_DAYS):
-                previous = navigation_totals(_rows(narrow(_NAV_SUMMARY_SQL), {**scope, 'since': previous_since, 'until': previous_until}), origin)
+                previous = navigation_totals(_rows(narrow(_NAV_SUMMARY_SQL), {
+                    **scope, 'since': previous_since, 'until': previous_until,
+                    **_lead_params(client_id, previous_since, previous_until, customer, site)}), origin)
             pages = attach_page_origins(navigation_pages(_rows(narrow(_NAV_PAGES_SQL), scope), totals),
                                         _rows(narrow(_NAV_PAGE_ORIGINS_SQL), scope))
             if light and site:
@@ -949,7 +1042,6 @@ def register(bp):
 
         # A minute of reuse (then served stale while it refreshes): the same period opened again, by this screen or
         # another tab, does not read the events again.
-        from .reports_swr import remembered
         return jsonify(remembered(('journey-navigation', client_id, since.isoformat(), until.isoformat(), origin, site, customer,
                                    light), compute))
 
@@ -958,25 +1050,37 @@ def register(bp):
     def reports_journey_channels():
         """Where visits come from: per origin group, sessions, conversion, device split, campaigns and landing pages."""
         selected = _selection()
-        since, until, days = _window()
+        since, until, days_count = _window()
         site = _site_param()
         customer = _customer_scope(selected)
-        scope = {'client': selected['client_id'], 'since': since, 'until': until, 'site': site, 'customer': customer}
-        narrow = (lambda sql: sql.replace('{site}', _narrowing(site, customer)))
-        summary = _read(narrow(_CHANNELS_SUMMARY_SQL), scope)
-        channels = channel_rows(summary, _read(narrow(_CHANNELS_DEVICES_SQL), scope),
-                                _read(narrow(_CHANNELS_CAMPAIGNS_SQL), scope), _read(narrow(_CHANNELS_LANDINGS_SQL), scope))
-        sessions = sum(item['sessions'] for item in channels)
-        converted = sum(item['converted_sessions'] for item in channels)
-        tech = tech_rows(_read(narrow(_CHANNELS_TECH_SQL), scope), sessions)
-        previous_since, previous_until = previous_window(since, until)
-        previous = previous_since >= datetime.now(since.tzinfo) - timedelta(days=RETENTION_DAYS)
-        if previous:
-            channel_changes(channels, _read(narrow(_CHANNELS_SUMMARY_SQL), {**scope, 'since': previous_since, 'until': previous_until}))
-        return jsonify(window=_window_json(since, until, days), channels=channels, tech=tech,
-                       previous_window=_window_json(previous_since, previous_until, days) if previous else None,
-                       totals={'sessions': sessions, 'converted_sessions': converted, 'conversion_rate': _rate(converted, sessions)},
-                       quality={'min_sessions': MIN_SESSIONS, 'rate_min_base': RATE_MIN_BASE, 'low_sample': sessions < MIN_SESSIONS})
+        client_id = selected['client_id']
+
+        def compute():
+            narrow = (lambda sql: sql.replace('{site}', _narrowing(site, customer)))
+            window = (lambda start, end: {'client': client_id, 'since': start, 'until': end, 'site': site, 'customer': customer,
+                                          **_lead_params(client_id, start, end, customer, site)})
+            scope = window(since, until)
+            channels = channel_rows(_rows(narrow(_CHANNELS_SUMMARY_SQL), scope), _rows(narrow(_CHANNELS_DEVICES_SQL), scope),
+                                    _rows(narrow(_CHANNELS_CAMPAIGNS_SQL), scope), _rows(narrow(_CHANNELS_LANDINGS_SQL), scope))
+            channel_types(channels, _rows(narrow(_CHANNELS_TYPES_SQL), scope))
+            totals = channel_totals(channels)
+            tech = tech_rows(_rows(narrow(_CHANNELS_TECH_SQL), scope), totals['sessions'])
+            previous_since, previous_until = previous_window(since, until)
+            previous = None
+            if previous_since >= datetime.now(since.tzinfo) - timedelta(days=RETENTION_DAYS):
+                before = _rows(narrow(_CHANNELS_SUMMARY_SQL), window(previous_since, previous_until))
+                channel_changes(channels, before)
+                previous = channel_totals(before)
+            read_from = previous_since if previous else since
+            daily = _rows(narrow(_CHANNELS_DAILY_SQL), {**scope, 'since': read_from})
+            days = channel_daily(channels, daily, since, until)
+            return dict(window=_window_json(since, until, days_count), channels=channels, tech=tech, days=days,
+                        previous_window=_window_json(previous_since, previous_until, days_count) if previous else None,
+                        totals=totals, previous=previous, changes=totals_changes(totals, previous),
+                        quality={'min_sessions': MIN_SESSIONS, 'rate_min_base': RATE_MIN_BASE, 'low_sample': totals['sessions'] < MIN_SESSIONS,
+                                 'gaps': collection_gaps(daily, read_from, until, datetime.now(since.tzinfo).date())})
+
+        return jsonify(remembered(('journey-channels', client_id, since.isoformat(), until.isoformat(), site, customer), compute))
 
     @bp.get('/api/v2/reports/journey/conversion-groups')
     @login_required_api
@@ -1003,7 +1107,8 @@ def register(bp):
         since, until, days = _window()
         site = _site_param()
         customer = _customer_scope(selected)
-        scope = {'client': selected['client_id'], 'since': since, 'until': until, 'site': site, 'customer': customer}
+        scope = {'client': selected['client_id'], 'since': since, 'until': until, 'site': site, 'customer': customer,
+                 **_lead_params(selected['client_id'], since, until, customer, site)}
         narrow = (lambda sql: sql.replace('{site}', _narrowing(site, customer)))
         attribution = attribution_rows(_read(narrow(_ATTRIBUTION_SQL), scope))
         cost = None
@@ -1013,9 +1118,10 @@ def register(bp):
                 customer = found[0]['customer_id'] if found else None
             # Spend belongs to the client, so its sessions are those of every site of that client, not only the chosen one.
             sessions_sql = (_CHANNELS_SUMMARY_SQL.replace('{site}', 'AND s.customer_id=%(customer)s') if customer else narrow(_CHANNELS_SUMMARY_SQL))
-            google = next((row for row in _read(sessions_sql, {**scope, 'customer': customer}) if row['origin'] == 'google_ads'), {})
+            leads = _lead_params(selected['client_id'], since, until, customer) if customer else {}
+            google = next((row for row in _read(sessions_sql, {**scope, 'customer': customer, **leads}) if row['origin'] == 'google_ads'), {})
             cost = ads_cost((_read(_ADS_COST_SQL.replace('{customer}', ' AND c.customer_id=%(customer)s' if customer else ''),
-                                   {**scope, 'customer': customer}) or [{}])[0],
+                                   {'client': scope['client'], 'since': since, 'until': until, 'customer': customer}) or [{}])[0],
                             int(google.get('sessions') or 0), int(google.get('converted_sessions') or 0))
             cost['scope'] = 'customer' if customer else 'account'
         return jsonify(window=_window_json(since, until, days), attribution=attribution, cost=cost,

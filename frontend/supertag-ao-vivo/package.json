@@ -7,7 +7,7 @@
   "scripts": {
     "dev": "vite",
     "build": "vite build",
-    "test": "node --test tests/model.test.js tests/flow.test.js"
+    "test": "node --test tests/model.test.js tests/flow.test.js tests/celebrate.test.js"
   },
   "dependencies": {
     "@fontsource-variable/geist": "^5.3.1",

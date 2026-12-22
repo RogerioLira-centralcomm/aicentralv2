@@ -6,6 +6,7 @@ import Mark from "./Mark.vue";
 import SessionPath from "./SessionPath.vue";
 const replay = ref();
 import HeadMark from "./HeadMark.vue";
+import Shine from "./Shine.vue";
 const props = defineProps([
   "site",
   "sessions",
@@ -13,7 +14,10 @@ const props = defineProps([
   "time",
   "departed",
   "ended",
+  "glowing",
+  "compact",
 ]);
+const glowOf = (id) => props.glowing?.find((mark) => mark.id === id)?.type;
 const emit = defineEmits(["select", "flow", "close"]);
 const host = ref(),
   small = ref(false),
@@ -50,6 +54,12 @@ function location(col, row, length) {
     ? { x: 61, y: col * 25 + 7 + slot * 5 }
     : { x: col === 0 ? 17 : 12.5 + 25 * col, y: 13 + 84 * level };
 }
+// Tall enough for every line of the fullest column; on a phone lying down it starts from what the screen has.
+const frameHeight = computed(() => {
+  if (small.value || props.focus) return undefined;
+  const rows = Math.max(1, ...catalogs.value.map((items) => items.length));
+  return (props.compact ? Math.max(innerHeight - 160, rows * 66) : Math.max(650, rows * 76)) + "px";
+});
 const nodes = computed(() =>
   catalogs.value.flatMap((items, col) =>
     items.map((n, row) => ({
@@ -141,6 +151,20 @@ function pick(n) {
   open(n);
 }
 const hover = ref("");
+/** The routes walked by whoever just reached a result: they light up to the card of that result. */
+const goldRoutes = computed(() => {
+  const keys = new Map();
+  for (const { s, path } of data.value.paths) {
+    const type = glowOf(s.id);
+    if (!type) continue;
+    path.forEach((node, i) => {
+      const key = i && path[i - 1].key + "/" + node.key;
+      if (key && keys.get(key) !== "Conversão") keys.set(key, type);   // a route both walked shows the conversion
+    });
+  }
+  return keys;
+});
+const nodeGlow = (n) => n.col === 3 && props.glowing?.find((mark) => mark.node === n.id);
 const activePath = computed(() => (props.focus ? project(props.focus) : []));
 function lit(r) {
   if (!props.focus && hover.value)
@@ -154,6 +178,8 @@ function lit(r) {
 const width = ref(1000);
 const height = ref(690);
 // Lane allocation depends on the session, never on the latest sort order.
+// Who keeps a place when there is not room for all: the person followed, then whoever just converted.
+const weight = (s) => (s === props.focus ? 2 : glowOf(s.id) ? 1 : 0);
 const sample = computed(() => {
   const lanes = new Map();
   const limit = small.value ? 1 : 3;
@@ -164,8 +190,8 @@ const sample = computed(() => {
     const current = lanes.get(key);
     if (
       !current ||
-      item.s === props.focus ||
-      (current.s !== props.focus && item.s.i < current.s.i)
+      weight(item.s) > weight(current.s) ||
+      (weight(item.s) === weight(current.s) && item.s.i < current.s.i)
     )
       lanes.set(key, { ...item, slot: slot - (limit - 1) / 2 });
   }
@@ -202,7 +228,7 @@ const actors = computed(() => {
   }
   const used = new Set();
   for (const { s, path, slot } of [...moving, ...resting].sort(
-    (a, b) => Number(b.s === props.focus) - Number(a.s === props.focus),
+    (a, b) => weight(b.s) - weight(a.s),
   )) {
     const target = path.at(-1);
     const from = path.at(-2) || target;
@@ -237,7 +263,8 @@ const actors = computed(() => {
       selected,
       muted: !!props.focus && !selected,
       marker: p === 1 ? s.marker : null,
-      scale: small.value ? 0.52 : 0.61,
+      glow: glowOf(s.id),
+      scale: small.value || props.compact ? 0.52 : 0.61,
       direction:
         p === 1
           ? 0.35
@@ -253,7 +280,7 @@ let dispose;
 const observer = new ResizeObserver(([entry]) => {
   width.value = entry.contentRect.width;
   height.value = entry.contentRect.height;
-  small.value = width.value < 750;
+  small.value = width.value < (props.compact ? 520 : 750);
 });
 onMounted(() => {
   observer.observe(host.value);
@@ -268,7 +295,7 @@ onUnmounted(() => {
 });
 </script>
 <template>
-  <div class="mapFrame" :class="{ narrow: small, following: !!focus }">
+  <div class="mapFrame" :class="{ narrow: small, following: !!focus }" :style="{ height: frameHeight }">
     <SessionPath
       v-if="focus"
       :key="focus.id"
@@ -281,7 +308,7 @@ onUnmounted(() => {
     />
     <template v-if="!focus">
       <div
-        v-for="(name, i) in headings"
+        v-for="(name, i) in compact ? headings.slice(0, 3) : headings"
         class="colTitle"
         :class="{ sourceHeading: i === 0 }"
         :style="
@@ -302,7 +329,7 @@ onUnmounted(() => {
       <g
         v-for="r in data.routes"
         :key="r.key"
-        :class="[r.to.type, { lit: lit(r) }]"
+        :class="[r.to.type, { lit: lit(r) }, goldRoutes.has(r.key) && 'gold ' + goldRoutes.get(r.key) + 'Route']"
         @mouseenter="hover = r.key"
         @mouseleave="hover = ''"
         @click="open(r.from, r.to)"
@@ -329,6 +356,7 @@ onUnmounted(() => {
             sourceLabel: n.col === 0,
             resultLabel: n.col === 3,
             onPath: activePath.some((k) => k.key === n.key),
+            glowing: nodeGlow(n),
           },
         ]"
         :style="pos(n)"
@@ -336,6 +364,7 @@ onUnmounted(() => {
         @mouseleave="hover = ''"
         @click="pick(n)"
       >
+        <Shine v-if="nodeGlow(n)" :key="nodeGlow(n).id" :type="n.type" />
         <span><Mark :type="n.id" />{{ n.name }}</span>
         <b>{{ data.counts.get(n.key) || 0 }}</b>
       </button>
@@ -364,14 +393,14 @@ onUnmounted(() => {
       <button
         v-for="s in actors"
         class="person"
-        :class="{ faded: focus && !s.selected }"
+        :class="[{ faded: focus && !s.selected, glowing: s.glow }, s.glow]"
         :title="s.name + ' · ' + s.id + ' · ' + s.last.node.name"
         :key="s.id"
         :style="pos(s)"
         :aria-label="'Seguir ' + s.id"
         @click="emit('select', s.id)"
       >
-        <HeadMark :actor="s" /><b v-if="fallback">{{ s.letter }}</b
+        <Shine v-if="s.glow" :type="s.glow" /><HeadMark :actor="s" /><b v-if="fallback">{{ s.letter }}</b
         ><span v-if="s.selected">{{ s.id }}</span>
       </button>
     </template>
@@ -416,6 +445,27 @@ onUnmounted(() => {
 }
 .wires .Conversão {
   color: var(--green);
+}
+.wires g.gold {
+  color: #f0a800;
+  opacity: 1;
+}
+.wires g.gold.SinalRoute {
+  color: var(--accent);
+}
+.wires g.gold path:last-child {
+  stroke-width: 5px;
+}
+@media (prefers-reduced-motion: no-preference) {
+  .wires g.gold path:last-child {
+    stroke-dasharray: 14 8;
+    animation: runRoute 0.7s linear infinite;
+  }
+}
+@keyframes runRoute {
+  to {
+    stroke-dashoffset: -22;
+  }
 }
 .wires g:hover {
   opacity: 1;

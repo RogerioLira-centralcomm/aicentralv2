@@ -1,5 +1,6 @@
 <script setup>
 import HeadMark from "./HeadMark.vue";
+import Shine from "./Shine.vue";
 import { computed, ref, onMounted, onUnmounted } from "vue";
 import { startWorld, departingActors } from "./world";
 const props = defineProps([
@@ -9,7 +10,10 @@ const props = defineProps([
   "departed",
   "horizontal",
   "exits",
+  "glowing",
+  "compact",
 ]);
+const glowOf = (id) => props.glowing?.find((mark) => mark.id === id)?.type;
 defineEmits(["select", "inspect-exit"]);
 const host = ref(),
   fallback = ref(false);
@@ -54,6 +58,9 @@ const actors = computed(() => {
       ) {
         lanes.set(limit, props.focus);
       }
+      // Whoever just converted is always drawn, even when the sample of the step would leave them out.
+      const winner = props.glowing?.map((mark) => group.find((s) => s.id === mark.id)).find(Boolean);
+      if (winner && ![...lanes.values()].includes(winner)) lanes.set(lanes.has(limit) ? 0 : limit, winner);
       lanes.forEach((s, j) => {
         const elapsed = props.time - s.last.at;
         const staticView = reduce || props.departed;
@@ -88,7 +95,8 @@ const actors = computed(() => {
             : movingOut
               ? 1.45
               : -lane * 0.18,
-          scale: props.horizontal ? 0.72 : 0.82,
+          glow: glowOf(s.id),
+          scale: props.compact ? 0.6 : props.horizontal ? 0.72 : 0.82,
         });
       });
     }
@@ -109,13 +117,13 @@ onUnmounted(() => dispose?.());
       v-for="s in actors"
       :key="s.id"
       class="person"
-      :class="{ leaving: s.leaving }"
+      :class="[{ leaving: s.leaving, glowing: s.glow }, s.glow]"
       :style="{ left: s.x + '%', top: s.y + '%' }"
       :aria-label="'Seguir ' + s.id"
       :title="s.name + ' · ' + s.id"
       @click="$emit(s.leaving ? 'inspect-exit' : 'select', s.id)"
     >
-      <HeadMark :actor="s" /><b v-if="fallback">{{ s.letter }}</b
+      <Shine v-if="s.glow" :type="s.glow" /><HeadMark :actor="s" /><b v-if="fallback">{{ s.letter }}</b
       ><span v-if="s.selected && !s.leaving">{{ s.id }}</span>
     </button>
   </div>

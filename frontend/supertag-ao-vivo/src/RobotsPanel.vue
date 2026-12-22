@@ -2,7 +2,7 @@
 // Robots and AI on the site, from /robots: people who arrived through an AI answer, robots that ran the page, and
 // robots seen only by the server. Same data as the classic screen.
 import { ref, watch, onMounted } from "vue";
-import { get } from "./sites";
+import { get, page } from "./sites";
 
 const props = defineProps({ open: Boolean });
 const days = ref(7);
@@ -130,8 +130,11 @@ onMounted(() => props.open && load());
       <h3>Robôs vistos pelo servidor</h3>
       <p v-if="!body.server?.installed" class="muted">
         A maioria dos robôs de IA não executa a página e só aparece nos
-        registros do servidor. Para vê-los, instale o Worker do Cloudflare (o
-        passo a passo está no Ao vivo clássico, aba Robôs).
+        registros do servidor.
+        <template v-if="!page.publicBase"
+          >Para vê-los, instale o Worker do Cloudflare (o passo a passo está no
+          Ao vivo clássico, aba Robôs).</template
+        >
       </p>
       <template v-else>
         <div class="figures">

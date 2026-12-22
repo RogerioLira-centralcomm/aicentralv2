@@ -18,7 +18,10 @@ const alertsEnabled = ref(localStorage.getItem("supertag-alerts") !== "off");
 watch(alertsEnabled, (value) =>
   localStorage.setItem("supertag-alerts", value ? "on" : "off"),
 );
-import { ref, computed, onMounted, onUnmounted, watch } from "vue";
+import Shine from "./Shine.vue";
+import RotateNotice from "./RotateNotice.vue";
+import { crossed, latestResult, resultsOf } from "./celebrate.js";
+import { ref, shallowRef, reactive, computed, onMounted, onUnmounted, watch } from "vue";
 import {
   sites,
   sources,
@@ -80,13 +83,19 @@ const dark = ref(
 watch(dark, (on) => document.documentElement.classList.toggle("dark", on), {
   immediate: true,
 });
-const desktop = matchMedia("(min-width: 1200px)");
-const wide = ref(desktop.matches);
-function resizeLayout() {
-  wide.value = desktop.matches;
+/** A media query as a ref that follows the window. */
+function useMedia(query) {
+  const media = matchMedia(query);
+  const matches = ref(media.matches);
+  const update = () => (matches.value = media.matches);
+  onMounted(() => media.addEventListener("change", update));
+  onUnmounted(() => media.removeEventListener("change", update));
+  return matches;
 }
-onMounted(() => desktop.addEventListener("change", resizeLayout));
-onUnmounted(() => desktop.removeEventListener("change", resizeLayout));
+// Room for the flow drawn from left to right: a computer, a tablet or a phone lying down.
+const wide = useMedia("(min-width: 1200px), (orientation: landscape) and (min-width: 560px)");
+const phoneFlat = useMedia("(pointer: coarse) and (orientation: landscape) and (max-height: 500px)");
+const phoneUpright = useMedia("(pointer: coarse) and (orientation: portrait) and (max-width: 600px)");
 const preferWide = ref(saved.wide ?? true);
 const index = ref(0),
   site = computed(() => sites[index.value]);
@@ -102,8 +111,11 @@ const query = ref(""),
   stage = ref(""),
   selected = ref(""),
   page = ref(0);
-const full = ref(false),
-  showFunnel = ref(saved.funnel ?? true);
+// A phone lying down opens straight on the flow, filling the screen; upright again, the page comes back.
+const full = ref(phoneFlat.value);
+watch(phoneFlat, (on) => (full.value = on));
+const flat = computed(() => phoneFlat.value && full.value);
+const showFunnel = ref(saved.funnel ?? true);
 
 const second = computed(() => Math.floor(time.value));
 const totals = computed(() => dailyTotals(site.value, second.value));
@@ -116,11 +128,8 @@ const indicators = computed(() => {
       number(sessions.value.length),
     ],
     ["Acessos hoje", number(total)],
-    ["Sinais de interesse hoje", number(signals)],
-    [
-      "Conversões hoje",
-      number(confirmed),
-    ],
+    ["Sinais de interesse hoje", number(signals), "Sinal"],
+    ["Conversões hoje", number(confirmed), "Conversão"],
     [
       "Taxa de conversão hoje",
       total
@@ -334,9 +343,9 @@ function percent(value, total) {
 const horizontal = computed(
   () =>
     wide.value &&
-    preferWide.value &&
+    (preferWide.value || flat.value) &&
     showFunnel.value &&
-    funnel.value.length > 4,
+    funnel.value.length > 1,
 );
 function shape(i) {
   const row = funnel.value[i];
@@ -498,6 +507,60 @@ watch(index, () => {
   selected.value = "";
   switchMode(true);
 });
+// Each result that happens on screen, live or in the replay, makes its card, its funnel step and its person glow.
+const GLOW_MS = 7000;
+const results = computed(() => resultsOf(allVisits()));
+const lastResult = computed(() => latestResult(results.value, second.value));
+const glowing = shallowRef([]); // newest first: { id, type, node }
+const pulse = reactive({ Conversão: 0, Sinal: 0 }); // a new number replays the glow; 0 is off
+const pulsedAt = {},
+  pulseTimers = {};
+let glowTimers = [];
+function celebrate(found) {
+  for (const { session, node } of found.slice(-6)) {
+    const mark = { id: session.id, type: node.type, node: node.id };
+    glowing.value = [mark, ...glowing.value.filter((item) => item.id !== mark.id)].slice(0, 6);
+    glowTimers.push(
+      setTimeout(() => (glowing.value = glowing.value.filter((item) => item !== mark)), GLOW_MS),
+    );
+  }
+  for (const type of new Set(found.map((item) => item.node.type))) {
+    clearTimeout(pulseTimers[type]);
+    pulseTimers[type] = setTimeout(() => (pulse[type] = 0), GLOW_MS);
+    // A fast replay brings several per second: the glow restarts at most every second and a half.
+    if (pulse[type] && Date.now() - pulsedAt[type] < 1500) continue;
+    pulsedAt[type] = Date.now();
+    pulse[type] = pulsedAt[type];
+  }
+}
+function calm() {
+  glowTimers.forEach(clearTimeout);
+  glowTimers = [];
+  Object.values(pulseTimers).forEach(clearTimeout);
+  glowing.value = [];
+  pulse.Conversão = pulse.Sinal = 0;
+}
+watch(second, (now, before) => {
+  if (!live.value && !playing.value) return;
+  const found = crossed(results.value, before, now, live.value ? 5 : Math.max(5, speed.value * 2));
+  if (found.length) celebrate(found);
+});
+watch([live, () => replay.window], calm);
+onUnmounted(calm);
+/** The glow of a funnel step: the newest result of someone whose visit is at that step. */
+function stepGlow(step) {
+  return glowing.value.find(
+    (mark) => step.cohort.some((s) => s.id === mark.id) && !step.advanced.some((s) => s.id === mark.id),
+  );
+}
+function followResult({ session }) {
+  clear();
+  departed.value = !snapshot(site.value, second.value).some((s) => s.id === session.id);
+  choose(session.id);
+  collapsed.value = false;
+  showFunnel.value = false;
+}
+
 const historyDialog = ref();
 const historyAt = ref(0);
 const historyType = ref("");
@@ -657,11 +720,14 @@ function pause() {
 </script>
 <template>
   <header>
-    <a class="brand" :href="navHref('overview', screen.siteId)"
+    <span v-if="screen.publicBase" class="brand"
+      ><img :src="LOGO" alt="" />Super Tag</span
+    >
+    <a v-else class="brand" :href="navHref('overview', screen.siteId)"
       ><img :src="LOGO" alt="" />Super
       Tag</a
     >
-    <nav class="topnav" aria-label="Seções do Super Tag">
+    <nav v-if="!screen.publicBase" class="topnav" aria-label="Seções do Super Tag">
       <template v-for="[group, items] in NAV" :key="group + items[0][0]">
         <a
           v-if="!group"
@@ -708,8 +774,13 @@ function pause() {
       <option v-for="s in screen.sites" :value="s.id">{{ s.domain }}</option>
     </select>
     <span v-else class="siteName">{{ site.domain }}</span>
+    <small v-if="screen.publicBase && screen.expiresAt" class="muted"
+      >Link válido até
+      {{ new Date(screen.expiresAt).toLocaleDateString("pt-BR") }}</small
+    >
   </header>
   <main>
+    <RotateNotice v-if="phoneUpright" />
     <div class="bar">
       <h1>Supervisão de acessos</h1>
       <span class="demo" :class="{ failed: feed.error || stale, loading: !feed.loaded && !feed.error }">{{
@@ -722,7 +793,7 @@ function pause() {
       }}</span>
       <div class="tools">
         <button @click="openPanel('robots')">Robôs</button>
-        <button @click="openPanel('share')">Compartilhar</button>
+        <button v-if="!screen.publicBase" @click="openPanel('share')">Compartilhar</button>
       </div>
       <div class="tabs">
         <button :class="{ active: live }" @click="switchMode(true)">
@@ -740,7 +811,12 @@ function pause() {
       :class="{ updating: live || playing }"
       aria-label="Indicadores do dia"
     >
-      <div v-for="([label, value], i) in indicators" :key="i">
+      <div
+        v-for="([label, value, type], i) in indicators"
+        :key="i"
+        :class="{ glowing: type && pulse[type], [type]: type && pulse[type] }"
+      >
+        <Shine v-if="type && pulse[type]" :key="pulse[type]" :type="type" />
         <small>{{ label }}</small>
         <strong :key="value">{{ value }}</strong>
       </div>
@@ -855,7 +931,7 @@ function pause() {
       </div>
     </dialog>
     <div class="layout wideFlow">
-      <section class="center" :class="{ full }">
+      <section class="center" :class="{ full, flat }">
         <div class="bar">
           <button
             class="openSessions"
@@ -925,7 +1001,8 @@ function pause() {
                   : "Sessões no instante"
             }}</small><strong>{{ baseSessions.length }}</strong>
           </div>
-          <div class="signals">
+          <div class="signals" :class="{ glowing: pulse.Sinal, Sinal: pulse.Sinal }">
+            <Shine v-if="pulse.Sinal" :key="pulse.Sinal" type="Sinal" />
             <small>Com sinal de conversão</small>
             <strong>{{ signaled.length }}</strong> ·
             {{ percent(signaled.length, baseSessions.length) }}
@@ -936,12 +1013,26 @@ function pause() {
                 .join(" · ")
             }}</small>
           </div>
-          <div class="confirmed">
+          <div class="confirmed" :class="{ glowing: pulse.Conversão }">
+            <Shine v-if="pulse.Conversão" :key="pulse.Conversão" type="Conversão" />
             <small>Conversões confirmadas</small>
             <strong>{{ conversions.length }}</strong> ·
             {{ percent(conversions.length, baseSessions.length) }}
             <small>{{ confirmedNames }}</small>
           </div>
+          <button
+            v-if="lastResult"
+            class="lastResult"
+            :class="lastResult.node.type"
+            title="Ver a sessão"
+            @click="followResult(lastResult)"
+          >
+            <small>{{
+              lastResult.node.type === "Conversão" ? "Última conversão" : "Último sinal"
+            }} · {{ clock(lastResult.at) }}</small>
+            <b><Mark :type="lastResult.node.id" />{{ lastResult.node.name }}</b>
+            <small><Mark :type="lastResult.session.badge" />{{ lastResult.session.name }}</small>
+          </button>
         </div>
         <button class="mobileHistory" @click="openHistory">
           Conversões e sinais
@@ -1073,6 +1164,8 @@ function pause() {
           :time="time"
           :departed="departed"
           :focus="focus"
+          :glowing="glowing"
+          :compact="flat"
           @flow="openFlow"
           :ended="ended"
           @close="selected = ''"
@@ -1112,7 +1205,7 @@ function pause() {
               ><Mark :type="item.id" />{{ item.name }}</span
             >
             <button
-              v-if="wide && funnel.length > 4"
+              v-if="wide && !flat && funnel.length > 1"
               @click="preferWide = !preferWide"
             >
               {{ horizontal ? "Ver na vertical" : "Ver na horizontal" }}
@@ -1132,8 +1225,14 @@ function pause() {
               class="level"
               v-for="(step, i) in funnel"
               :key="step.node.id + i"
+              :class="stepGlow(step) && ['glowing', stepGlow(step).type]"
             >
               <div class="stageData">
+                <Shine
+                  v-if="stepGlow(step)"
+                  :key="stepGlow(step).id"
+                  :type="stepGlow(step).type"
+                />
                 <b><Mark :type="step.node.id" />{{ step.node.name }}</b>
                 <strong>{{ step.count }}</strong>
                 <small
@@ -1216,6 +1315,8 @@ function pause() {
             </div>
             <FunnelPeople
               :horizontal="horizontal"
+              :glowing="glowing"
+              :compact="flat"
               :steps="funnel"
               :exits="exits"
               @inspect-exit="inspectExit"

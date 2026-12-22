@@ -15,7 +15,7 @@ export const TYPE_COLORS = {form: '#175cd3', whatsapp: '#12b76a', signup: '#7a5a
 const CRM = {lead: 'leads', qualified_lead: 'leads qualificados', sale: 'vendas'};
 const pct = value => value == null ? '—' : `${Number(value).toLocaleString('pt-BR', {maximumFractionDigits: value < 10 ? 2 : 1})}%`;
 
-function campaignName(name) {
+export function campaignName(name) {
   if (/^\{.*\}$/.test(name)) return {text: 'Sem nome', hint: `O anúncio enviou a macro ${name} sem preencher: corrija o parâmetro de URL no gerenciador.`};
   if (/^\d{10,}$/.test(name)) return {text: `ID ${name}`, hint: 'O anúncio enviou o ID da campanha no lugar do nome.'};
   return {text: name, hint: name};

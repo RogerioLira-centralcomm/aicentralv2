@@ -261,6 +261,28 @@ def robots_report(sessions, landings, hits, people_sessions):
     }
 
 
+def site_robots(site_id, days):
+    """Robots and AI visits of a site in the last `days`: the logged-in panel and the public link read the same body."""
+    now = datetime.now(timezone.utc)
+    scope = {'site': str(site_id), 'since': now - timedelta(days=days), 'human': list(HUMAN_SIGNALS),
+             'internal': INTERNAL_SQL, 'min_pages': SUSPECT_MIN_PAGES,
+             'settled': now - timedelta(seconds=SUSPECT_AFTER_SECONDS), 'limit': MAX_ROBOT_SESSIONS}
+    sessions = _rows(_SESSIONS_SQL, scope)
+    ids = [str(row['session_id']) for row in sessions]
+    landings = _rows(_LANDINGS_SQL, {**scope, 'sessions': ids}) if ids else []
+    hits = _rows(_HITS_SQL, {**scope, 'sessions': ids}) if ids else []
+    people = _rows(_PEOPLE_SQL, scope)[0]['sessions']
+    report = robots_report(sessions, landings, hits, people)
+    firsts = _rows(_AI_FIRSTS_SQL, {**scope, 'llm': _LLM_PATTERN})
+    ai_ids = [str(row['session_id']) for row in firsts]
+    ai = ai_report(firsts, _rows(_AI_EVENTS_SQL, {**scope, 'sessions': ai_ids}) if ai_ids else [])
+    from .reports_site_server_robots import server_report
+    server = server_report(str(site_id), now - timedelta(days=days))
+    return dict(ai=ai, server=server, days=days, generated_at=now.isoformat(), truncated=len(sessions) >= MAX_ROBOT_SESSIONS,
+                   note='A Super Tag só vê robôs que abrem a página no navegador; a maioria dos rastreadores '
+                        'não executa a página e aparece apenas nos registros do servidor do site.', **report)
+
+
 def register(bp):
     @bp.get('/api/v2/reports/supertag/sites/<uuid:site_id>/robots')
     @login_required_api
@@ -275,21 +297,4 @@ def register(bp):
             days = 0
         if days not in PERIODS:
             abort(400, description='Use 1, 7 ou 30 dias.')
-        now = datetime.now(timezone.utc)
-        scope = {'site': str(site_id), 'since': now - timedelta(days=days), 'human': list(HUMAN_SIGNALS),
-                 'internal': INTERNAL_SQL, 'min_pages': SUSPECT_MIN_PAGES,
-                 'settled': now - timedelta(seconds=SUSPECT_AFTER_SECONDS), 'limit': MAX_ROBOT_SESSIONS}
-        sessions = _rows(_SESSIONS_SQL, scope)
-        ids = [str(row['session_id']) for row in sessions]
-        landings = _rows(_LANDINGS_SQL, {**scope, 'sessions': ids}) if ids else []
-        hits = _rows(_HITS_SQL, {**scope, 'sessions': ids}) if ids else []
-        people = _rows(_PEOPLE_SQL, scope)[0]['sessions']
-        report = robots_report(sessions, landings, hits, people)
-        firsts = _rows(_AI_FIRSTS_SQL, {**scope, 'llm': _LLM_PATTERN})
-        ai_ids = [str(row['session_id']) for row in firsts]
-        ai = ai_report(firsts, _rows(_AI_EVENTS_SQL, {**scope, 'sessions': ai_ids}) if ai_ids else [])
-        from .reports_site_server_robots import server_report
-        server = server_report(str(site_id), now - timedelta(days=days))
-        return jsonify(ai=ai, server=server, days=days, generated_at=now.isoformat(), truncated=len(sessions) >= MAX_ROBOT_SESSIONS,
-                       note='A Super Tag só vê robôs que abrem a página no navegador; a maioria dos rastreadores '
-                            'não executa a página e aparece apenas nos registros do servidor do site.', **report)
+        return jsonify(site_robots(site_id, days))

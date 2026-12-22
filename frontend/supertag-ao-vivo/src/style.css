@@ -1916,3 +1916,384 @@ dialog.sessionDrawer[open] {
 .dark .remarketing {
   color: #bdb4fe;
 }
+/* Up to six lines beside a funnel step (advanced, waiting, other route, exits, signal, rate): only the lines that exist
+   take room, so they never overlap the next step. */
+.level .decisions:has(.exitCount) {
+  grid-template-rows: none;
+  align-content: space-evenly;
+}
+.level .decisions:has(.exitCount) .signalCount {
+  grid-row: 5;
+}
+.level .decisions:has(.exitCount) small {
+  grid-row: 6;
+}
+.liveFunnel:not(.horizontal) .decisions:has(.exitCount) > * {
+  padding-block: 1px;
+}
+/* A flow with a long name gets its own line on phones instead of squeezing the buttons. */
+@media (max-width: 820px) {
+  .flowPicker {
+    flex: 1 1 100%;
+    min-width: 0;
+  }
+  .flowPicker select {
+    flex: 1;
+    min-width: 0;
+    max-width: none;
+  }
+}
+
+/* Results: a conversion glows in gold, a signal in blue. The still highlight says it even without motion. */
+.glowing {
+  --glow: 240 168 0;
+}
+.metrics > .glowing,
+.liveResults > .glowing {
+  position: relative;
+}
+.glowing.Sinal {
+  --glow: 29 95 191;
+}
+.metrics > .glowing,
+.liveResults > .glowing,
+.place.glowing,
+.level.glowing .stageData {
+  border-radius: 10px;
+  background: rgb(var(--glow) / 0.12);
+  box-shadow:
+    0 0 0 2px rgb(var(--glow) / 0.75),
+    0 6px 26px rgb(var(--glow) / 0.38);
+}
+.mapFrame button.place.glowing {
+  background: rgb(var(--glow) / 0.16) !important;
+  box-shadow:
+    0 0 0 2px rgb(var(--glow) / 0.75),
+    0 4px 20px rgb(var(--glow) / 0.4);
+  padding: 0 8px;
+}
+.level.glowing .stageData {
+  position: relative;
+}
+.shine {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  z-index: 4;
+  display: block;
+}
+.shine .sweep {
+  position: absolute;
+  inset: 0;
+  overflow: hidden;
+  border-radius: 10px;
+}
+.shine i {
+  position: absolute;
+  width: 14px;
+  height: 14px;
+  margin: -7px;
+  opacity: 0;
+  background: rgb(var(--glow));
+  clip-path: polygon(50% 0, 60% 40%, 100% 50%, 60% 60%, 50% 100%, 40% 60%, 0 50%, 40% 40%);
+}
+.person .shine {
+  inset: -16px -20px;
+}
+.person.glowing {
+  z-index: 9;
+}
+.person.glowing::before {
+  content: "";
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  width: 74px;
+  height: 74px;
+  transform: translate(-50%, -50%);
+  border-radius: 50%;
+  background: radial-gradient(transparent 28%, rgb(var(--glow) / 0.6) 44%, transparent 70%);
+}
+.person.glowing .headMark {
+  border-color: rgb(var(--glow));
+  box-shadow: 0 2px 14px rgb(var(--glow) / 0.6);
+}
+.person.glowing .headMark small {
+  display: block;
+  font-weight: 650;
+}
+.liveResults:has(.lastResult) {
+  grid-template-columns: 1fr 1.3fr 1.3fr 1.2fr;
+}
+@media (max-width: 700px) {
+  .liveResults:has(.lastResult) {
+    grid-template-columns: 1fr 1fr;
+  }
+  .liveResults > .lastResult {
+    grid-column: 1/-1;
+  }
+}
+.mapFrame .person.glowing .headMark small,
+.flat .person.glowing .headMark small {
+  display: none; /* the card beside it already says the name */
+}
+.center > .bar button {
+  white-space: nowrap;
+}
+@media (max-width: 1190px) {
+  .center > .bar {
+    flex-wrap: wrap;
+  }
+}
+@media (min-width: 821px) and (max-width: 1190px) {
+  .flowPicker select {
+    max-width: 190px;
+  }
+}
+.lastResult {
+  display: block;
+  text-align: left;
+  border: 0;
+  border-left: 3px solid var(--accent);
+  border-radius: 0 8px 8px 0;
+  background: var(--ground);
+  padding: 6px 12px;
+  color: var(--ink);
+}
+.lastResult.Conversão {
+  color: var(--ink);
+  border-left-color: #f0a800;
+}
+.lastResult b {
+  display: block;
+  font-size: 15px;
+  font-weight: 650;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+@media (prefers-reduced-motion: no-preference) {
+  .metrics > .glowing,
+  .liveResults > .glowing,
+  .place.glowing,
+  .level.glowing .stageData {
+    animation: glowPulse 1.4s ease-in-out 4;
+  }
+  .shine .sweep::after {
+    content: "";
+    position: absolute;
+    inset: -20% auto -20% 0;
+    width: 40%;
+    background: linear-gradient(100deg, transparent, rgb(255 255 255 / 0.6), transparent);
+    transform: translateX(-120%) skewX(-18deg);
+    animation: shineSweep 1.5s ease-in-out 3;
+  }
+  .person .sweep {
+    display: none;
+  }
+  .shine i {
+    animation: sparkle 1.5s ease-in-out 4;
+  }
+  .person.glowing::before {
+    animation: halo 1.2s ease-in-out infinite;
+  }
+  .turning {
+    transform-box: fill-box;
+    transform-origin: center;
+    animation: turnPhone 2.6s ease-in-out infinite;
+  }
+}
+@keyframes glowPulse {
+  50% {
+    background: rgb(var(--glow) / 0.26);
+    box-shadow:
+      0 0 0 3px rgb(var(--glow)),
+      0 8px 38px rgb(var(--glow) / 0.65);
+  }
+}
+@keyframes shineSweep {
+  to {
+    transform: translateX(320%) skewX(-18deg);
+  }
+}
+@keyframes sparkle {
+  0%,
+  100% {
+    opacity: 0;
+    transform: scale(0.2) rotate(0);
+  }
+  45% {
+    opacity: 1;
+    transform: scale(1.25) rotate(45deg);
+  }
+}
+@keyframes halo {
+  50% {
+    transform: translate(-50%, -50%) scale(1.25);
+  }
+}
+@keyframes turnPhone {
+  0%,
+  25% {
+    transform: rotate(0);
+  }
+  60%,
+  90% {
+    transform: rotate(90deg);
+  }
+}
+.dark .shine .sweep::after {
+  opacity: 0.35;
+}
+
+.rotateNotice {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  margin-bottom: 14px;
+  padding: 14px;
+  border-radius: 12px;
+  background: var(--accent);
+  color: white;
+}
+.rotateNotice svg {
+  flex: none;
+}
+.rotateNotice b {
+  font-size: 16px;
+  font-weight: 650;
+}
+.rotateNotice small {
+  color: inherit;
+  margin-top: 4px;
+}
+.rotateActions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-top: 10px;
+}
+.rotateActions button {
+  background: transparent;
+  color: white;
+  border-color: rgb(255 255 255 / 0.6);
+  min-height: 40px;
+}
+.rotateActions .primary {
+  background: white;
+  color: #154f9d;
+  font-weight: 600;
+}
+
+/* A phone lying down: the flow fills the screen, everything that is not the flow or its results steps aside. */
+.center.flat {
+  border-radius: 0;
+  padding: 4px 10px;
+  display: block;
+}
+main:has(.flat) .historyTrigger,
+.flat h3,
+.flat .flowPicker,
+.flat .flowAction,
+.flat .funnel > .bar,
+.flat .exitKey,
+.flat .legend,
+.flat .funnel > small,
+.flat .mapFrame + small,
+.flat .mobileHistory,
+.flat .liveResults > div > small:last-child,
+.flat .decisions > :not(.advanced, .exitCount, .Conversão, .Sinal) {
+  display: none;
+}
+.center.flat > .bar {
+  flex-wrap: nowrap;
+  gap: 8px;
+}
+.center.flat > .bar button {
+  flex: 0 0 auto;
+  padding: 4px 10px;
+  min-height: 32px;
+}
+.center.flat > .bar .spacer {
+  display: block;
+}
+.center.flat .clock {
+  display: block;
+}
+.flat .liveResults {
+  grid-template-columns: repeat(3, auto) minmax(0, 1.4fr);
+  gap: 8px;
+  margin: 2px 0;
+}
+.flat .liveResults > *,
+.flat .liveResults > div:first-child {
+  grid-column: auto;
+  display: block;
+  padding: 2px 8px;
+  font-size: 12px;
+  line-height: 1.2;
+}
+.flat .liveResults small {
+  font-size: 11px;
+  line-height: 1.2;
+}
+.flat .liveResults strong {
+  font-size: 18px;
+}
+.flat .lastResult b {
+  font-size: 13px;
+}
+.flat .lastResult small:last-child {
+  display: none;
+}
+.flat .liveFunnel {
+  margin-top: 4px;
+}
+.flat .horizontal {
+  --lane: max(96px, calc(100dvh - 222px));
+}
+.flat .horizontal .level {
+  grid-template-rows: 54px var(--lane) 42px;
+}
+.flat .horizontal .peopleLayer {
+  inset: 54px 0 auto;
+}
+.flat .horizontal .stageData {
+  padding: 0 4px;
+}
+.flat .horizontal .stageData b {
+  min-height: 0;
+  font-size: 12px;
+  white-space: nowrap;
+  overflow: hidden;
+}
+.flat .horizontal .stageData strong {
+  display: inline;
+  font-size: 19px;
+  margin-right: 6px;
+}
+.flat .horizontal .stageData small {
+  display: inline;
+  font-size: 11px;
+}
+.flat .horizontal .level .decisions,
+.flat .horizontal .level .decisions:has(.exitCount) {
+  grid-template-rows: 1fr 1fr;
+  height: 42px;
+}
+.flat .player {
+  margin: 2px 0 0;
+  padding: 2px 0;
+  flex-wrap: nowrap;
+}
+.flat .player button,
+.flat .player select {
+  padding: 3px 9px;
+  min-height: 30px;
+}
+.flat .alerts:not(.inlineAlerts) {
+  display: none;
+}
+.flat .inlineAlerts {
+  display: none;
+}

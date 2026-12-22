@@ -35,9 +35,9 @@ onMounted(() => props.open && load());
 <template>
   <div class="panelBody">
     <p class="muted">
-      Link público e somente leitura do Ao vivo deste site, para quem não tem
-      acesso ao Super Tag. Só existe um por vez: gerar outro desativa o
-      anterior.
+      Quem tiver o link vê esta mesma tela, só deste site e sem poder mudar
+      nada: visitas, caminhos, replay e robôs. Não precisa de login. Só existe
+      um por vez: gerar outro desativa o anterior.
     </p>
     <p v-if="state.loading" class="muted loading">Carregando…</p>
     <p v-else-if="!state.ready" class="muted">

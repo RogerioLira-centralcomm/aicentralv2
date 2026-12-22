@@ -403,11 +403,11 @@ function CaptureScreens({site, missing, csrf, onDone}) {
   </span>;
 }
 
-/** Public link of Ao vivo: only the aggregate (online, pages, origins, conversions), never a person's path. */
+/** Public link of Ao vivo: the whole Vue screen of this site, read-only, for whoever has the link. */
 function ShareLive({site, csrf, canEdit}) {
   return <SharePublicLink url={`/connect/api/v2/reports/supertag/sites/${site}/live/share`} csrf={csrf} canEdit={canEdit}
     title="Link público do Ao vivo"
-    description="Quem abrir vê só o movimento do site: pessoas online, páginas com gente, de onde vêm e conversões. Nenhuma pessoa nem caminho aparece."/>;
+    description="Quem tiver o link vê o Ao vivo completo deste site, sem login e sem poder mudar nada: visitas, caminhos, replay e robôs."/>;
 }
 
 const NOBODY = [];

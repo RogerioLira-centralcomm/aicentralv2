@@ -11,6 +11,9 @@ export const page = {
   reportsUrl: boot.reportsUrl || "/connect/app",
   csrf: boot.csrf || "",
   canEdit: !!boot.canEdit,
+  // Set on the public link: the readings come from the link's own address and nothing leads to the logged-in area.
+  publicBase: boot.publicBase || "",
+  expiresAt: boot.expiresAt || "",
 };
 const REFRESH_MS = 10000;
 const DAY_REFRESH_MS = 60000;
@@ -73,10 +76,13 @@ let replayT0 = 0;
 let ticket = 0; // each opening or closing of the replay takes one: a reading that finishes late is dropped
 
 const api = (path) =>
+  page.publicBase ? page.publicBase + path :
   `/connect/api/v2/reports/supertag/sites/${page.siteId}/${path}${path.includes("?") ? "&" : "?"}client_id=${encodeURIComponent(page.clientId)}`;
 
 async function read(path) {
   const response = await fetch(api(path), { credentials: "same-origin", headers: { Accept: "application/json" } });
+  if (page.publicBase && response.status === 404)
+    throw new Error("Este link expirou ou foi desativado. Peça um novo a quem enviou.");
   if (response.status === 401 || response.status === 403) throw new Error("Sua sessão expirou. Entre de novo.");
   if (!response.ok) throw new Error("Não foi possível ler o Ao vivo agora.");
   return response.json();

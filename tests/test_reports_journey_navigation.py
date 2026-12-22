@@ -131,8 +131,23 @@ def app():
     return flask_app
 
 
+VISIT = str(uuid.uuid4())
+
+
+def is_actions(sql):
+    """The reading of the lead actions, which comes before the queries of the screen."""
+    return "AS link_host" in sql and "'whatsapp_click'" in sql
+
+
+def action(kind='whatsapp_click', path='/', **extra):
+    return {'site_id': uuid.UUID(SITE), 'session_id': uuid.UUID(VISIT), 'event_kind': kind, 'path': path, 'site_host': 'exemplo.com.br',
+            'occurred_at': datetime(2026, 12, 1, tzinfo=ZoneInfo('America/Sao_Paulo')), 'channel': None, 'link_host': None, **extra}
+
+
 def fake_rows_for(seen):
     def fake_rows(sql, params=()):
+        if is_actions(sql):
+            return [action(), action('form_submit', '/login')]
         seen.append((sql, params))
         if 'GROUP BY origin' in sql:
             first = not any('GROUP BY origin' in earlier for earlier, _ in seen[:-1])
@@ -177,6 +192,8 @@ def test_route_returns_origins_totals_previous_pages_and_sequences(app):
     assert len(seen) == 7
     for sql, params in seen:
         assert '{site}' not in sql and '%(site)s' not in sql and params['client'] == 174 and params['origin'] is None
+        assert params['leads'] == [VISIT] and params['lead_paths'] == ['/'] and params['lead_kinds'] == ['whatsapp']   # login is not a lead
+        assert "event_kind='conversion'" not in sql
     previous = [params for sql, params in seen if 'GROUP BY origin' in sql][1]
     assert previous['until'] == seen[0][1]['since']
 
@@ -250,7 +267,13 @@ def test_channels_route_filters_by_site_and_aggregates_totals(app):
     seen = []
 
     def fake_rows(sql, params=()):
+        if is_actions(sql):
+            return [action()]
         seen.append((sql, params))
+        if 'GROUP BY c.origin,l.kind' in sql:
+            return [{'origin': 'direct', 'kind': 'whatsapp', 'sessions': 3}]
+        if 'GROUP BY origin,day' in sql:
+            return [{'origin': 'direct', 'day': _END, 'sessions': 5}]
         if "'covered'" in sql:
             return [{'dimension': 'os', 'value': 'iOS', 'sessions': 12, 'converted_sessions': 2},
                     {'dimension': 'resolution', 'value': '390x844', 'sessions': 12, 'converted_sessions': 2},
@@ -271,12 +294,33 @@ def test_channels_route_filters_by_site_and_aggregates_totals(app):
     body = response.get_json()
     assert response.status_code == 200 and bad.status_code == 400
     assert body['totals'] == {'sessions': 40, 'converted_sessions': 4, 'conversion_rate': 10.0}
-    assert body['quality']['low_sample'] is False and len(body['channels']) == len(journey.ORIGIN_GROUPS) and len(seen) == 6
+    assert body['quality']['low_sample'] is False and len(body['channels']) == len(journey.ORIGIN_GROUPS) and len(seen) == 8
+    assert body['channels'][0]['types'] == [{'key': 'whatsapp', 'label': 'WhatsApp', 'sessions': 3}]
+    assert body['channels'][0]['daily'][-1] == 5 and len(body['channels'][0]['daily']) == len(body['days']) == 30 and body['days'][-1] == _END.isoformat()
+    assert body['changes'] == {'sessions': 0.0, 'converted_sessions': 0.0, 'conversion_rate': 0.0} and body['quality']['gaps'] == []
     for sql, params in seen:
         assert 'AND e.site_id=%(site)s::uuid' in sql and '{site}' not in sql and params['site'] == SITE
+        assert params['leads'] == [VISIT] and "event_kind='conversion'" not in sql
     assert body['channels'][0]['devices'][0]['label'] == 'Celular'
     assert body['previous_window']['until'] and body['channels'][0]['previous_sessions'] == 30 and body['channels'][0]['sessions_change'] == 0.0
     assert body['tech']['coverage'] == 50.0 and body['tech']['os'][0]['value'] == 'iOS' and body['tech']['resolution'][0]['value'] == '390×844'
+
+
+def test_alerts_keep_the_event_rule_and_screens_use_the_panel_rule():
+    assert "event_kind='conversion'" in journey._CHANNELS_CTE and '%(leads)s' not in journey._CHANNELS_CTE
+    for sql in (journey._CHANNELS_SUMMARY_SQL, journey._NAV_PAGES_SQL, journey._ATTRIBUTION_SQL):
+        assert '%(leads)s' in sql and "event_kind='conversion'" not in sql
+
+
+def test_collection_gaps_are_days_almost_without_sessions_inside_the_reading():
+    zone = ZoneInfo('America/Sao_Paulo')
+    since, until = datetime(2026, 11, 1, tzinfo=zone), datetime(2026, 11, 11, tzinfo=zone)
+    rows = [{'origin': 'direct', 'day': date(2026, 11, day), 'sessions': count}
+            for day, count in ((2, 500), (3, 480), (4, 36), (6, 510), (7, 300), (8, 520), (9, 495), (10, 5))]
+    # day 1 is before the first reading, day 10 is today; day 4 almost stopped and day 5 has nothing
+    assert journey.collection_gaps(rows, since, until, date(2026, 11, 10)) == ['2026-11-04', '2026-11-05']
+    assert journey.collection_gaps([{**row, 'sessions': 3} for row in rows], since, until, date(2026, 11, 10)) == []   # small site
+    assert journey.collection_gaps([], since, until, date(2026, 11, 10)) == []
 
 
 def test_conversion_pattern_collapses_ids_uuids_and_long_hashes_only():
@@ -337,6 +381,8 @@ def test_tech_rows_report_coverage_and_rates_over_the_sessions_that_carry_data()
     assert out['coverage'] == 40.0 and out['sessions'] == 40
     assert [item['value'] for item in out['os']] == ['Android', 'iOS'] and out['os'][0]['share'] == 75.0 and out['os'][0]['conversion_rate'] == 10.0
     assert out['os'][1]['conversion_rate'] == 0.0 and out['resolution'][0]['value'] == '412×915' and out['resolution'][0]['conversion_rate'] is None
+    sizes = [{'dimension': 'resolution', 'value': f'{400 + index}x900', 'sessions': 5, 'converted_sessions': 0} for index in range(20)]
+    assert len(journey.tech_rows(sizes, 100)['resolution']) == 20      # the screen groups them: the rare desktop sizes must arrive
     empty = journey.tech_rows([{'dimension': 'covered', 'value': 'all', 'sessions': 0, 'converted_sessions': 0}], 50)
     assert empty['coverage'] == 0.0 and empty['os'] == [] and empty['browser'] == [] and empty['resolution'] == []
 
@@ -387,6 +433,8 @@ def test_attribution_route_scopes_cost_to_the_site_customer(app):
     seen = []
 
     def fake_rows(sql, params=()):
+        if is_actions(sql):
+            return []
         seen.append((sql, params))
         if 'to_regclass' in sql:
             return [{'ready': True}]

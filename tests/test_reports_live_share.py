@@ -1,4 +1,5 @@
-"""Ao vivo public link: only the aggregate leaves the server, never a session, visitor, path or click."""
+"""Ao vivo public link: the whole screen, only of the link's site, read-only and without addresses of the logged-in area.
+The preview picture still uses the aggregate alone."""
 import json
 
 from aicentralv2.cadu_connect.reports_live_share import public_view
@@ -76,3 +77,68 @@ def test_create_and_revoke_are_committed(monkeypatch):
     assert created.status_code == 201 and len(commits) == 1
     assert client.delete(f'/api/v2/reports/supertag/sites/{site}/live/share').status_code == 200
     assert len(commits) == 2
+
+
+def public_client(monkeypatch, found=True):
+    """The link's routes over a fake site; ``calls`` keeps what each reading was asked for."""
+    from datetime import datetime, timezone
+    from flask import Blueprint, Flask
+    from pathlib import Path
+    from aicentralv2.cadu_connect import reports_live_share as share
+
+    calls = []
+    row = {'token': 'tok', 'site_id': 'site-1', 'client_id': 7, 'allowed_host': 'redebatista.com', 'label': 'Rede "Batista"',
+           'expires_at': datetime(2027, 1, 20, tzinfo=timezone.utc)}
+    monkeypatch.setattr(share, '_share_of', lambda token: row if found and token == 'tok' else None)
+    monkeypatch.setattr(share, 'live_snapshot', lambda site, client, minutes, screen_url=None, window=None, offset=0:
+                        calls.append((site['id'], client, minutes, window, offset)) or SNAPSHOT)
+    monkeypatch.setattr(share, 'day_totals', lambda site: calls.append(('day', site['id'])) or {'sessions': 1})
+    monkeypatch.setattr(share, 'site_flow', lambda site, client: calls.append(('flow', site, client)) or {'flows': []})
+    monkeypatch.setattr(share, 'site_robots', lambda site, days: calls.append(('robots', site, days)) or {'days': days})
+    root = Path(share.__file__).resolve().parents[1]
+    app = Flask(__name__, template_folder=str(root / 'templates'), static_folder=str(root / 'static'))
+    app.testing = True
+    bp = Blueprint('connect', __name__)
+    share.register(bp)
+    app.register_blueprint(bp, url_prefix='/connect')
+    return app.test_client(), calls
+
+
+def test_link_reads_the_whole_screen_of_its_own_site_only(monkeypatch):
+    client, calls = public_client(monkeypatch)
+    base = '/connect/public/live/tok/'
+    body = client.get(base + 'live?window=60&site=other&client_id=99&site_id=other')
+    person_seen = body.get_json()['sessions'][0]
+    assert person_seen['session_id'] == 's1' and person_seen['steps'][0]['clicks'] == ['Betim']
+    assert 'visitor_id' not in person_seen and 'robots' not in body.get_json()
+    assert body.headers['Cache-Control'] == 'no-store'
+    for path in ('live?window=7d&offset=300', 'live/day?site_id=other', 'live/flow?client_id=99', 'robots?days=30'):
+        assert client.get(base + path).status_code == 200
+    assert calls == [('site-1', 7, 60, None, 0), ('site-1', 7, 1440, '7d', 300), ('day', 'site-1'), ('flow', 'site-1', 7), ('robots', 'site-1', 30)]
+
+
+def test_link_refuses_other_periods_and_writes(monkeypatch):
+    client, calls = public_client(monkeypatch)
+    base = '/connect/public/live/tok/'
+    for path in ('live?window=59', 'live?window=60&offset=7', 'live?window=60&offset=90000', 'robots?days=365'):
+        assert client.get(base + path).status_code == 400
+    for path in ('live', 'live/day', 'live/flow', 'robots'):
+        assert client.post(base + path).status_code == 405
+    assert calls == []
+
+
+def test_ended_link_reads_nothing(monkeypatch):
+    client, calls = public_client(monkeypatch, found=False)
+    for path in ('', '/live', '/live/day', '/live/flow', '/robots', '/screen?path=/', '/og.png'):
+        assert client.get('/connect/public/live/tok' + path).status_code == 404
+    assert calls == []
+
+
+def test_link_page_has_no_address_of_the_logged_in_area(monkeypatch):
+    client, _ = public_client(monkeypatch)
+    page = client.get('/connect/public/live/tok')
+    html = page.get_data(as_text=True)
+    assert 'data-public-base="/connect/public/live/tok/"' in html and 'cadu_connect/ao_vivo/app.js' in html
+    for secret in ('/connect/app', '/connect/api', '/connect/ao-vivo', 'csrf', 'client-id'):
+        assert secret not in html
+    assert "default-src 'none'" in page.headers['Content-Security-Policy'] and 'noindex' in page.headers['X-Robots-Tag']

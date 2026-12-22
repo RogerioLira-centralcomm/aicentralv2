@@ -1,12 +1,10 @@
-"""Public link of Ao vivo: anyone with the link sees the site's movement now, never a person's path.
+"""Public link of Ao vivo: the same screen the team sees, for whoever has the link and only for that link's site.
 
 The team creates the link in Ao vivo (one per site; a new one replaces the old) and it lasts 7, 30 or 90 days unless
-turned off. What the link shows is aggregate only: how many are online, which pages have people and from which
-origins, conversion signals as they happen and how many robots were set apart. No session, visitor, click or
-journey leaves the server through it.
+turned off. It opens the Ao vivo screen read-only: visits, paths, replay, flow and robots of the site. The site always
+comes from the link, never from the request; nothing here writes, and no address of the logged-in area is sent.
 """
 import secrets
-import time
 from urllib.parse import parse_qs, urlparse
 from datetime import datetime, timedelta, timezone
 
@@ -16,16 +14,21 @@ from ..auth import login_required_api
 from ..db import get_db
 from .reports_flow_metrics import PLATFORM_LABELS
 from .reports_public_og import absolute, cached_png, live_card, png_response, version
-from .reports_site_live import SIGNALS, live_snapshot, page_key, screen_file, screen_response
+from .reports_site_live import (LONG_WINDOWS, PAGE_SIZE, SIGNALS, WINDOWS, bundle_version, day_totals, live_snapshot, page_key,
+                                screen_file, screen_response, site_flow)
+from .reports_site_robots import PERIODS, site_robots
+from .reports_swr import remembered
 from .reports_v1 import _rows, _selection, _write_guard
 
 SHARE_DAYS = (7, 30, 90)
 PUBLIC_WINDOW_MINUTES = 30
 OG_SECONDS = 120              # the preview picture of who is online is redrawn every two minutes
-PUBLIC_CACHE_SECONDS = 10      # every viewer of a site's link reads the same snapshot: one query per 10 s per site
+PUBLIC_CACHE_SECONDS = 4       # viewers share one reading; the board runs 15 s behind and reads every 10 s, so it stays under 5
+# Only the periods and pages the screen asks for: any other value would be a new reading of the database.
+PUBLIC_WINDOWS = {str(minutes) for minutes in WINDOWS} | set(LONG_WINDOWS)
+PUBLIC_OFFSETS = {str(page * PAGE_SIZE) for page in range(10)}
 MAX_PAGES = 8
 MAX_FEED = 12
-_cache = {}
 
 
 def ready():
@@ -33,8 +36,19 @@ def ready():
     return bool(_rows("SELECT to_regclass('public.cadu_reports_live_shares') IS NOT NULL AS ready")[0]['ready'])
 
 
+def visitor_snapshot(share, window, offset):
+    """The Ao vivo reading for the link. The person's fixed id stays on the server (the screen does not use it), and
+    robots go as totals: their list has its own panel."""
+    long_window = window in LONG_WINDOWS
+    snapshot = live_snapshot({'id': str(share['site_id']), 'allowed_host': share['allowed_host']}, share['client_id'],
+                             1440 if long_window else WINDOWS[int(window)], screen_url=lambda query: f'screen?{query}',
+                             window=window if long_window else None, offset=offset)
+    people = [{key: value for key, value in person.items() if key != 'visitor_id'} for person in snapshot['sessions']]
+    return {**{key: value for key, value in snapshot.items() if key != 'robots'}, 'sessions': people}
+
+
 def public_view(snapshot, page_name=lambda path, title: title or path):
-    """The aggregate of a live snapshot: counts, pages with people by origin, and the latest conversion signals.
+    """The aggregate of a live snapshot, for the link's preview picture: counts, pages with people by origin, and the latest conversion signals.
 
     Built from the snapshot field by field so nothing about one session (its id, visitor, path, clicks) can leak.
     """
@@ -170,29 +184,55 @@ def register(bp):
         if not share:
             abort(404)
         og = absolute(f"/connect/public/live/{share['token']}/og.png?v={version(OG_SECONDS)}")
-        response = _public(make_response(render_template('cadu_connect/public_live.html', token=share['token'],
-                                                         host=share['allowed_host'], label=share['label'], og_image=og)))
+        response = _public(make_response(render_template(
+            'cadu_connect/public_live.html', token=share['token'], host=share['allowed_host'], label=share['label'], og_image=og,
+            site={'id': str(share['site_id']), 'name': share['label'] or share['allowed_host'], 'domain': share['allowed_host']},
+            expires_at=share['expires_at'].isoformat(), asset_version=bundle_version())))
         response.headers['Content-Security-Policy'] = (
-            "default-src 'none'; script-src 'self'; connect-src 'self'; img-src 'self'; style-src 'unsafe-inline'; "
-            "base-uri 'none'; form-action 'none'; frame-ancestors 'none'")
+            "default-src 'none'; script-src 'self'; connect-src 'self'; img-src 'self' data:; font-src 'self' data:; "
+            "style-src 'self' 'unsafe-inline'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'")
         return response
 
-    @bp.get('/public/live/<token>/data')
-    def live_share_data(token):
+    # The readings of the screen, under the link's own address: same names as the logged-in ones.
+    @bp.get('/public/live/<token>/live')
+    def live_share_live(token):
         share = _share_of(token)
         if not share:
             abort(404)
-        site_id = str(share['site_id'])
-        cached = _cache.get(site_id)
-        if cached and time.monotonic() - cached[0] < PUBLIC_CACHE_SECONDS:
-            body = cached[1]
-        else:
-            snapshot = live_snapshot({'id': site_id, 'allowed_host': share['allowed_host']}, share['client_id'],
-                                     PUBLIC_WINDOW_MINUTES, screen_url=lambda query: f'screen?{query}')
-            body = public_view(snapshot, _name)
-            _cache[site_id] = (time.monotonic(), body)
-        # Image addresses are relative to the link, so a cached body serves every token of the site.
-        return _public(jsonify({**body, 'expires_at': share['expires_at'].isoformat()}))
+        window = request.args.get('window', '60')
+        offset = request.args.get('offset', '0')
+        if window not in PUBLIC_WINDOWS or offset not in PUBLIC_OFFSETS:
+            abort(400, description='Período inválido.')
+        return _public(jsonify(remembered(
+            ('live-public', str(share['site_id']), window, offset), lambda: visitor_snapshot(share, window, int(offset)),
+            **(dict(fresh=60, stale=300) if window in LONG_WINDOWS else dict(fresh=PUBLIC_CACHE_SECONDS, stale=PUBLIC_CACHE_SECONDS)))))
+
+    @bp.get('/public/live/<token>/live/day')
+    def live_share_day(token):
+        share = _share_of(token)
+        if not share:
+            abort(404)
+        site = {'id': share['site_id'], 'allowed_host': share['allowed_host']}
+        return _public(jsonify(remembered(('live-day', str(site['id'])), lambda: day_totals(site), fresh=60, stale=300)))
+
+    @bp.get('/public/live/<token>/live/flow')
+    def live_share_flow(token):
+        share = _share_of(token)
+        if not share:
+            abort(404)
+        return _public(jsonify(remembered(('live-public-flow', str(share['site_id'])),
+                                          lambda: site_flow(share['site_id'], share['client_id']), fresh=60, stale=300)))
+
+    @bp.get('/public/live/<token>/robots')
+    def live_share_robots(token):
+        share = _share_of(token)
+        if not share:
+            abort(404)
+        days = request.args.get('days', '7')
+        if days not in {str(period) for period in PERIODS}:
+            abort(400, description='Use 1, 7 ou 30 dias.')
+        return _public(jsonify(remembered(('live-public-robots', str(share['site_id']), days),
+                                          lambda: site_robots(share['site_id'], int(days)), fresh=60, stale=300)))
 
     @bp.get('/public/live/<token>/og.png')
     def live_share_og(token):

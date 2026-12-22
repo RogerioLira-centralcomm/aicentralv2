@@ -151,6 +151,7 @@ export function startWorld(host, read) {
       leaving,
       quietExit,
       muted = false,
+      glow,
     } of state) {
       if (!avatars.has(variant)) {
         const avatar = buildAvatar(color, variant);
@@ -191,6 +192,12 @@ export function startWorld(host, read) {
         arm.rotation.x = -leg.rotation.x * 0.82;
       });
       group.rotation.z = swing * 0.065;
+      if (glow && !walking && !reduce.matches) {
+        // Whoever just reached a result jumps with the arms up, so the eye finds them in the crowd.
+        const beat = performance.now() / 170;
+        group.position.y = Math.abs(Math.sin(beat)) * 11 * scale;
+        limbs.forEach(({ arm }, index) => (arm.rotation.z = (index ? 1 : -1) * (2.7 + Math.sin(beat * 2) * 0.2)));
+      }
       head.rotation.x = walking ? 0.06 + Math.abs(swing) * 0.12 : 0.15;
     }
     // A screen left open for days meets thousands of visits: an avatar not drawn for a minute is freed.

@@ -347,26 +347,32 @@ def test_domains_count_conversions_by_the_panel_rule_and_by_origin(client):
 
     def rows(sql, params=()):
         if 'AS link_host' in sql:
+            # Narrowed to the advertiser before the row limit, so another one's volume cannot hide these.
+            assert 's.customer_id=%(customer)s' in sql and params['customer'] == 5
             if params['until'] <= today:
                 return []
             return [{**action, 'session_id': 'a', 'event_kind': 'whatsapp_click'}, {**action, 'session_id': 'a', 'event_kind': 'whatsapp_click'},
-                    {**action, 'session_id': 'b', 'event_kind': 'form_submit', 'path': '/login'}]
+                    {**action, 'session_id': 'b', 'event_kind': 'form_submit', 'path': '/login'},
+                    {**action, 'session_id': 'c', 'event_kind': 'whatsapp_click', 'path': '/curso/12'}, {**action, 'session_id': 'd', 'event_kind': 'whatsapp_click', 'path': '/curso/34'}]
         if 'AS converted' in sql:
             seen.append(params['leads'])
-            return [{'site_id': SITE, 'origin': 'utm:google', 'device': 'mobile', 'sessions': 4, 'converted': 1}]
+            return [{'site_id': SITE, 'origin': 'utm:google', 'device': 'mobile', 'sessions': 4, 'converted': 1}] + [
+                {'site_id': SITE, 'origin': origin, 'device': 'mobile', 'sessions': 1, 'converted': 0}
+                for origin in (None, 'utm:facebook', 'utm:parceiro', 'ref:google.com', 'ref:blog.com.br', 'ref:chatgpt.com', 'ref:instagram.com')]
         if 'AS rn' in sql:
-            return [{'site_id': SITE, 'path': '/lp', 'views': 5, 'sessions': 4, 'avg_active_ms': None}]
+            return [{'site_id': SITE, 'path': '/lp', 'views': 5, 'sessions': 4, 'avg_active_ms': None}, {'site_id': SITE, 'path': '/curso/12', 'views': 2, 'sessions': 2, 'avg_active_ms': None}]
         if 'AS day' in sql:
             return []
         if 'last_event_at' in sql:
             return [{'site_id': SITE, 'sessions': 4, 'views': 5}]
         return [{'id': SITE, 'label': 'Site', 'allowed_host': 'exemplo.com.br', 'enabled': True}]
     with mock.patch.object(pages, '_rows', rows), mock.patch.object(pages, '_selection', return_value={'client_id': 7}), \
-         mock.patch.object(pages, '_customer_scope', return_value=None):
+         mock.patch.object(pages, '_customer_scope', return_value=5):
         site = client.get('/connect/api/v2/reports/pages/domains?days=7').get_json()['domains'][0]
     # Two WhatsApp clicks of one visit are one conversion; the login form is none.
-    assert seen == [['a']]
-    assert site['metrics']['conversions'] == 1 and site['metrics']['conversion_rate'] == 25
-    assert sum(day['conversions'] for day in site['daily']) == 1
-    assert site['top_pages'][0]['conversions'] == 1
+    assert seen == [['a', 'c', 'd']]
+    assert site['metrics']['conversions'] == 3 and site['metrics']['conversion_rate'] == 75
+    assert sum(day['conversions'] for day in site['daily']) == 3
+    assert [page['conversions'] for page in site['top_pages']] == [1, 1]     # /curso/12 does not carry /curso/34's
+    assert sum(source['sessions'] for source in site['sources']) == 11      # no origin is cut before the sites are added up
     assert (site['sources'][0]['sessions'], site['sources'][0]['conversions']) == (4, 1)

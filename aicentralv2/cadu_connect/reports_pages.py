@@ -460,7 +460,7 @@ def register(bp):
             WHERE client_id=%s AND revoked_at IS NULL AND (%s::bigint IS NULL OR customer_id=%s)
             ORDER BY allowed_host''', (client, customer, customer))
         # Event readings through a one-minute cache (key = query + client + period): reopening the screen does not rescan.
-        from .reports_conversion_panel import client_actions, conversions_by_site, page_pattern
+        from .reports_conversion_panel import client_actions, conversions_by_site
         from .reports_swr import remembered_rows
         read = (lambda sql, params: remembered_rows(_rows, sql, params))
         current = {str(row['site_id']): row for row in read(_DOMAIN_TOTALS_SQL, scope)}
@@ -485,7 +485,7 @@ def register(bp):
             metrics = _domain_metrics(current.get(key), leads.get(key))
             before = _domain_metrics(previous[key], previous_leads.get(key)) if key in previous else (_domain_metrics(None) if has_previous else None)
             series = daily.get(key, {})
-            found = leads.get(key) or {'daily': [], 'places': {}}
+            found = leads.get(key) or {'daily': [], 'pages': {}}
             by_day = {item['day']: item['conversions'] for item in found['daily']}
             out.append({
                 'site_id': key, 'label': site['label'], 'host': site['allowed_host'], 'enabled': site['enabled'],
@@ -496,12 +496,12 @@ def register(bp):
                            'conversions': by_day.get((first_day + timedelta(days=offset)).isoformat(), 0)}
                           for offset in range(days)],
                 'top_pages': [{'path': row['path'], 'views': int(row['views']), 'sessions': int(row['sessions']),
-                               'conversions': found['places'].get(page_pattern(row['path']), 0),
+                               'conversions': found['pages'].get(row['path'], 0),
                                'avg_active_seconds': round(float(row['avg_active_ms']) / 1000, 1) if row['avg_active_ms'] is not None else None}
                               for row in pages.get(key, [])],
                 'sources': [{'platform': platform, 'label': PLATFORM_LABELS.get(platform, platform), 'sessions': total,
                              'conversions': converted.get(key, {}).get(platform, 0)}
-                            for platform, total in sorted(origins.get(key, {}).items(), key=lambda item: -item[1])[:6]],
+                            for platform, total in sorted(origins.get(key, {}).items(), key=lambda item: -item[1])],     # all of them: the screen adds up the sites
                 'devices': [{'device': name, 'label': DEVICE_LABELS[name], 'sessions': total}
                             for name, total in sorted(devices.get(key, {}).items(), key=lambda item: -item[1])],
             })

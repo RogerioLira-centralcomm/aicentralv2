@@ -12,10 +12,11 @@ from datetime import timedelta, timezone
 from flask import jsonify
 
 from ..auth import login_required_api
-from .reports_flow_generator import exit_role
+from .reports_flow_generator import GOAL_HOST, exit_role
 from .reports_flow_matching import normalize_host
 from .reports_journey import (ORIGIN_LABELS, _CRM_SQL, _PATH, _SCOPE, _customer_scope, _narrowing, _rows, _selection, _site_param,
                               _window, _window_json, origin_group_sql, previous_window)
+from .reports_page_identity import normalize_path
 from .reports_remarketing import remarketing_sql
 
 TYPES = {'form': 'Formulário', 'whatsapp': 'WhatsApp', 'signup': 'Inscrição', 'phone': 'Ligação', 'email': 'E-mail'}
@@ -284,26 +285,40 @@ def summarize_site_actions(rows):
             'daily': [{'day': day, 'conversions': daily[day]} for day in sorted(daily)], 'places': places}
 
 
-_CLIENT_ACTIONS_SQL = f'''SELECT e.site_id,s.customer_id,e.session_id,e.event_kind,{_PATH} AS path,s.allowed_host AS site_host,e.occurred_at,
+# No row limit: cutting the oldest rows would shrink the previous period and invent growth. Repeats of a visit in a day are
+# one row, and exits that can never be a lead (social, maps, partners) stay in the database; action_type still decides.
+_CLIENT_ACTIONS_SQL = f'''SELECT e.site_id,e.session_id,e.event_kind,{_PATH} AS path,s.allowed_host AS site_host,MIN(e.occurred_at) AS occurred_at,
         e.event_data->>'channel' AS channel,e.event_data->>'link_host' AS link_host
-    {_SCOPE} AND e.event_kind IN ('conversion','form_submit','whatsapp_click','contact_click','outbound_click')
-    ORDER BY e.occurred_at DESC LIMIT {MAX_ACTIONS}'''
+    {_SCOPE}@ONLY@ AND (e.event_kind IN ('conversion','form_submit','whatsapp_click','contact_click')
+        OR (e.event_kind='outbound_click' AND e.event_data->>'link_host' ~* '{WHATSAPP_HOST.pattern}|{GOAL_HOST.pattern}'))
+    GROUP BY e.site_id,e.session_id,e.event_kind,{_PATH},s.allowed_host,channel,link_host,(e.occurred_at AT TIME ZONE 'America/Sao_Paulo')::date
+    ORDER BY occurred_at DESC'''
 
 
 def client_actions(rows_fn, client_id, since, until, customer=None, site=None):
     """Candidate actions of every site of the client in the window, optionally of one advertiser or one site."""
     from .reports_swr import remembered_rows
-    rows = remembered_rows(rows_fn, _CLIENT_ACTIONS_SQL, {'client': client_id, 'since': since, 'until': until})
-    return [row for row in rows if (not customer or str(row['customer_id']) == str(customer)) and (not site or str(row['site_id']) == str(site))]
+    # Narrowed in the query: the other sites' rows are not even read.
+    only = (' AND s.customer_id=%(customer)s' if customer else '') + (' AND s.id=%(site)s::uuid' if site else '')
+    scope = {'client': client_id, 'since': since, 'until': until, **({'customer': customer} if customer else {}), **({'site': str(site)} if site else {})}
+    return remembered_rows(rows_fn, _CLIENT_ACTIONS_SQL.replace('@ONLY@', only), scope)
 
 
 def conversions_by_site(rows):
-    """{site id: summarize_site_actions(...) plus `session_ids`, the visits that converted}."""
+    """{site id: summarize_site_actions(...) plus `session_ids`, the visits that converted, and `pages`, {exact path: visits
+    that converted on it} (`places` joins the pages that differ only by an id)}."""
     by_site = {}
     for row in rows:
         by_site.setdefault(str(row['site_id']), []).append(row)
-    return {site: {**summarize_site_actions(items), 'session_ids': sorted({str(row['session_id']) for row in items if (action_type(row) or ('',))[0] == 'lead'})}
-            for site, items in by_site.items()}
+    out = {}
+    for site, items in by_site.items():
+        leads = [row for row in items if (action_type(row) or ('',))[0] == 'lead']
+        pages = {}
+        for row in leads:
+            pages.setdefault(normalize_path(row['path']), set()).add(str(row['session_id']))
+        out[site] = {**summarize_site_actions(items), 'session_ids': sorted({str(row['session_id']) for row in leads}),
+                     'pages': {path: len(visits) for path, visits in pages.items()}}
+    return out
 
 
 def site_conversions(client_id, site_id, since, until):

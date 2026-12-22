@@ -20,6 +20,8 @@ CASES = [
     (('meta', 'cpc', 'CBM | Prospecção | excluir RMKT'), False), (('meta', 'cpc', 'prospeccao-sem-remarketing'), False),
     (('meta', 'cpc', 'NÃO remarketing'), False), (('meta', 'cpc', 'Excl. Retargeting 30d'), False),
     (('meta', 'cpc', 'excluir compradores | RMKT 30d'), True), (('meta', 'remarketing', 'sem remarketing'), True),
+    (('google', 'sem', 'remarketing-matriculas'), True), (('meta', 'cpc', 'pague-menos-remarketing-30d'), True),
+    (('google', 'sem', 'busca_bh'), False),
 ]
 
 

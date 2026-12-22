@@ -31,7 +31,7 @@
     .kpis{display:flex;flex-wrap:wrap;gap:10px;align-items:center;padding:14px max(20px,calc((100vw - 1500px)/2)) 0}
     .kpi{background:#fff;border:1px solid var(--line);border-radius:999px;padding:6px 14px;font-size:13px;color:var(--muted)}
     .kpi b{color:var(--ink);font-variant-numeric:tabular-nums}
-    .legend{font-size:12px;color:var(--muted);display:flex;align-items:center;gap:6px}
+    .legend{font-size:12px;color:var(--muted);display:flex;flex-wrap:wrap;align-items:center;gap:6px}
     .legend i{width:10px;height:10px;border-radius:50%;background:var(--accent);display:inline-block}.legend i.ret{background:#f79009;margin-left:8px}
     .legend u{display:inline-block;width:18px;height:3px;border-radius:2px;background:var(--accent);opacity:.5;margin-left:10px}.legend u.sig{background:var(--ok);opacity:.7}
     #board{position:relative;margin:14px max(20px,calc((100vw - 1500px)/2)) 10px;overflow:auto;
@@ -47,17 +47,31 @@
     .card strong{color:var(--ink);font-size:13px;line-height:1.25;overflow:hidden;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical}
     .card code{font-size:11px;color:var(--muted);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
     .card .num{color:var(--muted)}.card .num b{font-size:16px;color:var(--ink);font-variant-numeric:tabular-nums}
-    .card .exit{color:var(--warn)}.card .ret{margin-top:auto;color:var(--warn);font-size:11px}
+    .card .exit{color:#475467}.card .ret{margin-top:auto;color:var(--muted);font-size:11px}
+    .card .head{display:flex;align-items:center;gap:6px;min-width:0}.card .head small{color:var(--muted)}
+    .card .head strong{flex:1;min-width:0;display:block;white-space:nowrap;text-overflow:ellipsis}
+    .origin{flex:none;display:inline-grid;place-items:center;width:20px;height:20px;border-radius:6px;background:#f9fafb;border:1px solid var(--line)}
+    .origin img,.origin svg{width:14px;height:14px;object-fit:contain}
+    #stage .origin path{fill:none;stroke:currentColor;stroke-width:2;stroke-opacity:1;stroke-linecap:round;stroke-linejoin:round}
+    .speed{flex:none;display:inline-block;width:9px;height:9px;border-radius:50%;background:var(--ok)}
+    .speed.improve{width:8px;height:8px;border-radius:1px;background:#f79009;transform:rotate(45deg)}
+    .speed.none{background:#fff;border:1.5px solid #98a2b3}
+    .speed.poor{width:auto;height:auto;padding:0 6px;border-radius:999px;background:#fef3f2;color:#b42318;font-size:11px;font-weight:600;line-height:18px}
+    .legend .speed{margin-left:8px}
+    #stage :is(path,circle),.card{transition:opacity .12s}
+    #stage.focusing :is(.card,path[data-from]):not(.on){opacity:.18}#stage.focusing circle:not(.on){visibility:hidden}
+    #stage.focusing path.on{stroke-opacity:.6}
     .card .shot{margin:-9px -11px 6px;height:118px;background:linear-gradient(135deg,#f5f8ff,#f2f4f7) center top/cover no-repeat;border-bottom:1px solid var(--line);
       display:grid;place-items:center;color:#98a2b3;font-size:15px;font-weight:600;text-align:center;padding:8px}
     .card.source{border-left:3px solid var(--origin,#98a2b3)}.card .chips{display:flex;flex-wrap:wrap;gap:4px;margin-top:auto}
     .card .chips em{font-style:normal;font-size:11px;padding:1px 7px;border-radius:999px;background:#f2f4f7;color:#475467}
-    .card .chips em.good{background:#ecfdf3;color:#067647;font-weight:600}.card .chips em.r{background:#fffaeb;color:var(--warn)}
+    .card .chips em.good{background:#ecfdf3;color:#067647;font-weight:600}
     .card.other,.card.section{border-style:dashed;background:#fcfcfd}
     .card.signal{border-color:#75e0a7;background:#f6fef9}.card .kind{font-size:10px;letter-spacing:.05em;text-transform:uppercase;color:#067647;font-weight:600}
     .card ol{list-style:none;margin:6px 0 0;padding:0;display:grid;gap:5px}
-    .card ol li{display:grid;grid-template-columns:96px 1fr auto;gap:6px;align-items:center;font-size:11px}
+    .card ol li{display:grid;grid-template-columns:minmax(0,1fr) 28px 70px;gap:5px;align-items:center;font-size:11px}
     .card ol li span:first-child{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+    .card ol li span:last-child{text-align:right;white-space:nowrap}
     .card ol i{height:6px;background:#dcfae6;border-radius:3px;overflow:hidden}.card ol i b{display:block;height:100%}
     .status{padding:60px 20px;text-align:center;color:var(--muted)}.status[hidden]{display:none}
     .loader{display:flex;flex-direction:column;align-items:center;gap:10px}.loader strong{color:#101828;font-size:15px}
@@ -90,7 +104,7 @@
     </script>
     <div id="stage"></div>
   </div>
-  <footer>Toda visita do site, da origem à 1ª, 2ª e 3ª página e à conversão, nos últimos 30 dias. Cada bolinha representa visitas passando por aquele caminho; laranja são as de quem já tinha vindo antes. Só números agregados: nenhuma pessoa é identificada. Super Tag · Centralcomm</footer>
+  <footer>Toda visita do site, da origem à 1ª, 2ª e 3ª página e à conversão, nos últimos 30 dias. Cada bolinha representa visitas passando por aquele caminho; laranja são as de quem já tinha vindo antes. O ícone no canto da página é a origem que mais trouxe visitas a ela; a velocidade vem das visitas reais, no aparelho mais lento; “saíram” conta quem terminou a visita ali sem converter. Só números agregados: nenhuma pessoa é identificada. Super Tag · Centralcomm</footer>
   <script src="{{ url_for('static', filename='cadu_connect/public-base.js') }}"></script>
 </body>
 </html>

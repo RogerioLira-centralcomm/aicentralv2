@@ -9,6 +9,7 @@ cut from the same visits, but changing them never changes this one.
 Only aggregates leave this module: counts per card and per connection, how many were returning visitors, and which
 origins convert. No visitor, session or path of a person is exposed.
 """
+import logging
 import threading
 import time
 from collections import Counter
@@ -19,13 +20,15 @@ from flask import abort, jsonify, request
 
 from ..auth import login_required_api
 from ..db import get_db
-from .reports_conversion_panel import TYPE_ORDER, action_type
+from .reports_conversion_panel import TYPE_ORDER, action_type, page_speeds
 from .reports_flow_live import _event_origin
 from .reports_flow_matching import normalize_host
 from .reports_flow_metrics import PLATFORM_LABELS as ALL_PLATFORMS, origin_platform
 from .reports_journey import DEVICE_SQL, _bare_origin_host, _host_origin
 from .reports_site_live import HUMAN_SIGNALS, INTERNAL, SUSPECT_AFTER_SECONDS, SUSPECT_MIN_PAGES, page_key
 from .reports_v1 import _rows, _selection
+
+logger = logging.getLogger(__name__)
 
 COVERAGE = 0.8            # pages shown per column: the ones that add up to 80% of the visits reaching it
 MAX_PAGE_CARDS = 6        # ...and never more than this many, plus "Outras páginas"
@@ -203,7 +206,7 @@ def build_base(visits):
 
     def node(node_id, **fields):
         if node_id not in nodes:
-            nodes[node_id] = {'id': node_id, 'sessions': 0, 'returning': 0, 'converted': 0, 'exits': 0, **fields}
+            nodes[node_id] = {'id': node_id, 'sessions': 0, 'returning': 0, 'converted': 0, 'exits': 0, 'lost': 0, **fields}
         return nodes[node_id]
 
     def edge(source, target, returning):
@@ -233,6 +236,8 @@ def build_base(visits):
             card['sessions'] += 1
             card['returning'] += returning
             card['converted'] += converted
+        for card in chain[1:]:
+            card.setdefault('origins', Counter())[platform] += 1
         if len(chain) > 1:      # the device split is shown for the page the visit entered by
             devices = chain[1].setdefault('devices', {})
             device = item.get('device', 'unknown')
@@ -241,6 +246,7 @@ def build_base(visits):
             edge(source['id'], target['id'], returning)
         if len(item['pages']) <= DEPTH and len(chain) > 1:
             chain[-1]['exits'] += 1
+            chain[-1]['lost'] += not converted      # ended here without converting; `exits` counts every visit that ended
         origin = by_origin.setdefault(platform, {'sessions': 0, 'converted': 0, 'signals': Counter()})
         origin['sessions'] += 1
         origin['converted'] += converted
@@ -262,6 +268,11 @@ def build_base(visits):
         if card['type'] == 'page':
             best = titles[card['path']].most_common(1)[0][0] if titles.get(card['path']) else ''
             card['title'] = page_title(card['path'], best, generic)
+        if card['type'] in ('page', 'section', 'other'):
+            # The one origin that brings most of the card's visits.
+            platform, count = card.pop('origins').most_common(1)[0]
+            card['top_origin'] = {'platform': platform, 'label': PLATFORM_LABELS.get(platform, platform), 'sessions': count,
+                                  'share': round(100 * count / card['sessions'], 1)}
         if card['type'] == 'section':
             card['page_count'] = len(card.pop('pages'))
         if card['type'] == 'source':
@@ -341,6 +352,22 @@ SESSIONS_SQL = '''WITH ev AS (
     FROM sessions s JOIN paths p USING (session_id) LEFT JOIN acts a USING (session_id) LEFT JOIN firsts f USING (visitor_id)'''.replace('@VISIT@', VISIT_COLUMNS).replace('@DEVICE@', DEVICE_SQL.format(width='s.viewport_width'))
 
 
+def with_speeds(base, site, start, end):
+    """Gives each page card the speed the Páginas list shows (same rule, same limits). The map opens without it when the
+    reading fails: a card with no `speed` shows no signal, which is not the same as too few measurements ({})."""
+    paths = {card['path'] for card in base['nodes'] if card['type'] == 'page'}
+    try:
+        speeds = page_speeds(_rows, 'AND e.site_id=%(site)s::uuid',
+                             {'client': site['client_id'], 'site': str(site['id']), 'since': start, 'until': end}, paths)
+    except Exception:
+        logger.exception('Fluxo base: leitura de velocidade falhou no site %s', site['id'])
+        return base
+    for card in base['nodes']:
+        if card['type'] == 'page':
+            card['speed'] = speeds.get(card['path'], {})
+    return base
+
+
 def site_base(site, days, now=None):
     now = now or datetime.now(timezone.utc)
     first = now.astimezone(ZONE).date() - timedelta(days=days - 1)
@@ -351,9 +378,11 @@ def site_base(site, days, now=None):
     get_db().rollback()
     host = normalize_host(site['allowed_host'])
     people = [visit(row, host) for row in rows if not is_robot(row)]
+    base = with_speeds(build_base(people), site, start, now)
+    get_db().rollback()
     return {'status': 'ready', 'site': {'id': str(site['id']), 'host': site['allowed_host'], 'label': site.get('label')},
             'period_days': days, 'generated_at': now.isoformat(), 'robots': len(rows) - len(people),
-            'daily': conversions_by_day(people, calendar), **build_base(people)}
+            'daily': conversions_by_day(people, calendar), **base}
 
 
 def cached_base(site, days):
@@ -391,7 +420,7 @@ def register(bp):
     @login_required_api
     def flow_site_base(site_id):
         selected = _selection()
-        found = _rows('''SELECT id,label,allowed_host FROM cadu_reports_supertag_sites
+        found = _rows('''SELECT id,client_id,label,allowed_host FROM cadu_reports_supertag_sites
             WHERE id=%s AND client_id=%s AND revoked_at IS NULL''', (str(site_id), selected['client_id']))
         if not found:
             abort(404, description='Site não encontrado neste cliente.')

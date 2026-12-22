@@ -1,6 +1,7 @@
 import React, {useEffect, useLayoutEffect, useMemo, useRef, useState} from 'react';
 import {ArrowLeft, Cursor01, Globe01, HelpCircle, Image01, Link01, Mail01, RefreshCw01, Stars01, Users01} from '@untitledui/icons';
 import {FLOW_PLATFORMS, FlowPlatformLogo} from './FlowPlatformLogo.jsx';
+import {speedSummary} from './hubs/journey/SpeedScore.jsx';
 import {SharePublicLink} from './hubs/journey/SharePublicLink.jsx';
 import {customerParam} from './shell/customerScope.js';
 import {reportUrl} from './reportsCommon.jsx';
@@ -18,7 +19,8 @@ const BASE_STEPS = ['Lendo as visitas do site', 'Ligando origens e páginas', 'C
 const n = value => value == null ? '–' : Number(value).toLocaleString('pt-BR');
 const pct = (part, total) => total ? `${Math.round(100 * part / total)}%` : '0%';
 const COLUMN_GAP = 120, CARD_W = 230, GAP = 16, PAD = 40;
-const HEIGHT = {source: 112, page: 214, section: 108, other: 108, signal: 250};
+const HEIGHT = {source: 118, page: 214, section: 108, other: 108, signal: 250};
+const SIGNAL_ORIGINS = 5, SIGNAL_ROW = 21;   // a conversion card is as tall as the origins it lists
 const SHOTLESS_PAGE = 108;
 const TOP = 34;   // below the column names: every column starts here, so the shortest ones don't float mid-map
 // One colour per origin, used on its card and on the conversion bars, so an origin can be followed across the map.
@@ -37,7 +39,8 @@ const SPEED = 110, MAX_DOTS = 14;
 const reduced = typeof window !== 'undefined' && window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
 
 export function layout(base, shots = true) {
-  const tall = card => card.type === 'page' && (!shots || card.has_screen === false) ? SHOTLESS_PAGE : HEIGHT[card.type];
+  const tall = card => card.type === 'signal' ? HEIGHT.signal - SIGNAL_ROW * (SIGNAL_ORIGINS - Math.min(SIGNAL_ORIGINS, card.by_origin?.length || 0))
+    : card.type === 'page' && (!shots || card.has_screen === false) ? SHOTLESS_PAGE : HEIGHT[card.type];
   const columns = base.columns.map(column => base.nodes.filter(node => node.column === column.key));
   const heights = columns.map(cards => cards.reduce((sum, card) => sum + tall(card) + GAP, -GAP));
   const tallest = Math.max(0, ...heights);
@@ -53,6 +56,22 @@ export function layout(base, shots = true) {
 }
 
 const rate = value => `${String(value ?? 0).replace('.', ',')}%`;
+
+const SPEED_LABELS = {good: 'Rápida', improve: 'Pode melhorar', poor: 'Lenta'};
+
+/** The speed of a page as one mark: only the slow ones carry a word, so they stand out among the others. */
+function SpeedMark({speed}) {
+  const {grade, title} = speedSummary(speed);
+  const label = SPEED_LABELS[grade] || 'Sem nota';
+  return <span className={`flow-base-speed is-${grade || 'none'}`} title={`Velocidade: ${label}\n${title}`}>
+    {grade === 'poor' ? label : <span className="reports-sr-only">Velocidade: {label}</span>}</span>;
+}
+
+/** Where most of the card's visits came from: one icon, with the share in the tooltip. */
+function TopOrigin({origin}) {
+  const text = `Origem principal: ${origin.label}, ${rate(origin.share)} das visitas desta etapa`;
+  return <span className="flow-base-card__origin" title={text}><span aria-hidden="true"><OriginIcon platform={origin.platform}/></span><span className="reports-sr-only">{text}</span></span>;
+}
 
 function Card({card, site, total, shots}) {
   const returning = card.sessions ? <small className="flow-base-card__returning" title="Visitas de quem já tinha vindo antes">{n(card.returning)} recorrentes · {pct(card.returning, card.sessions)}</small> : null;
@@ -70,7 +89,7 @@ function Card({card, site, total, shots}) {
     <span className="flow-base-card__num"><b>{n(card.sessions)}</b> visitas · {pct(card.sessions, total)} do total</span>
     <ol className="flow-base-card__ranking" aria-label="Origens que mais convertem">
       <li className="is-head"><span>Origem</span><span/><span>visitas · taxa</span></li>
-      {(card.by_origin || []).slice(0, 5).map(item => <li key={item.platform} title={`${item.label}: ${n(item.sessions)} visitas chegaram aqui · ${rate(item.rate)} de quem veio de ${item.label} fez isso`}>
+      {(card.by_origin || []).slice(0, SIGNAL_ORIGINS).map(item => <li key={item.platform} title={`${item.label}: ${n(item.sessions)} visitas chegaram aqui · ${rate(item.rate)} de quem veio de ${item.label} fez isso`}>
         <span><OriginIcon platform={item.platform}/>{item.label}</span><i><b style={{width: `${Math.max(4, item.share)}%`, background: ORIGIN_COLORS[item.platform] || '#12b76a'}}/></i>
         <span>{n(item.sessions)} · {rate(item.rate)}</span>
       </li>)}
@@ -82,10 +101,12 @@ function Card({card, site, total, shots}) {
   const Box = analysis ? 'a' : 'article';
   return <Box className={`flow-base-card is-${card.type}${analysis ? ' is-link' : ''}`} {...(analysis ? {href: analysis, title: `Abrir a análise de ${card.path} (Páginas)`} : {})}>
     {shot && <div className="flow-base-card__shot" data-label={card.title}><img src={shot} alt="" loading="lazy" onError={event => {event.currentTarget.parentElement.classList.add('is-empty'); event.currentTarget.remove();}}/></div>}
-    <strong title={card.title}>{card.title}</strong>
+    <span className="flow-base-card__head"><strong title={card.title}>{card.title}</strong>
+      {card.type === 'page' && card.speed && <SpeedMark speed={card.speed}/>}
+      {card.top_origin && <TopOrigin origin={card.top_origin}/>}</span>
     {card.type === 'page' && <span className="flow-base-card__path"><code>{card.path}</code>{card.screen_pending && <em className="flow-base-card__pending" title="O print desta página está sendo capturado; aparece na próxima vez que o mapa abrir">capturando print</em>}</span>}
     {card.type === 'section' && <code>{n(card.page_count)} páginas</code>}
-    <span className="flow-base-card__num"><b>{n(card.sessions)}</b> visitas{card.exits ? <> · <em className="is-exit">{pct(card.exits, card.sessions)} saíram</em></> : null}</span>
+    <span className="flow-base-card__num"><b>{n(card.sessions)}</b> visitas{card.lost ? <> · <em className="is-exit" title={`${n(card.lost)} visitas terminaram aqui sem converter`}>{pct(card.lost, card.sessions)} saíram</em></> : null}</span>
     {returning}
     {analysis && <span className="flow-base-card__open" aria-hidden="true">Análise da página →</span>}
   </Box>;
@@ -93,7 +114,21 @@ function Card({card, site, total, shots}) {
 
 export function Map({base, site, shots = true}) {
   const {pos, width, height} = useMemo(() => layout(base, shots), [base, shots]);
-  const box = useRef(null), svg = useRef(null);
+  const box = useRef(null), svg = useRef(null), stage = useRef(null);
+  // Pointing at a card leaves only its own connections, their dots and the cards at the other end. Done on the elements
+  // themselves: the dots are drawn outside React and the map has hundreds of them.
+  const focusCard = id => {
+    const root = stage.current;
+    if (!root) return;
+    root.classList.toggle('is-focusing', Boolean(id));
+    const linked = new Set([id]);
+    root.querySelectorAll('[data-from]').forEach(item => {
+      const on = Boolean(id) && (item.dataset.from === id || item.dataset.to === id);
+      item.classList.toggle('is-on', on);
+      if (on) linked.add(item.dataset.from).add(item.dataset.to);
+    });
+    root.querySelectorAll('[data-card]').forEach(item => item.classList.toggle('is-on', linked.has(item.dataset.card)));
+  };
   const [scale, setScale] = useState(1);
   useLayoutEffect(() => {
     const fit = () => setScale(Math.max(0.55, Math.min(1, (box.current?.clientWidth || width) / width)));
@@ -123,6 +158,8 @@ export function Map({base, site, shots = true}) {
         const dot = document.createElementNS('http://www.w3.org/2000/svg', 'circle');
         dot.setAttribute('r', '4.5');
         dot.setAttribute('class', i < back ? 'is-returning' : '');
+        dot.dataset.from = path.dataset.from;
+        dot.dataset.to = path.dataset.to;
         layer.appendChild(dot);
         dots.push({dot, path, length, phase: (i + Math.random() * .6) / count, duration: Math.max(1.8, length / SPEED)});
       }
@@ -141,17 +178,18 @@ export function Map({base, site, shots = true}) {
       if (!reduced) frame = requestAnimationFrame(step);
     };
     frame = requestAnimationFrame(step);
-    return () => cancelAnimationFrame(frame);
+    return () => {cancelAnimationFrame(frame); focusCard(null);};
   }, [base, busiest, shots]);
   return <div className="flow-base-map" ref={box} style={{height: height * scale}}>
-    <div className="flow-base-stage" style={{width, height, transform: `scale(${scale})`}}>
+    <div className="flow-base-stage" ref={stage} style={{width, height, transform: `scale(${scale})`}}>
       {base.columns.map((column, index) => <span key={column.key} className="flow-base-column" style={{left: PAD + index * (CARD_W + COLUMN_GAP), width: CARD_W}}>{column.label}</span>)}
       <svg ref={svg} width={width} height={height} aria-hidden="true">
-        <g>{paths.map(edge => <path key={`${edge.from}>${edge.to}`} d={edge.d} className={edge.signal ? 'is-signal' : ''} data-sessions={edge.sessions} data-returning={edge.returning}
+        <g>{paths.map(edge => <path key={`${edge.from}>${edge.to}`} d={edge.d} className={edge.signal ? 'is-signal' : ''} data-from={edge.from} data-to={edge.to} data-sessions={edge.sessions} data-returning={edge.returning}
           strokeWidth={(1.2 + 8 * Math.sqrt(edge.sessions / busiest)).toFixed(2)}><title>{`${n(edge.sessions)} visitas · ${n(edge.returning)} recorrentes`}</title></path>)}</g>
         <g className="flow-base-dots"/>
       </svg>
-      {base.nodes.map(card => <div key={card.id} className="flow-base-slot" style={{left: pos[card.id].x, top: pos[card.id].y, width: pos[card.id].w, height: pos[card.id].h}}>
+      {base.nodes.map(card => <div key={card.id} className="flow-base-slot" data-card={card.id} onMouseEnter={() => focusCard(card.id)} onMouseLeave={() => focusCard(null)}
+        onFocus={() => focusCard(card.id)} onBlur={() => focusCard(null)} style={{left: pos[card.id].x, top: pos[card.id].y, width: pos[card.id].w, height: pos[card.id].h}}>
         <Card card={card} site={site} total={base.totals.sessions} shots={shots}/></div>)}
     </div>
   </div>;
@@ -172,6 +210,10 @@ export function FlowBase({site, base, loading, error, days, onDays, onReload, on
         <details className="flow-base__help" onBlur={event => {if (!event.currentTarget.contains(event.relatedTarget)) event.currentTarget.open = false;}}><summary aria-label="Como ler este mapa" title="Como ler este mapa"><HelpCircle size={16} aria-hidden="true"/></summary>
           <ul><li>Cada visita vai da origem à 1ª, 2ª e 3ª página e à conversão.</li>
             <li>A 1ª coluna traz as 6 páginas de entrada mais visitadas; as outras, as que somam 80% das visitas. O resto fica em “Outras páginas”.</li>
+            <li>O ícone no canto da página é a origem que mais trouxe visitas a ela.</li>
+            <li>A velocidade vem das visitas reais, no aparelho mais lento. Grupos de páginas não têm nota.</li>
+            <li>“Saíram” conta quem terminou a visita ali sem converter.</li>
+            <li>Passe o mouse num cartão para ver só as conexões dele.</li>
             <li>A Super Tag monta o mapa sozinha, com as visitas do site.</li></ul></details></div>
       <div className="flow-base__tools">
         <ReportsNativeSelect size="sm" aria-label="Período" value={days} onChange={event => onDays(Number(event.target.value))}>{[7, 30, 90].map(value => <option key={value} value={value}>{value} dias</option>)}</ReportsNativeSelect>
@@ -188,7 +230,8 @@ export function FlowBase({site, base, loading, error, days, onDays, onReload, on
         <span><b>{n(totals.converted)}</b> converteram <small>{totals.rate == null ? '–' : rate(totals.rate)}</small></span>
         {base.origins?.[0]?.converted > 0 && <span>Mais conversões: <b>{base.origins[0].label}</b> <small>{n(base.origins[0].converted)}</small></span>}
       </div>
-      <div className="flow-base__legend" aria-label="Legenda"><span><i/>1ª visita</span><span><i className="is-returning"/>Recorrente</span><span><u/>Navegação</span><span><u className="is-signal"/>Conversão</span></div>
+      <div className="flow-base__legend" aria-label="Legenda"><span><i/>1ª visita</span><span><i className="is-returning"/>Recorrente</span><span><u/>Navegação</span><span><u className="is-signal"/>Conversão</span>
+        <span className="flow-base__legend-speed">Página: <span><b className="flow-base-speed is-good"/>rápida</span><span><b className="flow-base-speed is-improve"/>pode melhorar</span><span><b className="flow-base-speed is-poor">Lenta</b></span><span><b className="flow-base-speed is-none"/>sem nota</span></span></div>
     </div>}
     {error && <p className="reports-error" role="alert">{error}</p>}
     {loading && !base ? <StepLoader title="Montando o mapa do site" steps={BASE_STEPS}

@@ -27,7 +27,7 @@ def ready():
 
 
 def _site(site_id, client_id):
-    rows = _rows('''SELECT id,label,allowed_host FROM cadu_reports_supertag_sites
+    rows = _rows('''SELECT id,client_id,label,allowed_host FROM cadu_reports_supertag_sites
         WHERE id=%s AND client_id=%s AND revoked_at IS NULL''', (str(site_id), client_id))
     if not rows:
         abort(404, description='Site não encontrado neste cliente.')

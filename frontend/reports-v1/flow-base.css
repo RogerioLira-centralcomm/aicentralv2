@@ -44,15 +44,15 @@
 .flow-base-dots circle{fill:#2554eb;stroke:#fff;stroke-width:1.5}.flow-base-dots circle.is-returning{fill:#f79009}
 .flow-base-column{position:absolute;top:10px;font-size:11px;letter-spacing:.06em;text-transform:uppercase;color:#98a2b3;font-weight:600}
 .flow-base-slot{position:absolute}
-.flow-base-card{height:100%;display:flex;flex-direction:column;gap:3px;background:#fff;border:1px solid #d0d5dd;border-radius:12px;
+.flow-base-card{box-sizing:border-box;height:100%;display:flex;flex-direction:column;gap:3px;background:#fff;border:1px solid #d0d5dd;border-radius:12px;
   box-shadow:0 1px 2px rgba(16,24,40,.06);overflow:hidden;font-size:12px;padding:9px 11px;color:#344054}
 .flow-base-card strong{color:#101828;font-size:13px;line-height:1.25;overflow:hidden;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical}
 .flow-base-card code{font-size:11px;color:#667085;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .flow-base-card__num{color:#667085}.flow-base-card__num b{font-size:16px;color:#101828;font-variant-numeric:tabular-nums}
 .flow-base-card__kind{font-size:10px;letter-spacing:.05em;text-transform:uppercase;color:#067647;font-weight:600}
 .flow-base-card__meta em{font-style:normal;color:#667085}.flow-base-card__meta em.is-good{color:#067647;font-weight:600}
-.flow-base-card em.is-exit{font-style:normal;color:#b54708}
-.flow-base-card__returning{margin-top:auto;color:#b54708;font-size:11px}
+.flow-base-card em.is-exit{font-style:normal;color:#475467}
+.flow-base-card__returning{margin-top:auto;color:#667085;font-size:11px}
 .flow-base-card__shot{margin:-9px -11px 6px;height:118px;background:#f2f4f7;border-bottom:1px solid #eaecf0;overflow:hidden}
 .flow-base-card__shot img{width:100%;height:100%;object-fit:cover;object-position:top;display:block}
 .flow-base-card.is-other,.flow-base-card.is-section{border-style:dashed;background:#fcfcfd}
@@ -73,7 +73,6 @@
 .flow-base-source__chips{display:flex;flex-wrap:wrap;gap:4px;margin-top:auto}
 .flow-base-source__chips em{font-style:normal;font-size:11px;padding:1px 7px;border-radius:999px;background:#f2f4f7;color:#475467;white-space:nowrap}
 .flow-base-source__chips em.is-good{background:#ecfdf3;color:#067647;font-weight:600}
-.flow-base-source__chips em.is-returning{background:#fffaeb;color:#b54708}
 .flow-base-origin-icon{flex:0 0 auto;display:inline-grid;place-items:center;width:20px;height:20px;border-radius:6px;background:#f9fafb;border:1px solid #eaecf0}
 .flow-base-origin-icon img,.flow-base-origin-icon svg{width:14px;height:14px;max-width:14px;max-height:14px}
 .flow-base-origin-icon .reports-flow-brand-mark.is-meta{width:16px;color:#0866ff}
@@ -95,10 +94,28 @@ a.flow-base-card.is-link:hover .flow-base-card__open,a.flow-base-card.is-link:fo
 .flow-base-card__path code{min-width:0}
 .flow-base-card__pending{flex:none;padding:0 6px;border-radius:999px;background:#f4f3ff;color:#5925dc;font-size:10px;font-style:normal;font-weight:600;white-space:nowrap}
 /* Conversion ranking: room for the whole origin name, icon and name on one centred line. */
-.flow-base-card__ranking li{grid-template-columns:minmax(0,1.35fr) minmax(36px,1fr) auto}
+.flow-base-card__ranking li{grid-template-columns:minmax(0,1fr) 22px 70px;gap:5px}
+.flow-base-card__ranking li span:last-child{text-align:right;white-space:nowrap}
+.flow-base-card__ranking li.is-head{grid-template-columns:1fr auto}.flow-base-card__ranking li.is-head span:nth-child(2){display:none}
 .flow-base-card__ranking li span:first-child{gap:5px}
 .flow-base-card__ranking .flow-base-origin-icon{margin-right:0;flex:none}
 .flow-base-card__ranking li span:first-child{overflow:hidden}
+
+/* Page cards: name on one line, then the speed mark and the origin that brings most visits. */
+.flow-base-card__head{display:flex;align-items:center;gap:6px;min-width:0}
+.flow-base-card__head strong{flex:1;min-width:0;display:block;white-space:nowrap;text-overflow:ellipsis}
+.flow-base-card__origin{flex:none;display:inline-flex}.flow-base-card__origin>span:first-child{display:inline-flex}
+/* Colour is never alone: good is a dot, to improve a diamond, slow a word, no grade a hollow dot. */
+.flow-base-speed{flex:none;display:inline-block;box-sizing:border-box;width:9px;height:9px;border-radius:50%;background:#12b76a}
+.flow-base-speed.is-improve{width:8px;height:8px;border-radius:1px;background:#f79009;transform:rotate(45deg)}
+.flow-base-speed.is-none{background:#fff;border:1.5px solid #98a2b3}
+.flow-base-speed.is-poor{width:auto;height:auto;padding:0 6px;border-radius:999px;background:#fef3f2;color:#b42318;font-size:11px;font-weight:600;line-height:18px}
+.flow-base__legend-speed{padding-left:12px;border-left:1px solid #d0d5dd;flex-wrap:wrap}
+/* Pointing at a card: the rest of the map steps back. */
+.flow-base-stage :is(path,circle),.flow-base-slot{transition:opacity .12s}
+.flow-base-stage.is-focusing :is(.flow-base-slot,path[data-from]):not(.is-on){opacity:.18}
+.flow-base-stage.is-focusing circle:not(.is-on){visibility:hidden}
+.flow-base-stage.is-focusing>svg path.is-on{stroke-opacity:.6}
 
 /* Overview of the base flow: what Fluxos opens on. */
 .flow-home .is-refreshing{opacity:.55;transition:opacity .15s}

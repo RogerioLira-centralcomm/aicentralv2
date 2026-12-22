@@ -42,9 +42,9 @@ const BASE = days => ({status: 'ready', site: {id: ID, host: 'padaria.test'}, pe
   totals: {sessions: 200, returning: 22, converted: 10, rate: 5}, daily: DAILY(days),
   origins: [{platform: 'direct', label: 'Acesso direto', sessions: 120, converted: 8, rate: 6.7}, {platform: 'google', label: 'Google', sessions: 80, converted: 2, rate: 2.5}],
   nodes: [card('origin:direct', 'source', 'source', 120, {platform: 'direct', title: 'Acesso direto', converted: 8, rate: 6.7}), card('origin:google', 'source', 'source', 80, {platform: 'google', title: 'Google', converted: 2, rate: 2.5}),
-    card('p1:/', 'p1', 'page', 150, {path: '/', title: 'Início', exits: 100, converted: 9, has_screen: false, devices: {mobile: 120, tablet: 3, desktop: 27}}), card('p1:other', 'p1', 'other', 50, {path: '', title: 'Outras páginas', exits: 30, converted: 1}),
-    card('p2:/pao', 'p2', 'page', 70, {path: '/pao', title: 'Pão', exits: 40, has_screen: false}), card('p3:/contato', 'p3', 'page', 30, {path: '/contato', title: 'Contato', exits: 30, has_screen: false}),
-    card('signal:form', 'signal', 'signal', 3, {title: 'Enviou formulário', by_origin: []}), card('signal:whatsapp', 'signal', 'signal', 7, {title: 'WhatsApp', by_origin: [{platform: 'direct', label: 'Acesso direto', sessions: 8, share: 80, rate: 6.7}]})],
+    card('p1:/', 'p1', 'page', 150, {path: '/', title: 'Início', exits: 100, lost: 91, converted: 9, top_origin: {platform: 'direct', label: 'Acesso direto', sessions: 120, share: 80}, speed: {mobile: {score: 3.1, grade: 'poor', graded: ['lcp'], lcp: 6500, samples: 40}, desktop: {score: 9, grade: 'good', graded: ['lcp'], lcp: 1200, samples: 30}}, has_screen: false, devices: {mobile: 120, tablet: 3, desktop: 27}}), card('p1:other', 'p1', 'other', 50, {path: '', title: 'Outras páginas', exits: 30, lost: 29, top_origin: {platform: 'google', label: 'Google Ads', sessions: 50, share: 100}, converted: 1}),
+    card('p2:/pao', 'p2', 'page', 70, {path: '/pao', title: 'Ensino fundamental anos iniciais e finais', exits: 40, lost: 40, top_origin: {platform: 'google', label: 'Google Ads', sessions: 40, share: 57.1}, speed: {mobile: {score: 9, grade: 'good', graded: ['lcp'], lcp: 1200, samples: 30}}, has_screen: false}), card('p3:/contato', 'p3', 'page', 30, {path: '/contato', title: 'Contato', exits: 30, lost: 20, top_origin: {platform: 'meta', label: 'Meta Ads', sessions: 20, share: 66.7}, speed: {}, has_screen: false}),
+    card('signal:form', 'signal', 'signal', 3, {title: 'Enviou formulário', by_origin: []}), card('signal:whatsapp', 'signal', 'signal', 7, {title: 'WhatsApp', by_origin: [{platform: 'direct', label: 'Acesso direto', sessions: 8, share: 80, rate: 6.7}, ...['organic:Busca orgânica', 'google:Google Ads', 'meta:Meta Ads', 'chatgpt:ChatGPT'].map(item => ({platform: item.split(':')[0], label: item.split(':')[1], sessions: 611, share: 20, rate: 12.5}))]})],
   edges: [['origin:direct', 'p1:/', 120], ['origin:google', 'p1:/', 30], ['origin:google', 'p1:other', 50], ['p1:/', 'p2:/pao', 70], ['p2:/pao', 'p3:/contato', 30], ['p3:/contato', 'signal:whatsapp', 10]].map(([from, to, sessions]) => ({from, to, sessions, returning: 2}))});
 
 (async () => {
@@ -142,7 +142,27 @@ const BASE = days => ({status: 'ready', site: {id: ID, host: 'padaria.test'}, pe
     await page.locator('.flow-base-map .flow-base-dots circle').first().waitFor({state: 'attached'});
     assert.equal(reads.filter(item => item.includes('/base')).length, before);
     assert.equal(await page.getByLabel('Período').inputValue(), '7');
+    // Cartões: origem principal, velocidade só nas páginas, saídas sem converter e nada cortado.
+    const slot = id => page.locator(`.flow-base-slot[data-card="${id}"]`);
+    await slot('p1:/').getByText('Lenta', {exact: true}).waitFor();
+    assert.match(await slot('p1:/').locator('.flow-base-speed').getAttribute('title'), /No celular: 3,1 de 10 \(Ruim\)/);
+    assert.match(await slot('p1:/').innerText(), /61% saíram/);
+    assert.match(await slot('p1:/').locator('.flow-base-card__origin').getAttribute('title'), /Acesso direto, 80%/);
+    assert.equal(await slot('p2:/pao').locator('.flow-base-speed.is-good').count(), 1);
+    assert.equal(await slot('p3:/contato').locator('.flow-base-speed.is-none').count(), 1);
+    assert.equal(await slot('p1:other').locator('.flow-base-speed').count(), 0, 'grupo não tem nota');
+    assert.equal(await slot('p1:other').locator('.flow-base-card__origin').count(), 1);
+    const cut = await page.locator('.flow-base-card').evaluateAll(cards => cards.filter(card => card.scrollHeight > card.clientHeight + 1).map(card => card.innerText));
+    assert.deepEqual(cut, [], 'cartão com conteúdo cortado');
+    const names = await page.locator('.flow-base-card__ranking li:not(.is-head) span:first-child').evaluateAll(items => items.filter(item => item.scrollWidth > item.clientWidth).map(item => item.innerText));
+    assert.deepEqual(names, [], 'nome de origem cortado');
     if (shots) await page.screenshot({path: path.join(shots, 'map-1440.png')});
+    await slot('p2:/pao').hover();
+    assert.deepEqual(await page.locator('.flow-base-slot.is-on').evaluateAll(items => items.map(item => item.dataset.card)), ['p1:/', 'p2:/pao', 'p3:/contato']);
+    assert.equal(await page.locator('.flow-base-map path.is-on').count(), 2);
+    if (shots) {await page.waitForTimeout(200); await page.screenshot({path: path.join(shots, 'map-focus.png')});}
+    await page.mouse.move(5, 5);
+    assert.equal(await page.locator('.flow-base-stage.is-focusing, .flow-base-stage .is-on').count(), 0);
     await page.goBack();
     await home.waitFor();
     await page.goForward();

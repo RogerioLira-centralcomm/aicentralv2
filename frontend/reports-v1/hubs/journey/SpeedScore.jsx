@@ -21,16 +21,21 @@ export const speedSort = row => {
   return worst ? row.speed[worst].score : 11;
 };
 
-/** The worst device of a page, with the figures of both in the tooltip. */
-export function PageSpeed({speed}) {
-  const [worst] = rated(speed);
-  if (!worst) {
-    const samples = Object.values(speed || {}).reduce((sum, item) => sum + item.samples, 0);
-    return <span className="rs-muted" title={samples ? 'São necessárias ao menos 10 medições num mesmo aparelho para dar nota.' : 'Nenhuma medição de velocidade no período.'}>{samples ? 'Poucos dados' : '—'}</span>;
-  }
-  const title = rated(speed).map(device => {
+/** What to say of a page's speed: its worst device, that device's grade (null without enough measurements) and the figures. */
+export function speedSummary(speed) {
+  const devices = rated(speed), [worst] = devices;
+  const samples = Object.values(speed || {}).reduce((sum, item) => sum + item.samples, 0);
+  if (!worst) return {worst: null, grade: null, samples, title: samples ? 'São necessárias ao menos 10 medições num mesmo aparelho para dar nota.' : 'Nenhuma medição de velocidade no período.'};
+  const title = devices.map(device => {
     const data = speed[device];
     return `No ${DEVICES[device]}: ${decimal(data.score)} de 10 (${GRADES[data.grade]}) · ${data.graded.map(key => SHOWN[key](data[key])).join(' · ')} · ${decimal(data.samples, 0)} medições`;
   }).join('\n');
+  return {worst, grade: speed[worst].grade, samples, title};
+}
+
+/** The worst device of a page, with the figures of both in the tooltip. */
+export function PageSpeed({speed}) {
+  const {worst, samples, title} = speedSummary(speed);
+  if (!worst) return <span className="rs-muted" title={title}>{samples ? 'Poucos dados' : '—'}</span>;
   return <span className="rs-speed" title={title}><SpeedScore data={speed[worst]}/> <small>{DEVICES[worst]}</small></span>;
 }

@@ -1,6 +1,7 @@
 """Site base flow: every visit counted once, pages that make 80% per column, returning visitors and converting origins."""
 from datetime import datetime, timedelta, timezone
 
+from aicentralv2.cadu_connect import reports_flow_base as flow_base
 from aicentralv2.cadu_connect.reports_flow_base import build_base, conversions_by_day, is_robot, visit
 
 
@@ -131,3 +132,42 @@ def test_daily_conversions_add_up_to_the_total_and_keep_empty_days():
     assert days[1]['types'] == {'form': 1, 'whatsapp': 1}          # one main action per visit
     assert days[1]['origins'] == {'meta': {'form': 1}, 'direct': {'whatsapp': 1}}
     assert sum(day['converted'] for day in days) == build_base(visits)['totals']['converted']
+
+
+def test_each_page_card_names_the_origin_that_brings_most_visits():
+    visits = [_visit('meta', ['/a', '/b'])] * 3 + [_visit('google', ['/a'])] + [_visit('google', ['/a', '/b'])] * 4
+    nodes = {node['id']: node for node in build_base(visits)['nodes']}
+    assert nodes['p1:/a']['top_origin'] == {'platform': 'google', 'label': 'Google Ads', 'sessions': 5, 'share': 62.5}
+    assert nodes['p2:/b']['top_origin']['sessions'] == 4
+    assert 'top_origin' not in nodes['origin:meta'] and all('origins' not in node for node in nodes.values())
+
+
+def test_leaving_after_converting_is_not_a_lost_visit():
+    visits = [_visit('meta', ['/a'], signals=['whatsapp'])] + [_visit('meta', ['/a'])] * 2 + [_visit('meta', ['/a', '/b'])]
+    page = next(node for node in build_base(visits)['nodes'] if node['id'] == 'p1:/a')
+    assert page['exits'] == 3 and page['lost'] == 2      # the overview still counts every visit of one page in `exits`
+
+
+def _speed_base(monkeypatch, rows):
+    base = build_base([_visit('meta', ['/a', '/b'])] * 3 + [_visit('meta', [f'/feed/{i}']) for i in range(20)])
+    asked = []
+    monkeypatch.setattr(flow_base, '_rows', lambda sql, params: asked.append(params) or rows())
+    now = datetime.now(timezone.utc)
+    result = flow_base.with_speeds(base, {'id': 's', 'client_id': 7}, now - timedelta(days=7), now)
+    return {node['id']: node for node in result['nodes']}, asked
+
+
+def test_page_cards_carry_the_speed_of_the_pages_list_and_groups_do_not(monkeypatch):
+    slow = {'path': '/a', 'width': 390, 'lcp': 6000, 'inp': None, 'cls': None}
+    nodes, asked = _speed_base(monkeypatch, lambda: [slow] * 10 + [{**slow, 'path': '/b'}] * 9)
+    assert asked[0]['client'] == 7 and asked[0]['site'] == 's'
+    assert nodes['p1:/a']['speed']['mobile']['grade'] == 'poor'
+    assert nodes['p2:/b']['speed']['mobile']['grade'] is None      # nine loads are too few to grade
+    assert all('speed' not in node for node in nodes.values() if node['type'] != 'page')
+
+
+def test_the_map_opens_without_speed_when_its_reading_fails(monkeypatch):
+    def fail():
+        raise RuntimeError('timeout')
+    nodes, _ = _speed_base(monkeypatch, fail)
+    assert nodes['p1:/a']['sessions'] == 3 and 'speed' not in nodes['p1:/a']

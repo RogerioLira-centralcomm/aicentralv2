@@ -170,8 +170,7 @@ time,
   height: 22px;
   font-size: 13px;
 }
-.click b,
-.Sinal {
+.click b {
   color: var(--accent);
 }
 .Conversão {

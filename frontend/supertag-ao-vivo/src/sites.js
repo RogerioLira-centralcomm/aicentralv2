@@ -210,13 +210,12 @@ export const clock = (t) => {
 
 /** Visits started and results reached along the period: the shape of the day under the slider. */
 export function activity(visitList, duration, size = 72) {
-  const buckets = Array.from({ length: size }, () => ({ visits: 0, signals: 0, confirmed: 0 }));
+  const buckets = Array.from({ length: size }, () => ({ visits: 0, confirmed: 0 }));
   const place = (second) =>
     buckets[Math.max(0, Math.min(size - 1, Math.floor((second / Math.max(1, duration)) * size)))];
   for (const visit of visitList) {
     place(visit.start).visits += 1;
-    for (const { node, at: second } of visit.outcomes)
-      place(second)[node.type === "Conversão" ? "confirmed" : "signals"] += 1;
+    for (const { at: second } of visit.outcomes) place(second).confirmed += 1;
   }
   return buckets;
 }
@@ -285,7 +284,6 @@ export function dailyTotals() {
   const day = status.day;
   return {
     total: day?.sessions ?? 0,
-    signals: day?.signals ?? 0,
     confirmed: day?.confirmed ?? 0,
   };
 }

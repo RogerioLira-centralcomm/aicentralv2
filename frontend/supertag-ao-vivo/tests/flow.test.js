@@ -67,14 +67,16 @@ test("the model draws the flow's pages, even unvisited ones, and ranks its paths
   // Two visits reached "Processo seletivo" from the entry page, one of them through Ensino Infantil.
   // First the whole flow by stage, then its paths page by page.
   assert.deepEqual(site.funnels.map((f) => f.steps), [
-    ["stage:entry", "stage:exploration", "stage:intent", "stage:conversion"],
+    ["stage:entry", "stage:exploration", "stage:conversion"],
     ["cbm", "registration"],
     ["cbm", "inf", "registration"],
   ]);
   assert.equal(site.funnels[0].name, "Matrículas 2027 · todas as etapas");
   assert.equal(site.funnels[2].name, "Colégio Batista Mineiro → CBM · Ensino Infantil → Processo seletivo");
-  assert.deepEqual(site.stages.map((s) => s.name), ["Entrada · 2 etapas", "Exploração · 1 etapa", "Intenção · 1 etapa", "Conversão · 1 etapa"]);
+  assert.deepEqual(site.stages.map((s) => s.name), ["Entrada · 2 etapas", "Exploração · 1 etapa", "Conversão · 2 etapas"]);
   assert.deepEqual(site.flow.entry.sort(), ["cbm", "home"]);
+  // Going to the sign-up is a conversion, although the flow draws it in "Intenção".
+  assert.equal(followed(at(sessions, 30), site.funnels[0].steps), 2);
   // A visit's events point at the flow's pages and carry the flow's name for the goal.
   assert.deepEqual(at(sessions, 30)[0].events.map((e) => e.node.id), ["cbm", "inf", "registration"]);
   assert.equal(at(sessions, 30)[0].outcomes[0].node.name, "Processo seletivo");

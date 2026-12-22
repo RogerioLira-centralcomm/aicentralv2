@@ -60,9 +60,8 @@ function openSite(event) {
 const confirmedNames = computed(
   () =>
     Object.values(site.value.outcomes)
-      .filter((n) => n.type === "Conversão")
       .map((n) => n.name)
-      .join(" · ") || "Formulário enviado · Converteu",
+      .join(" · ") || "Formulário, WhatsApp, inscrição ou contato",
 );
 
 function loadPreferences() {
@@ -120,7 +119,7 @@ const showFunnel = ref(saved.funnel ?? true);
 const second = computed(() => Math.floor(time.value));
 const totals = computed(() => dailyTotals(site.value, second.value));
 const indicators = computed(() => {
-  const { total, signals, confirmed } = totals.value;
+  const { total, confirmed } = totals.value;
   const number = (n) => n.toLocaleString("pt-BR");
   return [
     [
@@ -128,7 +127,6 @@ const indicators = computed(() => {
       number(sessions.value.length),
     ],
     ["Acessos hoje", number(total)],
-    ["Sinais de interesse hoje", number(signals), "Sinal"],
     ["Conversões hoje", number(confirmed), "Conversão"],
     [
       "Taxa de conversão hoje",
@@ -143,21 +141,18 @@ const indicators = computed(() => {
 });
 const sessions = computed(() => snapshot(site.value, second.value));
 const status = ref(
-  ["Sinal", "Conversão"].includes(saved.status) ? saved.status : "",
+  saved.status === "Conversão" ? saved.status : "",
 );
 const collapsed = ref(window.innerWidth < 700);
 const departed = ref(false);
 const pool = computed(() => snapshot(site.value, second.value, departed.value));
-function hasSignal(s) {
-  return s.outcomes.some((e) => e.node.type === "Sinal");
-}
 function confirmed(s) {
-  return s.outcomes.some((e) => e.node.type === "Conversão");
+  return s.outcomes.length > 0;
 }
 function filtered(records, result = status.value) {
   return records.filter(
     (s) =>
-      (!result || (result === "Sinal" ? hasSignal(s) : confirmed(s))) &&
+      (!result || confirmed(s)) &&
       (!origin.value || origin.value === s.name) &&
       (s.id + " " + s.name + " " + s.device + " " + s.campaign + (s.remarketing ? " remarketing" : ""))
         .toLowerCase()
@@ -165,7 +160,6 @@ function filtered(records, result = status.value) {
   );
 }
 const baseSessions = computed(() => filtered(pool.value, ""));
-const signaled = computed(() => baseSessions.value.filter(hasSignal));
 const conversions = computed(() => baseSessions.value.filter(confirmed));
 const matches = computed(() => filtered(pool.value));
 
@@ -194,7 +188,7 @@ const navigation = ref(null);
 const nodeOf = (id) =>
   site.value.nodes.find((n) => n.id === id) ||
   site.value.stages?.find((n) => n.id === id);
-// Whether a page (where a signal happened) belongs to a funnel step.
+// Whether a page (where a conversion happened) belongs to a funnel step.
 const onStep = (pageId, stepId) =>
   pageId === stepId ||
   reaches(site.value.nodes.find((n) => n.id === pageId), stepId);
@@ -248,7 +242,7 @@ const segmentNames = {
   advanced: "Avançaram",
   waiting: "Nesta etapa",
   away: "Outra rota",
-  signals: "Com sinal",
+  signals: "Converteram aqui",
   exited: "Saídas",
   finished: "Chegaram ao fim",
 };
@@ -276,7 +270,7 @@ function buildFunnel(records, closed) {
       count: cohort.length,
       previous,
       signals: cohort.filter((s) =>
-        s.outcomes.some((e) => e.node.type === "Sinal" && onStep(e.node.page, id)),
+        s.outcomes.some((e) => onStep(e.node.page, id)),
       ),
       waiting: [],
       away: [],
@@ -512,7 +506,7 @@ const GLOW_MS = 7000;
 const results = computed(() => resultsOf(allVisits()));
 const lastResult = computed(() => latestResult(results.value, second.value));
 const glowing = shallowRef([]); // newest first: { id, type, node }
-const pulse = reactive({ Conversão: 0, Sinal: 0 }); // a new number replays the glow; 0 is off
+const pulse = reactive({ Conversão: 0 }); // a new number replays the glow; 0 is off
 const pulsedAt = {},
   pulseTimers = {};
 let glowTimers = [];
@@ -538,7 +532,7 @@ function calm() {
   glowTimers = [];
   Object.values(pulseTimers).forEach(clearTimeout);
   glowing.value = [];
-  pulse.Conversão = pulse.Sinal = 0;
+  pulse.Conversão = 0;
 }
 watch(second, (now, before) => {
   if (!live.value && !playing.value) return;
@@ -583,7 +577,7 @@ const historyEvents = computed(() => {
 });
 const visibleEvents = computed(() =>
   historyEvents.value.filter(
-    (e) => !historyType.value || e.type === historyType.value,
+    (e) => !historyType.value || e.node.id === historyType.value,
   ),
 );
 function replayEvent(event) {
@@ -869,9 +863,8 @@ function pause() {
         </button>
       </div>
       <select v-model="status" aria-label="Resultado da sessão">
-        <option value="">Todos os resultados</option>
-        <option>Conversão</option>
-        <option value="Sinal">Com sinal de conversão</option>
+        <option value="">Todas as sessões</option>
+        <option value="Conversão">Que converteram</option>
       </select>
       <select
         v-if="showFunnel"
@@ -1001,21 +994,9 @@ function pause() {
                   : "Sessões no instante"
             }}</small><strong>{{ baseSessions.length }}</strong>
           </div>
-          <div class="signals" :class="{ glowing: pulse.Sinal, Sinal: pulse.Sinal }">
-            <Shine v-if="pulse.Sinal" :key="pulse.Sinal" type="Sinal" />
-            <small>Com sinal de conversão</small>
-            <strong>{{ signaled.length }}</strong> ·
-            {{ percent(signaled.length, baseSessions.length) }}
-            <small>{{
-              Object.values(site.outcomes)
-                .filter((n) => n.type === "Sinal")
-                .map((n) => n.name)
-                .join(" · ")
-            }}</small>
-          </div>
           <div class="confirmed" :class="{ glowing: pulse.Conversão }">
             <Shine v-if="pulse.Conversão" :key="pulse.Conversão" type="Conversão" />
-            <small>Conversões confirmadas</small>
+            <small>Converteram</small>
             <strong>{{ conversions.length }}</strong> ·
             {{ percent(conversions.length, baseSessions.length) }}
             <small>{{ confirmedNames }}</small>
@@ -1027,15 +1008,13 @@ function pause() {
             title="Ver a sessão"
             @click="followResult(lastResult)"
           >
-            <small>{{
-              lastResult.node.type === "Conversão" ? "Última conversão" : "Último sinal"
-            }} · {{ clock(lastResult.at) }}</small>
+            <small>Última conversão · {{ clock(lastResult.at) }}</small>
             <b><Mark :type="lastResult.node.id" />{{ lastResult.node.name }}</b>
             <small><Mark :type="lastResult.session.badge" />{{ lastResult.session.name }}</small>
           </button>
         </div>
         <button class="mobileHistory" @click="openHistory">
-          Conversões e sinais
+          Conversões
         </button>
         <article v-if="focus" class="session" aria-label="Sessão selecionada">
           <div class="sessionTop">
@@ -1055,12 +1034,10 @@ function pause() {
             <div class="lastAction" :class="latest.node.type">
               <small>{{
                 latest.node.type === "Conversão"
-                  ? "Conversão confirmada"
-                  : latest.node.type === "Sinal"
-                    ? "Sinal de interesse"
-                    : ended
-                      ? "Última página"
-                      : "Página atual"
+                  ? "Conversão"
+                  : ended
+                    ? "Última página"
+                    : "Página atual"
               }}</small>
               <strong
                 ><Mark :type="latest.node.id" />{{ latest.node.name }}</strong
@@ -1244,15 +1221,15 @@ function pause() {
               <div
                 class="decisions"
                 :class="{
-                  hasSignal: Object.values(site.outcomes).some(
-                    (n) => n.type === 'Sinal' && onStep(n.page, step.node.id),
+                  hasSignal: Object.values(site.outcomes).some((n) =>
+                    onStep(n.page, step.node.id),
                   ),
                 }"
               >
                 <div
                   v-if="
-                    Object.values(site.outcomes).some(
-                      (n) => n.type === 'Sinal' && onStep(n.page, step.node.id),
+                    Object.values(site.outcomes).some((n) =>
+                      onStep(n.page, step.node.id),
                     )
                   "
                   class="signalCount"
@@ -1260,10 +1237,10 @@ function pause() {
                     step.signals.length +
                     ' de ' +
                     step.count +
-                    ' sessões nesta etapa com sinal'
+                    ' sessões desta etapa converteram nela'
                   "
                 >
-                  <span>Com sinal</span
+                  <span>Converteram</span
                   ><b>{{ percent(step.signals.length, step.count) }}</b>
                 </div>
                 <template v-if="i < funnel.length - 1">
@@ -1305,9 +1282,7 @@ function pause() {
                   {{
                     step.node.type === "Conversão"
                       ? "Conversões"
-                      : step.node.type === "Sinal"
-                        ? "Cliques"
-                        : "Chegaram"
+                      : "Chegaram"
                   }}
                   <b>{{ step.count }}</b>
                 </div>
@@ -1329,11 +1304,9 @@ function pause() {
           <div class="bar summary">
             <span
               >{{
-                funnel.at(-1).node.type === "Sinal"
-                  ? "Taxa de clique"
-                  : funnel.at(-1).node.type === "Conversão"
-                    ? "Conversão do funil"
-                    : "Chegaram à última etapa"
+                funnel.at(-1).node.type === "Conversão"
+                  ? "Conversão do funil"
+                  : "Chegaram à última etapa"
               }}
               <b>{{ percent(funnel.at(-1).count, funnel[0].count) }}</b></span
             >
@@ -1403,7 +1376,6 @@ function pause() {
                   :key="n"
                   :class="{
                     confirmed: bucket.confirmed,
-                    signal: !bucket.confirmed && bucket.signals,
                   }"
                   :style="{
                     height:
@@ -1445,7 +1417,7 @@ function pause() {
       </section>
     </div>
     <button class="historyTrigger" @click="openHistory">
-      Conversões e sinais
+      Conversões
     </button>
     <dialog
       class="eventDrawer"
@@ -1455,7 +1427,7 @@ function pause() {
     >
       <div class="drawerTop">
         <div class="bar">
-          <h2 id="history-title">Conversões e sinais</h2>
+          <h2 id="history-title">Conversões</h2>
           <button @click="historyDialog.close()">Fechar</button>
         </div>
         <small
@@ -1463,10 +1435,11 @@ function pause() {
           {{ clock(historyAt) }}</small
         >
         <div class="bar">
-          <select aria-label="Tipo de evento" v-model="historyType">
-            <option value="">Todos os eventos</option>
-            <option value="Conversão">Conversões</option>
-            <option value="Sinal">Sinais</option>
+          <select aria-label="Tipo de conversão" v-model="historyType">
+            <option value="">Todas as conversões</option>
+            <option v-for="kind in site.outcomes" :key="kind.id" :value="kind.id">
+              {{ kind.name }}
+            </option>
           </select>
           <button
             @click="
@@ -1499,7 +1472,7 @@ function pause() {
             >{{ clock(e.at) }}<small>{{ e.type }}</small></span
           >
         </button>
-        <p v-if="!visibleEvents.length">Nenhum evento nesse intervalo.</p>
+        <p v-if="!visibleEvents.length">Nenhuma conversão nesse intervalo.</p>
       </div>
     </dialog>
     <SessionTrace ref="trace" />

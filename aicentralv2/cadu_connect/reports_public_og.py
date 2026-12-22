@@ -270,7 +270,7 @@ def live_card(view, label, host, screens=None):
     top = _header(draw, 'Ao vivo agora', label or host, host if label and label != host else None)
     chips = [(_number(totals.get('active')), 'online agora'), (_number(totals.get('people')), 'pessoas em 30 min')]
     if totals.get('with_signal'):
-        chips.append((_number(totals['with_signal']), 'com sinal de conversão'))
+        chips.append((_number(totals['with_signal']), 'converteram'))
     top = _chips(draw, top, chips) + 26
     pages = (view.get('pages') or [])[:4]
     if pages:

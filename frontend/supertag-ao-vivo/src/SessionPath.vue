@@ -257,13 +257,7 @@ onUnmounted(() => {
         </template>
         <strong v-else>{{ stop.outcome.name }}</strong>
         <div v-if="stop.outcome" class="eventName" :class="stop.outcome.type">
-          {{
-            stop.outcome.type === "Conversão"
-              ? "Conversão confirmada"
-              : stop.page
-                ? stop.outcome.name
-                : "Sinal de interesse"
-          }}
+          {{ stop.page ? "Conversão · " + stop.outcome.name : "Conversão" }}
         </div>
       </div>
     </div>

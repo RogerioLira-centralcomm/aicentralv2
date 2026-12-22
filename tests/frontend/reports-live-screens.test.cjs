@@ -25,7 +25,7 @@ const server = http.createServer((req, res) => {
   if (!name) { res.writeHead(200, {'Content-Type': 'text/html; charset=utf-8'}); return res.end(html); }
   // The hour stays where it was when the test began: every screen meets the same conversion, a few seconds after opening.
   const answer = name === 'live' ? {...busyLive({now: opened, convertAt: -7}), generated_at: new Date().toISOString(), window: searchParams.get('window')}
-    : name === 'live/day' ? {sessions: 748, signals: 80, confirmed: 6} : {flows: [FLOW]};
+    : name === 'live/day' ? {sessions: 748, confirmed: 86} : {flows: [FLOW]};
   res.writeHead(200, {'Content-Type': 'application/json'});
   res.end(JSON.stringify(answer));
 });
@@ -48,7 +48,7 @@ async function celebrates(page, name) {
   await page.locator('.confirmed.glowing').waitFor({timeout: 20000});
   assert.ok(await page.locator('.level.glowing.Conversão').count(), `${name}: a etapa da conversão brilha`);
   assert.ok(await page.locator('.person.glowing.Conversão').count(), `${name}: quem converteu fica marcado`);
-  assert.ok((await page.locator('.lastResult').innerText()).includes('Inscrição enviada'), `${name}: mostra a última conversão`);
+  assert.ok((await page.locator('.lastResult').innerText()).match(/Última conversão[\s\S]*(Inscrição enviada|WhatsApp)/), `${name}: mostra a última conversão`);
   await shot(page, `${name}.png`);
 }
 
@@ -65,7 +65,7 @@ async function computer() {
   await page.waitForFunction(() => !document.querySelector('.glowing'), null, {timeout: 12000});    // it ends by itself
   await page.locator('.lastResult').click();
   await page.locator('article.session').waitFor();
-  assert.ok((await page.locator('article.session').innerText()).includes('00000500'), 'o card abre a sessão que converteu');
+  assert.ok((await page.locator('article.session').innerText()).match(/0000050[01]/), 'o card abre a sessão que converteu');
 }
 async function tablet() {
   const page = await open('tablet', 1024, 768);

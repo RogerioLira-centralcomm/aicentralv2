@@ -536,7 +536,7 @@ export default function LiveWorld({sessions, pages = {}, pageName, colorOf, onSe
         {[.5, 1, 2, 4].map(value => <option key={value} value={value}>{String(value).replace('.', ',')}×</option>)}</select>
     </div>}
     <p className="live-world__hint">{live
-      ? 'Cada bonequinho é uma pessoa no site agora, na cor da origem. Anel verde: sinal de conversão; laranja: voltou ao site. Arraste para girar, role para aproximar, clique numa pessoa para ver a visita.'
+      ? 'Cada bonequinho é uma pessoa no site agora, na cor da origem. Anel verde: converteu; laranja: voltou ao site. Arraste para girar, role para aproximar, clique numa pessoa para ver a visita.'
       : `Replay de ${when(range.from)} a ${when(range.to)} em cerca de ${Math.round(REPLAY_SECONDS / speed)} s, com as ${people.length} visitas desta página da lista. Clique numa pessoa para ver a visita.`}</p>
   </div>;
 }

@@ -28,8 +28,7 @@ watch(
     if (!props.enabled || now <= previous || now - previous > 5) return;
     for (const s of props.sessions) {
       for (const { node, at } of s.outcomes) {
-        if (at <= previous || !["Conversão", "Sinal"].includes(node.type))
-          continue;
+        if (at <= previous) continue;
         if (!pending.has(node.id))
           pending.set(node.id, {
             node,
@@ -72,12 +71,7 @@ watch(
           <Mark :type="item.node.id" />
           <div>
             <small
-              >{{
-                item.node.type === "Conversão"
-                  ? "Conversão confirmada"
-                  : "Sinal de interesse"
-              }}
-              · {{ clock(item.at) }}</small
+              >Conversão · {{ clock(item.at) }}</small
             >
             <b>{{ item.node.name }} × {{ item.count }}</b>
             <div class="attribution">

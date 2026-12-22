@@ -11,7 +11,7 @@ const MAX_PATH_LENGTH = 7;
 export const STAGES = [
   ["entry", "Entrada", "Página"],
   ["exploration", "Exploração", "Página"],
-  ["intent", "Intenção", "Sinal"],
+  ["intent", "Intenção", "Página"],
   ["conversion", "Conversão", "Conversão"],
 ];
 export const STAGE_PREFIX = "stage:";
@@ -76,14 +76,15 @@ export function flowPlan(flow, siteHost) {
   }
   const pageIds = new Set([...pageByKey.values()].map((node) => node.id));
 
-  // Goals of the flow, by the result they stand for. The first one of each kind names it.
+  // Goals of the flow, by the result they stand for. The first one of each kind names it. Reaching any of them is a
+  // conversion, so they all sit in that stage, wherever the flow drew them.
   const goals = new Map();
   const goalById = new Map();
   for (const node of nodes) {
     const outcome = goalOf(node, own);
     if (!outcome) continue;
     goalById.set(node.id, outcome);
-    if (!goals.has(outcome)) goals.set(outcome, { name: node.title || outcome, stage: node.stage || "conversion" });
+    if (!goals.has(outcome)) goals.set(outcome, { name: node.title || outcome, stage: "conversion" });
   }
 
   const next = new Map();

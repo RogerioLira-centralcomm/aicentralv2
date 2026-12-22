@@ -25,7 +25,7 @@ test("pages, results and origins come from the reading", () => {
   const { site, sessions, sources } = buildModel(data, { t0: T0, index: indexer() });
   assert.deepEqual(site.nodes.map((n) => n.id), ["/cbm", "/unidades", "chat"]);
   assert.equal(site.nodes[0].name, "Matrículas Abertas");
-  assert.equal(site.outcomes.chat.type, "Sinal");
+  assert.equal(site.outcomes.chat.type, "Conversão");
   assert.equal(site.outcomes.chat.page, "/unidades");
   assert.deepEqual(sources.map((s) => s.badge), ["D", "G", "M"]);
   assert.equal(sessions[1].returning, true);

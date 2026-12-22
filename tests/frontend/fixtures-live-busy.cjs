@@ -1,5 +1,5 @@
 // A busy hour of a simulated school site for the Ao vivo screen: visits spread over a four-stage flow, some of them
-// clicking WhatsApp or finishing the sign-up. `convertAt` (seconds from now) places one more conversion and one signal.
+// clicking WhatsApp or finishing the sign-up. `convertAt` (seconds from now) places two more: a form and a WhatsApp click.
 const PAGES = [['/', 'Início'], ['/unidades', 'Unidades'], ['/medio', 'Ensino médio'], ['/valores', 'Valores e bolsas'], ['/matricula', 'Matrícula']];
 const ORIGINS = [['google', 'Google Ads'], ['meta', 'Meta Ads'], ['organic', 'Busca orgânica'], ['direct', 'Acesso direto']];
 const FLOW = {id: 'f', name: 'Colégio de nome bem comprido — Matrículas 2027 abertas', nodes: [

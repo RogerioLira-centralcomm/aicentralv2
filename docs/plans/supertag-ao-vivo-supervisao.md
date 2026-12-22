@@ -16,7 +16,7 @@ página separada.
   - `src/sites.js` lê o `/live` a cada 10 s e o `/live/day` a cada 1 min.
   - A tela mostra o site com 15 s de atraso, para que os passos lidos com atraso ainda apareçam andando.
 - **Back-end**: `GET /api/v2/reports/supertag/sites/<id>/live/day` devolve os totais do dia, no fuso de São Paulo.
-  Formulário enviado e conversão contam como Conversão; WhatsApp, inscrição e contato contam como Sinal.
+  Conversão segue a regra da Visão geral (`action_type`): formulário, WhatsApp, ida à inscrição, ligação e e-mail (decidido em 2026-12-22; "Sinal" deixou de existir).
 - **Build**:
   - alvo `ao-vivo` em `build_frontend_fast.sh` e em `deploy.sh`;
   - a saída fica em `static/cadu_connect/ao_vivo/` e está no `.gitignore`;
@@ -41,7 +41,7 @@ página separada.
   - funil com bonequinhos por etapa e saídas por etapa (`FunnelPeople.vue`)
   - mapa da jornada com nós, ligações e quem passou por cada uma (`JourneyMap.vue`)
   - sessão isolada: percurso, cliques e rolagem (`SessionPath.vue`, `SessionTrace.vue`)
-  - alertas de conversão e sinal (`Alerts.vue`)
+  - alertas de conversão (`Alerts.vue`)
   - histórico "Conversões e sinais" com replay e velocidade
   - `world.js`: bonequinhos 3D em Three.js puro, sem Vue. Dá para levar quase sem mudança.
 
@@ -71,7 +71,7 @@ back-end que já existe. O back-end ganha o que o protótipo pressupõe e ainda 
 | Totais do dia (acessos, sinais, confirmados, taxa) | só contagem da janela | `day_totals` com o dia de São Paulo e cache de 1 min |
 | Funis por site | não há | etapas do Fluxo do site; sem Fluxo, as 5 jornadas mais comuns |
 | Mapa (nós, ligações, x/y) | não há | nós e posições do quadro do Fluxo; sem Fluxo, grade automática pelas páginas mais vistas |
-| Resultado "Sinal" ou "Conversão" | `signals` com 5 tipos | `conversion` e `form` contam como Conversão; `whatsapp`, `signup` e `contact` contam como Sinal |
+| Conversão | `signals` com 5 tipos | Todos contam como Conversão, pela regra da Visão geral |
 | Alvo do clique e rolagem por passo | existe (`clicks`, `scroll`) | só converter o formato |
 | Linha do tempo em segundos | horários ISO | o adaptador converte para segundos desde o início da janela |
 
@@ -121,7 +121,7 @@ resposta de `/live` no modelo do protótipo.
 2. Funil: usar as etapas do Fluxo do site (recomendado), ou definir o funil numa tela nova?
 3. Mapa 3D: manter as salas com prints (atual) ou usar a grade de nós do protótipo? Ou as duas,
    com uma chave para alternar?
-4. O que conta como "Conversão" e o que conta como "Sinal" (proposta na tabela acima).
+4. O que conta como conversão: resolvido em 2026-12-22, mesma regra da Visão geral.
 
 ## Cuidados
 

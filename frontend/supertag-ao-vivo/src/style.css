@@ -149,7 +149,7 @@ section {
 }
 .metrics {
   display: grid;
-  grid-template-columns: repeat(5, 1fr);
+  grid-template-columns: repeat(4, 1fr);
   margin: 14px 0;
   padding: 16px 0;
 }
@@ -236,9 +236,6 @@ em {
 .outcome.Conversão small:first-child {
   color: var(--green);
   font-weight: 600;
-}
-.result.Sinal {
-  color: var(--accent);
 }
 .feed .row {
   padding: 12px 0;
@@ -473,13 +470,6 @@ em {
   .metrics > div:nth-child(odd) {
     border: 0;
   }
-  .metrics > div:last-child {
-    grid-column: 1/-1;
-    display: flex;
-    align-items: center;
-    justify-content: space-between;
-    padding: 0 4.5%;
-  }
   .metrics strong {
     font-size: 26px;
   }
@@ -629,7 +619,6 @@ dialog h2 {
 .steps .Conversão {
   font-weight: 600;
 }
-.steps .Sinal,
 .journey button {
   color: var(--accent);
 }
@@ -929,9 +918,6 @@ dialog,
 .level .band.Conversão {
   background: #64c69d;
 }
-.level .band.Sinal {
-  background: #6ccac9;
-}
 
 .decisions {
   padding-left: 6px;
@@ -1175,9 +1161,6 @@ dialog,
 .dark .level .band.Conversão {
   background: #17694a;
 }
-.dark .level .band.Sinal {
-  background: #166a79;
-}
 .dark .decisions :is(.away, .exitCount) {
   color: #ffaa83;
 }
@@ -1203,7 +1186,7 @@ dialog,
 }
 .liveResults {
   display: grid;
-  grid-template-columns: 1fr 1.5fr 1.5fr;
+  grid-template-columns: 1fr 1.5fr;
   gap: 8px;
   align-items: stretch;
 }
@@ -1214,11 +1197,8 @@ dialog,
 .liveResults strong {
   font-size: 24px;
 }
-.liveResults .signals,
+.liveResults .confirmed,
 .decisions .signalCount {
-  color: var(--accent);
-}
-.liveResults .confirmed {
   color: var(--green);
 }
 
@@ -1238,12 +1218,6 @@ dialog,
   }
   .liveResults > * {
     padding: 6px;
-  }
-  .liveResults > div:first-child {
-    grid-column: 1/-1;
-    display: flex;
-    align-items: center;
-    gap: 8px;
   }
 }
 body:has(dialog[open]) {
@@ -1305,9 +1279,6 @@ main {
 }
 .eventLine small {
   margin-top: 5px;
-}
-.eventLine .Sinal {
-  color: var(--accent);
 }
 .eventRows p {
   padding: 18px;
@@ -1442,8 +1413,7 @@ section.metrics,
   min-height: 0;
   line-height: 1.15;
 }
-.horizontal .level .decisions > div.Conversão,
-.horizontal .level .decisions > div.Sinal {
+.horizontal .level .decisions > div.Conversão {
   grid-row: 1;
 }
 
@@ -1503,8 +1473,7 @@ section.metrics,
 .session .traceActions button:hover {
   text-decoration: underline;
 }
-.session .traceOpen,
-.lastAction.Sinal {
+.session .traceOpen {
   color: var(--accent);
   font-weight: 600;
 }
@@ -1712,9 +1681,6 @@ dialog.sessionDrawer[open] {
   background: var(--line);
   border-radius: 1px 1px 0 0;
 }
-.activity i.signal {
-  background: #f79009;
-}
 .activity i.confirmed {
   background: #12b76a;
 }
@@ -1916,7 +1882,7 @@ dialog.sessionDrawer[open] {
 .dark .remarketing {
   color: #bdb4fe;
 }
-/* Up to six lines beside a funnel step (advanced, waiting, other route, exits, signal, rate): only the lines that exist
+/* Up to six lines beside a funnel step (advanced, waiting, other route, exits, converted, rate): only the lines that exist
    take room, so they never overlap the next step. */
 .level .decisions:has(.exitCount) {
   grid-template-rows: none;
@@ -1944,16 +1910,13 @@ dialog.sessionDrawer[open] {
   }
 }
 
-/* Results: a conversion glows in gold, a signal in blue. The still highlight says it even without motion. */
+/* Each conversion glows in gold. The still highlight says it even without motion. */
 .glowing {
   --glow: 240 168 0;
 }
 .metrics > .glowing,
 .liveResults > .glowing {
   position: relative;
-}
-.glowing.Sinal {
-  --glow: 29 95 191;
 }
 .metrics > .glowing,
 .liveResults > .glowing,
@@ -2023,7 +1986,7 @@ dialog.sessionDrawer[open] {
   font-weight: 650;
 }
 .liveResults:has(.lastResult) {
-  grid-template-columns: 1fr 1.3fr 1.3fr 1.2fr;
+  grid-template-columns: 1fr 1.6fr 1.4fr;
 }
 @media (max-width: 700px) {
   .liveResults:has(.lastResult) {
@@ -2202,7 +2165,7 @@ main:has(.flat) .historyTrigger,
 .flat .mapFrame + small,
 .flat .mobileHistory,
 .flat .liveResults > div > small:last-child,
-.flat .decisions > :not(.advanced, .exitCount, .Conversão, .Sinal) {
+.flat .decisions > :not(.advanced, .exitCount, .Conversão) {
   display: none;
 }
 .center.flat > .bar {
@@ -2221,7 +2184,7 @@ main:has(.flat) .historyTrigger,
   display: block;
 }
 .flat .liveResults {
-  grid-template-columns: repeat(3, auto) minmax(0, 1.4fr);
+  grid-template-columns: repeat(2, auto) minmax(0, 1.4fr);
   gap: 8px;
   margin: 2px 0;
 }

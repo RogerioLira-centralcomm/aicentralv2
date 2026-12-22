@@ -1,8 +1,8 @@
-"""Ao vivo: who is on a site now, the path each session took and its conversion signals; robots grouped apart.
+"""Ao vivo: who is on a site now, the path each session took and its conversions; robots grouped apart.
 
 Reads the site's own Super Tag events, so it works for any site with the tag, with or without a flow. Sessions that
-show a conversion signal (WhatsApp, a sign-up site, a form, a contact click, a conversion) come first: those are the
-people to look at.
+converted (WhatsApp, an exit to the sign-up site, a form, a click to call or e-mail) come first: those are the people
+to look at. What counts as a conversion is the rule of the Visão geral (reports_conversion_panel.action_type).
 """
 from datetime import datetime, timedelta, timezone
 
@@ -11,7 +11,7 @@ from flask import abort, jsonify, request, send_file
 from ..auth import login_required, login_required_api
 import re
 
-from .reports_flow_generator import exit_role
+from .reports_conversion_panel import action_type
 from .reports_flow_live import _event_origin
 from .reports_flow_matching import normalize_host
 from .reports_flow_metrics import PLATFORM_LABELS, origin_platform
@@ -81,7 +81,7 @@ BOT_LABELS = {'crawler': 'Robô declarado', 'automation': 'Navegador automatizad
               'internal': 'Acesso interno (admin)'}
 # Only the site's own admin area: a visitor's /login (parents' portal, customer account) is still a person.
 INTERNAL = re.compile(r'^/(wp-admin|wp-login|admin|cpanel)(/|$|\.)', re.I)
-# Conversion signals, strongest first: the list and the badges follow this order.
+# Conversions by kind, strongest first: the list and the badges follow this order.
 SIGNALS = {'conversion': 'Converteu', 'signup': 'Foi se inscrever', 'whatsapp': 'Chamou no WhatsApp',
            'form': 'Enviou formulário', 'contact': 'Clicou para contato'}
 SIGNAL_ORDER = list(SIGNALS)
@@ -105,19 +105,15 @@ def bot_kind(events, now):
 
 
 def step_signal(step, site_host):
-    """The conversion signal a step carries, or None. Exits count only toward a sign-up or checkout domain."""
-    kind = step['kind']
-    if kind == 'conversion':
+    """The conversion a step carries, or None, by the same rule as the Visão geral: login and job forms are not leads,
+    exits count only toward a sign-up or checkout domain (or WhatsApp)."""
+    found = action_type({'event_kind': step['kind'], 'path': step.get('path'), 'channel': step.get('channel'),
+                         'link_host': step.get('target_host'), 'site_host': site_host})
+    if not found or found[0] != 'lead':
+        return None
+    if step['kind'] == 'conversion':
         return 'conversion'
-    if kind == 'whatsapp_click':
-        return 'whatsapp'
-    if kind == 'form_submit':
-        return 'form'
-    if kind == 'contact_click':
-        return 'contact'
-    if kind == 'outbound_click' and step.get('target_host') and exit_role(step['target_host'], site_host) == 'goal':
-        return 'signup'
-    return None
+    return 'contact' if found[1] in ('phone', 'email') else found[1]
 
 
 def _page_step(steps, path):
@@ -448,11 +444,6 @@ def site_flow(site_id, client_id):
     return flow_payload(rows)
 
 
-# What the Supervisão screen counts as a result: a conversion closes the visit, the other signals show interest.
-CONFIRMED_SIGNALS = ('conversion', 'form')
-INTEREST_SIGNALS = ('signup', 'whatsapp', 'contact')
-
-
 def day_start(now):
     """Midnight of today in São Paulo, as UTC: the "hoje" of the day totals."""
     from zoneinfo import ZoneInfo
@@ -462,26 +453,23 @@ def day_start(now):
 
 def count_day(sessions, actions, site_host):
     """`sessions`: one row per session of the day with `bot` and `internal`; `actions`: (session_id, event_kind,
-    link_host) of the signal events. Visits of people, visits with an interest signal and confirmed visits."""
+    page_path, link_host, channel) of the candidate events. Visits of people and how many of them converted."""
     people = {str(row['session_id']) for row in sessions if not row.get('bot') and not row.get('internal')}
-    found = {}
+    converted = set()
     for row in actions:
         session_id = str(row['session_id'])
         if session_id not in people:
             continue
-        step = {'kind': row['event_kind']}
+        step = {'kind': row['event_kind'], 'path': row.get('page_path'), 'channel': row.get('channel')}
         if row.get('link_host'):
             step['target_host'] = normalize_host(row['link_host'])
-        signal = step_signal(step, site_host)
-        if signal:
-            found.setdefault(session_id, set()).add(signal)
-    confirmed = sum(1 for kinds in found.values() if kinds & set(CONFIRMED_SIGNALS))
-    signals = sum(1 for kinds in found.values() if kinds & set(INTEREST_SIGNALS))
-    return {'sessions': len(people), 'signals': signals, 'confirmed': confirmed}
+        if step_signal(step, site_host):
+            converted.add(session_id)
+    return {'sessions': len(people), 'confirmed': len(converted)}
 
 
 def day_totals(site, now=None):
-    """Today's visits (people only), interest signals and confirmed results, São Paulo day. Robots marked by the
+    """Today's visits (people only) and conversions, São Paulo day. Robots marked by the
     collector and the site's admin area are left out; a robot without the mark still counts until it is recognised."""
     now = now or datetime.now(timezone.utc)
     start = day_start(now)
@@ -489,7 +477,8 @@ def day_totals(site, now=None):
             BOOL_OR(page_path ~* '^/(wp-admin|wp-login|admin|cpanel)(/|$|\\.)') AS internal
         FROM cadu_reports_supertag_events WHERE site_id=%s AND occurred_at>=%s AND expires_at>NOW()
         GROUP BY session_id''', (str(site['id']), start))
-    actions = _rows('''SELECT DISTINCT session_id,event_kind,event_data->>'link_host' AS link_host
+    actions = _rows('''SELECT DISTINCT session_id,event_kind,page_path,event_data->>'link_host' AS link_host,
+            event_data->>'channel' AS channel
         FROM cadu_reports_supertag_events WHERE site_id=%s AND occurred_at>=%s AND expires_at>NOW()
           AND event_kind IN ('conversion','form_submit','whatsapp_click','contact_click','outbound_click')''',
         (str(site['id']), start))

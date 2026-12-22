@@ -1,4 +1,4 @@
-// The moments worth stopping for: a result (Conversão or Sinal) reached on the site. Pure functions: no Vue, no clock.
+// The moments worth stopping for: a conversion reached on the site. Pure functions: no Vue, no clock.
 
 /** Every result of the visits, oldest first: {at, node, session}. */
 export function resultsOf(visits) {
@@ -15,13 +15,8 @@ export function crossed(results, before, now, limit) {
   return results.filter((item) => item.at > before && item.at <= now);
 }
 
-/** The newest conversion up to second `t`; with none yet, the newest signal. */
+/** The newest conversion up to second `t`, or null. */
 export function latestResult(results, t) {
-  let signal = null;
-  for (let i = results.length - 1; i >= 0; i -= 1) {
-    if (results[i].at > t) continue;
-    if (results[i].node.type === "Conversão") return results[i];
-    signal ??= results[i];
-  }
-  return signal;
+  for (let i = results.length - 1; i >= 0; i -= 1) if (results[i].at <= t) return results[i];
+  return null;
 }

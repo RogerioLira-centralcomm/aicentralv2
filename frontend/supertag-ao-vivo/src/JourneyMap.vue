@@ -38,7 +38,7 @@ const catalogs = computed(() => {
   }
   columns.push(
     Object.values(props.site.outcomes).sort(
-      (a, b) => Number(a.type === "Conversão") - Number(b.type === "Conversão"),
+      (a, b) => Number(a.id === "conversion") - Number(b.id === "conversion"),
     ),
   );
   return columns;
@@ -153,15 +153,9 @@ function pick(n) {
 const hover = ref("");
 /** The routes walked by whoever just reached a result: they light up to the card of that result. */
 const goldRoutes = computed(() => {
-  const keys = new Map();
-  for (const { s, path } of data.value.paths) {
-    const type = glowOf(s.id);
-    if (!type) continue;
-    path.forEach((node, i) => {
-      const key = i && path[i - 1].key + "/" + node.key;
-      if (key && keys.get(key) !== "Conversão") keys.set(key, type);   // a route both walked shows the conversion
-    });
-  }
+  const keys = new Set();
+  for (const { s, path } of data.value.paths)
+    if (glowOf(s.id)) path.forEach((node, i) => i && keys.add(path[i - 1].key + "/" + node.key));
   return keys;
 });
 const nodeGlow = (n) => n.col === 3 && props.glowing?.find((mark) => mark.node === n.id);
@@ -329,7 +323,7 @@ onUnmounted(() => {
       <g
         v-for="r in data.routes"
         :key="r.key"
-        :class="[r.to.type, { lit: lit(r) }, goldRoutes.has(r.key) && 'gold ' + goldRoutes.get(r.key) + 'Route']"
+        :class="[r.to.type, { lit: lit(r) }, goldRoutes.has(r.key) && 'gold']"
         @mouseenter="hover = r.key"
         @mouseleave="hover = ''"
         @click="open(r.from, r.to)"
@@ -408,7 +402,7 @@ onUnmounted(() => {
   </div>
   <small v-if="!focus"
     >{{ sessions.length }} sessões · Pessoas por amostra · Uma sessão pode ter
-    sinal e conversão. Selecione uma rota para ver as páginas
+    mais de uma conversão. Selecione uma rota para ver as páginas
     intermediárias.</small
   >
 </template>
@@ -449,9 +443,6 @@ onUnmounted(() => {
 .wires g.gold {
   color: #f0a800;
   opacity: 1;
-}
-.wires g.gold.SinalRoute {
-  color: var(--accent);
 }
 .wires g.gold path:last-child {
   stroke-width: 5px;

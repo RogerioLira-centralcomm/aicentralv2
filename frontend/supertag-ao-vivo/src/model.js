@@ -23,11 +23,11 @@ const ORIGINS = {
   sms: ["X", "#ca8504"],
   campaign: ["C", "#9e77ed"],
 };
-// Results: the conversion signals of the server, as Sinal (interest) or Conversão (confirmed).
+// Results: every kind of conversion the server names (the rule of the Visão geral decides what is one).
 export const OUTCOMES = {
-  whatsapp: { id: "chat", name: "Clique no WhatsApp", type: "Sinal" },
-  signup: { id: "registration", name: "Foi se inscrever", type: "Sinal" },
-  contact: { id: "contact", name: "Clicou para contato", type: "Sinal" },
+  whatsapp: { id: "chat", name: "Clique no WhatsApp", type: "Conversão" },
+  signup: { id: "registration", name: "Foi se inscrever", type: "Conversão" },
+  contact: { id: "contact", name: "Clicou para contato", type: "Conversão" },
   form: { id: "submit", name: "Formulário enviado", type: "Conversão" },
   conversion: { id: "conversion", name: "Converteu", type: "Conversão" },
 };
@@ -146,9 +146,8 @@ export function buildModel(data, { t0, index, site: info = {}, flow = null }) {
           seconds: step.seconds ?? null,
         });
       } else if (step.signal && OUTCOMES[step.signal]) {
-        const base = { ...OUTCOMES[step.signal] };
+        const base = { ...OUTCOMES[step.signal], stage: "conversion" };
         base.name = plan?.goals.get(base.id)?.name ?? base.name;
-        if (plan?.goals.has(base.id)) base.stage = plan.goals.get(base.id).stage;
         const node = { ...base, page: page.id };
         const counts = outcomeCounts.get(base.id) || new Map();
         counts.set(page.id, (counts.get(page.id) || 0) + 1);

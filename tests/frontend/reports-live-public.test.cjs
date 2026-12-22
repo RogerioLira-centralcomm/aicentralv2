@@ -22,7 +22,7 @@ const live = () => ({generated_at: ago(0), window_start: ago(3600), window_end: 
     session('aaaaaaaa-0000-4000-8000-000000000001', 'google', 'Google Ads', [{kind: 'page_view', path: '/', at: ago(60), clicks: ['Matricule-se']}, {kind: 'page_view', path: '/medio', at: ago(40)}, {kind: 'whatsapp_click', path: '/medio', at: ago(30), signal: 'whatsapp'}]),
     session('bbbbbbbb-0000-4000-8000-000000000002', 'meta', 'Meta Ads', [{kind: 'page_view', path: '/', at: ago(45)}])]});
 const answers = {
-  live, 'live/day': () => ({sessions: 321, signals: 12, confirmed: 3}), 'live/flow': () => ({flows: [{id: 'f', name: 'Colégio de nome bem comprido — Matrículas 2027 abertas', nodes: [
+  live, 'live/day': () => ({sessions: 321, confirmed: 15}), 'live/flow': () => ({flows: [{id: 'f', name: 'Colégio de nome bem comprido — Matrículas 2027 abertas', nodes: [
     {id: 'a', type: 'page', kind: 'page.landing', stage: 'entry', title: 'Início', path: '/', isEntry: true}, {id: 'b', type: 'page', kind: 'page.offer', stage: 'intent', title: 'Ensino médio', path: '/medio'},
     {id: 'c', type: 'goal', kind: 'goal.whatsapp', stage: 'conversion', title: 'WhatsApp'}], edges: [{from: 'a', to: 'b'}, {from: 'b', to: 'c'}]}]}),
   robots: () => ({ai: {totals: {sessions: 0}, agents: []}, totals: {robot_sessions: 5, share: 2, robots: 1}, robots: [{name: 'Googlebot', group_label: 'Busca', sessions: 5, landings: []}], server: {installed: false}, note: 'Nota.'}),
@@ -62,7 +62,7 @@ async function main() {
   const shot = name => process.env.SCREENSHOT_DIR && page.screenshot({path: path.join(process.env.SCREENSHOT_DIR, name)});
   await page.waitForTimeout(1500);
   await shot('live-public.png');
-  assert.equal(await page.locator('.metrics > div').count(), 5, 'os cinco indicadores do dia');
+  assert.equal(await page.locator('.metrics > div').count(), 4, 'os quatro indicadores do dia');
   assert.ok(await page.getByText('Link válido até').count(), 'diz até quando o link vale');
   assert.equal(await page.getByRole('button', {name: 'Compartilhar'}).count(), 0, 'quem tem o link não cria outro');
   assert.equal(await page.locator('.topnav').count(), 0, 'sem o menu do Super Tag');

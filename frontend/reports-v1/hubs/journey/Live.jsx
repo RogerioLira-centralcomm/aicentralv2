@@ -224,7 +224,7 @@ function SupervisionCards({people, pageName, site, onSignals, onOrigin, partial}
   if (leak) cards.push({key: 'landing', value: pct(leak.stopped, leak.total), title: `pararam em ${pageName(leak.path)}`,
     text: `${leak.stopped} de ${leak.total} visitas encerradas. ${[leak.inside && `${leak.inside} viram outra página`, leak.outside && `${leak.outside} seguiram para fora do site`].filter(Boolean).join(' e ') || 'Nenhuma seguiu adiante'}.`,
     action: <a href={reportUrl('pages', {site_id: site, path: pageKey(leak.path), customer: customerParam(), scope_site: site})}>Analisar a página</a>});
-  cards.push({key: 'signals', value: number(converted.length), title: converted.length === 1 ? 'pessoa com sinal de conversão' : 'pessoas com sinal de conversão',
+  cards.push({key: 'signals', value: number(converted.length), title: converted.length === 1 ? 'pessoa converteu' : 'pessoas converteram',
     text: converted.length ? `${pct(converted.length, people.length)} das ${partial ? `${people.length} visitas carregadas` : 'visitas da janela'}.` : 'Nenhum sinal nesta janela.',
     action: converted.length ? <button type="button" onClick={onSignals}>Ver essas pessoas</button> : null});
   if (best) cards.push({key: 'origin', value: pct(best.converted, best.total), title: `de conversão em ${best.label}`,
@@ -507,7 +507,7 @@ export function Live({csrf, canEdit = false}) {
       {!long && <span><b>{number(body.totals.people_active)}</b> online agora</span>}
       <span><b>{number(totalPeople)}</b> {long ? 'visitas de pessoas' : 'pessoas'} {long ? `· ${windowLabel.toLowerCase()}` : `em ${windowLabel}`}</span>
       <button type="button" className={`live-summary__signal${onlySignals ? ' is-on' : ''}`} aria-pressed={onlySignals} onClick={() => setOnlySignals(value => !value)}>
-        <b>{number(body.totals.people_with_signal)}</b> com sinal de conversão</button>
+        <b>{number(body.totals.people_with_signal)}</b> converteram</button>
       <span><b>{number(body.totals.people_returning || 0)}</b> voltaram</span>
       {body.totals.people_remarketing > 0 && <span><b>{number(body.totals.people_remarketing)}</b> de remarketing</span>}
       {partial && <small className="live-summary__partial">sinais e retornos entre as {number(people.length)} visitas carregadas ({number(pageFrom)}–{number(pageTo)})</small>}
@@ -522,7 +522,7 @@ export function Live({csrf, canEdit = false}) {
           <select value={origin} onChange={event => setOrigin(event.target.value)} aria-label="Filtrar por origem">
             <option value="">Todas as origens · {people.length}</option>
             {origins.map(([label, count]) => <option key={label} value={label}>{label} · {count}</option>)}</select></div>}
-        {!listed.length && <p className="live-note">{onlySignals ? 'Ninguém com sinal de conversão nesta janela.' : origin ? 'Ninguém dessa origem nesta janela.' : 'Ninguém navegou no site nesta janela.'}</p>}
+        {!listed.length && <p className="live-note">{onlySignals ? 'Ninguém converteu nesta janela.' : origin ? 'Ninguém dessa origem nesta janela.' : 'Ninguém navegou no site nesta janela.'}</p>}
         {here.length > 0 && <><h2 className="is-online"><i/>Online agora <span>{here.length}</span></h2>{rows(here)}</>}
         {gone.length > 0 && <><h2>{long ? 'Visitas' : 'Já saíram'} <span>{gone.length}</span></h2>{grouped(shownGone)}</>}
         {gone.length > shownGone.length && <button type="button" className="live-list__more" onClick={() => setLimit(value => value + LIST_STEP * 2)}>

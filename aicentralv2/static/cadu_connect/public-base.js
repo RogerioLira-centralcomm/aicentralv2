@@ -10,7 +10,7 @@
   var SVG = 'http://www.w3.org/2000/svg';
   var REFRESH_MS = 10 * 60 * 1000, SPEED = 110, MAX_DOTS = 14;
   var COLUMN_GAP = 120, CARD_W = 230, GAP = 16, PAD = 40, TOP = 34;
-  var HEIGHT = {source: 118, page: 214, section: 108, other: 108, signal: 250}, SIGNAL_ORIGINS = 5, SIGNAL_ROW = 21;
+  var HEIGHT = {source: 118, page: 228, section: 108, other: 108, signal: 250}, SIGNAL_ORIGINS = 5, SIGNAL_ROW = 21;
   var COLORS = {google: '#1a73e8', meta: '#0866ff', organic: '#34a853', direct: '#667085', referral: '#7a5af8', social: '#e1306c',
     campaign: '#f79009', whatsapp: '#25d366', email: '#2e90fa', sms: '#2e90fa', tiktok: '#101828', linkedin: '#0a66c2',
     youtube: '#ff0000', chatgpt: '#10a37f', gemini: '#1a73e8', claude: '#d97757', perplexity: '#20808d'};

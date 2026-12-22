@@ -19,7 +19,7 @@ const BASE_STEPS = ['Lendo as visitas do site', 'Ligando origens e páginas', 'C
 const n = value => value == null ? '–' : Number(value).toLocaleString('pt-BR');
 const pct = (part, total) => total ? `${Math.round(100 * part / total)}%` : '0%';
 const COLUMN_GAP = 120, CARD_W = 230, GAP = 16, PAD = 40;
-const HEIGHT = {source: 118, page: 214, section: 108, other: 108, signal: 250};
+const HEIGHT = {source: 118, page: 228, section: 108, other: 108, signal: 250};
 const SIGNAL_ORIGINS = 5, SIGNAL_ROW = 21;   // a conversion card is as tall as the origins it lists
 const SHOTLESS_PAGE = 108;
 const TOP = 34;   // below the column names: every column starts here, so the shortest ones don't float mid-map

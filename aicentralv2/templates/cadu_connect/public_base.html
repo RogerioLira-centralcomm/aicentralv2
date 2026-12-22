@@ -58,7 +58,7 @@
     .speed.none{background:#fff;border:1.5px solid #98a2b3}
     .speed.poor{width:auto;height:auto;padding:0 6px;border-radius:999px;background:#fef3f2;color:#b42318;font-size:11px;font-weight:600;line-height:18px}
     .legend .speed{margin-left:8px}
-    #stage :is(path,circle),.card{transition:opacity .12s}
+    #stage>svg path,.card{transition:opacity .12s}
     #stage.focusing :is(.card,path[data-from]):not(.on){opacity:.18}#stage.focusing circle:not(.on){visibility:hidden}
     #stage.focusing path.on{stroke-opacity:.6}
     .card .shot{margin:-9px -11px 6px;height:118px;background:linear-gradient(135deg,#f5f8ff,#f2f4f7) center top/cover no-repeat;border-bottom:1px solid var(--line);

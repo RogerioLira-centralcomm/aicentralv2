@@ -371,7 +371,8 @@ def save_setup(selected, site, setup, reading):
 
 def update_setup(client_id, site_id, payload):
     """Edits the site's administrative data, in the caller's transaction. Conversion rules are never touched here.
-    A site older than the form gets its row with the e-mails already marked as sent, so editing it never sends one."""
+    A site older than the form gets its row with the e-mails already marked as sent, so editing it never sends one,
+    and with its real age, so a site with visits is not shown as one that is just starting."""
     clean = {'objective': _objective, 'description': _description, 'installer_email': _installer}
     values = {field: clean[field](payload[field]) for field in clean if field in payload}
     if not values:
@@ -385,8 +386,11 @@ def update_setup(client_id, site_id, payload):
     if 'objective' not in values:
         abort(400, description='Escolha o objetivo do site.')
     _rows('''INSERT INTO cadu_reports_site_setup (site_id,client_id,created_by,description,objective,installer_email,
-            installing_email_at,active_email_at,reminder_email_at) VALUES (%s,%s,%s,%s,%s,%s,NOW(),NOW(),NOW())''',
-          (str(site_id), client_id, session.get('user_id'), values.get('description', ''), values['objective'], values.get('installer_email')))
+            installing_email_at,active_email_at,reminder_email_at,first_event_at)
+        SELECT s.id,%s,%s,%s,%s,%s,NOW(),NOW(),NOW(),
+            CASE WHEN EXISTS (SELECT 1 FROM cadu_reports_supertag_events e WHERE e.site_id=s.id) THEN s.created_at END
+        FROM cadu_reports_supertag_sites s WHERE s.id=%s''',
+          (client_id, session.get('user_id'), values.get('description', ''), values['objective'], values.get('installer_email'), str(site_id)))
 
 
 # -------------------------------------------------------------------------------------------------- installation state

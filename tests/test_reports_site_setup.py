@@ -435,6 +435,17 @@ def test_editing_an_old_site_never_sends_an_email(db, client):
     assert not send.called
 
 
+def test_editing_an_old_site_keeps_its_age(db, client):
+    old = post(client, body={'label': 'Velho', 'allowed_host': 'd.com'}).get_json()['site']['id']
+    db.execute("UPDATE cadu_reports_supertag_sites SET created_at=NOW()-INTERVAL '1 year' WHERE id=%s", (old,))
+    db.execute("INSERT INTO cadu_reports_supertag_events (site_id,occurred_at) VALUES (%s,NOW()-INTERVAL '20 days')", (old,))
+    assert edit(client, old, {'objective': 'sales'}).status_code == 200
+    with client.app.app_context():
+        setup.process_setups()
+    row = db.execute('SELECT p.first_event_at,s.created_at FROM cadu_reports_site_setup p JOIN cadu_reports_supertag_sites s ON s.id=p.site_id').fetchone()
+    assert row['first_event_at'] == row['created_at']
+
+
 def test_viewer_cannot_edit(db, client):
     site = post(client, body=FORM).get_json()['site']['id']
     client.role['role'] = 'viewer'

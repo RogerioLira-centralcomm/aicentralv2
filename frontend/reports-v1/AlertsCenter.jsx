@@ -1,13 +1,13 @@
 import {ReportsActionButton} from './ReportsActionButton.jsx';
 import {CaduTabs} from '../cadu-design-system/components/CaduTabs.jsx';
 import React, {useCallback, useEffect, useRef, useState} from 'react';
-import {AlertCircle, AlertTriangle, ArrowDown, ArrowUp, CheckCircle, Download01, FilterLines, InfoCircle, SearchLg, Settings01, Stars01, XClose} from '@untitledui/icons';
+import {ArrowDown, ArrowUp, Download01, FilterLines, SearchLg, Settings01, Stars01, XClose} from '@untitledui/icons';
 import {Empty, integer, json, reportUrl} from './reportsCommon.jsx';
 import {ReportsNativeSelect} from './ReportsNativeSelect.jsx';
 import {CaduInput} from '../cadu-design-system/components/CaduInput.jsx';
 import {ReportsDrawer} from './ReportsDrawer.jsx';
 import {Checkbox} from '../cadu-design-system/untitled-kit/checkbox.tsx';
-import {Badge, BadgeWithDot} from '../cadu-design-system/untitled-kit/badges.tsx';
+import {BadgeWithDot} from '../cadu-design-system/untitled-kit/badges.tsx';
 import {Table} from '../cadu-design-system/untitled-kit/table.tsx';
 import './alerts-center.css';
 import {apiUrl, useApi} from './shell/useApi.js';
@@ -16,8 +16,6 @@ import {useReportsContext} from './shell/context.js';
 const SEVERITY = {high: 'Alta', medium: 'Média', low: 'Baixa'};
 const STATUS = {open: 'Ativo', acknowledged: 'Reconhecido', investigating: 'Em investigação', silenced: 'Silenciado', resolved: 'Resolvido'};
 const CHANNEL = {site: 'Site', journey: 'Jornada', google_ads: 'Google Ads', meta: 'Meta Ads', reports: 'Relatórios'};
-const SEVERITY_COLOR = {high: 'error', medium: 'warning', low: 'brand'};
-const STATUS_COLOR = {open: 'error', acknowledged: 'orange', investigating: 'warning', silenced: 'gray', resolved: 'success'};
 const HEALTH = {ok: ['Saudável', 'success'], warning: ['Atenção', 'warning'], down: ['Fora do ar', 'error'], unknown: ['Sem leitura', 'gray']};
 const dash = '—';
 const when = value => value ? new Date(value).toLocaleString('pt-BR', {timeZone: 'America/Sao_Paulo', dateStyle: 'short', timeStyle: 'short'}) : dash;
@@ -44,11 +42,6 @@ const SKIP_REASON = {disabled: 'envio de e-mail desativado', cooldown: 'já avis
   flow_monitor: 'a queda já é avisada pelo monitor de páginas'};
 const csrfHeaders = data => ({'Content-Type': 'application/json', 'X-CSRF-Token': data.csrf});
 
-function SeverityIcon({severity, kind}) {
-  const Icon = kind === 'opportunity' ? InfoCircle : severity === 'high' ? AlertCircle : AlertTriangle;
-  return <span className={`al-sev-icon is-${severity}`} aria-hidden="true"><Icon width={18} height={18}/></span>;
-}
-
 /** Whose alert it is: the client and the media account (Google Ads) or the site (the rest). */
 function ownerOf(alert, data) {
   const account = alert.account_key && (data.accounts || []).find(item => String(item.id) === alert.account_key);
@@ -65,12 +58,12 @@ function Owner({alert, data}) {
   return <span className="al-account"><b>{customer || 'Sem cliente'}</b>{source && <small>{source}</small>}</span>;
 }
 
-function StatusBadge({alert}) {
-  return <BadgeWithDot size="sm" color={STATUS_COLOR[alert.status]}>{STATUS[alert.status]}</BadgeWithDot>;
+function SeverityTag({severity}) {
+  return <span className={`al-sev is-${severity}`}><i aria-hidden="true"/>{SEVERITY[severity]}</span>;
 }
 
-function SeverityBadge({severity}) {
-  return <Badge size="sm" color={SEVERITY_COLOR[severity]}>{SEVERITY[severity]}</Badge>;
+function StatusBadge({alert}) {
+  return <span className={`al-status is-${alert.status}`}><i aria-hidden="true"/>{STATUS[alert.status]}</span>;
 }
 
 function Delta({value, unit = '', worseWhenUp = false, suffix}) {
@@ -84,18 +77,14 @@ function Delta({value, unit = '', worseWhenUp = false, suffix}) {
 function Kpis({summary, onConfigure}) {
   if (!summary) return <div className="al-kpis" aria-busy="true"><div className="al-kpi is-loading"/></div>;
   return <section className="al-kpis" aria-label="Resumo dos alertas">
-    <div className="al-kpi"><span className="al-kpi__icon is-high"><AlertCircle width={20} height={20} aria-hidden="true"/></span>
-      <div><b>{integer(summary.active)}</b><span>Ocorrências ativas</span><Delta value={summary.opened_delta} worseWhenUp suffix="vs. período anterior"/></div></div>
-    <div className="al-kpi"><span className="al-kpi__icon is-medium"><AlertTriangle width={20} height={20} aria-hidden="true"/></span>
-      <div><b>{integer(summary.investigating)}</b><span>Em investigação</span></div></div>
-    <div className="al-kpi"><span className="al-kpi__icon is-ok"><CheckCircle width={20} height={20} aria-hidden="true"/></span>
-      <div><b>{integer(summary.resolved_today)}</b><span>Resolvidas hoje</span><Delta value={summary.resolved_today_change} unit="%" suffix="vs. ontem"/></div></div>
-    <div className="al-kpi"><span className="al-kpi__icon is-info"><InfoCircle width={20} height={20} aria-hidden="true"/></span>
-      <div><b>{summary.uptime == null ? dash : percent(summary.uptime)}</b><span>Uptime dos sites</span>{summary.uptime_change != null && <Delta value={summary.uptime_change} unit=" pt"/>}</div></div>
-    <div className="al-kpi"><span className="al-kpi__icon is-info"><InfoCircle width={20} height={20} aria-hidden="true"/></span>
+    <div className="al-kpi"><span>Ocorrências ativas</span><b>{integer(summary.active)}</b><Delta value={summary.opened_delta} worseWhenUp suffix="vs. período anterior"/></div>
+    <div className="al-kpi"><span>Em investigação</span><b>{integer(summary.investigating)}</b></div>
+    <div className="al-kpi"><span>Resolvidas hoje</span><b>{integer(summary.resolved_today)}</b><Delta value={summary.resolved_today_change} unit="%" suffix="vs. ontem"/></div>
+    <div className="al-kpi"><span>Uptime dos sites</span><b>{summary.uptime == null ? dash : percent(summary.uptime)}</b>{summary.uptime_change != null && <Delta value={summary.uptime_change} unit=" pt"/>}</div>
+    <div className="al-kpi"><span>Impacto estimado</span>
       {summary.estimated_impact
-        ? <div><b>{money(summary.estimated_impact.micros, summary.estimated_impact.currency)}</b><span>Impacto estimado</span><small>{integer(Math.round(summary.estimated_impact.lost_conversions))} conversões a menos · 7 dias</small></div>
-        : <div><b>{dash}</b><span>Impacto estimado</span><ReportsActionButton color="link-color" size="sm" className="reports-inline-link" onClick={onConfigure}>Informar valor por conversão</ReportsActionButton></div>}</div>
+        ? <><b>{money(summary.estimated_impact.micros, summary.estimated_impact.currency)}</b><small>{integer(Math.round(summary.estimated_impact.lost_conversions))} conversões a menos · 7 dias</small></>
+        : <><b>{dash}</b><ReportsActionButton color="link-color" size="sm" className="reports-inline-link" onClick={onConfigure}>Informar valor por conversão</ReportsActionButton></>}</div>
   </section>;
 }
 
@@ -222,9 +211,8 @@ function AlertPanel({alert, userId, choices, busy, onAct, onClose, client, csrf,
   const mine = alert.assigned_to === userId;
   return <aside className="al-panel" aria-label={`Detalhes: ${alert.title}`}>
     <header className="al-panel__head">
-      <SeverityIcon severity={alert.severity} kind={alert.kind}/>
       <div><h2>{alert.title}</h2><p>{[owner.customer, owner.source, alert.page_path].filter(Boolean).join(' · ') || CHANNEL[alert.channel]}</p>
-        <span className="al-panel__badges"><SeverityBadge severity={alert.severity}/><StatusBadge alert={alert}/></span></div>
+        <span className="al-panel__badges"><SeverityTag severity={alert.severity}/><StatusBadge alert={alert}/></span></div>
       <ReportsActionButton color="tertiary" size="sm" aria-label="Fechar detalhes" onClick={onClose}><XClose width={16} height={16} aria-hidden="true"/></ReportsActionButton>
     </header>
     <CaduTabs label="Seções do alerta" value={tab} onChange={setTab} items={PANEL_TABS}/>
@@ -264,8 +252,6 @@ function AlertPanel({alert, userId, choices, busy, onAct, onClose, client, csrf,
   </aside>;
 }
 
-const GADS_SEVERITY = {high: ['Alta', 'error'], medium: ['Média', 'warning']};
-
 /** Google Ads findings computed from the data the script sends; each one opens the object in Mídia → Google Ads. */
 function GoogleAdsAlerts() {
   const {period, narrow} = useReportsContext();
@@ -275,7 +261,7 @@ function GoogleAdsAlerts() {
   const href = link => reportUrl('media/google-ads', {view: link?.tab || 'overview', filter: link?.filter || ''});
   return <article className="reports-panel alerts-gads"><div className="reports-panel-head"><h2>Google Ads</h2><span>{items.length} {items.length === 1 ? 'ação' : 'ações'} de prioridade alta ou média</span></div>
     <ul className="rs-list">{items.slice(0, 6).map(item => <li key={item.id}>
-      <span className={`rs-badge is-${GADS_SEVERITY[item.severity][1]}`}>{GADS_SEVERITY[item.severity][0]}</span>
+      <SeverityTag severity={item.severity}/>
       <span className="rs-list__copy"><strong>{item.title}: {item.object.label}</strong><small>{item.object.campaign ? `${item.object.campaign} · ` : ''}{item.summary}</small></span>
       <ReportsActionButton color="link-color" size="sm" className="reports-inline-link" href={href(item.link)}>Abrir</ReportsActionButton>
     </li>)}</ul>
@@ -355,20 +341,19 @@ function AlertsList({kind, data, onChanged}) {
       {state.loading && !body && <div className="rs-loading reports-loading" role="status"><i className="rs-spinner" aria-hidden="true"/>Carregando alertas…</div>}
       {body && !rows.length && <Empty message={filters.q || filters.channel || filters.severity || filters.status !== 'active'
         ? `Nenhuma ${noun} com estes filtros.` : kind === 'opportunity' ? 'Nenhuma oportunidade no momento.' : 'Nenhuma ocorrência ativa. O monitor confirma cada problema antes de avisar.'}/>}
-      {rows.length > 0 && <div className="al-table-wrap">
+      {rows.length > 0 && <div className="al-table-wrap al-grid">
         <Table aria-label={noun === 'oportunidade' ? 'Oportunidades' : 'Ocorrências'} size="sm" selectionMode="multiple" selectionBehavior="toggle" selectedKeys={selected}
           disabledKeys={rows.filter(item => item.status === 'resolved').map(item => item.id)}
           onSelectionChange={keys => setSelected(keys === 'all' ? new Set(rows.filter(item => item.status !== 'resolved').map(item => item.id)) : new Set(keys))}
           onRowAction={key => setOpenId(current => current === key ? '' : String(key))}>
           <Table.Header>
-            <Table.Head id="alert" isRowHeader label="Alerta"/><Table.Head id="account" label="Cliente e conta"/><Table.Head id="channel" label="Canal"/><Table.Head id="severity" label="Severidade"/>
+            <Table.Head id="severity" label="Severidade"/><Table.Head id="alert" isRowHeader label="Alerta"/><Table.Head id="account" label="Cliente e conta"/>
             <Table.Head id="impact" label="Impacto"/><Table.Head id="last" label="Última ocorrência"/><Table.Head id="status" label="Status"/><Table.Head id="owner" label="Responsável"/>
           </Table.Header>
-          <Table.Body>{rows.map(alert => <Table.Row key={alert.id} id={alert.id} className={openId === alert.id ? 'al-row is-open' : 'al-row'}>
-            <Table.Cell><span className="al-title"><SeverityIcon severity={alert.severity} kind={alert.kind}/><span><b>{alert.title}</b><small>{alert.page_path || alert.summary}</small></span></span></Table.Cell>
+          <Table.Body>{rows.map(alert => <Table.Row key={alert.id} id={alert.id} className={`al-row is-${alert.severity}${openId === alert.id ? ' is-open' : ''}`}>
+            <Table.Cell><SeverityTag severity={alert.severity}/></Table.Cell>
+            <Table.Cell><span className="al-title"><span><b>{alert.title}</b><small>{CHANNEL[alert.channel]} · {alert.page_path || alert.summary}</small></span></span></Table.Cell>
             <Table.Cell><Owner alert={alert} data={data}/></Table.Cell>
-            <Table.Cell>{CHANNEL[alert.channel]}</Table.Cell>
-            <Table.Cell><SeverityBadge severity={alert.severity}/></Table.Cell>
             <Table.Cell className="al-impact">{alert.impact ? <><b className={alert.impact.unit === 'percent' && Number(alert.impact.value) < 0 ? 'is-bad' : ''}>{impactValue(alert.impact)}</b><small>{alert.impact.label}</small></> : dash}</Table.Cell>
             <Table.Cell className="al-when">{ago(alert.last_seen_at)}</Table.Cell>
             <Table.Cell><StatusBadge alert={alert}/></Table.Cell>

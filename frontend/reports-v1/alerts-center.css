@@ -1,18 +1,12 @@
 .alerts-center{display:grid;gap:16px;min-width:0}
 
-/* KPI strip */
-.al-kpis{display:grid;grid-template-columns:repeat(auto-fit,minmax(190px,1fr));border:1px solid var(--color-border-secondary);border-radius:12px;overflow:hidden;background:var(--color-bg-primary);box-shadow:0 1px 2px rgba(16,24,40,.05)}
-.al-kpi{display:flex;align-items:flex-start;gap:12px;min-width:0;padding:14px 16px;border-left:1px solid var(--color-border-secondary);margin-left:-1px}
-.al-kpi.is-loading{min-height:76px}
-.al-kpi>div{display:grid;gap:1px;min-width:0}
-.al-kpi b{color:var(--color-text-primary);font-size:24px;font-weight:600;line-height:32px;font-variant-numeric:tabular-nums;white-space:nowrap}
-.al-kpi span{color:var(--color-text-tertiary);font-size:13px;line-height:18px}
+/* KPI strip: one bordered band, label over number. */
+.al-kpis{display:grid;grid-template-columns:repeat(auto-fit,minmax(170px,1fr));border:1px solid var(--color-border-secondary);border-radius:8px;overflow:hidden;background:var(--color-bg-primary)}
+.al-kpi{display:flex;flex-direction:column;align-items:flex-start;gap:2px;min-width:0;padding:10px 16px 12px;border-left:1px solid var(--color-border-secondary);margin-left:-1px}
+.al-kpi.is-loading{min-height:80px}
+.al-kpi b{color:var(--color-text-primary);font-size:22px;font-weight:600;line-height:30px;letter-spacing:-.01em;font-variant-numeric:tabular-nums;white-space:nowrap}
+.al-kpi>span:first-child{color:var(--color-text-tertiary);font-size:12px;font-weight:500;line-height:18px}
 .al-kpi small{color:var(--color-text-quaternary);font-size:12px}
-.al-kpi__icon{display:grid;place-items:center;flex:none;width:40px;height:40px;border-radius:999px}
-.al-kpi__icon.is-high{background:var(--color-bg-error-secondary);color:var(--color-text-error-primary)}
-.al-kpi__icon.is-medium{background:var(--color-bg-warning-secondary);color:var(--color-text-warning-primary)}
-.al-kpi__icon.is-ok{background:var(--color-bg-success-secondary);color:var(--color-text-success-primary)}
-.al-kpi__icon.is-info{background:var(--color-bg-brand-secondary);color:var(--color-text-brand-secondary)}
 .al-delta{display:inline-flex;align-items:center;gap:3px;font-size:12px;font-weight:600;line-height:18px;white-space:nowrap}
 .al-delta em{margin-left:3px;color:var(--color-text-quaternary);font-style:normal;font-weight:400}
 .al-delta.is-good{color:var(--color-text-success-primary)}.al-delta.is-bad{color:var(--color-text-error-primary)}
@@ -26,24 +20,35 @@
 .al-toolbar>.reports-ui-select{flex:0 0 180px;width:180px;min-width:0}
 .al-search{flex:1 1 220px;min-width:180px}
 .al-bulk{display:flex;flex-wrap:wrap;align-items:center;gap:8px;padding:8px 12px;border:1px solid var(--color-border-brand);border-radius:8px;background:var(--color-bg-brand-secondary);font-size:13px}
-.al-table-wrap{overflow-x:auto;border:1px solid var(--color-border-secondary);border-radius:12px;background:var(--color-bg-primary)}
+.al-table-wrap{overflow-x:auto;border:1px solid var(--color-border-secondary);border-radius:8px;background:var(--color-bg-primary)}
 .al-row{cursor:pointer}.al-row.is-open{background:var(--color-bg-brand-secondary)}
 .al-title{display:flex;align-items:center;gap:10px;min-width:220px;text-align:left}
 .al-title span:last-child{display:grid;gap:1px;min-width:0}
-.al-title b{color:var(--color-text-primary);font-size:13px;font-weight:600}
+.al-title b{color:var(--color-text-primary);font-size:13px;font-weight:550}
 .al-title small,.al-impact small{color:var(--color-text-quaternary);font-size:12px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;max-width:280px}
 .al-impact{white-space:nowrap}.al-impact b{display:block;color:var(--color-text-primary);font-size:14px}.al-impact b.is-bad{color:var(--color-text-error-primary)}.al-impact small{display:block}
 .al-when{white-space:nowrap}
-.al-sev-icon{display:grid;place-items:center;flex:none;width:28px;height:28px;border-radius:999px}
-.al-sev-icon.is-high{background:var(--color-bg-error-secondary);color:var(--color-text-error-primary)}
-.al-sev-icon.is-medium{background:var(--color-bg-warning-secondary);color:var(--color-text-warning-primary)}
-.al-sev-icon.is-low{background:var(--color-bg-brand-secondary);color:var(--color-text-brand-secondary)}
+/* Severity and status read as a mark plus a word, never colour alone. */
+.al-sev,.al-status{display:inline-flex;align-items:center;gap:6px;color:var(--color-text-secondary);font-size:12px;font-weight:500;white-space:nowrap}
+.al-sev i{width:8px;height:8px;border-radius:2px;background:var(--color-utility-brand-600)}
+.al-sev.is-high{color:var(--color-text-error-primary);font-weight:600}.al-sev.is-high i{background:var(--color-utility-red-600)}
+.al-sev.is-medium i{background:var(--color-utility-orange-600)}
+.al-status i{width:6px;height:6px;border-radius:999px;background:var(--color-fg-quaternary)}
+.al-status.is-open i{background:var(--color-utility-red-600)}.al-status.is-investigating i,.al-status.is-acknowledged i{background:var(--color-utility-orange-600)}.al-status.is-resolved i{background:var(--color-utility-green-600)}
+
+/* Console density: short rows, small column heads, severity as an edge on the row. */
+.al-grid th{height:32px;padding-top:6px;padding-bottom:6px;background:var(--color-bg-secondary);font-size:11px;letter-spacing:.04em;text-transform:uppercase}
+.al-grid tbody tr,.al-grid tbody td{height:52px}
+.al-grid tbody td{padding-top:6px;padding-bottom:6px;font-size:13px}
+.al-row.is-high>td:first-child{box-shadow:inset 3px 0 0 var(--color-utility-red-600)}
+.al-row.is-medium>td:first-child{box-shadow:inset 3px 0 0 var(--color-utility-orange-600)}
+.al-row.is-low>td:first-child{box-shadow:inset 3px 0 0 var(--color-utility-brand-600)}
 .al-owner{display:inline-flex;align-items:center;gap:8px;white-space:nowrap}
-.al-owner i{display:grid;place-items:center;width:28px;height:28px;border-radius:999px;background:var(--color-bg-brand-secondary);color:var(--color-text-brand-secondary);font-size:11px;font-style:normal;font-weight:600}
+.al-owner i{display:grid;place-items:center;width:22px;height:22px;border-radius:999px;background:var(--color-bg-brand-secondary);color:var(--color-text-brand-secondary);font-size:11px;font-style:normal;font-weight:600}
 
 /* Detail panel */
 .al-panel{display:grid;gap:12px;align-content:start;padding:16px;border:1px solid var(--color-border-secondary);border-radius:12px;background:var(--color-bg-primary);box-shadow:0 1px 2px rgba(16,24,40,.05);position:sticky;top:12px;max-height:calc(100vh - 24px);overflow:auto}
-.al-panel__head{display:grid;grid-template-columns:auto minmax(0,1fr) auto;gap:12px;align-items:start}
+.al-panel__head{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:12px;align-items:start}
 .al-panel__head h2{margin:0;font-size:16px;line-height:24px}
 .al-panel__head p{margin:0;color:var(--color-text-tertiary);font-size:13px;overflow-wrap:anywhere}
 .al-panel__badges{display:flex;flex-wrap:wrap;gap:6px;margin-top:6px}
@@ -98,12 +103,11 @@
 /* Thumbnail: 90 days as a calendar (13 weeks × 7 days), oldest first, swept in once when the card appears. */
 .uti-heat-wrap{display:grid;gap:6px}
 .uti-heat{display:grid;grid-auto-flow:column;grid-template-rows:repeat(7,10px);grid-auto-columns:1fr;gap:3px;padding:8px;border-radius:8px;background:var(--color-bg-secondary)}
-.uti-heat i{min-width:0;border-radius:3px;background:var(--color-utility-gray-300,#d0d5dd);animation:uti-cell-in .4s ease-out both;animation-delay:calc(var(--i) * 9ms);transition:transform .12s}
-.uti-heat i.is-pad{visibility:hidden;animation:none}
+.uti-heat i{min-width:0;border-radius:2px;background:var(--color-utility-gray-300,#d0d5dd)}
+.uti-heat i.is-pad{visibility:hidden}
 .uti-heat i.is-ok{background:var(--color-utility-green-600)}.uti-heat i.is-warn{background:var(--color-utility-orange-600)}.uti-heat i.is-bad{background:var(--color-utility-red-600)}
 .uti-heat i.is-none{background:var(--color-border-secondary)}
-.uti-heat i:hover,.uti-heat i.is-active{transform:scale(1.35);outline:2px solid var(--color-text-primary);outline-offset:1px;position:relative;z-index:1}
-@keyframes uti-cell-in{from{opacity:0;transform:scale(.3)}to{opacity:1;transform:scale(1)}}
+.uti-heat i:hover,.uti-heat i.is-active{outline:2px solid var(--color-text-primary);outline-offset:1px;position:relative;z-index:1}
 .uti-readout{min-height:18px;margin:0;color:var(--color-text-secondary);font-size:12px;line-height:18px}
 .uti-pulse{display:flex;align-items:flex-end;gap:2px;height:16px}
 .uti-pulse i{flex:1;min-width:0;height:100%;border-radius:2px;background:var(--color-utility-green-600)}
@@ -116,14 +120,14 @@
 .uti-detail{margin:0;padding:8px 10px;border-radius:8px;background:var(--color-bg-secondary);color:var(--color-text-secondary);font-size:12px;line-height:18px;overflow-wrap:anywhere}
 .uti-card>footer{display:flex;align-items:center;justify-content:space-between;gap:8px;margin-top:auto;color:var(--color-text-tertiary);font-size:12px}
 
-@media (prefers-reduced-motion:reduce){.uti-beat,.uti-heat i{animation:none}.uti-heat i,.uti-card{transition:none}}
+@media (prefers-reduced-motion:reduce){.uti-beat{animation:none}.uti-card{transition:none}}
 @media (max-width:640px){
   .uti-vitals{grid-template-columns:1fr 1fr}.uti-vitals div:last-child{grid-column:1/-1}
   .uti-filters{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));width:100%}.uti-filters>*{min-width:0;padding-inline:4px}
   .alerts-center>.cadu-ds-tabs{flex-wrap:nowrap;overflow-x:auto;scrollbar-width:none}.alerts-center>.cadu-ds-tabs>*{flex:none}
   .al-kpis{gap:1px;background:var(--color-border-secondary)}
-  .al-kpi{margin:0;border:0;padding:12px;background:var(--color-bg-primary);flex-wrap:wrap}
-  .al-kpi>div{flex:1 1 90px}.al-delta{white-space:normal}
+  .al-kpi{margin:0;border:0;padding:12px;background:var(--color-bg-primary)}
+  .al-delta{white-space:normal}
 }
 
 /* Panel chart: current period against the previous one (or the expected value). The dashed line is also named in the legend, not only coloured. */
@@ -176,3 +180,6 @@
 .al-account{display:flex;flex-direction:column;min-width:0;max-width:14rem}
 .al-account b{font-weight:600}
 .al-account b,.al-account small{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+
+/* Google Ads actions below the list use the same severity mark. */
+.alerts-gads .al-sev{width:56px;flex:none}

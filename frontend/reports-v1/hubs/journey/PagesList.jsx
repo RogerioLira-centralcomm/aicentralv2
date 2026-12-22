@@ -11,6 +11,7 @@ import {Chart} from '../../shell/media.jsx';
 import {dayLabel} from '../../friendlyDates.js';
 import {number, percent} from '../shared.jsx';
 import {OriginPicker, useOrigin} from './origin.jsx';
+import {PageSpeed, speedSort} from './SpeedScore.jsx';
 import './journey.css';
 
 const seconds = value => value == null ? '—' : value < 60 ? `${Number(value).toLocaleString('pt-BR', {maximumFractionDigits: 0})} s` : `${Math.floor(value / 60)} min ${Math.round(value % 60)} s`;
@@ -96,6 +97,7 @@ export function PagesList() {
           {key: 'entries', label: 'Entradas', numeric: true, render: row => number(row.entries)},
           {key: 'exit_rate', label: 'Saídas', numeric: true, render: row => `${row.exit_rate.toLocaleString('pt-BR')}%`},
           {key: 'conversions', label: 'Conversões', numeric: true, render: row => row.conversions ? <span title={`${percent(row.conversions, row.views)} das visualizações`}>{number(row.conversions)}</span> : '—'},
+          {key: 'speed', label: 'Velocidade', sort: speedSort, render: row => <PageSpeed speed={row.speed}/>},
           {key: 'avg_active_seconds', label: 'Tempo médio', numeric: true, sort: row => Number(row.avg_active_seconds || 0), render: row => seconds(row.avg_active_seconds)},
         ]}/></>}
     </Async>

@@ -2,6 +2,7 @@ import React from 'react';
 import {dayLabel} from './friendlyDates.js';
 import {Empty, integer} from './reportsCommon.jsx';
 import {TYPE_COLORS} from './hubs/journey/ConversionPanel.jsx';
+import {SpeedScore} from './hubs/journey/SpeedScore.jsx';
 import {Chart} from './shell/media.jsx';
 import {ErrorState} from './shell/primitives.jsx';
 import './page-analytics.css';
@@ -44,7 +45,7 @@ export function PageVitals({state, retry, main}) {
     {measured && <div className="page-vitals-devices">{order.map(device => {
       const data = vitals.devices[device];
       return <section key={device} aria-label={DEVICES[device]}>
-        <header><h3>{DEVICES[device]}</h3>{device === main && <small className="page-vitals-main">Mais acessos</small>}
+        <header><h3>{DEVICES[device]}</h3><SpeedScore data={data} title="Nota de 0 a 10: vale a pior das três medidas. Bom a partir de 8, ruim abaixo de 5."/>{device === main && <small className="page-vitals-main">Mais acessos</small>}
           <small>{data ? `${integer(data.samples)} ${data.samples === 1 ? 'medição' : 'medições'}` : ''}</small></header>
         {data ? METRICS.map(metric => <VitalMeter key={metric.key} metric={metric} data={data.metrics[metric.key]} range={vitals.ranges[metric.key]}/>)
           : <p className="page-detail-note">Sem medições neste aparelho.</p>}

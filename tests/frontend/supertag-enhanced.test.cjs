@@ -84,6 +84,7 @@ async function main() {
     assert.ok(of(on, 'whatsapp_click')[0].data.dh > 0, `${file}: WhatsApp continua no mapa de cliques`);
     assert.equal(of(on, 'click').length, 7, `${file}: demais links no mapa de cliques (o botão do formulário incluso)`);
     assert.equal(of(on, 'form_submit').length, 1, `${file}: envio de formulário`);
+    assert.ok(of(on, 'page_leave')[0].data.inp >= 40, `${file}: visita com cliques rápidos também informa o INP`);
     assert.ok(of(on, 'scroll_depth').length > 0, `${file}: rolagem`);
     assert.deepEqual(of(on, 'video').map(item => item.data), [{action: 'start'}, {action: 'complete'}], `${file}: vídeo início e fim`);
     assert.deepEqual(of(on, 'custom_event').map(item => [item.event_name, item.data]), [['lead_enviado', {value: 10.5, currency: 'BRL'}]], `${file}: só valor e moeda viajam`);

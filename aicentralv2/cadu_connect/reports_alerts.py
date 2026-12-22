@@ -23,6 +23,7 @@ from . import reports_alert_causes as causes
 from . import reports_alert_settings as client_settings
 from .reports_alert_rules import (RULES, SILENT_AFTER_HOURS, anomaly_findings, campaign_page_findings, channel_entry_findings, collection_absent_findings, conversion_drop_findings,
                                   page_down_findings, tech_conversion_findings)
+from .reports_alert_speed import SPEED_RULES, evaluate_speed
 from .reports_alert_vitals import HEAT_DAYS, PULSE, attach_heat, summarize, url_vitals
 from .reports_page_identity import sql_normalized_path
 from .reports_campaign_sites import media_scope
@@ -48,9 +49,9 @@ def _log(alert_id, kind, actor=None, detail=None):
 
 
 def rules_catalog():
-    """Every rule the center can open an alert for: the site rules and the Google Ads ones."""
+    """Every rule the center can open an alert for: the site rules, page speed and the Google Ads ones."""
     from .reports_alert_gads import alert_rules
-    return [{'rule': key, **value} for key, value in {**RULES, **alert_rules()}.items()]
+    return [{'rule': key, **value} for key, value in {**RULES, **SPEED_RULES, **alert_rules()}.items()]
 
 
 def emails_enabled():
@@ -160,7 +161,11 @@ def sync_findings(site, rule, findings, now=None):
             _rows('''UPDATE cadu_reports_alerts SET severity=%s,title=%s,summary=%s,evidence=%s::jsonb,page_path=%s,impact=%s::jsonb,recommendations=%s::jsonb,causes=%s::jsonb,last_seen_at=%s,metrics=%s::jsonb,series=%s::jsonb,impacted_urls=%s::jsonb,
                 occurrences=occurrences+1,status=%s,silenced_until=CASE WHEN %s='silenced' THEN silenced_until END WHERE id=%s RETURNING id''',
                   (*fields, status, status, current['id']))
-            if status == 'open' and not current.get('last_notified_at') and _held_back_by_burst(current['id']):
+            grew = current.get('severity') == 'low' and finding['severity'] != 'low'
+            if status == 'open' and not current.get('last_notified_at') and grew:
+                # It opened as low, which is never e-mailed, and is now worth a warning.
+                notify_opened({**current, 'severity': finding['severity'], 'title': finding['title'], 'summary': finding['summary']}, now)
+            elif status == 'open' and not current.get('last_notified_at') and _held_back_by_burst(current['id']):
                 notify_opened({**current, 'severity': finding['severity'], 'title': finding['title'], 'summary': finding['summary']}, now, retry=True)
             continue
         alert_id = str(uuid.uuid4())
@@ -360,6 +365,12 @@ def evaluate_site(site, heavy=False, now=None):
         except Exception:
             get_db().rollback()
             current_app.logger.exception('Falha ao avaliar insights do site %s', site['id'])
+        get_db().commit()
+        try:
+            evaluate_speed(site, now, _rows, sync_findings, on, limit)
+        except Exception:
+            get_db().rollback()
+            current_app.logger.exception('Falha ao avaliar a velocidade das páginas do site %s', site['id'])
 
 
 def evaluate_all(heavy=False):

@@ -56,7 +56,7 @@ const week = (index, sessions, conversions) => ({start: `2026-09-${String(3 + 7 
 const trend = {unit: 'week', left_out_days: 2, items: [week(0, 24, 2), week(1, 28, 2), week(2, 30, 3), week(3, 36, 4)],
   sources: [{key: 'google', label: 'Google Ads'}, {key: 'direct', label: 'Acesso direto'}], types: [{key: 'form', label: 'Formulário'}, {key: 'whatsapp', label: 'WhatsApp'}],
   vitals: {min_samples: 10, ranges: {lcp: {good: 2500, poor: 4000}, inp: {good: 200, poor: 500}, cls: {good: 0.1, poor: 0.25}},
-    devices: {mobile: {samples: 64, grade: 'improve', metrics: {lcp: {value: 2900, grade: 'improve'}, inp: {value: 180, grade: null}, cls: {value: 0.31, grade: 'poor'}}}}}};
+    devices: {mobile: {samples: 64, grade: 'poor', score: 4, metrics: {lcp: {value: 2900, grade: 'improve'}, inp: {value: 180, grade: null}, cls: {value: 0.31, grade: 'poor'}}}}}};
 const heatDetail = device => ({device, page: {site_id: siteId, path: '/lp/verao'}, summary: {views: 100, sessions: 90, clicks: 50, scroll_25: 80, scroll_50: 55, scroll_75: 30, scroll_100: 12},
   heat: {columns: 100, rows: 300, peak: 30, total: 40, points: [[50, 60, 30], [40, 250, 10]]},
   elements: {named: 3, unnamed_clicks: 4, unnamed_share: 8, items: [{element_id: null, label: 'Inscreva-se', kind: 'button', kind_label: 'Botão', clicks: 30, share: 60, x: 505, y: 202, floating: false},
@@ -120,7 +120,7 @@ async function main() {
   // Speed comes first, on the device with more visits; the conversion says what it is made of.
   await page.getByRole('heading', {name: 'Core Web Vitals'}).waitFor();
   const vitals = await page.locator('#velocidade').innerText();
-  for (const expected of ['Mais acessos', '2,9 s', 'Melhorar', '180 ms', 'Poucos dados', '0,31', 'Ruim', 'Sem medições neste aparelho']) assert.ok(vitals.includes(expected), `a velocidade deve mostrar "${expected}"`);
+  for (const expected of ['Mais acessos', '4,0', '2,9 s', 'Melhorar', '180 ms', 'Poucos dados', '0,31', 'Ruim', 'Sem medições neste aparelho']) assert.ok(vitals.includes(expected), `a velocidade deve mostrar "${expected}"`);
   const top = selector => page.locator(selector).first().evaluate(node => node.getBoundingClientRect().top);
   assert.ok(await top('#velocidade') < await top('#numeros'), 'a velocidade vem antes dos números');
   const conversions = await page.locator('.page-detail-conversions').innerText();

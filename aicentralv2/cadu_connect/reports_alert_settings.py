@@ -4,6 +4,7 @@ Defaults live in the rules themselves (reports_alert_rules); a missing row means
 client-wide value of one conversion (what makes "estimated impact" an honest number) is stored under the reserved rule `_client`.
 """
 from .reports_alert_rules import ANOMALY_CHANGE_PERCENT, CONSECUTIVE_FAILURES, CONVERSION_DROP_PERCENT, SILENT_AFTER_HOURS
+from .reports_alert_speed import HIGH_SHARE
 
 CLIENT_RULE = '_client'
 MAX_CONVERSION_VALUE = 10_000_000
@@ -13,6 +14,8 @@ TUNABLE = {
     'page_down': {'label': 'Verificações seguidas com falha', 'unit': 'vezes', 'default': CONSECUTIVE_FAILURES, 'min': 2, 'max': 10, 'step': 1},
     'collection_absent': {'label': 'Horas sem eventos da Super Tag', 'unit': 'horas', 'default': SILENT_AFTER_HOURS, 'min': 1, 'max': 72, 'step': 1},
     'conversion_drop': {'label': 'Queda mínima da conversão da página', 'unit': '%', 'default': CONVERSION_DROP_PERCENT, 'min': 10, 'max': 90, 'step': 5},
+    'page_speed_poor': {'label': 'Parte das visitas ou das conversões para prioridade Alta', 'unit': '%', 'default': HIGH_SHARE, 'min': 5, 'max': 50, 'step': 5},
+    'page_speed_improve': {'label': 'Parte das visitas ou das conversões para prioridade Média', 'unit': '%', 'default': HIGH_SHARE, 'min': 5, 'max': 50, 'step': 5},
     'traffic_anomaly': {'label': 'Variação mínima das sessões', 'unit': '%', 'default': ANOMALY_CHANGE_PERCENT, 'min': 10, 'max': 90, 'step': 5},
     'conversion_anomaly': {'label': 'Variação mínima das conversões', 'unit': '%', 'default': ANOMALY_CHANGE_PERCENT, 'min': 10, 'max': 90, 'step': 5},
 }

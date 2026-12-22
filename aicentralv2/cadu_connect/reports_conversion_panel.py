@@ -66,6 +66,16 @@ VITAL_MIN_SAMPLES = 10      # fewer page loads than this are shown as too few to
 _GRADES = ('good', 'improve', 'poor')
 
 
+def metric_score(key, value):
+    """0 to 10 for one metric, in step with Google's bands: good is 8 to 10, to improve 5 to 7.9, poor below 5."""
+    good, poor = VITAL_RANGES[key]
+    if value <= good:
+        return round(10 - 2 * value / good, 1)
+    if value <= poor:
+        return min(7.9, round(8 - 3 * (value - good) / (poor - good), 1))
+    return min(4.9, round(5 * poor / value, 1))
+
+
 def _device(width):
     """'mobile' for a phone, 'desktop' for a computer, None for tablets and unknown widths."""
     if not width or width <= 0:
@@ -81,7 +91,8 @@ def _p75(values):
 def page_vitals(rows, places, min_samples=VITAL_MIN_SAMPLES):
     """{place: {'mobile': ..., 'desktop': ...}} for the pages listed: the 75th percentile of each metric (the figure
     Google grades) and the grade, which is the worst of the metrics listed in `graded`: each one needs min_samples values
-    of its own, since not every load has an interaction (INP) or reports layout shifts (CLS)."""
+    of its own, since not every load has an interaction (INP) or reports layout shifts (CLS). `score` is the same reading
+    from 0 to 10: the lowest score of the graded metrics."""
     wanted, found = set(places), {}
     for row in rows:
         place, device = page_pattern(row['path']), _device(row.get('width'))
@@ -98,8 +109,18 @@ def page_vitals(rows, places, min_samples=VITAL_MIN_SAMPLES):
         graded = [key for key in VITAL_RANGES if len(bucket[key]) >= min_samples]
         grades = [0 if values[key] <= VITAL_RANGES[key][0] else 2 if values[key] > VITAL_RANGES[key][1] else 1 for key in graded]
         result.setdefault(place, {})[device] = {'samples': bucket['samples'], **values, 'graded': graded,
-                                                'grade': _GRADES[max(grades)] if grades else None}
+                                                'grade': _GRADES[max(grades)] if grades else None,
+                                                'score': min(metric_score(key, values[key]) for key in graded) if graded else None}
     return result
+
+
+def page_speeds(rows_fn, narrow, scope, paths):
+    """{path: page_vitals of its place} for the pages of one site; `scope` has the client, the period and the site."""
+    places = {path: page_pattern(path) for path in paths}
+    if not places:
+        return {}
+    vitals = page_vitals(rows_fn(_VITALS_SQL.replace('@NARROW@', narrow), scope), places.values())
+    return {path: vitals.get(place, {}) for path, place in places.items()}
 
 
 def action_type(row):

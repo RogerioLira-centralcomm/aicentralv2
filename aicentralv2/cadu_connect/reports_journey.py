@@ -930,6 +930,12 @@ def register(bp):
                 previous = navigation_totals(_rows(narrow(_NAV_SUMMARY_SQL), {**scope, 'since': previous_since, 'until': previous_until}), origin)
             pages = attach_page_origins(navigation_pages(_rows(narrow(_NAV_PAGES_SQL), scope), totals),
                                         _rows(narrow(_NAV_PAGE_ORIGINS_SQL), scope))
+            if light and site:
+                # The speed is of the page, for every visitor: it does not change with the origin chosen.
+                from .reports_conversion_panel import page_speeds
+                speeds = page_speeds(_rows, narrow('{site}'), scope, [page['path'] for page in pages])
+                for page in pages:
+                    page['speed'] = speeds.get(page['path'], {})
             groups = origin_groups(summary)
             return dict(window=_window_json(since, until, days),
                         previous_window=_window_json(previous_since, previous_until, days) if previous else None,

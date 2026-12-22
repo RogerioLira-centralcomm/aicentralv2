@@ -857,3 +857,16 @@ def test_the_text_sent_to_the_model_is_redacted_like_every_other_reports_ai_call
              'evidence': [{'label': 'Origem', 'value': 'maria@exemplo.com.br'}]}
     user = ai.build_messages(alert, [], 'q')[1]['content']
     assert 'joao.silva@exemplo.com' not in user and '98765-4321' not in user and 'maria@exemplo.com.br' not in user and '[redacted]' in user and '/obrigado' in user
+
+
+def test_an_alert_that_grows_from_low_is_sent_once():
+    now = datetime.datetime.now(datetime.timezone.utc)
+
+    def run(before, after, notified=None):
+        current = {'id': ALERT_ID, 'subject_key': 'k', 'status': 'open', 'silenced_until': None, 'severity': before, 'last_notified_at': notified}
+        rows = lambda sql, params=(): [current] if sql.startswith('SELECT * FROM cadu_reports_alerts') else []
+        finding = {'subject_key': 'k', 'severity': after, 'title': 't', 'summary': 's', 'evidence': [], 'page_path': None}
+        with mock.patch.object(alerts, '_rows', rows), mock.patch.object(alerts, 'notify_opened') as notify:
+            alerts.sync_findings({'id': 'x', 'client_id': 7}, 'page_speed_poor', [finding], now)
+        return [call.args[0]['severity'] for call in notify.call_args_list]
+    assert run('low', 'high') == ['high'] and run('low', 'high', notified=now) == [] and run('low', 'low') == []

@@ -460,7 +460,8 @@
 
   // INP as Google reads it: the slowest interaction, discounting one for every 50 the visit had.
   function interactionTime() {
-    if (!vitals.slow.length) return 0;
+    // Interactions under 40 ms leave no entry: the visit answered fast, and leaving it out would make the page look slower.
+    if (!vitals.slow.length) return performance.interactionCount > 0 ? 40 : 0;
     var count = performance.interactionCount || vitals.slow.length;   // without the counter nothing is discounted
     return vitals.slow[Math.min(vitals.slow.length - 1, Math.floor(count / 50))].duration;
   }

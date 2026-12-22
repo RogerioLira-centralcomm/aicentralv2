@@ -1,0 +1,6 @@
+.rs-speed{display:inline-flex;align-items:center;gap:6px;white-space:nowrap;cursor:help}
+.rs-speed small{color:var(--color-text-tertiary);font-size:12px}
+.rs-speed-score{display:inline-block;min-width:36px;padding:0 8px;border-radius:999px;font-size:12px;font-variant-numeric:tabular-nums;font-weight:600;line-height:20px;text-align:center}
+.rs-speed-score.is-good{background:var(--color-bg-success-primary,#ecfdf3);color:var(--color-text-success-primary,#067647)}
+.rs-speed-score.is-improve{background:var(--color-bg-warning-primary,#fffaeb);color:var(--color-text-warning-primary,#b54708)}
+.rs-speed-score.is-poor{background:var(--color-bg-error-primary,#fef3f2);color:var(--color-text-error-primary,#b42318)}

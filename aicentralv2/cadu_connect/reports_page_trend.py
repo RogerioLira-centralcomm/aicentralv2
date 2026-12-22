@@ -200,6 +200,6 @@ def build_vitals(rows, path):
             value = data[key]
             grade = None if key not in data['graded'] else 'good' if value <= good else 'poor' if value > poor else 'improve'
             metrics[key] = {'value': value, 'grade': grade}
-        devices[device] = {'samples': data['samples'], 'grade': data['grade'], 'metrics': metrics}
+        devices[device] = {'samples': data['samples'], 'grade': data['grade'], 'score': data['score'], 'metrics': metrics}
     return {'devices': devices, 'min_samples': VITAL_MIN_SAMPLES,
             'ranges': {key: {'good': good, 'poor': poor} for key, (good, poor) in VITAL_RANGES.items()}}

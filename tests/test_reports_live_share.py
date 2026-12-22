@@ -112,6 +112,7 @@ def test_link_reads_the_whole_screen_of_its_own_site_only(monkeypatch):
     assert person_seen['session_id'] == 's1' and person_seen['steps'][0]['clicks'] == ['Betim']
     assert 'visitor_id' not in person_seen and 'robots' not in body.get_json()
     assert body.headers['Cache-Control'] == 'no-store'
+    assert client.get(base + 'live?minutes=15&offset=0').status_code == 200 and calls.pop() == ('site-1', 7, 15, None, 0)
     for path in ('live?window=7d&offset=300', 'live/day?site_id=other', 'live/flow?client_id=99', 'robots?days=30'):
         assert client.get(base + path).status_code == 200
     assert calls == [('site-1', 7, 60, None, 0), ('site-1', 7, 1440, '7d', 300), ('day', 'site-1'), ('flow', 'site-1', 7), ('robots', 'site-1', 30)]
@@ -120,7 +121,7 @@ def test_link_reads_the_whole_screen_of_its_own_site_only(monkeypatch):
 def test_link_refuses_other_periods_and_writes(monkeypatch):
     client, calls = public_client(monkeypatch)
     base = '/connect/public/live/tok/'
-    for path in ('live?window=59', 'live?window=60&offset=7', 'live?window=60&offset=90000', 'robots?days=365'):
+    for path in ('live?window=59', 'live?minutes=59', 'live?window=60&offset=7', 'live?window=60&offset=90000', 'robots?days=365'):
         assert client.get(base + path).status_code == 400
     for path in ('live', 'live/day', 'live/flow', 'robots'):
         assert client.post(base + path).status_code == 405
@@ -138,7 +139,7 @@ def test_link_page_has_no_address_of_the_logged_in_area(monkeypatch):
     client, _ = public_client(monkeypatch)
     page = client.get('/connect/public/live/tok')
     html = page.get_data(as_text=True)
-    assert 'data-public-base="/connect/public/live/tok/"' in html and 'cadu_connect/ao_vivo/app.js' in html
+    assert 'data-public-base="/connect/public/live/tok/"' in html and 'cadu_connect/react/public-live.js' in html and 'ao_vivo/' not in html
     for secret in ('/connect/app', '/connect/api', '/connect/ao-vivo', 'csrf', 'client-id'):
         assert secret not in html
     assert "default-src 'none'" in page.headers['Content-Security-Policy'] and 'noindex' in page.headers['X-Robots-Tag']

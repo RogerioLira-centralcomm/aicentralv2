@@ -6,8 +6,7 @@ export const NAV = [
     "Jornadas",
     [
       ["Fluxos", "journey/flows"],
-      ["Ao vivo (clássico)", "journey/live"],
-      ["Ao vivo (novo)", null],
+      ["Ao vivo", "journey/live"],
       ["Páginas", "journey/pages"],
       ["Comportamento do site", "journey"],
     ],

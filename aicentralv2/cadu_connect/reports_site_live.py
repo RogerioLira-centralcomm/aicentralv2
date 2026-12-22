@@ -485,12 +485,12 @@ def day_totals(site, now=None):
     return dict(count_day(sessions, actions, normalize_host(site['allowed_host'])), day_start=start.isoformat())
 
 
-def bundle_version():
-    """The date of the Ao vivo build (frontend/supertag-ao-vivo) names its version, so a new deploy is never cached."""
+def bundle_version(bundle='ao_vivo/app.js'):
+    """The date of a build names its version, so a new deploy is never cached. By default, the Vue Ao vivo."""
     from pathlib import Path
     from flask import current_app
-    bundle = Path(current_app.static_folder) / 'cadu_connect' / 'ao_vivo' / 'app.js'
-    return int(bundle.stat().st_mtime) if bundle.exists() else 0
+    file = Path(current_app.static_folder) / 'cadu_connect' / bundle
+    return int(file.stat().st_mtime) if file.exists() else 0
 
 
 def register(bp):

@@ -156,7 +156,7 @@ FRONTEND_STUDIO_UI="frontend/cadu-studio-ui $FRONTEND_DS"
 
 # alvo|saída que precisa existir|caminhos que disparam o build (separados por espaço)
 FRONTEND_ALVOS="
-reports|aicentralv2/static/cadu_connect/react|frontend/reports-v1 $FRONTEND_DS vite.reports.config.mjs
+reports|aicentralv2/static/cadu_connect/react|frontend/reports-v1 $FRONTEND_DS vite.reports.config.mjs vite.reports-live.config.mjs
 conversations|aicentralv2/static/cadu_workspace/conversations/react|$FRONTEND_DS vite.conversations.config.mjs
 planner|aicentralv2/static/cadu_planner/react|frontend/planner $FRONTEND_DS vite.planner.config.mjs
 auth|aicentralv2/static/cadu_auth|$FRONTEND_DS vite.auth.config.mjs

@@ -1,5 +1,5 @@
-// The public link of Ao vivo: the same screen as the team's, reading only the link's own addresses and with no way to
-// the logged-in area. Run after building the screen (npm run build --prefix frontend/supertag-ao-vivo):
+// The public link of Ao vivo: the classic Ao vivo (React), reading only the link's own addresses and with no way to the
+// logged-in area, on computer, tablet and phone. Run after building Reports (npm run build:reports):
 //   node tests/frontend/reports-live-public.test.cjs
 // LIVE_URL=<address of a link> opens a real page instead of the simulated one.
 const assert = require('node:assert/strict');
@@ -7,37 +7,46 @@ const fs = require('node:fs');
 const http = require('node:http');
 const path = require('node:path');
 const {chromium} = require(process.env.PLAYWRIGHT_MODULE || 'playwright');
+const {busyLive, FLOW} = require('./fixtures-live-busy.cjs');
 
-const build = path.resolve(__dirname, '../../aicentralv2/static/cadu_connect/ao_vivo');
+const statics = path.resolve(__dirname, '../../aicentralv2/static');
 const base = '/connect/public/live/tok/';
-const site = JSON.stringify([{id: 's-1', name: 'Escola', domain: 'escola.com.br'}]).replace(/"/g, '&quot;');
-const html = `<!doctype html><html><head><meta charset="utf-8"><link rel="stylesheet" href="/static/cadu_connect/ao_vivo/app.css"></head><body><div id="app" data-site-id="s-1" data-sites="${site}" data-public-base="${base}" data-expires-at="2027-01-20T12:00:00+00:00"></div><script type="module" src="/static/cadu_connect/ao_vivo/app.js"></script></body></html>`;
 const csp = "default-src 'none'; script-src 'self'; connect-src 'self'; img-src 'self' data:; font-src 'self' data:; style-src 'self' 'unsafe-inline'";
-let ended = false;
-const ago = seconds => new Date(Date.now() - seconds * 1000).toISOString();
-const session = (id, origin, label, steps) => ({session_id: id, origin, origin_label: label, campaign: 'Matrículas', device: {os: 'Android', browser: 'Chrome', width: 390},
-  started_at: steps[0].at, last_seen_at: steps.at(-1).at, active: true, current_path: '/', returning: null, remarketing: false, steps});
-const live = () => ({generated_at: ago(0), window_start: ago(3600), window_end: ago(0), window_label: 'Última hora', site: {id: 's-1', host: 'escola.com.br'}, pages: {'/': {title: 'Início'}},
-  truncated: false, sessions: [
-    session('aaaaaaaa-0000-4000-8000-000000000001', 'google', 'Google Ads', [{kind: 'page_view', path: '/', at: ago(60), clicks: ['Matricule-se']}, {kind: 'page_view', path: '/medio', at: ago(40)}, {kind: 'whatsapp_click', path: '/medio', at: ago(30), signal: 'whatsapp'}]),
-    session('bbbbbbbb-0000-4000-8000-000000000002', 'meta', 'Meta Ads', [{kind: 'page_view', path: '/', at: ago(45)}])]});
-const answers = {
-  live, 'live/day': () => ({sessions: 321, confirmed: 15}), 'live/flow': () => ({flows: [{id: 'f', name: 'Colégio de nome bem comprido — Matrículas 2027 abertas', nodes: [
-    {id: 'a', type: 'page', kind: 'page.landing', stage: 'entry', title: 'Início', path: '/', isEntry: true}, {id: 'b', type: 'page', kind: 'page.offer', stage: 'intent', title: 'Ensino médio', path: '/medio'},
-    {id: 'c', type: 'goal', kind: 'goal.whatsapp', stage: 'conversion', title: 'WhatsApp'}], edges: [{from: 'a', to: 'b'}, {from: 'b', to: 'c'}]}]}),
-  robots: () => ({ai: {totals: {sessions: 0}, agents: []}, totals: {robot_sessions: 5, share: 2, robots: 1}, robots: [{name: 'Googlebot', group_label: 'Busca', sessions: 5, landings: []}], server: {installed: false}, note: 'Nota.'}),
-};
+// The page the server sends, with its variables filled in.
+const values = {'site.id': 's-1', 'site.name': 'Escola', 'site.domain': 'escola.com.br', token: 'tok', expires_at: '2027-01-20T12:00:00+00:00', asset_version: '1', host: 'escola.com.br', 'label or host': 'Escola', og_image: ''};
+const html = fs.readFileSync(path.resolve(__dirname, '../../aicentralv2/templates/cadu_connect/public_live.html'), 'utf8')
+  .replace(/\{#[\s\S]*?#\}/g, '').replace(/\{\{ url_for\('static', filename='([^']+)'\) \}\}/g, '/static/$1')
+  .replace(/\{\{ ([^}]+) \}\}/g, (_, name) => { assert.ok(name in values, `variável ${name}`); return values[name]; });
+const LABELS = {whatsapp: 'Chamou no WhatsApp', form: 'Enviou formulário'};
+let ended = false, converted = false, asked = [];
+function live() {
+  const now = Date.now(), body = busyLive({now});
+  const sessions = body.sessions.map((session, index) => {
+    const steps = session.steps.map(step => step.signal === 'whatsapp' ? {...step, kind: 'whatsapp_click'} : step.signal === 'form' ? {...step, kind: 'form_submit'} : step);
+    if (converted && index === 1) steps.push({kind: 'whatsapp_click', path: '/', at: new Date(now - 2000).toISOString(), signal: 'whatsapp'});
+    const kinds = [...new Set(steps.map(step => step.signal).filter(Boolean))];
+    return {...session, steps, active: index < 14, pages: steps.length, signals: kinds.map(kind => ({kind, label: LABELS[kind]})), context: {}, engaged_seconds: 20, max_scroll: 60,
+      current_path: steps.filter(step => step.kind === 'page_view').at(-1).path};
+  });
+  const pages = {...body.pages, '/': {title: 'Início', image_url: 'screen?path=%2F'}};
+  return {...body, sessions, pages, window_minutes: 60, window_label: null, window_totals: null, offset: 0, page_size: 300,
+    totals: {people: sessions.length, people_active: 14, people_with_signal: sessions.filter(item => item.signals.length).length, people_returning: 0, people_remarketing: 0, robots: 3}};
+}
 const server = http.createServer((req, res) => {
-  const {pathname} = new URL(req.url, 'http://127.0.0.1');
-  const file = pathname.startsWith('/static/cadu_connect/ao_vivo/') && path.join(build, pathname.slice('/static/cadu_connect/ao_vivo/'.length));
+  const {pathname, search} = new URL(req.url, 'http://127.0.0.1');
+  const file = pathname.startsWith('/static/') && path.join(statics, pathname.slice(8));
   if (file && fs.existsSync(file)) {
     res.writeHead(200, {'Content-Type': {'.css': 'text/css', '.js': 'text/javascript', '.svg': 'image/svg+xml'}[path.extname(file)] || 'application/octet-stream'});
     return res.end(fs.readFileSync(file));
   }
-  const answer = pathname.startsWith(base) && answers[pathname.slice(base.length)];
-  if (answer) {
-    res.writeHead(ended ? 404 : 200, {'Content-Type': 'application/json'});
-    return res.end(JSON.stringify(ended ? {} : answer()));
+  const name = pathname.startsWith(base) && pathname.slice(base.length);
+  if (name) {
+    asked.push(name + search);
+    if (name === 'screen') { res.writeHead(200, {'Content-Type': 'image/svg+xml'}); return res.end('<svg xmlns="http://www.w3.org/2000/svg" width="260" height="400"><rect width="260" height="400" fill="#d1e0ff"/></svg>'); }
+    const answer = ended ? null : name === 'live' ? live() : name === 'live/flow' ? {flows: [FLOW]} : name === 'robots' ? {ai: {totals: {sessions: 0}, agents: [], pages: [], entries: [], daily: []},
+      totals: {robot_sessions: 0, share: 0, robots: 0, robot_views: 0}, groups: [], daily: [], robots: [], pages: [], arrivals: [], server: {installed: false}, note: 'Nota.'} : null;
+    res.writeHead(answer ? 200 : 404, {'Content-Type': 'application/json'});
+    return res.end(JSON.stringify(answer || {}));
   }
   res.writeHead(pathname === base.slice(0, -1) ? 200 : 404, {'Content-Type': 'text/html; charset=utf-8', 'Content-Security-Policy': csp});
   res.end(html);
@@ -48,51 +57,71 @@ async function main() {
   const real = process.env.LIVE_URL;
   const url = real || `http://127.0.0.1:${server.address().port}${base.slice(0, -1)}`;
   const allowed = new URL(url).pathname;
-  const browser = await chromium.launch({executablePath: process.env.CHROME_PATH || undefined});
-  const page = await browser.newPage({viewport: {width: 1440, height: 1000}});
+  const browser = await chromium.launch({executablePath: process.env.CHROME_PATH || undefined, args: ['--use-angle=swiftshader', '--enable-unsafe-swiftshader']});
   const errors = [], strays = [];
-  page.on('pageerror', error => errors.push(String(error)));
-  page.on('console', message => message.type() === 'error' && !/favicon|404/.test(message.text()) && errors.push(message.text()));
-  page.on('request', request => {
-    const {pathname, protocol} = new URL(request.url());
-    if (protocol !== 'data:' && protocol !== 'blob:' && !pathname.startsWith(allowed) && !pathname.startsWith('/static/') && pathname !== '/favicon.ico') strays.push(request.url());
-  });
-  await page.goto(url);
-  await page.getByText('Ao vivo · 15 s de atraso').waitFor({timeout: 30000});
-  const shot = name => process.env.SCREENSHOT_DIR && page.screenshot({path: path.join(process.env.SCREENSHOT_DIR, name)});
-  await page.waitForTimeout(1500);
-  await shot('live-public.png');
-  assert.equal(await page.locator('.metrics > div').count(), 4, 'os quatro indicadores do dia');
-  assert.ok(await page.getByText('Link válido até').count(), 'diz até quando o link vale');
-  assert.equal(await page.getByRole('button', {name: 'Compartilhar'}).count(), 0, 'quem tem o link não cria outro');
-  assert.equal(await page.locator('.topnav').count(), 0, 'sem o menu do Super Tag');
-  const links = () => page.locator('a[href]').evaluateAll(list => list.map(link => link.getAttribute('href')));
-  assert.deepEqual(await links(), [], 'nenhum link');
-  if (!real) assert.ok((await page.locator('.metrics').innerText()).includes('321'), 'acessos de hoje');
-  const over = await page.locator('.level').evaluateAll(levels => levels.filter(level => {
-    const box = level.getBoundingClientRect();
-    return [...level.querySelectorAll('.decisions > *')].some(line => line.getBoundingClientRect().bottom > box.bottom + 1);
-  }).length);
-  assert.equal(over, 0, 'as linhas de uma etapa não invadem a seguinte');
-  await page.getByRole('button', {name: 'Robôs', exact: true}).click();
-  await page.getByText('Robôs vistos pelo servidor').waitFor({timeout: 30000});
-  assert.equal(await page.getByText('Ao vivo clássico').count(), 0, 'sem apontar para a área logada');
-  await page.getByRole('button', {name: 'Fechar', exact: true}).last().click();
-  await page.getByRole('button', {name: 'Replay', exact: true}).click();
-  await page.locator('input[type=range]').first().waitFor({timeout: 30000});
-  await page.waitForTimeout(1500);
-  await shot('live-public-replay.png');
-  assert.deepEqual(await links(), [], 'nenhum link no replay');
-  await page.getByRole('button', {name: 'Ao vivo', exact: true}).first().click();
-  await page.setViewportSize({width: 390, height: 844});
-  await page.waitForTimeout(500);
-  await shot('live-public-mobile.png');
-  const wide = await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth);
-  assert.ok(wide <= 1, `sem rolagem horizontal no celular (sobra ${wide}px)`);
-  if (!real) {
-    ended = true;
-    await page.reload();
-    await page.getByText('Este link expirou ou foi desativado').first().waitFor();
+  const shot = (page, name) => process.env.SCREENSHOT_DIR && page.screenshot({path: path.join(process.env.SCREENSHOT_DIR, name)});
+  for (const [name, width, height] of [['desktop', 1440, 1000], ['tablet', 820, 1180], ['tablet-landscape', 1180, 820], ['phone', 390, 844]]) {
+    converted = false;
+    const touch = name !== 'desktop';
+    const page = await (await browser.newContext({viewport: {width, height}, hasTouch: touch, isMobile: touch})).newPage();
+    page.on('pageerror', error => errors.push(`${name}: ${error}`));
+    page.on('console', message => message.type() === 'error' && !/favicon|404/.test(message.text()) && errors.push(`${name}: ${message.text()}`));
+    page.on('request', request => {
+      const {pathname, protocol} = new URL(request.url());
+      if (!['data:', 'blob:'].includes(protocol) && !pathname.startsWith(allowed) && !pathname.startsWith('/static/') && pathname !== '/favicon.ico') strays.push(request.url());
+    });
+    await page.goto(url);
+    await page.locator('.live-stage').waitFor({timeout: 30000});
+    await page.waitForTimeout(1200);
+    await shot(page, `live-public-${name}.png`);
+    assert.equal(await page.locator('.live-page').count(), 1, 'a tela é montada uma vez só');
+    assert.equal(await page.locator('.live-summary select').inputValue(), '60', 'abre em 60 minutos');
+    assert.ok(await page.getByText('Link válido até').count(), 'diz até quando o link vale');
+    assert.deepEqual(await page.locator('a[href]').evaluateAll(list => list.map(link => link.getAttribute('href'))), [], 'nenhum link');
+    for (const text of ['Link público', 'Capturar', 'Ver como instalar']) assert.equal(await page.getByText(text).count(), 0, `sem "${text}"`);
+    const wide = await page.evaluate(() => document.documentElement.scrollWidth - innerWidth);
+    assert.ok(wide <= 1, `${name}: sem rolagem lateral (sobra ${wide}px)`);
+    if (touch && !real) {
+      const board = await page.locator('.live-board').boundingBox();
+      assert.ok(board.y < height * .75, `${name}: as telas com as pessoas aparecem sem rolar (${Math.round(board.y)}px)`);
+      if (name === 'phone') assert.ok(board.height < height, `as telas cabem na altura do celular (${Math.round(board.height)}px)`);
+    }
+    if (!real) {
+      assert.ok(await page.locator('.live-screen img').first().evaluate(image => image.complete && image.naturalWidth > 0), 'o print vem do endereço do link');
+      converted = true;
+      await page.locator('.live-burst').first().waitFor({timeout: 20000});
+      await page.waitForTimeout(700);
+      const burst = await page.locator('.live-burst').first().boundingBox();
+      assert.ok(burst.x >= 0 && burst.x + burst.width <= width, `${name}: o aviso da conversão cabe na tela`);
+      assert.ok(await page.locator('.live-results .is-fresh').count(), `${name}: a conversão entra na lista`);
+      await shot(page, `live-public-${name}-conversion.png`);
+    }
+    await page.getByRole('tab', {name: 'Vista 3D'}).click();
+    await page.locator('.live-world__canvas canvas').waitFor({timeout: 30000});
+    await page.waitForTimeout(1500);
+    await page.locator('.live-stage').scrollIntoViewIfNeeded();
+    await shot(page, `live-public-${name}-3d-live.png`);
+    await page.locator('.live-summary select').selectOption('7d');
+    await page.locator('.live-world__canvas canvas').waitFor({timeout: 30000});
+    await page.waitForTimeout(1500);
+    assert.equal(await page.locator('.live-page').count(), 1, 'abrir a vista 3D não monta a tela de novo');
+    assert.equal(await page.locator('.live-world__labels').evaluate(node => node.style.touchAction), 'pan-y', 'o dedo rola a página sobre a cena 3D');
+    await page.locator('.live-stage').scrollIntoViewIfNeeded();
+    await shot(page, `live-public-${name}-3d.png`);
+    const tags = await page.locator('.live-world__tag').evaluateAll(nodes => nodes.filter(node => node.style.display !== 'none').map(node => ({text: node.textContent, ...node.getBoundingClientRect().toJSON()})));
+    tags.forEach((a, i) => tags.slice(i + 1).forEach(b => assert.ok(a.right <= b.left || b.right <= a.left || a.bottom <= b.top || b.bottom <= a.top, `${name}: "${a.text}" e "${b.text}" não se sobrepõem`)));
+    const [scene, room] = [await page.locator('.live-world').boundingBox(), await page.locator('.live-stage').boundingBox()];
+    assert.ok(scene.x + scene.width <= room.x + room.width, `${name}: a vista 3D cabe no quadro`);
+    for (const box of await page.locator('.live-world__player > *').evaluateAll(list => list.map(item => item.getBoundingClientRect().right))) assert.ok(box <= room.x + room.width, `${name}: o controle do replay cabe`);
+    await page.getByRole('tab', {name: 'Robôs'}).click();
+    await page.getByText('Robôs vistos pela tag').waitFor({timeout: 30000});
+    if (!real && name === 'phone') {
+      assert.ok(asked.some(item => item.startsWith('live?minutes=60')) && asked.some(item => item.startsWith('live?window=7d')), 'o período escolhido vai no pedido');
+      ended = true;
+      await page.reload();
+      await page.getByText('Este link expirou ou foi desativado').first().waitFor();
+    }
+    await page.context().close();
   }
   assert.deepEqual(strays, [], 'só lê os endereços do próprio link');
   assert.deepEqual(errors, []);

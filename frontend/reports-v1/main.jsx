@@ -128,14 +128,12 @@ function Campaigns({data, save, busy, filters, refreshRevision}) {
 const PHONE = typeof matchMedia === 'function' && matchMedia('(max-width: 760px)').matches;
 const phoneScoped = route => PHONE && ['alerts', 'reports'].includes(route.nav);
 const TABLET = typeof matchMedia === 'function' && matchMedia('(min-width: 761px) and (max-width: 1100px)').matches;
-// Ao vivo in Vue is its own page (/connect/ao-vivo), not a route of this app: its menu item is a plain link.
-// The classic Ao vivo stays beside it so the two can be compared.
-const LIVE_VUE = 'live-vue';
-const reportIcons = {overview:'home', onboarding:'check', media:'analysis', flows:'branch', live:'pulse', [LIVE_VUE]:'pulse', pages:'browser', site:'route', reports:'file', alerts:'alert', 'data-sources':'plugin', sites:'target', events:'calendar', imports:'download', links:'link', customers:'users', accounts:'table', access:'folder'};
+// The Vue Ao vivo (/connect/ao-vivo) left the menu on 2026-12-22; its address still opens.
+const reportIcons = {overview:'home', onboarding:'check', media:'analysis', flows:'branch', live:'pulse', pages:'browser', site:'route', reports:'file', alerts:'alert', 'data-sources':'plugin', sites:'target', events:'calendar', imports:'download', links:'link', customers:'users', accounts:'table', access:'folder'};
 // Organised by job: follow journeys, read media, deliver, set up measurement, configure (Fase 5 do plano de reorganização).
 const NAV_GROUPS = [
   ['', [['overview', 'Visão geral', 'overview']]],
-  ['Jornadas', [['flows', 'Fluxos', 'journey/flows'], ['live', 'Ao vivo', 'journey/live'], [LIVE_VUE, 'Ao vivo (novo)', 'ao-vivo'], ['pages', 'Páginas', 'journey/pages'], ['site', 'Comportamento do site', 'journey']]],
+  ['Jornadas', [['flows', 'Fluxos', 'journey/flows'], ['live', 'Ao vivo', 'journey/live'], ['pages', 'Páginas', 'journey/pages'], ['site', 'Comportamento do site', 'journey']]],
   ['Mídia', [['media', 'Mídia', 'media']]],
   ['Entregas', [['reports', 'Relatórios', 'reports'], ['alerts', 'Alertas', 'alerts']]],
   ['Medição', [['sites', 'Sites e domínios', 'supertag'], ['data-sources', 'Fontes de dados', 'data-sources']]],
@@ -219,7 +217,7 @@ function App() {
   const groups = NAV_GROUPS.map(([label, items]) => ({label, items: items
     .filter(([id]) => id !== 'access' || data?.can_manage_access)
     .map(([id, title, path]) => ({id, label: title, icon: reportIcons[id],
-      href: id === LIVE_VUE ? `/connect/ao-vivo${scope.site ? `/${scope.site}` : ''}` : `${APP_BASE}/${path}${customerSearch()}`}))}));
+      href: `${APP_BASE}/${path}${customerSearch()}`}))}));
   // Single-client screens never show "all": open on the saved client, else the first one.
   useEffect(() => {
     const list = (data?.customers || []).filter(item => item.status !== 'archived');
@@ -369,7 +367,7 @@ function App() {
       access: () => data.can_manage_access ? <AccessPage data={data} save={save} busy={busy}/> : <Empty message="Seu acesso não permite administrar usuários do Reports neste cliente." />,
     }[pageSection]();
   return <ReportsContext.Provider value={context}><div data-cadu-skin="reports" className={`reports-shell reports-shell--${pageSection}${isFlowEditor?' reports-shell--flow-editor':''}`}>
-    {!isFlowEditor && <SolutionSidebar solution="Super Tag" autoCollapse={TABLET} userName={rootElement.dataset.userName||'Minha conta'} accountLabel={rootElement.dataset.agencyName||'Agência'} userAvatar={rootElement.dataset.userAvatar||''} creditsUrl={rootElement.dataset.creditsUrl} profileUrl={rootElement.dataset.profileUrl} accent="#175cd3" storageKey="reports-sidebar" active={route.nav} activeSolutionId="connect" solutionLogo={solutionIcons.connect} solutionUrls={solutionUrls} solutionIcons={solutionIcons} groups={groups} onNavigate={(event, href) => href.startsWith('/connect/ao-vivo') ? false : navigateOnClick(event, href)} footer={<a className="rs-sidebar-help" href={`${APP_BASE}/onboarding`} onClick={event => navigateOnClick(event, `${APP_BASE}/onboarding`)} aria-current={route.nav === 'onboarding' ? 'page' : undefined} title="Conhecer o Reports" aria-label="Conhecer o Reports"><HelpCircle size={16} aria-hidden="true"/><span>Conhecer o Reports</span></a>} context={({collapsed}) => data ? <SidebarClient clients={data.clients} customers={data.customers} campaigns={data.campaigns} accounts={data.accounts} client={data.client} needsCustomer={Boolean(route.needsCustomer || phoneScoped(route))} collapsed={collapsed}
+    {!isFlowEditor && <SolutionSidebar solution="Super Tag" autoCollapse={TABLET} userName={rootElement.dataset.userName||'Minha conta'} accountLabel={rootElement.dataset.agencyName||'Agência'} userAvatar={rootElement.dataset.userAvatar||''} creditsUrl={rootElement.dataset.creditsUrl} profileUrl={rootElement.dataset.profileUrl} accent="#175cd3" storageKey="reports-sidebar" active={route.nav} activeSolutionId="connect" solutionLogo={solutionIcons.connect} solutionUrls={solutionUrls} solutionIcons={solutionIcons} groups={groups} onNavigate={(event, href) => navigateOnClick(event, href)} footer={<a className="rs-sidebar-help" href={`${APP_BASE}/onboarding`} onClick={event => navigateOnClick(event, `${APP_BASE}/onboarding`)} aria-current={route.nav === 'onboarding' ? 'page' : undefined} title="Conhecer o Reports" aria-label="Conhecer o Reports"><HelpCircle size={16} aria-hidden="true"/><span>Conhecer o Reports</span></a>} context={({collapsed}) => data ? <SidebarClient clients={data.clients} customers={data.customers} campaigns={data.campaigns} accounts={data.accounts} client={data.client} needsCustomer={Boolean(route.needsCustomer || phoneScoped(route))} collapsed={collapsed}
       sites={route.bySite && !customer ? [] : sites} site={scope.site} onSiteChange={site => setScope({...scope, site})}/> : null} />}
     <main className="reports-main">
       <>

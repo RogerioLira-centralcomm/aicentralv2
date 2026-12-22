@@ -30,7 +30,12 @@
 .live-list ul{list-style:none;margin:0;padding:0}
 .live-list ul+h2{margin-top:10px}
 @media(max-width:1280px){.live-columns{grid-template-columns:minmax(240px,290px) minmax(0,1fr)}.live-list{max-height:70vh}.live-signals{grid-column:1/-1;position:static;max-height:none}}
-@media(max-width:900px){.live-columns{grid-template-columns:minmax(0,1fr)}.live-list{position:static}}
+/* Tablet: the site now, where things move, takes the whole width on top; people and conversions side by side below. */
+@media(max-width:1200px){.live-main{grid-column:1/-1;order:-1}.live-stage{order:-1}.live-columns{grid-template-columns:repeat(2,minmax(0,1fr))}.live-list{position:static;max-height:70vh}.live-signals{grid-column:auto;max-height:70vh}}
+/* Phone: one column; conversions right after the site, so a new one is seen sliding in, and the list last. */
+@media(max-width:760px){.live-columns{grid-template-columns:minmax(0,1fr)}.live-signals{order:-1;max-height:none}.live-list{max-height:none}
+  .live-detail,.live-stage{padding:12px}.live-detail__head{flex-wrap:wrap}.live-detail__head>div:nth-child(2){flex:1}.live-detail__actions{margin-left:0;flex-basis:100%;justify-content:flex-start}
+  .live-summary{gap:8px 16px}.live-summary label{margin-left:0}.live-button,.live-views button,.live-summary select,.live-list__filter select{min-height:40px}}
 
 /* A person in the list. */
 .live-session{display:flex;gap:10px;align-items:flex-start;width:100%;text-align:left;border:0;border-radius:8px;padding:8px;background:none;cursor:pointer;font:inherit}

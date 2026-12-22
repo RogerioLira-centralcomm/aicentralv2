@@ -16,12 +16,14 @@
   <meta property="og:image:height" content="630">
   <meta name="twitter:card" content="summary_large_image">
   <meta name="twitter:image" content="{{ og_image }}">
-  <link rel="stylesheet" href="{{ url_for('static', filename='cadu_connect/ao_vivo/app.css') }}?v={{ asset_version }}">
+  <link rel="stylesheet" href="{{ url_for('static', filename='cadu_connect/react/public-live.css') }}?v={{ asset_version }}">
+  <link rel="stylesheet" href="{{ url_for('static', filename='cadu_connect/react/untitled.css') }}?v={{ asset_version }}">
 </head>
-<body>
-  {# The same screen as ao_vivo.html, read through the link: no client, no CSRF and no address of the logged-in area. #}
-  <div id="app" data-site-id="{{ site.id }}" data-sites="{{ [site]|tojson|forceescape }}"
+<body class="portal portal--connect">
+  {# The classic Ao vivo (journey/live), read through the link: no client, no CSRF and no address of the logged-in area. #}
+  <div id="supertag-public-live" data-site-id="{{ site.id }}" data-site-name="{{ site.name }}" data-site-host="{{ site.domain }}"
        data-public-base="/connect/public/live/{{ token }}/" data-expires-at="{{ expires_at }}"></div>
-  <script type="module" src="{{ url_for('static', filename='cadu_connect/ao_vivo/app.js') }}?v={{ asset_version }}"></script>
+  <script defer src="{{ url_for('static', filename='js/vendor/apexcharts.min.js') }}"></script>
+  <script type="module" src="{{ url_for('static', filename='cadu_connect/react/public-live.js') }}?v={{ asset_version }}"></script>
 </body>
 </html>

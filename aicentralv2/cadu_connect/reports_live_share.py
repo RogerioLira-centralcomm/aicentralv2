@@ -1,7 +1,7 @@
 """Public link of Ao vivo: the same screen the team sees, for whoever has the link and only for that link's site.
 
 The team creates the link in Ao vivo (one per site; a new one replaces the old) and it lasts 7, 30 or 90 days unless
-turned off. It opens the Ao vivo screen read-only: visits, paths, replay, flow and robots of the site. The site always
+turned off. It opens the classic Ao vivo (React, PublicLive.jsx) read-only: visits, paths, replay, flow and robots of the site. The site always
 comes from the link, never from the request; nothing here writes, and no address of the logged-in area is sent.
 """
 import secrets
@@ -187,7 +187,7 @@ def register(bp):
         response = _public(make_response(render_template(
             'cadu_connect/public_live.html', token=share['token'], host=share['allowed_host'], label=share['label'], og_image=og,
             site={'id': str(share['site_id']), 'name': share['label'] or share['allowed_host'], 'domain': share['allowed_host']},
-            expires_at=share['expires_at'].isoformat(), asset_version=bundle_version())))
+            expires_at=share['expires_at'].isoformat(), asset_version=bundle_version('react/public-live.js'))))
         response.headers['Content-Security-Policy'] = (
             "default-src 'none'; script-src 'self'; connect-src 'self'; img-src 'self' data:; font-src 'self' data:; "
             "style-src 'self' 'unsafe-inline'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'")
@@ -199,7 +199,7 @@ def register(bp):
         share = _share_of(token)
         if not share:
             abort(404)
-        window = request.args.get('window', '60')
+        window = request.args.get('window') or request.args.get('minutes', '60')
         offset = request.args.get('offset', '0')
         if window not in PUBLIC_WINDOWS or offset not in PUBLIC_OFFSETS:
             abort(400, description='Período inválido.')

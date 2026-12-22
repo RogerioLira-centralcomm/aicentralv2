@@ -1,0 +1,9 @@
+/* Frame of the public Ao vivo: there is no sidebar or page header around the screen. */
+.public-live{min-height:100vh;box-sizing:border-box;padding:20px 24px 40px;background:#f9fafb;color:#344054;font-family:Inter,-apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif}
+.public-live *,.public-live *::before,.public-live *::after{box-sizing:border-box}
+.public-live__head{display:flex;flex-wrap:wrap;align-items:flex-end;justify-content:space-between;gap:4px 16px;margin:0 0 16px}
+.public-live__head h1{margin:0;font-size:20px;line-height:1.3;font-weight:600;color:#101828}
+.public-live__head p{margin:2px 0 0;font-size:14px;color:#475467}
+.public-live__head small{font-size:12px;color:#667085}
+body:has(>#supertag-public-live){margin:0}
+@media(max-width:760px){.public-live{padding:16px 12px 32px}}

@@ -1,5 +1,5 @@
 /* Vista 3D do Ao vivo: the canvas, the island names over it, and the replay player. */
-.live-world{display:grid;gap:8px}
+.live-world{display:grid;grid-template-columns:minmax(0,1fr);gap:8px}
 .live-world__canvas{position:relative;height:clamp(300px,34vw,70vh);border:1px solid #d1e0ff;border-radius:12px;overflow:hidden;background:#eef4ff;cursor:grab}
 .live-world__canvas:active{cursor:grabbing}
 .live-world__canvas canvas{position:absolute;inset:0;display:block;width:100%!important;height:100%!important}
@@ -12,7 +12,7 @@
 .live-world__tag.is-kept{padding:2px 7px;background:#101828;color:#fff;font-size:11px}
 .live-world__tag.is-lost{display:flex;gap:4px;max-width:none;white-space:nowrap;background:#fef3f2;color:#b42318}
 /* A narrow scene: names in two lines and only the numbers of who went on or stopped (the panel below says the rest). */
-@container (max-width:680px){
+@container (max-width:780px){
   .live-world__tag{padding:2px 4px;font-size:10px}
   .live-world__tag strong{max-width:72px;white-space:normal}
   .live-world__tag em{font-size:15px}
@@ -59,7 +59,17 @@
 .live-world__status li.is-clock{background:#101828;color:#fff;font-variant-numeric:tabular-nums}
 .live-world__status:has(li)+.live-world__empty{top:auto;bottom:12px}
 /* A narrow scene has no room at the top: the names and the full screen button are there. */
-@container (max-width:680px){.live-world__empty{top:auto;bottom:8px;right:8px;left:8px;max-width:none;padding:6px 10px}}
+@container (max-width:780px){.live-world__empty{top:auto;bottom:8px;right:8px;left:8px;max-width:none;padding:6px 10px}}
 .live-world__full{position:absolute;right:12px;top:12px;z-index:3;border:1px solid #d0d5dd;border-radius:8px;background:rgba(255,255,255,.94);padding:5px 10px;font:inherit;font-size:12px;cursor:pointer}
 .live-world__frame.is-full{background:#eef4ff}
 .live-world__frame.is-full .live-world__canvas{height:100vh;border-radius:0;border:0}
+/* Phone: the time bar gets its own line, with room for the finger. */
+@media(max-width:760px){.live-world__player{flex-wrap:wrap}.live-world__player input[type=range]{order:1;flex:1 0 100%;height:32px;margin:0}
+  .live-world__player button,.live-world__player select{min-height:40px}.live-world__clock{margin-left:auto}}
+/* A phone held upright: the four names stand side by side without covering each other. */
+@container (max-width:430px){
+  .live-world__tag{padding:1px 2px;gap:0;border-radius:6px}
+  .live-world__tag strong{max-width:62px;font-size:9.5px;line-height:1.15;overflow:visible}
+  .live-world__tag em{font-size:14px}
+  .live-world__tag.is-kept{padding:1px 4px}
+}

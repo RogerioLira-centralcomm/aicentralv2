@@ -1,7 +1,7 @@
 import React, {Suspense, lazy, useEffect, useMemo, useRef, useState} from 'react';
 import {Camera01, CheckCircle, Cursor02, Download01, PauseCircle, RefreshCw01, ChevronDown, Edit05, LinkExternal01, MessageChatCircle, Phone01, PlayCircle, Zap} from '@untitledui/icons';
 import {useReportsContext} from '../../shell/context.js';
-import {apiUrl, useApi} from '../../shell/useApi.js';
+import {apiUrl, imageUrl, isPublicLink, useApi} from '../../shell/useApi.js';
 import {EmptyState, ErrorState, LoadingState} from '../../shell/primitives.jsx';
 import {number} from '../shared.jsx';
 import {json, reportUrl} from '../../reportsCommon.jsx';
@@ -127,6 +127,8 @@ function useWidth() {
   return [setNode, width];
 }
 
+// On a phone two smaller screens fit side by side, so people are seen gliding between them without scrolling.
+const NARROW = 480, ROOM_W_NARROW = 136, ROOMS_NARROW = 6;
 const ROOM_W = 176, ROOM_MAX = 240, ROOM_H = 268, GAP = 14, SCREEN_TOP = 46, SLOT = 30;
 
 /**
@@ -137,17 +139,20 @@ const ROOM_W = 176, ROOM_MAX = 240, ROOM_H = 268, GAP = 14, SCREEN_TOP = 46, SLO
 function ScreensBoard({sessions, pages, now, onSelect, pageName, bursts}) {
   const [ref, width] = useWidth();
   const present = sessions.filter(session => session.active || now - new Date(session.last_seen_at).getTime() <= RECENT_SECONDS * 1000);
-  const columns = Math.max(1, Math.floor((width + GAP) / (ROOM_W + GAP)));
+  const narrow = width > 0 && width < NARROW;
+  const columns = Math.max(1, Math.floor((width + GAP) / ((narrow ? ROOM_W_NARROW : ROOM_W) + GAP)));
   const signature = present.map(session => `${session.session_id}:${roomOf(session)}`).join('|');
   const rooms = useMemo(() => {
     const counts = new Map();
     present.forEach(session => counts.set(roomOf(session), (counts.get(roomOf(session)) || 0) + 1));
     const signal = [...counts.keys()].filter(key => key.startsWith('signal:'));
     const pageRooms = [...counts.entries()].filter(([key]) => key.startsWith('page:')).sort((a, b) => b[1] - a[1]).map(([key]) => key);
-    const limit = Math.max(MAX_ROOMS, columns * 2);
+    // "Outras páginas" takes one of the places on a phone, so the board closes in full rows.
+    const all = signal.length + pageRooms.length;
+    const limit = narrow ? (all > ROOMS_NARROW ? ROOMS_NARROW - 1 : ROOMS_NARROW) : Math.max(MAX_ROOMS, columns * 2);
     const shown = [...signal, ...pageRooms.slice(0, limit - signal.length)];
     return pageRooms.length > shown.length - signal.length ? [...shown, 'other'] : shown;
-  }, [signature, columns]);
+  }, [signature, columns, narrow]);
   if (!present.length) return <div ref={ref}><p className="live-note">Ninguém no site nos últimos 5 minutos. As sessões da janela continuam na lista.</p></div>;
   // Screens grow to fill the row (up to ROOM_MAX), keeping the phone proportion, so few pages leave no empty band.
   const fit = Math.max(1, Math.min(columns, rooms.length));
@@ -176,7 +181,7 @@ function ScreensBoard({sessions, pages, now, onSelect, pageName, bursts}) {
           <span className="live-room__label" title={path || label}><b>{label}</b>{path && <small>{path}</small>}</span>
           <span className="live-room__count">{slots.get(key) || 0}</span>
           <div className="live-screen">
-            {card.image_url ? <img src={card.image_url} alt="" loading="lazy"/>
+            {card.image_url ? <img src={imageUrl(card.image_url)} alt="" loading="lazy"/>
               : signal ? <span className="live-screen__signal"><Icon size={22}/><small>{signal === 'whatsapp' ? 'Abriu a conversa' : 'Seguiu para o site de inscrição'}</small></span>
               : <span className="live-screen__sketch" aria-hidden="true"><i/><b>{label}</b><i/><i/><i className="is-short"/><em/></span>}
           </div>
@@ -224,7 +229,7 @@ function SupervisionCards({people, pageName, site, onSignals, onOrigin, partial}
   const cards = [];
   if (leak) cards.push({key: 'landing', value: pct(leak.stopped, leak.total), title: `pararam em ${pageName(leak.path)}`,
     text: `${leak.stopped} de ${leak.total} visitas encerradas. ${[leak.inside && `${leak.inside} viram outra página`, leak.outside && `${leak.outside} seguiram para fora do site`].filter(Boolean).join(' e ') || 'Nenhuma seguiu adiante'}.`,
-    action: <a href={reportUrl('pages', {site_id: site, path: pageKey(leak.path), customer: customerParam(), scope_site: site})}>Analisar a página</a>});
+    action: isPublicLink() ? null : <a href={reportUrl('pages', {site_id: site, path: pageKey(leak.path), customer: customerParam(), scope_site: site})}>Analisar a página</a>});
   cards.push({key: 'signals', value: number(converted.length), title: converted.length === 1 ? 'pessoa converteu' : 'pessoas converteram',
     text: converted.length ? `${pct(converted.length, people.length)} das ${partial ? `${people.length} visitas carregadas` : 'visitas da janela'}.` : 'Nenhum sinal nesta janela.',
     action: converted.length ? <button type="button" onClick={onSignals}>Ver essas pessoas</button> : null});
@@ -404,27 +409,14 @@ function CaptureScreens({site, missing, csrf, onDone}) {
   </span>;
 }
 
-/** Public link of Ao vivo: the whole Vue screen of this site, read-only, for whoever has the link. */
+/** Public link of Ao vivo: this same screen (PublicLive.jsx), read-only and only of this site, for whoever has the link. */
 function ShareLive({site, csrf, canEdit}) {
   return <SharePublicLink url={`/connect/api/v2/reports/supertag/sites/${site}/live/share`} csrf={csrf} canEdit={canEdit}
     title="Link público do Ao vivo"
-    description="Quem tiver o link vê o Ao vivo completo deste site, sem login e sem poder mudar nada: visitas, caminhos, replay e robôs."/>;
+    description="Quem tiver o link vê o Ao vivo completo deste site, sem login e sem poder mudar nada: visitas, caminhos, conversões, replay e robôs."/>;
 }
 
 const NOBODY = [];
-
-/** Whether the window is wide enough for the 3D view. */
-function useRoomy() {
-  const query = '(min-width: 700px)';
-  const [roomy, setRoomy] = useState(() => window.matchMedia(query).matches);
-  useEffect(() => {
-    const media = window.matchMedia(query);
-    const change = () => setRoomy(media.matches);
-    media.addEventListener('change', change);
-    return () => media.removeEventListener('change', change);
-  }, []);
-  return roomy;
-}
 
 export function Live({csrf, canEdit = false}) {
   const {scope} = useReportsContext();
@@ -432,9 +424,7 @@ export function Live({csrf, canEdit = false}) {
   const [offset, setOffset] = useState(0);
   const [origin, setOrigin] = useState('');
   const [limit, setLimit] = useState(LIST_STEP);
-  const [chosenStage, setStage] = useState('screens');
-  const roomy = useRoomy();
-  const stage = roomy ? chosenStage : 'screens';   // on a phone the 3D names pile up: screens only
+  const [stage, setStage] = useState('screens');
   const long = LONG_WINDOWS.has(win);
   const [selected, setSelected] = useState('');
   const [onlySignals, setOnlySignals] = useState(false);
@@ -469,6 +459,8 @@ export function Live({csrf, canEdit = false}) {
     return () => clearInterval(timer);
   }, [auto, rotation.length]);
   if (!scope.site) return <EmptyState title="Escolha um site" description="O Ao vivo mostra quem está no site escolhido na barra lateral."/>;
+  // The link was turned off or ran out while open: what was on screen goes away too.
+  if (isPublicLink() && state.status === 404) return <EmptyState title="Este link expirou ou foi desativado" description="Peça um novo link a quem enviou este."/>;
   // The first answer may still be on its way (the site was just chosen): keep the loading state until it lands.
   if (!body) return state.error ? <ErrorState message={state.error} onRetry={retry}/> : <LoadingState rows={6} label="Procurando quem está no site…"/>;
   const pages = body.pages || {};
@@ -507,7 +499,7 @@ export function Live({csrf, canEdit = false}) {
       <button type="button" role="tab" aria-selected={view === 'people'} onClick={() => setView('people')}>Pessoas</button>
       <button type="button" role="tab" aria-selected={view === 'robots'} onClick={() => setView('robots')}>Robôs</button>
     </div>
-    <ShareLive key={scope.site} site={scope.site} csrf={csrf} canEdit={canEdit}/></div>
+    {!isPublicLink() && <ShareLive key={scope.site} site={scope.site} csrf={csrf} canEdit={canEdit}/>}</div>
     {view === 'people' && <div className="live-summary" role="status">
       {!long && <span><b>{number(body.totals.people_active)}</b> online agora</span>}
       <span><b>{number(totalPeople)}</b> {long ? 'visitas de pessoas' : 'pessoas'} {long ? `· ${windowLabel.toLowerCase()}` : `em ${windowLabel}`}</span>

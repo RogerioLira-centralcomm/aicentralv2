@@ -21,7 +21,7 @@ export function useApi(url) {
     const current = ++request.current;
     setState(previous => ({...previous, loading: true, error: ''}));
     (revision ? json(url) : shared(url)).then(body => {if (current === request.current) setState({loading: false, error: '', body});})
-      .catch(failure => {if (current === request.current) setState({loading: false, error: failure.message, body: null});});
+      .catch(failure => {if (current === request.current) setState({loading: false, error: failure.message, status: failure.status, body: null});});
     return () => {request.current += 1;};
   }, [url, revision]);
   const retry = useCallback(() => setRevision(value => value + 1), []);
@@ -42,8 +42,17 @@ export const setActiveClient = id => {
   activeClient = next;
 };
 
+// The public link of Ao vivo reads the same data under its own address (/connect/public/live/<token>/), which already
+// says the site: only that page sets it, and there no request goes to the logged-in API.
+let publicBase = '';
+export const setPublicBase = base => {publicBase = base;};
+export const isPublicLink = () => Boolean(publicBase);
+/** Page screenshots come relative to the link, so every link of a site can share one reading. */
+export const imageUrl = url => url && publicBase && !url.startsWith('/') ? `${publicBase}${url}` : url;
+
 export const apiUrl = (path, params = {}) => {
   const query = new URLSearchParams();
   Object.entries(params).forEach(([key, value]) => {if (value != null && value !== '') query.set(key, String(value));});
-  return `/connect/api/v2/reports${path}${query.size ? `?${query}` : ''}`;
+  const address = publicBase ? `${publicBase}${path.replace(/^\/supertag\/sites\/[^/]+\//, '')}` : `/connect/api/v2/reports${path}`;
+  return `${address}${query.size ? `?${query}` : ''}`;
 };

@@ -55,8 +55,9 @@ página separada.
   - prints das páginas
 - Front em React: `frontend/reports-v1/hubs/journey/Live.jsx` e `LiveWorld.jsx` (3D com salas
   e prints).
-- Link público: `reports_live_share.py` e `public_live.html`. Desde 21/12/2026 abre esta mesma tela Vue, só leitura e só do
-  site do link, com leituras próprias em `/connect/public/live/<token>/…` e nenhum endereço da área logada.
+- Link público: `reports_live_share.py`, `public_live.html` e `frontend/reports-v1/PublicLive.jsx`. Desde 22/12/2026 abre o
+  Ao vivo clássico (React), só leitura e só do site do link, com leituras próprias em `/connect/public/live/<token>/…`.
+  Esta tela Vue saiu do menu no mesmo dia; o endereço `/connect/ao-vivo/<site>` continua abrindo.
 
 ## Conclusão
 

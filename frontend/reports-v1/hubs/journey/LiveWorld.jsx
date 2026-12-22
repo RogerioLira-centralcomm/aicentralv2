@@ -263,6 +263,8 @@ export default function LiveWorld({sessions, periodTotal, intent, pageName, colo
     const controls = new OrbitControls(camera, labels.domElement);
     controls.target.copy(center);
     controls.enableDamping = true;
+    // A finger going up or down scrolls the page; sideways turns the scene. Without this the scene traps the scroll on touch.
+    labels.domElement.style.touchAction = 'pan-y';
     let moved = false, holding = false;   // once someone turns or zooms the view (a plain click does not), a resize must not undo it
     controls.addEventListener('start', () => {holding = true;});
     controls.addEventListener('end', () => {holding = false;});
@@ -440,7 +442,7 @@ export default function LiveWorld({sessions, periodTotal, intent, pageName, colo
   const when = value => new Date(value).toLocaleString('pt-BR', {day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit'});
   return <div className="live-world">
     <div ref={frameRef} className={`live-world__frame${full ? ' is-full' : ''}`}>
-      <button type="button" className="live-world__full" onClick={toggleFull}>{full ? 'Sair da tela cheia' : 'Tela cheia'}</button>
+      {document.fullscreenEnabled && <button type="button" className="live-world__full" onClick={toggleFull}>{full ? 'Sair da tela cheia' : 'Tela cheia'}</button>}
       <div ref={box} className="live-world__canvas" role="img" aria-label={`Funil 3D: ${funnel.stages.map(stage => `${stage.label.toLowerCase()} ${visitsText(stage.count)}`).join(', ')}`}/>
       <ul className="live-world__status" aria-live={live ? 'polite' : 'off'}>
         {!live && clock && <li className="is-clock">{when(clock)}</li>}

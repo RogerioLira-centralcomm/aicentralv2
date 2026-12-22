@@ -3,7 +3,7 @@ import {CpuChip01, Globe01, LinkExternal01, Monitor01, SearchLg, Shield01, Stars
 import {dayLabel} from '../../friendlyDates.js';
 import {Chart} from '../../shell/media.jsx';
 import {ErrorState, LoadingState, MetricGroup, Section} from '../../shell/primitives.jsx';
-import {apiUrl, useApi} from '../../shell/useApi.js';
+import {apiUrl, isPublicLink, useApi} from '../../shell/useApi.js';
 import {number} from '../shared.jsx';
 
 /**
@@ -179,6 +179,8 @@ function WorkerSetup({site}) {
 function ServerRobotsSection({site, server, days}) {
   const [setupOpen, setSetupOpen] = useState(false);
   const description = 'Robôs que pegam só o HTML e nunca rodam a página (GPTBot, ClaudeBot, Perplexity, Meta, Common Crawl…): a tag não os vê, o servidor sim.';
+  // Installing is the team's job: the public link only shows what the server already saw.
+  if (!server?.installed && isPublicLink()) return null;
   if (!server?.installed) return <Section title="Robôs vistos pelo servidor" description={description}>
     {!server?.available && <p className="rs-muted">A coleta pelo servidor entra no ar na próxima atualização do Super Tag; até lá, o Worker pode ser instalado, mas os acessos ainda não são guardados.</p>}
     <p>A maioria dos robôs de IA não aparece no painel acima. Para vê-los, coloque um Worker do Cloudflare na frente do site: ele deixa o site responder normalmente e informa à Super Tag só os acessos de robôs.</p>
@@ -218,7 +220,7 @@ function ServerRobotsSection({site, server, days}) {
       <ol className="live-bot-pages">{server.pages.map(page => <li key={page.path}>
         <code title={page.path}>{page.path}</code><b>{number(page.hits)}</b><small>{page.robots.slice(0, 3).join(', ')}{page.errors ? ` · ${number(page.errors)} com erro` : ''}</small></li>)}</ol>
     </> : <p className="rs-muted">Nenhum robô no período. Último acesso recebido {when(server.last_hit_at)}.</p>}
-    <p className="live-bots__hint">Contados pelo Worker do Cloudflare desde a instalação; só acessos de robôs, nunca de pessoas. <button type="button" className="live-server-setup__open" onClick={() => setSetupOpen(value => !value)}>{setupOpen ? 'Fechar instalação' : 'Ver instalação'}</button></p>
+    <p className="live-bots__hint">Contados pelo Worker do Cloudflare desde a instalação; só acessos de robôs, nunca de pessoas. {!isPublicLink() && <button type="button" className="live-server-setup__open" onClick={() => setSetupOpen(value => !value)}>{setupOpen ? 'Fechar instalação' : 'Ver instalação'}</button>}</p>
     {setupOpen && <WorkerSetup site={site}/>}
   </Section>;
 }

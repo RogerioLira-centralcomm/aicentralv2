@@ -11,7 +11,7 @@ export const HUBS = {
     tabs: [['media', 'Visão geral'], ['media/campaigns', 'Campanhas'], ['media/google-ads', 'Google Ads'], ['media/creatives', 'Criativos']],
   },
   flows: {
-    title: 'Fluxos', description: 'Jornadas do começo ao fim: desenhadas ou geradas a partir do tráfego, e acompanhadas com números.',
+    title: 'Fluxos', description: 'O caminho das visitas, da origem à conversão.',
     tabs: [['journey/flows', 'Fluxos'], ['journey/conversions', 'Conversões']],
   },
   pages: {

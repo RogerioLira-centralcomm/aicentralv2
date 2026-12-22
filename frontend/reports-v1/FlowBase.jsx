@@ -1,5 +1,5 @@
 import React, {useEffect, useLayoutEffect, useMemo, useRef, useState} from 'react';
-import {ArrowLeft, Cursor01, Globe01, Image01, Link01, Mail01, RefreshCw01, Stars01, Users01} from '@untitledui/icons';
+import {ArrowLeft, Cursor01, Globe01, HelpCircle, Image01, Link01, Mail01, RefreshCw01, Stars01, Users01} from '@untitledui/icons';
 import {FLOW_PLATFORMS, FlowPlatformLogo} from './FlowPlatformLogo.jsx';
 import {SharePublicLink} from './hubs/journey/SharePublicLink.jsx';
 import {customerParam} from './shell/customerScope.js';
@@ -178,30 +178,34 @@ export function FlowBase({site, onBack, csrf, canEdit}) {
   return <section className="flow-base" aria-label="Fluxo base">
     <header className="flow-base__header">
       <ReportsActionButton color="tertiary" size="sm" iconLeading={ArrowLeft} onClick={onBack}>Fluxos</ReportsActionButton>
-      <div className="flow-base__title"><h2>Fluxo base · {site.allowed_host}</h2>
-        <p>Toda visita do site, da origem à 1ª, 2ª e 3ª página e à conversão. A 1ª coluna mostra as 6 páginas de entrada mais visitadas; as demais, as que somam 80% das visitas. O resto fica em “Outras páginas”. Montado pela Super Tag, não muda quando outros fluxos são editados.</p></div>
+      <div className="flow-base__title"><h2>Fluxo base</h2>
+        <details className="flow-base__help" onBlur={event => {if (!event.currentTarget.contains(event.relatedTarget)) event.currentTarget.open = false;}}><summary aria-label="Como ler este mapa" title="Como ler este mapa"><HelpCircle size={16} aria-hidden="true"/></summary>
+          <ul><li>Cada visita vai da origem à 1ª, 2ª e 3ª página e à conversão.</li>
+            <li>A 1ª coluna traz as 6 páginas de entrada mais visitadas; as outras, as que somam 80% das visitas. O resto fica em “Outras páginas”.</li>
+            <li>A Super Tag monta o mapa sozinha: editar outros fluxos não muda este.</li></ul></details></div>
       <div className="flow-base__tools">
-        <ReportsNativeSelect aria-label="Período" value={days} onChange={event => setDays(Number(event.target.value))}>{[7, 30, 90].map(value => <option key={value} value={value}>Últimos {value} dias</option>)}</ReportsNativeSelect>
-        <ReportsActionButton color="secondary" size="sm" iconLeading={Image01} aria-pressed={shots} onClick={toggleShots}>{shots ? 'Ocultar prints' : 'Mostrar prints'}</ReportsActionButton>
-        <ReportsActionButton color="secondary" size="sm" iconLeading={RefreshCw01} onClick={() => setTick(value => value + 1)} disabled={state.loading}>Atualizar</ReportsActionButton>
+        <ReportsNativeSelect size="sm" aria-label="Período" value={days} onChange={event => setDays(Number(event.target.value))}>{[7, 30, 90].map(value => <option key={value} value={value}>{value} dias</option>)}</ReportsNativeSelect>
+        <ReportsActionButton color="secondary" size="sm" iconLeading={Image01} className={shots ? 'is-on' : ''} aria-pressed={shots} onClick={toggleShots} title={shots ? 'Ocultar prints das páginas' : 'Mostrar prints das páginas'}>Prints</ReportsActionButton>
+        <ReportsActionButton color="secondary" size="sm" iconLeading={RefreshCw01} onClick={() => setTick(value => value + 1)} disabled={state.loading} title="Atualizar" aria-label="Atualizar"/>
         <SharePublicLink url={`/connect/api/v2/reports/flow/sites/${site.id}/base/share`} csrf={csrf} canEdit={canEdit} title="Link público do fluxo base"
           description="Quem abrir vê o fluxo base do site: origens, 1ª, 2ª e 3ª página e conversões, com as visitas andando pelas conexões. Só números agregados, nenhuma pessoa aparece."/>
       </div>
     </header>
-    {totals && <div className="flow-base__kpis" role="status">
-      <span><b>{n(totals.sessions)}</b> visitas</span>
-      <span><b>{n(totals.returning)}</b> recorrentes · {pct(totals.returning, totals.sessions)}</span>
-      <span><b>{n(totals.converted)}</b> converteram · {totals.rate == null ? '–' : `${String(totals.rate).replace('.', ',')}%`}</span>
-      {base.origins?.[0]?.converted > 0 && <span>Origem que mais converte: <b>{base.origins[0].label}</b> · {String(base.origins[0].rate).replace('.', ',')}%</span>}
-      <span className="flow-base__legend"><i className="is-new"/> primeira visita <i className="is-returning"/> recorrente
-        <u className="is-nav"/> navegação entre páginas <u className="is-signal"/> chega a uma conversão</span>
+    {totals && <div className="flow-base__bar">
+      <div className="flow-base__kpis" role="status">
+        <span><b>{n(totals.sessions)}</b> visitas</span>
+        <span><b>{n(totals.returning)}</b> recorrentes <small>{pct(totals.returning, totals.sessions)}</small></span>
+        <span><b>{n(totals.converted)}</b> converteram <small>{totals.rate == null ? '–' : rate(totals.rate)}</small></span>
+        {base.origins?.[0]?.converted > 0 && <span>Mais conversões: <b>{base.origins[0].label}</b> <small>{n(base.origins[0].converted)}</small></span>}
+      </div>
+      <div className="flow-base__legend" aria-label="Legenda"><span><i/>1ª visita</span><span><i className="is-returning"/>Recorrente</span><span><u/>Navegação</span><span><u className="is-signal"/>Conversão</span></div>
     </div>}
     {state.error && <p className="reports-error" role="alert">{state.error}</p>}
     {state.loading && !base ? <StepLoader title="Montando o mapa do site" steps={BASE_STEPS}
         hint="O primeiro acesso do dia lê o período inteiro; os próximos abrem na hora."/>
       : base && !totals.sessions ? <p className="flow-base__status">A Super Tag ainda não recebeu visitas neste período.</p>
       : base && <Map base={base} site={screens} shots={shots}/>}
-    {base && <footer className="flow-base__foot">Robôs e acessos internos ficam de fora ({n(base.robots)} neste período). Só números agregados: nenhuma pessoa é identificada.</footer>}
+    {base && <footer className="flow-base__foot">Sem robôs nem acessos internos ({n(base.robots)} no período). Nenhuma pessoa é identificada.</footer>}
   </section>;
 }
 

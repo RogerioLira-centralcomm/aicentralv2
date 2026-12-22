@@ -2,116 +2,41 @@ import React, {useEffect, useMemo, useRef, useState} from 'react';
 import * as THREE from 'three';
 import {OrbitControls} from 'three/examples/jsm/controls/OrbitControls.js';
 import {CSS2DObject, CSS2DRenderer} from 'three/examples/jsm/renderers/CSS2DRenderer.js';
+import {LAST, buildFunnel, conversionLabel, placeAt, stageWidth, strips, visitStage} from './liveFunnel.js';
+import {number} from '../shared.jsx';
 import './live-world.css';
 
 /*
- * Vista 3D do Ao vivo (estudo): each page is an island, the conversion places (sign-up site, WhatsApp, contact) are
- * green islands on the right, and every visit is a small person in its origin's colour walking from the entrance to
- * the pages it saw, in order. Live: people stand where they are now and walk out when their visit ends. Replay: the
- * window's visits play back compressed into about a minute and a half, with a clock, a scrubber and speed control.
+ * Vista 3D do Ao vivo: a funnel lying on the floor, from left to right. Each stage is as wide as the visits that reached
+ * it (one strip per origin, in its colour) and what is lost between two stages leaves by a side lane, so the narrowing
+ * and the loss are both on screen. Every visit is a small person in its origin's colour, who goes as far as the visit
+ * went and walks out there. Live: people stand in the stage they reached. Replay: the window's visits play back
+ * compressed into about a minute and a half, with a clock, a scrubber and speed control.
  *
- * The scene is built once per set of islands; the people are synced into it every frame from a ref, so the 10 s
- * refresh of the Ao vivo never resets the camera or makes anyone jump.
+ * The scene is built once; the funnel is redrawn only when its numbers change and the people are synced every frame
+ * from a ref, so the 10 s refresh never resets the camera or makes anyone jump.
  */
-const MAX_ROOMS = 8;
-const SPACING = 10.5;
-const ROW_SPACING = 14;           // rows are farther apart: seen from the front, depth looks shorter and names would overlap
-const ROOM = 7;
+const STAGE_LENGTH = 8;
+const TAPER = 4;                  // between two stages, where the funnel narrows
+const WIDEST = 16, THINNEST = 1.8;
+const FLOOR = .5;
+const LANE_END = WIDEST / 2 + 4;  // where the side lanes end and people disappear
+const LANE_MAX = STAGE_LENGTH * .85, LANE_MIN = .5;
+const LENGTH = STAGE_LENGTH * (LAST + 1) + TAPER * LAST;
 const WALK = 3.2;                 // units per second
 const REPLAY_SECONDS = 90;        // whole window at 1×
-const PERSON_SCALE = 1.9;         // people big enough to see and click with the whole site in view
+const PERSON_SCALE = 1.5;         // people big enough to see and click with the whole funnel in view
 const HOLD_SECONDS = 4;           // in a replay at 1×, a visit stays on screen at least this long (real seconds)
-const SIGNAL_ROOMS = {signup: 'Foi se inscrever', whatsapp: 'No WhatsApp', contact: 'Contato'};
-const COLUMN_MAX = 7;             // height of the busiest room's column, in scene units
-const COLUMN_WIDTH = ROOM * .34;
-const FLOW_MIN = .3, FLOW_MAX = 4.5;   // width of the thinnest and the busiest path between two rooms
+const ITEMS = 4;                  // lines of each stage in the panel under the scene
 
-const pageKey = path => (String(path || '/').split('?')[0].replace(/\/+$/, '') || '/').toLowerCase();
-export const stepRoom = step => {
-  if (step.signal && SIGNAL_ROOMS[step.signal]) return `signal:${step.signal}`;
-  if (step.kind === 'contact_click') return 'signal:contact';
-  if (step.kind === 'page_view') return `page:${pageKey(step.path)}`;
-  return null;
-};
-
-/** Islands: the most visited pages, "Outras páginas", the conversion places and the entrance, on a grid. */
-export function buildRooms(people, pageName) {
-  const counts = new Map();
-  people.forEach(person => person.timeline.forEach(step => {
-    if (step.room.startsWith('page:')) counts.set(step.room, (counts.get(step.room) || 0) + 1);
-  }));
-  const top = [...counts.entries()].sort((a, b) => b[1] - a[1] || (a[0] < b[0] ? -1 : 1)).slice(0, MAX_ROOMS).map(([key]) => key).sort();
-  const columns = Math.max(3, Math.ceil(Math.sqrt(top.length + 1)) + 1);   // wider than deep: the stage is a wide screen
-  const rows = Math.ceil((top.length + 1) / columns);
-  const rooms = new Map();
-  const names = top.map(key => pageName(key.slice(5)));
-  // Two pages with the same title (the same landing page under /cbm and /cbb): add the address so they differ.
-  const label = (key, index) => names.filter(name => name === names[index]).length > 1 ? `${names[index]} · ${key.slice(5)}` : names[index];
-  [...top, 'page:*'].forEach((key, index) => rooms.set(key, {key, kind: key === 'page:*' ? 'other' : 'page',
-    label: key === 'page:*' ? 'Outras páginas' : label(key, index), col: index % columns, row: Math.floor(index / columns)}));
-  Object.entries(SIGNAL_ROOMS).forEach(([signal, label], index) => rooms.set(`signal:${signal}`,
-    {key: `signal:${signal}`, kind: 'signal', label, col: columns + .3, row: index * Math.max(1, (rows - 1) / 2)}));
-  rooms.set('entrance', {key: 'entrance', kind: 'entrance', label: 'Entrada', col: -1.25, row: (rows - 1) / 2});
-  rooms.forEach(room => {room.x = room.col * SPACING; room.z = room.row * ROW_SPACING;});
-  return rooms;
-}
-
-/** Unordered pair of rooms: the key that links a path (stripe) to the flow counted between the two rooms. */
-export const pairKey = (a, b) => [a, b].sort().join('|');
-
-/**
- * Volume of the window: unique visits per room (conversion places too, as people who reached them), and the number of
- * passages between each pair of rooms, both directions together. The entrance counts every visit.
- */
-export function buildVolume(people, rooms) {
-  const visits = new Map([['entrance', people.length]]);
-  const flows = new Map();
-  const roomOf = key => (rooms.has(key) ? key : key.startsWith('page:') && rooms.has('page:*') ? 'page:*' : null);
-  people.forEach(person => {
-    const seen = new Set();
-    let previous = 'entrance';
-    person.timeline.forEach(step => {
-      const key = roomOf(step.room);
-      if (!key) return;
-      if (!seen.has(key)) { seen.add(key); visits.set(key, (visits.get(key) || 0) + 1); }
-      if (key !== previous) { const pair = pairKey(previous, key); flows.set(pair, (flows.get(pair) || 0) + 1); }
-      previous = key;
-    });
-  });
-  const maxVisits = Math.max(1, ...visits.values());
-  const maxFlow = Math.max(1, ...flows.values());
-  return {visits, flows, maxVisits, maxFlow};
-}
-
-/**
- * Where a visit is at time `at` (ms): a room key, 'exit' while walking out, or null (not there).
- * In a replay a visit lasts at least `hold` ms of window time (a few real seconds), its steps spread over it, so a
- * one-page visit of 20 seconds is still seen walking in, standing in its page and walking out.
- */
-export function placeAt(person, at, live, hold = 0) {
-  const steps = person.timeline, last = steps[steps.length - 1];
-  if (!steps.length) return null;
-  if (live) return person.active ? last.room : at - last.at < 5 * 60000 ? 'exit' : null;
-  const start = steps[0].at, raw = last.at - start, span = Math.max(raw, hold * .65);
-  if (at < start || at > start + span + hold * .35) return null;
-  if (at > start + span) return 'exit';
-  let current = steps[0].room;
-  steps.forEach((step, index) => {
-    const when = raw > 0 ? start + ((step.at - start) / raw) * span : start + (index / steps.length) * span;
-    if (when <= at) current = step.room;
-  });
-  return current;
-}
+const stageX = index => index * (STAGE_LENGTH + TAPER) - LENGTH / 2 + STAGE_LENGTH / 2;
+const percent = value => `${value.toLocaleString('pt-BR', {maximumFractionDigits: value < 10 ? 1 : 0})}%`;
+const visitsText = count => `${number(count)} ${count === 1 ? 'visita' : 'visitas'}`;
 
 const hash = text => { let value = 2166136261; for (const char of String(text)) value = Math.imul(value ^ char.charCodeAt(0), 16777619); return (value >>> 0) / 4294967295; };
-const spot = (room, seed) => {
-  const share = (seed * 7.233) % 1, entrance = room.kind === 'entrance';
-  // Beside the volume column: inside or behind it nobody is seen, and in front the island's name covers them.
-  const inner = entrance ? .6 : COLUMN_WIDTH * Math.SQRT1_2 + .4, outer = entrance ? 2 : ROOM / 2 - .4;
-  const angle = entrance ? seed * Math.PI * 2 : (seed < .5 ? 0 : Math.PI) + (seed < .5 ? 1 : -1) * (((seed * 2) % 1) * 1.3 - .9);
-  const radius = inner + share * (outer - inner);
-  return new THREE.Vector3(room.x + Math.cos(angle) * radius, .4, room.z + Math.sin(angle) * radius);
-};
+/** A place to stand inside a stage; `seed` keeps each person's place. */
+const spot = (index, width, seed) => new THREE.Vector3(stageX(index) + (seed - .5) * (STAGE_LENGTH - 1.6), FLOOR,
+  (((seed * 7.233) % 1) - .5) * Math.max(.4, width - 1.4));
 
 const SKINS = ['#f2d3bd', '#e0ac8a', '#c68863', '#8d5a3b', '#f6dcc8', '#b07250'];
 const HAIRS = ['#2b1d14', '#4a3123', '#101828', '#7a4b26', '#c79a5b', '#5b5b5b'];
@@ -187,7 +112,86 @@ const disposeTree = object => object.traverse(item => {
   [].concat(item.material || []).forEach(material => {material.map?.dispose?.(); material.dispose?.();});
 });
 
-export default function LiveWorld({sessions, pages = {}, pageName, colorOf, onSelect, selectedId, live, windowStart, windowEnd}) {
+/** A flat block with the given outline ([x, z] points) and height. */
+function block(points, height, material) {
+  const shape = new THREE.Shape(points.map(([x, z]) => new THREE.Vector2(x, -z)));
+  const geometry = new THREE.ExtrudeGeometry(shape, {depth: height, bevelEnabled: false});
+  geometry.rotateX(-Math.PI / 2);
+  return new THREE.Mesh(geometry, material);
+}
+
+function tag(kind, lines, x, y, z) {
+  const node = document.createElement('div');
+  node.className = `live-world__tag is-${kind}`;
+  lines.forEach(([name, text]) => { const line = document.createElement(name); line.textContent = text; node.append(line); });
+  const label = new CSS2DObject(node);
+  label.position.set(x, y, z);
+  return label;
+}
+
+/** The funnel itself: stages, the tapers between them, the lanes of who left, and the names. */
+function drawFunnel(funnel, colors) {
+  const group = new THREE.Group();
+  const solid = (color, opacity = 1) => new THREE.MeshStandardMaterial({color, roughness: .85, transparent: opacity < 1, opacity});
+  // Lighter than the clothes: the people in the same colour must stand out from the floor.
+  const pale = origin => new THREE.Color(colors.get(origin)).lerp(new THREE.Color('#ffffff'), .28);
+  const widths = funnel.stages.map(stage => stageWidth(stage.count, funnel.total, WIDEST, THINNEST));
+  const parts = funnel.stages.map((stage, index) => strips(stage, funnel.order, widths[index]));
+  funnel.stages.forEach((stage, index) => {
+    const x = stageX(index), from = x - STAGE_LENGTH / 2, to = x + STAGE_LENGTH / 2, half = widths[index] / 2;
+    if (!stage.count) group.add(block([[from, -half], [to, -half], [to, half], [from, half]], FLOOR * .5, solid('#e4e7ec')));
+    parts[index].forEach(({origin, from: a, to: b}, order) => {
+      if (b <= a) return;
+      group.add(block([[from, a], [to, a], [to, b], [from, b]], FLOOR, solid(pale(origin))));
+      const next = parts[index + 1]?.[order];
+      if (next && next.to > next.from) group.add(block([[to, a], [to + TAPER, next.from], [to + TAPER, next.to], [to, b]], FLOOR * .7, solid(pale(origin), .6)));
+    });
+    // A low wall at the back: it follows the narrowing and leaves the front open for who walks out.
+    const wall = solid(index === LAST ? '#a6f4c5' : '#c7d7fe', .9);
+    group.add(block([[from, -half - .25], [to, -half - .25], [to, -half], [from, -half]], 1.5, wall));
+    if (index < LAST) {
+      const far = widths[index + 1] / 2;
+      group.add(block([[to, -half - .25], [to + TAPER, -far - .25], [to + TAPER, -far], [to, -half]], 1.5, wall));
+      if (stage.stopped) {
+        const lane = Math.max(LANE_MIN, LANE_MAX * stage.stopped / funnel.total) / 2;
+        group.add(block([[x - lane, half], [x + lane, half], [x + lane, LANE_END], [x - lane, LANE_END]], .12, solid('#fda29b', .55)));
+        group.add(tag('lost', [['strong', number(stage.stopped)], ['span', stage.stopped === 1 ? 'parou aqui' : 'pararam aqui']], x, .2, LANE_END + .8));
+      }
+      const next = funnel.stages[index + 1];
+      if (next.kept != null) group.add(tag('kept', [['strong', percent(next.kept)], ['span', next.count === 1 ? 'seguiu' : 'seguiram']], to + TAPER / 2, 1.6, 0));
+    } else if (stage.count) {
+      const arch = new THREE.Mesh(new THREE.TorusGeometry(Math.max(1.6, Math.min(3, half)), .18, 8, 32, Math.PI), new THREE.MeshStandardMaterial({color: '#12b76a', emissive: '#12b76a', emissiveIntensity: .35}));
+      arch.position.set(to - .3, FLOOR, 0);
+      arch.rotation.y = Math.PI / 2;
+      group.add(arch);
+    }
+    group.add(tag(index === LAST ? 'signal' : 'stage', [['strong', stage.label], ['em', number(stage.count)]], x, 3.4, -WIDEST / 2 - .6));
+  });
+  return {group, widths};
+}
+
+/** The same funnel in words: who came, what took people forward and where they stopped. */
+function StagePanel({funnel, colors, pageName}) {
+  // Two pages with the same title: add the address so they differ.
+  const pageLabel = (key, keys) => (keys.filter(other => pageName(other) === pageName(key)).length > 1 ? `${pageName(key)} · ${key}` : pageName(key));
+  const name = (stage, key) => (stage.id === 'arrived' ? key : stage.id === 'converted' ? conversionLabel(key) : pageLabel(key, stage.items.map(([item]) => item)));
+  return <ol className="live-funnel" aria-label="Etapas do funil">{funnel.stages.map((stage, index) => {
+    const rest = stage.items.length - ITEMS;
+    return <li key={stage.id} className={`is-${stage.id}${stage.count ? '' : ' is-empty'}`}>
+      <header><h3>{stage.label}</h3><b>{number(stage.count)}</b></header>
+      <p>{stage.rule}{stage.kept != null && <> · <strong>{percent(stage.kept)}</strong> da etapa anterior</>}</p>
+      {stage.items.length > 0 && <ul>{stage.items.slice(0, ITEMS).map(([key, count]) => <li key={key} title={index && index < LAST ? key : undefined}>
+        <span>{name(stage, key)}</span><b>{number(count)}</b>
+        <i><u style={{width: `${100 * count / stage.items[0][1]}%`, background: index ? undefined : colors.get(key)}}/></i></li>)}</ul>}
+      {stage.skipped > 0 && <small><b>{number(stage.skipped)}</b> {stage.skipped === 1 ? 'foi' : 'foram'} direto para uma etapa seguinte</small>}
+      {rest > 0 && <small>e mais {rest}</small>}
+      {stage.stopped > 0 && <small className="live-funnel__lost"><b>{number(stage.stopped)}</b> {stage.stopped === 1 ? 'parou' : 'pararam'} aqui, mais em <em title={stage.stops[0][0]}>{pageLabel(stage.stops[0][0], stage.stops.map(([item]) => item))}</em> ({number(stage.stops[0][1])})</small>}
+      {stage.here > 0 && index < LAST && <small><b>{number(stage.here)}</b> ainda no site</small>}
+    </li>;
+  })}</ol>;
+}
+
+export default function LiveWorld({sessions, periodTotal, intent, pageName, colorOf, onSelect, selectedId, live, windowStart, windowEnd}) {
   const box = useRef(null);
   const frameRef = useRef(null);
   const [full, setFull] = useState(false);
@@ -204,26 +208,20 @@ export default function LiveWorld({sessions, pages = {}, pageName, colorOf, onSe
   const people = useMemo(() => sessions.filter(session => !session.bot).map(session => ({
     id: session.session_id, active: session.active, color: colorOf(session), origin: session.origin_label,
     ring: session.signals?.length ? '#12b76a' : session.returning ? '#f79009' : null,
-    timeline: session.steps.map(step => ({at: Date.parse(step.at), room: stepRoom(step)})).filter(step => step.room && Number.isFinite(step.at)),
-  })).filter(person => person.timeline.length), [sessions, colorOf]);
-  // The islands only change when the set of pages changes: same keys, same scene.
-  const built = buildRooms(people, pageName);
-  const screenOf = key => key.startsWith('page:') ? pages[key.slice(5)]?.image_url || '' : '';
-  const signature = [...built.keys()].map(key => `${key}>${screenOf(key)}`).join('|') + `|${live}`;
-  const roomsRef = useRef({signature: '', rooms: built});
-  if (roomsRef.current.signature !== signature) roomsRef.current = {signature, rooms: built};
-  const rooms = roomsRef.current.rooms;
+    start: Date.parse(session.started_at), end: Date.parse(session.last_seen_at), ...visitStage(session, intent),
+  })).filter(person => Number.isFinite(person.start) && Number.isFinite(person.end)), [sessions, colorOf, intent]);
+  const funnel = useMemo(() => buildFunnel(people), [people]);
+  const colors = useMemo(() => new Map(people.map(person => [person.origin, person.color])), [people]);
   const range = useMemo(() => {
-    if (!people.length) return {from: Date.now() - 3600000, to: Date.now(), hold: 0};
-    const first = Math.min(...people.map(person => person.timeline[0].at));
-    const last = Math.max(...people.map(person => person.timeline[person.timeline.length - 1].at));
+    if (!people.length) return {from: Date.now() - 3600000, to: Date.now(), last: Date.now(), hold: 0};
+    const first = Math.min(...people.map(person => person.start));
+    const last = Math.max(...people.map(person => person.end));
     const from = Math.max(Date.parse(windowStart) || first, first - 60000);
     const hold = Math.max(30000, ((last - from) / REPLAY_SECONDS) * HOLD_SECONDS);
-    return {from, to: last + hold, hold};
+    return {from, to: last + hold, last, hold};
   }, [people, windowStart, windowEnd]);
-  const volume = useMemo(() => buildVolume(people, rooms), [people, rooms]);
   const live$ = useRef({});
-  Object.assign(live$.current, {people, selectedId, onSelect, range, playing, speed, volume, clock: setClock, status: setStatus, screenOf});
+  Object.assign(live$.current, {people, selectedId, onSelect, range, playing, speed, funnel, colors, clock: setClock, status: setStatus});
 
   useEffect(() => {
     const node = box.current;
@@ -232,20 +230,17 @@ export default function LiveWorld({sessions, pages = {}, pageName, colorOf, onSe
     const scene = new THREE.Scene();
     scene.background = new THREE.Color('#eef4ff');
     let renderer;
-    try { renderer = new THREE.WebGLRenderer({antialias: true}); } catch { node.textContent = 'Este navegador não abriu o 3D (WebGL desligado).'; return undefined; }
+    try { renderer = new THREE.WebGLRenderer({antialias: true}); } catch { node.textContent = 'Este navegador não abriu o 3D (WebGL desligado). O funil está em números logo abaixo.'; return undefined; }
     renderer.setPixelRatio(Math.min(2, window.devicePixelRatio || 1));
     node.appendChild(renderer.domElement);
     const labels = new CSS2DRenderer();
     labels.domElement.className = 'live-world__labels';
     node.appendChild(labels.domElement);
-    const bounds = new THREE.Box3();
-    rooms.forEach(room => {bounds.expandByPoint(new THREE.Vector3(room.x - ROOM / 2, 0, room.z - ROOM / 2)); bounds.expandByPoint(new THREE.Vector3(room.x + ROOM / 2, 0, room.z + ROOM / 2));});
-    const center = bounds.getCenter(new THREE.Vector3());
-    // A real perspective camera (depth and columns read as 3D), backed off so the whole stage fills the view.
-    const camera = new THREE.PerspectiveCamera(32, 1, .5, 900);
-    // The distance is measured, not guessed: the closest one at which every corner of the stage (columns included) is in view.
-    const corners = [bounds.min.x, bounds.max.x].flatMap(x => [bounds.min.z, bounds.max.z].flatMap(z => [0, COLUMN_MAX].map(y => new THREE.Vector3(x, y, z))));
-    const direction = new THREE.Vector3(.12, .85, .9).normalize();
+    const center = new THREE.Vector3(0, 0, 1.5);
+    // A real perspective camera, backed off to the closest distance at which the whole funnel is in view.
+    const camera = new THREE.PerspectiveCamera(30, 1, .5, 900);
+    const corners = [-LENGTH / 2, LENGTH / 2].flatMap(x => [[4, -WIDEST / 2 - 1], [0, LANE_END + 1.5]].map(([y, z]) => new THREE.Vector3(x, y, z)));
+    const direction = new THREE.Vector3(-.1, .8, .9).normalize();
     let distance = 100;
     const look = value => {
       camera.position.copy(center).addScaledVector(direction, value);
@@ -258,7 +253,7 @@ export default function LiveWorld({sessions, pages = {}, pageName, colorOf, onSe
       for (let step = 0; step < 24; step += 1) {
         const middle = (near + far) / 2;
         look(middle);
-        const inside = corners.every(corner => { const point = corner.clone().project(camera); return Math.abs(point.x) < .9 && Math.abs(point.y) < .84; });
+        const inside = corners.every(corner => { const point = corner.clone().project(camera); return Math.abs(point.x) < .95 && Math.abs(point.y) < .88; });
         if (inside) far = middle; else near = middle;
       }
       distance = far;
@@ -283,88 +278,22 @@ export default function LiveWorld({sessions, pages = {}, pageName, colorOf, onSe
     ground.rotation.x = -Math.PI / 2;
     ground.position.y = -.05;
     scene.add(ground);
-    const entrance = rooms.get('entrance');
-    // A stripe for every pair of rooms (entrance included); its width follows the passages counted in the window.
-    const stripes = new Map();
-    const keys = [...rooms.keys()];
-    keys.forEach((a, index) => keys.slice(index + 1).forEach(b => {
-      const ra = rooms.get(a), rb = rooms.get(b);
-      const from = new THREE.Vector3(ra.x, 0, ra.z), to = new THREE.Vector3(rb.x, 0, rb.z);
-      const stripe = new THREE.Mesh(new THREE.PlaneGeometry(.5, from.distanceTo(to)), new THREE.MeshBasicMaterial({color: '#7aa7ff', transparent: true, opacity: .6, depthWrite: false}));
-      stripe.rotation.order = 'YXZ';
-      stripe.rotation.y = Math.atan2(to.x - from.x, to.z - from.z);
-      stripe.rotation.x = -Math.PI / 2;
-      stripe.position.set((from.x + to.x) / 2, .01, (from.z + to.z) / 2);
-      stripe.visible = false;
-      scene.add(stripe);
-      stripes.set(pairKey(a, b), stripe);
-    }));
-    const counters = new Map();
-    const totals = new Map();
-    const columns = new Map();
-    const loader = new THREE.TextureLoader();
-    const flat = (color, extra = {}) => new THREE.MeshStandardMaterial({color, roughness: .85, flatShading: true, ...extra});
-    rooms.forEach(room => {
-      const palette = {signal: ['#ecfdf3', '#32d583'], entrance: ['#fffaeb', '#fdb022'], other: ['#f2f4f7', '#d0d5dd'], page: ['#f8fafc', '#b2ccff']}[room.kind];
-      const size = room.kind === 'entrance' ? ROOM * .7 : ROOM;
-      const sideMaterial = flat(palette[1]);
-      const floor = new THREE.Mesh(new THREE.BoxGeometry(size, .4, size), [sideMaterial, sideMaterial, flat(palette[0]), sideMaterial, sideMaterial, sideMaterial]);
-      floor.position.set(room.x, .2, room.z);
-      scene.add(floor);
-      if (room.kind !== 'entrance') {
-        // The room's volume: a column whose height follows its visits (or conversions, in the green places).
-        const tint = {signal: '#12b76a', other: '#98a2b3', page: '#2e90fa'}[room.kind];
-        const column = new THREE.Mesh(new THREE.BoxGeometry(COLUMN_WIDTH, 1, COLUMN_WIDTH), flat(tint, {transparent: true, opacity: .92}));
-        column.position.set(room.x, 0, room.z);
-        column.visible = false;
-        scene.add(column);
-        columns.set(room.key, column);
-      }
-      if (room.kind === 'page' || room.kind === 'other') {
-        // A room: two low walls at the back and left, and the page itself on a big phone-shaped screen.
-        const wall = flat('#dfe7f7');
-        const back = new THREE.Mesh(new THREE.BoxGeometry(size, 1.1, .22), wall);
-        back.position.set(room.x, .95, room.z - size / 2 + .11);
-        const left = new THREE.Mesh(new THREE.BoxGeometry(.22, 1.1, size), wall);
-        left.position.set(room.x - size / 2 + .11, .95, room.z);
-        scene.add(back, left);
-        if (room.kind === 'page') {
-          const screenMaterial = new THREE.MeshBasicMaterial({color: '#e4e7ec'});
-          const url = live$.current.screenOf(room.key);
-          if (url) loader.load(url, texture => {texture.colorSpace = THREE.SRGBColorSpace; screenMaterial.map = texture; screenMaterial.color.set('#ffffff'); screenMaterial.needsUpdate = true;});
-          const bezel = new THREE.Mesh(new THREE.BoxGeometry(2.25, 3.85, .16), flat('#1d2939', {roughness: .4}));
-          bezel.position.set(room.x + .9, 2.45, room.z - size / 2 + .45);
-          const glass = new THREE.Mesh(new THREE.PlaneGeometry(2.05, 3.64), screenMaterial);
-          glass.position.set(room.x + .9, 2.45, room.z - size / 2 + .54);
-          const foot = new THREE.Mesh(new THREE.BoxGeometry(1, .14, .7), flat('#1d2939'));
-          foot.position.set(room.x + .9, .47, room.z - size / 2 + .5);
-          scene.add(bezel, glass, foot);
-        }
-      } else if (room.kind === 'signal') {
-        const portal = new THREE.Mesh(new THREE.TorusGeometry(1.5, .16, 8, 28, Math.PI), new THREE.MeshStandardMaterial({color: '#12b76a', emissive: '#12b76a', emissiveIntensity: .35}));
-        portal.position.set(room.x, .4, room.z - size / 2 + .6);
-        scene.add(portal);
-      } else if (room.kind === 'entrance') {
-        const post = flat('#f79009');
-        [-1, 1].forEach(side => { const column = new THREE.Mesh(new THREE.BoxGeometry(.25, 2.4, .25), post); column.position.set(room.x + side * 1.1, 1.6, room.z); scene.add(column); });
-        const lintel = new THREE.Mesh(new THREE.BoxGeometry(2.5, .25, .3), post);
-        lintel.position.set(room.x, 2.85, room.z);
-        scene.add(lintel);
-      }
-      const tag = document.createElement('div');
-      tag.className = `live-world__tag is-${room.kind}`;
-      const name = document.createElement('strong');
-      name.textContent = room.label;
-      const count = document.createElement('span');
-      const total = document.createElement('em');
-      total.className = 'live-world__total';
-      tag.append(name, count, total);
-      totals.set(room.key, total);
-      const label = new CSS2DObject(tag);
-      label.position.set(room.x, .5, room.z + size / 2 + .3);
-      scene.add(label);
-      counters.set(room.key, count);
-    });
+    let drawn = null, drawnKey = '';
+    const clear = () => {
+      if (!drawn) return;
+      drawn.group.traverse(item => item.element?.remove());   // the names are page elements: they do not leave with the group
+      scene.remove(drawn.group);
+      disposeTree(drawn.group);
+    };
+    const draw = ({funnel: next, colors: tints}) => {
+      const key = JSON.stringify(next.stages.map(stage => [stage.count, stage.stopped, next.order.map(origin => [origin, stage.origins.get(origin) || 0])]));
+      if (drawn && key === drawnKey) return false;
+      clear();
+      drawn = drawFunnel(next, tints);
+      drawnKey = key;
+      scene.add(drawn.group);
+      return true;
+    };
     const figures = new Map();
     const fit = () => {
       const {width, height} = node.getBoundingClientRect();
@@ -397,11 +326,16 @@ export default function LiveWorld({sessions, pages = {}, pageName, colorOf, onSe
     };
     labels.domElement.addEventListener('pointerdown', down);
     labels.domElement.addEventListener('pointerup', up);
-    let frame, last = performance.now(), replayAt = null, lastClock = 0, lastStatus = 0;
+    let frame, last = performance.now(), replayAt = null, lastClock = 0, lastStatus = 0, source = null;
     const loop = now => {
       const delta = Math.min(.1, (now - last) / 1000);
       last = now;
       const state = live$.current;
+      if (state.funnel !== source) {
+        source = state.funnel;
+        // Other widths: whoever is standing finds a place inside the new ones.
+        if (draw(state)) figures.forEach(figure => {figure.where = '';});
+      }
       const {from, to} = state.range;
       if (replayAt == null || replayAt < from || replayAt > to) replayAt = from;
       if (state.seek != null) { replayAt = state.seek; state.seek = null; }
@@ -415,10 +349,19 @@ export default function LiveWorld({sessions, pages = {}, pageName, colorOf, onSe
       state.people.forEach(person => {
         seen.add(person.id);
         let figure = figures.get(person.id);
-        if (!figure) {
-          figure = {...makePerson(person.color, person.ring, hash(person.id)), seed: hash(person.id), room: null, target: null, phase: hash(person.id) * 6};
-          figure.group.userData.personId = person.id;
+        if (figure && figure.person.ring !== person.ring) {   // just converted: the figure gets its ring
+          scene.remove(figure.group);
+          disposeTree(figure.group);
+          const kept = {where: figure.where, target: figure.target, phase: figure.phase, spot: figure.group.position.clone(), visible: figure.group.visible};
+          figure = {...makePerson(person.color, person.ring, hash(person.id)), seed: hash(person.id), where: kept.where, target: kept.target, phase: kept.phase};
+          figure.group.position.copy(kept.spot);
+          figure.group.visible = kept.visible;
+        } else if (!figure) {
+          figure = {...makePerson(person.color, person.ring, hash(person.id)), seed: hash(person.id), where: '', target: null, phase: hash(person.id) * 6};
           figure.group.visible = false;
+        }
+        if (figures.get(person.id) !== figure) {
+          figure.group.userData.personId = person.id;
           scene.add(figure.group);
           figures.set(person.id, figure);
         }
@@ -426,73 +369,53 @@ export default function LiveWorld({sessions, pages = {}, pageName, colorOf, onSe
       });
       figures.forEach((figure, id) => { if (!seen.has(id)) { scene.remove(figure.group); disposeTree(figure.group); figures.delete(id); } });
       const tally = new Map();
-      const pace = WALK * delta * (live ? 1 : 3.5 * Math.max(1, state.speed));
+      const pace = WALK * delta * (live ? 1 : 4.5 * Math.max(1, state.speed));
       figures.forEach(figure => {
-        const key = placeAt(figure.person, at, live, state.range.hold);
-        if (!key) { figure.group.visible = false; figure.room = null; return; }
-        const room = key === 'exit' ? entrance : rooms.get(key) || (key.startsWith('page:') ? rooms.get('page:*') : null);
-        if (!room) { figure.group.visible = false; return; }
+        const found = placeAt(figure.person, at, live, state.range.hold);
+        if (!found) { figure.group.visible = false; figure.where = ''; return; }
+        const {stage, leaving} = found, width = drawn.widths[stage];
         if (!figure.group.visible) {
-          if (key === 'exit') return;   // never seen walking in: no need to show it walking out
-          figure.group.position.copy(spot(entrance, figure.seed));
+          if (leaving) return;   // never seen walking in: no need to show it walking out
+          // Live, whoever is already on the site is standing in the stage; in the replay everyone comes from the left.
+          figure.group.position.copy(live ? spot(stage, width, figure.seed) : new THREE.Vector3(-LENGTH / 2 - 2.5, FLOOR, spot(0, drawn.widths[0], figure.seed).z));
           figure.group.visible = true;
         }
-        if (figure.room !== room.key) { figure.room = room.key; figure.target = spot(room, figure.seed); }
-        if (key !== 'exit') {
-          const entry = tally.get(room.key) || {count: 0, origins: new Map()};
+        const where = `${stage}${leaving ? ':out' : ''}`;
+        if (figure.where !== where) {
+          figure.where = where;
+          figure.target = spot(stage, width, figure.seed);
+          if (leaving) figure.target.set(stageX(stage) + (figure.seed - .5) * .8, FLOOR, LANE_END);
+        }
+        if (!leaving) {
+          const entry = tally.get(stage) || {count: 0, origins: new Map()};
           entry.count += 1;
           entry.origins.set(figure.person.origin, (entry.origins.get(figure.person.origin) || 0) + 1);
-          tally.set(room.key, entry);
+          tally.set(stage, entry);
         }
         const toward = figure.target.clone().sub(figure.group.position);
         toward.y = 0;
-        const distance = toward.length();
-        const moving = distance > .06;
+        const gap = toward.length(), moving = gap > .06;
         if (moving) {
           toward.normalize();
-          figure.group.position.addScaledVector(toward, Math.min(distance, pace));
+          figure.group.position.addScaledVector(toward, Math.min(gap, pace));
           figure.group.rotation.y = Math.atan2(toward.x, toward.z);
-        } else if (key === 'exit') {
+        } else if (leaving) {
           figure.group.visible = false;
         } else if (!reduced && Math.random() < delta * .2) {
-          figure.target = spot(room, Math.random());   // standing in the page: a step now and then
+          figure.target = spot(stage, width, Math.random());   // standing in the stage: a step now and then
         }
         figure.phase += delta * (moving ? 9 : 3);
-        pose(figure, moving ? 'walk' : room.kind === 'signal' ? 'wave' : 'read', figure.phase, reduced);
+        pose(figure, moving ? 'walk' : stage === LAST ? 'wave' : 'read', figure.phase, reduced);
         if (figure.halo && !reduced) figure.halo.rotation.z += delta * 2;
         figure.group.scale.setScalar(PERSON_SCALE * (figure.person.id === state.selectedId ? 1.35 : 1));
-      });
-      // Volume of the window: columns and stripes follow the data each frame, so a 10 s refresh never rebuilds the scene.
-      const volume = state.volume;
-      if (volume) {
-        columns.forEach((column, key) => {
-          const share = (volume.visits.get(key) || 0) / volume.maxVisits;
-          column.visible = share > 0;
-          column.scale.y = Math.max(.001, share * COLUMN_MAX);
-          column.position.y = column.scale.y / 2;
-        });
-        stripes.forEach((stripe, key) => {
-          const count = volume.flows.get(key) || 0;
-          stripe.visible = count > 0;
-          stripe.scale.x = (FLOW_MIN + (FLOW_MAX - FLOW_MIN) * (count / volume.maxFlow)) / .5;
-        });
-        totals.forEach((span, key) => {
-          const value = volume.visits.get(key) || 0;
-          const text = !value ? '' : key.startsWith('signal:') ? `${value} ${value === 1 ? 'conversão' : 'conversões'}` : `${value} ${value === 1 ? 'visita' : 'visitas'}`;
-          if (span.textContent !== text) span.textContent = text;
-        });
-      }
-      counters.forEach((span, key) => {
-        const value = tally.get(key)?.count || 0;
-        span.textContent = value ? `${value} ${value === 1 ? 'pessoa' : 'pessoas'}` : '';
       });
       // The status layer: where the people are, in sentences, a few times a second (not every frame).
       if (now - lastStatus > 600) {
         lastStatus = now;
-        state.status?.([...tally.entries()].map(([key, entry]) => {
-          const [origin, count] = [...entry.origins.entries()].sort((a, b) => b[1] - a[1])[0] || [];
-          return {key, label: rooms.get(key)?.label || 'Outras páginas', kind: rooms.get(key)?.kind, count: entry.count, origin, originCount: count};
-        }).sort((a, b) => (b.kind === 'signal') - (a.kind === 'signal') || b.count - a.count).slice(0, 4));
+        state.status?.([...tally.entries()].sort((a, b) => b[0] - a[0]).map(([stage, entry]) => {
+          const [origin, count] = [...entry.origins.entries()].sort((a, b) => b[1] - a[1])[0];
+          return {stage, label: state.funnel.stages[stage].label, count: entry.count, origin, originCount: count};
+        }));
       }
       if (!live && now - lastClock > 250) { lastClock = now; state.clock?.(replayAt); }
       controls.update();
@@ -511,21 +434,20 @@ export default function LiveWorld({sessions, pages = {}, pageName, colorOf, onSe
       renderer.dispose();
       node.replaceChildren();
     };
-  }, [rooms, live]);
+  }, [live]);
 
   const progress = clock != null && range.to > range.from ? (clock - range.from) / (range.to - range.from) : 0;
   const when = value => new Date(value).toLocaleString('pt-BR', {day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit'});
   return <div className="live-world">
     <div ref={frameRef} className={`live-world__frame${full ? ' is-full' : ''}`}>
       <button type="button" className="live-world__full" onClick={toggleFull}>{full ? 'Sair da tela cheia' : 'Tela cheia'}</button>
-      <div ref={box} className="live-world__canvas" role="img" aria-label="Vista 3D das visitas: cada ilha é uma página e cada bonequinho uma pessoa"/>
-      <ul className="live-world__status" aria-live="polite">
+      <div ref={box} className="live-world__canvas" role="img" aria-label={`Funil 3D: ${funnel.stages.map(stage => `${stage.label.toLowerCase()} ${visitsText(stage.count)}`).join(', ')}`}/>
+      <ul className="live-world__status" aria-live={live ? 'polite' : 'off'}>
         {!live && clock && <li className="is-clock">{when(clock)}</li>}
-        {status.map(item => <li key={item.key} className={item.kind === 'signal' ? 'is-signal' : ''}>
-          <b>{item.count}</b> {item.kind === 'signal' ? (item.count === 1 ? 'pessoa' : 'pessoas') + ' · ' + item.label.toLowerCase()
-            : `${item.count === 1 ? 'pessoa' : 'pessoas'} em ${item.label}`}{item.origin && item.count > 1 ? <small> · {item.originCount === item.count ? 'todas' : 'maioria'} do {item.origin}</small> : item.origin ? <small> · {item.origin}</small> : null}</li>)}
+        {status.map(item => <li key={item.stage} className={item.stage === LAST ? 'is-signal' : ''}>
+          <b>{item.count}</b> em “{item.label}”<small> · {item.count === 1 || item.originCount === item.count ? item.origin : `maioria de ${item.origin}`}</small></li>)}
       </ul>
-      {live && !people.some(person => person.active) && <p className="live-world__empty">Ninguém no site agora. Quem sai aparece andando até a entrada; para ver o movimento da janela, escolha 1 dia, Ontem, 1 semana ou Mês.</p>}
+      {live && !people.some(person => person.active) && <p className="live-world__empty">Ninguém no site agora. Os números são das visitas da janela; para ver o movimento, escolha 1 dia, Ontem, 1 semana ou Mês.</p>}
     </div>
     {!live && <div className="live-world__player">
       <button type="button" onClick={() => setPlaying(value => !value)}>{playing ? 'Pausar' : 'Reproduzir'}</button>
@@ -535,8 +457,10 @@ export default function LiveWorld({sessions, pages = {}, pageName, colorOf, onSe
       <select value={speed} onChange={event => setSpeed(Number(event.target.value))} aria-label="Velocidade do replay">
         {[.5, 1, 2, 4].map(value => <option key={value} value={value}>{String(value).replace('.', ',')}×</option>)}</select>
     </div>}
+    {periodTotal > people.length && <p className="live-world__partial" role="note">Funil das <b>{number(people.length)}</b> visitas carregadas, de {when(range.from)} a {when(range.last)}. O período inteiro tem <b>{number(periodTotal)}</b>; as outras páginas ficam no fim da lista de visitas.</p>}
+    <StagePanel funnel={funnel} colors={colors} pageName={pageName}/>
     <p className="live-world__hint">{live
-      ? 'Cada bonequinho é uma pessoa no site agora, na cor da origem. Anel verde: converteu; laranja: voltou ao site. Arraste para girar, role para aproximar, clique numa pessoa para ver a visita.'
-      : `Replay de ${when(range.from)} a ${when(range.to)} em cerca de ${Math.round(REPLAY_SECONDS / speed)} s, com as ${people.length} visitas desta página da lista. Clique numa pessoa para ver a visita.`}</p>
+      ? 'Cada bonequinho é uma pessoa no site agora, na cor da origem, na etapa mais avançada da visita. Anel verde: converteu; laranja: voltou ao site. Arraste para girar, role para aproximar, clique numa pessoa para ver a visita.'
+      : `Replay de ${when(range.from)} a ${when(range.to)} em cerca de ${Math.round(REPLAY_SECONDS / speed)} s, com as ${people.length} visitas desta página da lista. Os números são do conjunto, não do momento do replay. Clique numa pessoa para ver a visita.`}</p>
   </div>;
 }

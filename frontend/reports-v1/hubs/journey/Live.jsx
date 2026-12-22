@@ -7,6 +7,7 @@ import {number} from '../shared.jsx';
 import {json, reportUrl} from '../../reportsCommon.jsx';
 import {customerParam} from '../../shell/customerScope.js';
 import {ChannelMark} from './ChannelMark.jsx';
+import {intentPages} from './liveFunnel.js';
 import {firstPageOutcome, signalSteps, visitSummary} from './liveSignals.js';
 import {RemarketingTag} from './RemarketingTag.jsx';
 import {RobotsPanel} from './Robots.jsx';
@@ -440,6 +441,10 @@ export function Live({csrf, canEdit = false}) {
   const [robotsOpen, setRobotsOpen] = useState(false);
   const [view, setView] = useState('people');
   const [state, retry] = useApi(scope.site ? apiUrl(`/supertag/sites/${scope.site}/live`, long ? {window: win, offset} : {minutes: win, offset}) : '');
+  // The site's flows say which pages are intent; without them (or if they fail) the funnel goes by the address.
+  const [flowState] = useApi(scope.site && (long || stage === '3d') ? apiUrl(`/supertag/sites/${scope.site}/live/flow`) : '');
+  const siteHost = state.body?.site?.host;
+  const intent = useMemo(() => intentPages(flowState.body?.flows, siteHost), [flowState.body, siteHost]);
   const now = useNow();
   useEffect(() => {const timer = setInterval(retry, long ? LONG_REFRESH_MS : REFRESH_MS); return () => clearInterval(timer);}, [retry, long]);
   useEffect(() => {setSelected(''); setOffset(0);}, [scope.site]);
@@ -546,8 +551,8 @@ export function Live({csrf, canEdit = false}) {
           label={manual ? 'Acompanhando' : auto ? `Acompanhando ao vivo · ${(tick % Math.max(1, rotation.length)) + 1} de ${rotation.length}` : 'Pausado'}/>}
         <section className="live-stage" aria-label={long ? 'Replay da janela' : 'Agora no site'}>
           <header className="live-stage__head"><div><h2>{long ? `Replay · ${windowLabel}` : 'Agora no site'}</h2>
-            <p>{long ? 'As visitas da janela, em velocidade acelerada. A coluna de cada página cresce com as visitas; a faixa, com quem passou de uma página para outra.'
-              : stage === '3d' ? 'A coluna de cada página cresce com as visitas; a faixa, com quem passou de uma página para outra.'
+            <p>{long ? 'As visitas da janela, em velocidade acelerada. O funil estreita conforme as pessoas param; a saída lateral mostra quantas pararam em cada etapa.'
+              : stage === '3d' ? 'O funil das visitas da janela: estreita conforme as pessoas param; a saída lateral mostra quantas pararam em cada etapa.'
                 : 'Páginas com gente nos últimos 5 minutos. Cada logo é uma pessoa e mostra de onde ela veio; clique para acompanhar.'}</p></div>
             <div className="live-stage__tools">
               {!long && <div className="live-views is-small" role="tablist" aria-label="Como ver">
@@ -557,7 +562,7 @@ export function Live({csrf, canEdit = false}) {
           <OriginLegend sessions={people}/>
           {long || stage === '3d'
             ? <Suspense fallback={<LoadingState rows={3} label="Montando a vista 3D…"/>}>
-              <LiveWorld key={long ? `replay:${win}:${offset}` : 'live'} sessions={people} pages={pages} pageName={pageName} colorOf={colorOf} onSelect={pick}
+              <LiveWorld key={long ? `replay:${win}:${offset}` : 'live'} sessions={people} periodTotal={partial ? totalPeople : 0} intent={intent} pageName={pageName} colorOf={colorOf} onSelect={pick}
                 selectedId={chosen?.session_id} live={!long} windowStart={body.window_start} windowEnd={body.window_end}/></Suspense>
             : <ScreensBoard sessions={people} pages={pages} now={now} onSelect={pick} pageName={pageName} bursts={fresh}/>}
         </section>

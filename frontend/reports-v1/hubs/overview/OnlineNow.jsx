@@ -1,4 +1,4 @@
-import React, {useEffect} from 'react';
+import React, {useEffect, useRef} from 'react';
 import {ArrowRight} from '@untitledui/icons';
 import {reportUrl} from '../../reportsCommon.jsx';
 import {Chart} from '../../shell/media.jsx';
@@ -23,18 +23,21 @@ export function OnlineNow({customer, site, several}) {
     document.addEventListener('visibilitychange', read);
     return () => {clearInterval(timer); document.removeEventListener('visibilitychange', read);};
   }, [retry]);
-  const body = state.body;
+  // A refresh that fails (a deploy, a network blip) keeps the last reading on screen and says how old it is.
+  const kept = useRef(null);
+  if (state.body) kept.current = state.body;
+  const body = kept.current;
   const points = body?.points || [];
   return <Section className="ov-online" title="Online agora" id="ov-online"
     description={`Pessoas ${several ? 'nos sites' : 'no site'} nas últimas ${body?.hours || 6} horas, a cada ${body?.slot_minutes || 5} minutos`}
     action={<AppLink className="rs-link" href={reportUrl('journey/live', site ? {scope_site: site.id} : {})}>Abrir Ao vivo<ArrowRight size={14} aria-hidden="true"/></AppLink>}>
-    {state.error ? <ErrorState message="Não foi possível ler quem está online agora." onRetry={retry}/>
-      : !body ? <LoadingState rows={2}/>
+    {!body ? state.error ? <ErrorState message="Não foi possível ler quem está online agora." onRetry={retry}/> : <LoadingState rows={2}/>
         : <div className="ov-online__body">
           <div className="ov-online__now">
             <strong className={body.online ? 'is-on' : ''}><i aria-hidden="true"/>{number(body.online)}</strong>
             <span>{body.online === 1 ? 'pessoa online' : 'pessoas online'}</span>
             <small>{body.people ? `${people(body.people)} em ${body.hours} horas · pico de ${number(body.peak)}` : `Ninguém nas últimas ${body.hours} horas`}</small>
+            {state.error && <small className="ov-online__stale" role="status">Sem atualizar desde {clock(body.generated_at)}</small>}
           </div>
           <div className="ov-online__chart" role="img" aria-label={`Últimas ${body.hours} horas: ${people(body.people)}, pico de ${number(body.peak)} em ${body.slot_minutes} minutos.`}>
             <Chart type="area" height={150} labels={points.map(point => clock(point.at))} series={[{name: 'Pessoas', data: points.map(point => point.people)}]}

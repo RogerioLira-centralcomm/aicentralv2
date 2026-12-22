@@ -42,7 +42,7 @@ const board = pages => {
 };
 const stable = count => Array.from({length: count}, (_, index) => pageRow(index));
 const forecast = {ready: true, can_run: true, current: null, latest: {data_day: day(1), result: {forecast: {horizons: {30: {conversions: {total: 118, range80: [96.4, 141.2]}}}}}}};
-const online = {online: 0, people: 41, peak: 6, hours: 6, slot_minutes: 5, active_seconds: 90,
+const online = {generated_at: ago(0), online: 0, people: 41, peak: 6, hours: 6, slot_minutes: 5, active_seconds: 90,
   points: Array.from({length: 72}, (_, index) => ({at: ago((71 - index) * 5), people: index % 7}))};
 const base = {
   '/overview/online': online,
@@ -128,6 +128,16 @@ async function main() {
   assert.ok(!/est[áa]ve/.test(stopped), 'monitor parado nunca parece saudável');
   has(await page.locator('.ov-datahealth').innerText(), 'indisponível');
   has(await page.locator('.ov-kpis__grid').innerText(), 'Não foi possível ler os alertas', 'Previsão indisponível');
+  await page.close();
+
+  // A refresh that fails keeps the last reading on screen.
+  page = await open();
+  await page.locator('.ov-online__now').waitFor();
+  await page.route('**/overview/online*', route => route.fulfill({status: 502, json: {error: 'falhou'}}));
+  await page.evaluate(() => document.dispatchEvent(new Event('visibilitychange')));
+  await page.locator('.ov-online__stale').waitFor();
+  has(await page.locator('.ov-online').innerText(), '41 pessoas em 6 horas', 'Sem atualizar desde');
+  assert.equal(await page.locator('.ov-online .rs-error').count(), 0, 'a última leitura fica na tela');
   await page.close();
 
   page = await open({'/overview/online': 'fail'});

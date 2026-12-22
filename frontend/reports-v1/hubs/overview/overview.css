@@ -49,6 +49,7 @@
 .ov-online__now .is-on i{background:var(--color-bg-success-solid,#079455)}
 .ov-online__now span{color:var(--color-text-secondary);font-size:13px;font-weight:500;line-height:18px}
 .ov-online__now small{color:var(--color-text-tertiary);font-size:12px;line-height:18px}
+.ov-online__now .ov-online__stale{color:var(--color-text-warning-primary)}
 .ov-online__chart{min-width:0}
 
 /* Data health next to the page title */

@@ -24,7 +24,8 @@ def test_declared_icons_come_before_the_default_address():
 def test_pictures_are_redrawn_and_other_content_is_refused():
     content, mimetype = icon.as_icon(png())
     assert mimetype == 'image/png' and Image.open(io.BytesIO(content)).size == (64, 64)
-    for bad in (b'<html>404</html>', b'', png(3000)):
+    assert icon.as_icon(b'<?xml version="1.0"?><!-- x --><svg/>')[1] == 'image/svg+xml'
+    for bad in (b'<html>404</html>', b'<!doctype html><body><svg></svg>', b'', png(3000)):
         with pytest.raises(icon.UNREADABLE):
             icon.as_icon(bad)
 
@@ -33,14 +34,14 @@ def test_next_address_when_one_fails_and_none_without_icon(monkeypatch):
     monkeypatch.setattr(icon, 'open_page', lambda url: {'url': url, 'html': '<link rel="icon" href="/x.png">'})
     asked = []
 
-    def download(url):
+    def download(url, deadline):
         asked.append(url)
         if url.endswith('x.png'):
             raise ValueError
         return png()
     monkeypatch.setattr(icon, '_download', download)
     assert icon.read_icon('sol.com')[1] == 'image/png' and asked == ['https://sol.com/x.png', 'https://sol.com/favicon.ico']
-    monkeypatch.setattr(icon, '_download', lambda url: b'nada')
+    monkeypatch.setattr(icon, '_download', lambda url, deadline: b'nada')
     assert icon.read_icon('sol.com') is None
 
 
@@ -68,3 +69,37 @@ def test_both_links_serve_the_icon_of_their_own_site(monkeypatch):
     for kind in ('live', 'base'):
         assert app.test_client().get(f'/connect/public/{kind}/ok/icon?host=outro.com').get_data(as_text=True) == 'sol.com'
         assert app.test_client().get(f'/connect/public/{kind}/nao/icon').status_code == 404
+
+
+def test_site_that_moved_to_another_domain_and_slow_site(monkeypatch):
+    def moved(url):
+        raise icon.OtherDomain('outro.com')
+    monkeypatch.setattr(icon, 'open_page', moved)
+    monkeypatch.setattr(icon, '_download', lambda url, deadline: png())
+    assert icon.read_icon('sol.com')[1] == 'image/png'
+    monkeypatch.setattr(icon, 'TOTAL_SECONDS', -1)
+    assert icon.read_icon('sol.com') is None
+
+
+def test_failed_reading_keeps_the_last_icon(monkeypatch):
+    monkeypatch.setattr(icon, '_last_good', {})
+    readings = iter([None, (b'png', 'image/png'), None])
+    monkeypatch.setattr(icon, 'read_icon', lambda host: next(readings))
+    assert icon._reading('sol.com') is None
+    assert icon._reading('sol.com') == icon._reading('sol.com') == (b'png', 'image/png')
+
+
+def test_missing_icon_is_asked_again_only_after_the_retry_time(monkeypatch):
+    from aicentralv2.cadu_connect import reports_swr as swr
+    monkeypatch.setattr(swr, '_cache', {})
+    monkeypatch.setattr(icon, '_last_good', {})
+    asked = []
+    monkeypatch.setattr(icon, 'read_icon', lambda host: asked.append(host))
+    app, key = Flask(__name__), ('site-icon', 'sol.com')
+    with app.test_request_context():
+        icon.icon_response('sol.com')
+        icon.icon_response('sol.com')
+        assert len(asked) == 1
+        swr._cache[key] = (swr._cache[key][0] - icon.RETRY - 1, None)
+        icon.icon_response('sol.com')
+    assert len(asked) == 2

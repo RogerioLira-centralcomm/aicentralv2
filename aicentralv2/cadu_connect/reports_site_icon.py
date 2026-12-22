@@ -5,8 +5,8 @@ so the server reads the icon once (public addresses only, checked at every hop) 
 """
 import io
 import re
-import warnings
 from html import unescape
+from time import monotonic
 from urllib.parse import urljoin
 
 import urllib3
@@ -15,7 +15,7 @@ from PIL import Image
 from werkzeug.exceptions import HTTPException
 
 from ..cadu_workspace.brand_site_inspector import _request
-from .reports_site_setup import open_page
+from .reports_site_setup import OtherDomain, open_page
 from .reports_swr import remembered
 
 SIZE = 64
@@ -23,11 +23,16 @@ MAX_BYTES = 500_000
 MAX_SIDE = 2048
 MAX_TRIES = 4
 FRESH, STALE = 6 * 3600, 7 * 86400
+RETRY = 600                    # a site without a readable icon is asked again after this
+TOTAL_SECONDS = 10             # no new address is tried after this: someone is waiting for the page
+_last_good = {}
 GLOBE = (b'<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="#98a2b3" stroke-width="1.6">'
          b'<circle cx="12" cy="12" r="9"/><path d="M3 12h18M12 3c5 5 5 13 0 18M12 3c-5 5-5 13 0 18"/></svg>')
-# DecompressionBombWarning/Error and the parser's own errors are all "this is not an icon we can use".
-UNREADABLE = (HTTPException, OSError, ValueError, SyntaxError, urllib3.exceptions.HTTPError,
-              Image.DecompressionBombError, Image.DecompressionBombWarning)
+# Network, address and picture errors are all "this is not an icon we can use".
+UNREADABLE = (HTTPException, OtherDomain, OSError, ValueError, SyntaxError, urllib3.exceptions.HTTPError,
+              Image.DecompressionBombError)
+# The document itself is an SVG; a page with a drawing inside is not.
+_SVG = re.compile(rb'(?:\xef\xbb\xbf)?\s*(?:<\?xml.*?\?>\s*|<!--.*?-->\s*|<!doctype\s+svg\b[^>\[]*(?:\[.*?\]\s*)?>\s*)*<svg\b', re.I | re.S)
 
 
 def _attribute(tag, name):
@@ -51,26 +56,28 @@ def icon_addresses(html, base):
 
 def as_icon(content):
     """(bytes, type) ready to serve: PNG drawn by us, or the SVG as it came. Raises when it is not a picture."""
-    if b'<svg' in content[:2048].lower():
+    if _SVG.match(content[:4096]):
         return content, 'image/svg+xml'
-    with warnings.catch_warnings():
-        warnings.simplefilter('error', Image.DecompressionBombWarning)
-        with Image.open(io.BytesIO(content), formats=('PNG', 'ICO', 'JPEG', 'GIF', 'WEBP')) as image:
-            if max(image.size) > MAX_SIDE:
-                raise ValueError('Ícone grande demais.')
-            picture = image.convert('RGBA')
+    with Image.open(io.BytesIO(content), formats=('PNG', 'ICO', 'JPEG', 'GIF', 'WEBP')) as image:
+        if max(image.size) > MAX_SIDE:   # known from the header, before anything is decoded
+            raise ValueError('Ícone grande demais.')
+        picture = image.convert('RGBA')
     picture.thumbnail((SIZE, SIZE))
     output = io.BytesIO()
     picture.save(output, format='PNG')
     return output.getvalue(), 'image/png'
 
 
-def _download(url):
+def _download(url, deadline):
     response, _ = _request(url, accept='image/*,*/*;q=0.2', max_bytes=MAX_BYTES + 1)
     try:
         if response.status_code != 200:
             raise ValueError('Ícone não encontrado.')
-        content = b''.join(response.iter_content(16_384))
+        content = b''
+        for chunk in response.iter_content(16_384):
+            content += chunk
+            if monotonic() > deadline:
+                raise ValueError('O ícone demorou demais.')
     finally:
         response.close()
     if len(content) > MAX_BYTES:
@@ -80,6 +87,7 @@ def _download(url):
 
 def read_icon(host):
     """The site's icon, or None when it has none we can read."""
+    deadline = monotonic() + TOTAL_SECONDS
     base, html = f'https://{host}/', ''
     try:
         page = open_page(base)
@@ -87,15 +95,27 @@ def read_icon(host):
     except UNREADABLE:
         pass   # the default address may still answer
     for address in icon_addresses(html, base):
+        if monotonic() > deadline:
+            break
         try:
-            return as_icon(_download(address))
+            return as_icon(_download(address, deadline))
         except UNREADABLE:
             continue
     return None
 
 
+def _reading(host):
+    """A reading that fails keeps the last icon that worked: the site may only be down for a moment."""
+    icon = read_icon(host) or _last_good.get(host)
+    if icon:
+        _last_good[host] = icon
+    return icon
+
+
 def icon_response(host):
-    icon = remembered(('site-icon', host), lambda: read_icon(host), fresh=FRESH, stale=STALE)
+    key = ('site-icon', host)
+    icon = (remembered(key, lambda: _reading(host), fresh=FRESH, stale=STALE)
+            or remembered(key, lambda: _reading(host), fresh=RETRY, stale=RETRY))
     content, mimetype = icon or (GLOBE, 'image/svg+xml')
     response = make_response(content)
     response.headers['Content-Type'] = mimetype

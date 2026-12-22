@@ -17,6 +17,9 @@ CASES = [
     (('google', 'cpc', 'remarketing-matriculas'), True), (('retargeting', 'remarketing', 'volta-as-aulas'), True),
     (('google', 'cpc', 'rmk30'), True), (('google', 'cpc', 'busca_bh'), False), (('meta', 'cpc', 'farmkt'), False),
     ((None, None, None), False),
+    (('meta', 'cpc', 'CBM | Prospecção | excluir RMKT'), False), (('meta', 'cpc', 'prospeccao-sem-remarketing'), False),
+    (('meta', 'cpc', 'NÃO remarketing'), False), (('meta', 'cpc', 'Excl. Retargeting 30d'), False),
+    (('meta', 'cpc', 'excluir compradores | RMKT 30d'), True), (('meta', 'remarketing', 'sem remarketing'), True),
 ]
 
 
@@ -51,4 +54,12 @@ def test_the_panel_counts_remarketing_apart_without_changing_the_totals():
     assert panel['totals']['conversions'] == 2 and panel['totals']['sessions'] == 200
     assert panel['remarketing'] == {'sessions': 50, 'conversions': 1, 'rate': 2.0, 'share': 50.0}
     assert panel['origins'][0]['remarketing'] == {'sessions': 50, 'conversions': 1}
-    assert {item['campaign']: item['remarketing'] for item in panel['origins'][0]['campaigns']} == {'rmkt_cbm': True, 'prospeccao': False}
+    assert {item['campaign']: item['remarketing'] for item in panel['origins'][0]['campaigns']} == {
+        'rmkt_cbm': {'sessions': 50, 'conversions': 1}, 'prospeccao': {'sessions': 0, 'conversions': 0}}
+
+
+def test_a_campaign_with_only_some_remarketing_visits_shows_its_part():
+    row = {'origin': 'meta', 'campaign': 'volta-as-aulas', 'landing': '/cbm'}
+    panel = conversion_panel([{**row, 'remarketing': False, 'sessions': 900}, {**row, 'remarketing': True, 'sessions': 40}], [])
+    campaign = panel['origins'][0]['campaigns'][0]
+    assert campaign['sessions'] == 940 and campaign['remarketing'] == {'sessions': 40, 'conversions': 0}

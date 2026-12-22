@@ -55,7 +55,7 @@ def test_one_visit_counts_once_with_every_action_type_and_its_origin():
     google = next(item for item in panel['origins'] if item['origin'] == 'google_ads')
     assert (google['label'], google['sessions'], google['conversions'], google['rate'], google['share']) == ('Google Ads', 40, 1, 2.5, 50.0)
     assert google['campaigns'] == [{'campaign': 'busca_bh', 'sessions': 40, 'conversions': 1, 'rate': 2.5,
-                                    'types': {'form': 1, 'whatsapp': 1, 'signup': 0, 'phone': 0, 'email': 0}, 'remarketing': False}]
+                                    'types': {'form': 1, 'whatsapp': 1, 'signup': 0, 'phone': 0, 'email': 0}, 'remarketing': {'sessions': 0, 'conversions': 0}}]
     assert panel['places'][0]['type'] in ('form', 'whatsapp')
     assert panel['daily'] == [{'day': '2026-12-10', 'conversions': 2, 'form': 1, 'whatsapp': 2, 'signup': 0, 'phone': 0, 'email': 0,
                                'main': {'form': 1, 'whatsapp': 1, 'signup': 0, 'phone': 0, 'email': 0}}]

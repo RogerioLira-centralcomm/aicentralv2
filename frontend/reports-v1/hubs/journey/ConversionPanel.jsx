@@ -84,7 +84,8 @@ function OriginTable({body, keys}) {
         {expanded && origin.campaigns.map(item => {
           const name = campaignName(item.campaign);
           return <tr key={item.campaign} className="is-campaign">
-            <td><span className="rs-conv-campaign"><span title={name.hint}>{name.text}</span>{item.remarketing && <RemarketingTag/>}</span></td>
+            <td><span className="rs-conv-campaign"><span title={name.hint}>{name.text}</span>{item.remarketing?.sessions > 0 && <RemarketingTag/>}</span>
+              {item.remarketing?.sessions > 0 && item.remarketing.sessions < item.sessions && <small className="rs-conv-part">{number(item.remarketing.conversions)} conv. em {number(item.remarketing.sessions)} visitas de remarketing</small>}</td>
             <td className="is-num">{number(item.sessions)}</td><td className="is-num">{number(item.conversions)}</td><td className="is-num">{pct(item.rate)}</td>
             <TypeCells types={item.types} keys={keys}/><td/>
           </tr>;

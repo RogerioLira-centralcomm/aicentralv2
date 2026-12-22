@@ -142,7 +142,7 @@ def conversion_panel(session_rows, action_rows):
     """Conversions per visit, by type, origin, campaign, landing page, place on the site and day."""
     sessions_by_origin, sessions_by_campaign, sessions_by_landing = {}, {}, {}
     total_sessions = 0
-    remarketing_sessions, remarketing_campaigns = {}, set()     # visits by origin; (origin, campaign) with any of them
+    remarketing_sessions, remarketing_campaigns = {}, {}     # visits by origin and by (origin, campaign)
     for row in session_rows:
         count = int(row['sessions'])
         total_sessions += count
@@ -152,7 +152,7 @@ def conversion_panel(session_rows, action_rows):
         sessions_by_landing[row['landing']] = sessions_by_landing.get(row['landing'], 0) + count
         if row.get('remarketing'):
             remarketing_sessions[row['origin']] = remarketing_sessions.get(row['origin'], 0) + count
-            remarketing_campaigns.add(key)
+            remarketing_campaigns[key] = remarketing_campaigns.get(key, 0) + count
     visits, excluded = {}, {}
     for row in action_rows:
         found = action_type(row)
@@ -174,12 +174,14 @@ def conversion_panel(session_rows, action_rows):
         visit['first_at'] = min(visit['first_at'], row['occurred_at'])
     totals_by_type = _empty_types()
     origins, campaigns, landings, places, daily = {}, {}, {}, {}, {}
-    remarketing_conversions = {}
+    remarketing_conversions, campaign_remarketing = {}, {}
     for visit in visits.values():
         kinds = [kind for kind in TYPE_ORDER if kind in visit['types']]
         main = kinds[0]
         if visit['remarketing']:
             remarketing_conversions[visit['origin']] = remarketing_conversions.get(visit['origin'], 0) + 1
+            named = (visit['origin'], visit['campaign'])
+            campaign_remarketing[named] = campaign_remarketing.get(named, 0) + 1
         for kind in kinds:
             totals_by_type[kind] += 1
         origin = origins.setdefault(visit['origin'], {'conversions': 0, 'types': _empty_types()})
@@ -214,7 +216,8 @@ def conversion_panel(session_rows, action_rows):
             if info['conversions'] or sessions_in >= 20:
                 campaign_rows.append({'campaign': name, 'sessions': sessions_in, 'conversions': info['conversions'],
                                       'rate': rate(info['conversions'], sessions_in), 'types': info['types'],
-                                      'remarketing': (key, name) in remarketing_campaigns})
+                                      'remarketing': {'sessions': remarketing_campaigns.get((key, name), 0),
+                                                      'conversions': campaign_remarketing.get((key, name), 0)}})
         origin_rows.append({'origin': key, 'label': ORIGIN_LABELS.get(key, key), 'sessions': sessions,
                             'conversions': data['conversions'], 'rate': rate(data['conversions'], sessions),
                             'share': rate(data['conversions'], conversions), 'types': data['types'],

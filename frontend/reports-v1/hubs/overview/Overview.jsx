@@ -1,14 +1,12 @@
-import {formatDay, formatRange, friendlyAgo} from '../../friendlyDates.js';
+import {formatDay, formatRange} from '../../friendlyDates.js';
 import React, {useMemo, useRef, useState} from 'react';
 import {AlertCircle, AlertTriangle, ArrowDown, ArrowRight, ArrowUp, CheckCircle, InfoCircle} from '@untitledui/icons';
-import {ReportsActionButton} from '../../ReportsActionButton.jsx';
 import {json, reportUrl} from '../../reportsCommon.jsx';
 import {useReportsContext} from '../../shell/context.js';
 import {apiUrl, useApi} from '../../shell/useApi.js';
 import {customerParam} from '../../shell/customerScope.js';
-import {platformName} from '../../shell/media.jsx';
 import {TrendAside, TrendGrid, daySeries} from '../../shell/TrendGrid.jsx';
-import {AppLink, EmptyState, LoadingState, Section} from '../../shell/primitives.jsx';
+import {AppLink, LoadingState, Section} from '../../shell/primitives.jsx';
 import {SourceHealth, compact, compactCurrency, currency, number, siteTotals, useMedia} from '../shared.jsx';
 import {OriginResults} from './OriginResults.jsx';
 import {OverviewSetup} from './OverviewSetup.jsx';
@@ -172,51 +170,7 @@ function RollingTable({compare, code}) {
   </Section>;
 }
 
-const RUNNING = new Set(['ENABLED', 'active']);
-/**
- * Campaigns running for this client, with what each one spent in the period; running without delivery is flagged.
- * `spend` is null when per-campaign numbers are unknown (imported files, failed load): then nothing is flagged.
- */
-function CampaignsCard({campaigns, spend, code, loading}) {
-  const byId = new Map((spend || []).map(item => [String(item.id), item]));
-  const running = campaigns.filter(item => RUNNING.has(item.status)).map(item => ({...item, metrics: byId.get(String(item.id)) || null}))
-    .sort((a, b) => Number(b.metrics?.cost ?? b.metrics?.clicks ?? -1) - Number(a.metrics?.cost ?? a.metrics?.clicks ?? -1));
-  const idle = spend ? running.filter(item => !item.metrics?.impressions).length : 0;
-  return <Section title="Campanhas em execução" description={loading ? 'Carregando…' : running.length ? `${running.length} ${running.length === 1 ? 'ativa' : 'ativas'}${idle ? ` · ${idle} sem entrega no período` : ''}` : 'Nenhuma campanha ativa'}
-    action={more(reportUrl('media/campaigns'), 'Campanhas')}>
-    {loading ? <LoadingState rows={3}/> : !running.length ? <p className="rs-muted">Cadastre ou reative campanhas em Mídia › Campanhas.</p>
-      : <ul className="ov-list">{running.slice(0, 5).map(item => <li key={item.id}>
-        <span className="ov-list__copy"><AppLink href={reportUrl('campaigns', {campaign_id: item.id})}>{item.name}</AppLink><small>{platformName(item.platform)}{item.account_name ? ` · ${item.account_name}` : ''}</small></span>
-        {item.metrics?.impressions ? <strong>{item.metrics.cost != null ? compactCurrency(item.metrics.cost, code) : `${compact(item.metrics.clicks)} cliques`}</strong> : spend ? <span className="rs-badge is-warning">Sem entrega</span> : null}
-      </li>)}</ul>}
-    {running.length > 5 && <p className="ov-list__more">{more(reportUrl('media/campaigns'), `Ver as ${running.length}`)}</p>}
-  </Section>;
-}
-
-/** Each site with the Super Tag: visits in the period and whether events are still arriving. */
-function SitesCard({domains, sites, loading}) {
-  const live = (sites || []).filter(item => !item.revoked_at);
-  const visits = new Map((domains || []).map(item => [String(item.site_id), item.metrics.sessions]));
-  const state = item => {
-    if (!item.enabled) return ['Pausado', ''];
-    if (!item.last_event_at) return ['Aguardando', 'is-low'];
-    return Date.now() - Date.parse(item.last_event_at) > 24 * 3600e3 ? ['Sem eventos', 'is-warning'] : ['Coletando', 'is-success'];
-  };
-  return <Section title="Sites e Super Tag" description={loading ? 'Carregando…' : live.length ? `${live.length} ${live.length === 1 ? 'site conectado' : 'sites conectados'}` : 'Nenhum site conectado'}
-    action={more(reportUrl('journey'), 'Comportamento do site')}>
-    {loading ? <LoadingState rows={3}/> : !live.length ? <div className="ov-empty"><p className="rs-muted"><strong>Super Tag não instalada.</strong> Conecte o site do cliente e instale a Super Tag para medir sessões, origens e conversões.</p>{more(reportUrl('supertag'), 'Instalar Super Tag')}</div>
-      : <ul className="ov-list">{live.slice(0, 5).map(item => {
-        const [label, tone] = state(item);
-        return <li key={item.id}>
-          <span className="ov-list__copy"><AppLink href={reportUrl('journey', {scope_site: item.id})}>{item.allowed_host || item.label}</AppLink>
-            <small>{number(visits.get(String(item.id)) || 0)} visitas{item.last_event_at ? ` · último evento ${friendlyAgo(item.last_event_at)}` : ''}</small></span>
-          <span className={`rs-badge ${tone}`}>{label}</span>
-        </li>;
-      })}</ul>}
-  </Section>;
-}
-
-/** The client at a glance: headline numbers, daily trend of campaigns and site, what is running (campaigns, sites), alerts and data health. */
+/** The client at a glance: headline numbers, daily trend of campaigns and site, alerts and data health. */
 export function Overview({data}) {
   const {period} = useReportsContext();
   // Everything here is the chosen client's (sidebar picker); the API narrows each list and metric to it.
@@ -283,11 +237,6 @@ export function Overview({data}) {
         })}</ul>
       </TrendAside>}
     </TrendGrid>
-    {!summary && settled && <EmptyState title="Sem dados de mídia neste período" description="Conecte uma fonte ou envie um arquivo para ver investimento e resultados." action={<ReportsActionButton color="secondary" size="sm" href={reportUrl('media/data')}>Conectar fonte</ReportsActionButton>}/>}
-    <div className="ov-grid2">
-      <CampaignsCard campaigns={campaigns} spend={summary && summary.origin === 'Google Ads Script' ? summary.campaigns : null} code={code} loading={media.loading}/>
-      <SitesCard domains={domains.body?.domains} sites={sites.body?.sites} loading={sites.loading && !sites.body}/>
-    </div>
     <div className="ov-row ov-row--even">
       <div className="ov-alerts-wrap">
         {actionError && <div className="reports-error" role="alert">{actionError}</div>}

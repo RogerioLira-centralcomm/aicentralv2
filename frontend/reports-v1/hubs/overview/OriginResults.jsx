@@ -1,5 +1,6 @@
 import React from 'react';
 import {TrendAside} from '../../shell/TrendGrid.jsx';
+import {Count} from '../../shell/motion.jsx';
 import {number} from '../shared.jsx';
 
 const LIMIT = 4;
@@ -26,8 +27,8 @@ export function OriginResults({site, action}) {
     <p className="ov-origins-key"><span><i/>% das visitas</span><span><i className="is-conversions"/>% das conversões</span></p>
     <ul className="ov-origins">{rows.map(row => <li key={row.key}>
       <span title={row.label}>{row.label}</span><small>{row.sessions && row.key !== 'rest' ? `${percent(share(row.conversions, row.sessions))} converte` : ''}</small>
-      <div><i style={{width: `${Math.max(1, 100 * share(row.sessions, site.sessions) / top)}%`}}/><b>{number(row.sessions)} <em>{percent(share(row.sessions, site.sessions))}</em></b></div>
-      <div className="is-conversions"><i style={{width: `${Math.max(1, 100 * share(row.conversions, site.conversions) / top)}%`}}/><b>{number(row.conversions)} <em>{percent(share(row.conversions, site.conversions))}</em></b></div>
+      <div><i style={{width: `${Math.max(1, 100 * share(row.sessions, site.sessions) / top)}%`}}/><b><Count text={number(row.sessions)}/> <em><Count text={percent(share(row.sessions, site.sessions))}/></em></b></div>
+      <div className="is-conversions"><i style={{width: `${Math.max(1, 100 * share(row.conversions, site.conversions) / top)}%`}}/><b><Count text={number(row.conversions)}/> <em><Count text={percent(share(row.conversions, site.conversions))}/></em></b></div>
     </li>)}</ul>
   </TrendAside>;
 }

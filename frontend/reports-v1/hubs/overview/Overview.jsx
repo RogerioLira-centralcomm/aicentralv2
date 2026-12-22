@@ -1,12 +1,13 @@
 import {dayLabel, formatRange} from '../../friendlyDates.js';
 import React, {useMemo, useRef, useState} from 'react';
-import {AlertCircle, AlertTriangle, ArrowDown, ArrowRight, ArrowUp, CheckCircle, InfoCircle} from '@untitledui/icons';
+import {AlertTriangle, ArrowDown, ArrowRight, ArrowUp, CheckCircle, Flag01, InfoCircle} from '@untitledui/icons';
 import {json, reportUrl} from '../../reportsCommon.jsx';
 import {useReportsContext} from '../../shell/context.js';
 import {apiUrl, useApi} from '../../shell/useApi.js';
 import {customerParam} from '../../shell/customerScope.js';
 import {effectiveSite} from '../../shell/siteScope.js';
 import {TrendAside, TrendGrid, daySeries} from '../../shell/TrendGrid.jsx';
+import {Count, MotionScreen} from '../../shell/motion.jsx';
 import {AppLink, ErrorState, FIRST_READ, Later, LoadingState, PageLoading, Section} from '../../shell/primitives.jsx';
 import {compact, compactCurrency, currency, number, siteTotals, useMedia} from '../shared.jsx';
 import {OriginResults} from './OriginResults.jsx';
@@ -64,7 +65,7 @@ function Delta({metric, value, before, suffix, narrow}) {
   const spoken = !rounded ? 'estável' : `${rounded > 0 ? 'alta' : 'queda'}${was ? `, ${was}` : ` de ${amount}`}`;
   return <small className={`ov-delta is-${tone}`} aria-label={`${spoken}${suffix ? ` ${suffix}` : ''}`}>
     {rounded > 0 ? <ArrowUp size={12} aria-hidden="true"/> : rounded < 0 ? <ArrowDown size={12} aria-hidden="true"/> : null}
-    <span aria-hidden="true">{rounded ? was || amount : 'Estável'}</span>{suffix && !(was && rounded) && <em aria-hidden="true">{suffix}</em>}
+    <span aria-hidden="true">{rounded ? <Count text={was || amount}/> : 'Estável'}</span>{suffix && !(was && rounded) && <em aria-hidden="true">{suffix}</em>}
   </small>;
 }
 
@@ -84,7 +85,7 @@ function collectAlerts(alerts, conflicts) {
   return items.sort((a, b) => (rank[a.severity] ?? 3) - (rank[b.severity] ?? 3));
 }
 
-const SEVERITY = {high: {label: 'Alta', icon: AlertCircle}, medium: {label: 'Média', icon: AlertTriangle}, low: {label: 'Baixa', icon: InfoCircle}};
+const SEVERITY = {high: {label: 'Alta', icon: Flag01}, medium: {label: 'Média', icon: AlertTriangle}, low: {label: 'Baixa', icon: InfoCircle}};
 
 /** Incidents (what is broken or off) and page improvements (opportunities), both open, in one panel with two tabs. */
 function AlertsPanel({incidents, improvements, loading, onAct, busy}) {
@@ -114,7 +115,7 @@ function AlertsPanel({incidents, improvements, loading, onAct, busy}) {
     <div className="ov-alerts__tabs" role="tablist" aria-label="Tipo de alerta">
       {tabs.map(([key, label, count]) => <button key={key} id={`ov-alerts-tab-${key}`} ref={el => {tabRefs.current[key] = el;}} type="button" role="tab"
         aria-selected={tab === key} aria-controls="ov-alerts-panel" tabIndex={tab === key ? 0 : -1} className="ov-alerts__tab" onClick={() => setTab(key)} onKeyDown={onTabKey}>
-        {label}<span>{count}</span>
+        {label}<span className={key === 'incidents' && incidents.some(item => item.severity === 'high') ? 'is-high' : ''}><Count text={count}/></span>
       </button>)}
     </div>
     <div role="tabpanel" id="ov-alerts-panel" aria-labelledby={`ov-alerts-tab-${tab}`}>
@@ -148,7 +149,7 @@ function Kpi({metric, current, compare, code, loading}) {
   const before = {media: compare?.media?.period_previous, site: compare?.site?.period_previous};
   return <article className="ov-kpi">
     <span className="ov-kpi__label">{metric.label}</span>
-    <strong className="ov-kpi__value">{formatValue(metric, metric.get(current), code)}</strong>
+    <strong className="ov-kpi__value"><Count text={formatValue(metric, metric.get(current), code)}/></strong>
     {loading ? <small className="ov-delta is-none">Comparando…</small>
       : <Delta metric={metric} value={compare ? change(metric, metric.get(now), metric.get(before)) : null} before={compare ? metric.get(before) : null} suffix="vs anterior"/>}
   </article>;
@@ -158,7 +159,7 @@ function Kpi({metric, current, compare, code, loading}) {
 function Insight({label, value, detail, href, tone, text}) {
   return <AppLink className={`ov-kpi ov-kpi--link${text ? ' is-text' : ''}`} href={href}>
     <span className="ov-kpi__label">{label}</span>
-    <strong className={`ov-kpi__value${tone ? ` is-${tone}` : ''}`}>{value}</strong>
+    <strong className={`ov-kpi__value${tone ? ` is-${tone}` : ''}`}>{text ? value : <Count text={value}/>}</strong>
     <small className="ov-kpi__detail">{detail}</small>
   </AppLink>;
 }
@@ -216,7 +217,7 @@ function WeekBars({weeks, windows}) {
   return <div className="ov-weeks__chart">
     <p id="ov-weeks-chart">Visitas por semana</p>
     <ol aria-labelledby="ov-weeks-chart">{items.map(item => <li key={item.key} className={item.key === 'week1' ? 'is-last' : ''} title={formatRange(item.start, item.end)}>
-      <b>{compact(item.count)}</b><i aria-hidden="true"><span style={{height: `${Math.max(2, 100 * item.count / top)}%`}}/></i><small>{dayLabel(item.start)}</small></li>)}</ol>
+      <b><Count text={compact(item.count)}/></b><i aria-hidden="true"><span style={{height: `${Math.max(2, 100 * item.count / top)}%`}}/></i><small>{dayLabel(item.start)}</small></li>)}</ol>
   </div>;
 }
 
@@ -238,7 +239,7 @@ function WeekPanel({compare, code}) {
         <thead><tr><th scope="col">Indicador</th><th scope="col">Semana</th><th scope="col">vs anterior</th><th scope="col">vs média</th></tr></thead>
         <tbody>{rows.map(metric => <tr key={metric.key}>
           <th scope="row">{metric.label}</th>
-          <td>{formatValue(metric, metric.get(last), code)}</td>
+          <td><Count text={formatValue(metric, metric.get(last), code)}/></td>
           {[before, usual].map((base, index) => <td key={index}><Delta metric={metric} value={change(metric, metric.get(last), metric.get(base))} before={metric.get(base)} narrow/></td>)}
         </tr>)}</tbody>
       </table>
@@ -277,6 +278,11 @@ export function Overview({data}) {
   const compare = compareState.body;
   const code = summary?.currency || compare?.currency || null;
   const settled = !media.loading && !domains.loading;
+  // Another client or period enters again, but only when its own numbers arrive: until then the previous ones stay still.
+  const asked = `${customer_id}|${period.start}|${period.end}`;
+  const shown = useRef({take: asked, body: domains.body});
+  if (settled && shown.current.body !== domains.body) shown.current = {take: asked, body: domains.body};
+  const {take} = shown.current;
   // The numbers of the site are the slowest reading: the rest shows as soon as any of it arrives, and the numbers keep their place.
   const nothing = !settled && ![compareState, alerts, pagesState, risk].some(state => state.body || state.error);
   const alertItems = useMemo(() => collectAlerts(alerts.body?.alerts, media.conflicts), [alerts.body, media.conflicts]);
@@ -318,7 +324,7 @@ export function Overview({data}) {
   const trendColumns = trendCount === 2 || trendCount === 4 ? 2 : 3;
   const kpis = {current, compare, code, loading: compareState.loading && !compare};
   const previousPeriod = compare?.windows?.period_previous;
-  return <div className="rs-stack ov-page">
+  return <MotionScreen className="rs-stack ov-page" take={take} ready={settled}>
     {!settled ? <div className="ov-top is-waiting"><LoadingState/><LoadingState/></div> : <>
       <div className="ov-top">
         {current.site ? <SiteKpis {...kpis} insights={[topOriginCard(current.site), atRiskCard(risk), forecastCard(forecast, forecastSite, ownSites.length > 1)]}/>
@@ -341,13 +347,13 @@ export function Overview({data}) {
         {compareState.error ? <p className="rs-muted">Não foi possível calcular os comparativos agora.</p> : <LoadingState rows={6}/>}
       </Section>}
     </div>
-    <Later rows={10}><TrendGrid description="Campanhas e site, contra o período anterior de mesma duração" charts={charts} columns={trendColumns}>
+    <Later rows={10}><TrendGrid key={take} description="Campanhas e site, contra o período anterior de mesma duração" charts={charts} columns={trendColumns}>
       {platforms.length > 0 && <TrendAside title="Investimento por canal" action={more(reportUrl('media'), 'Mídia')}>
         <ul className="rs-bars">{platforms.slice(0, 5).map(item => {
           const share = summary.totals.cost ? (item.cost || 0) / summary.totals.cost : summary.totals.impressions ? item.impressions / summary.totals.impressions : 0;
-          return <li key={item.platform}><span>{item.label}</span><i><b style={{width: `${Math.max(2, share * 100)}%`}}/></i><strong>{item.cost != null ? compactCurrency(item.cost, summary.currency) : compact(item.impressions)}</strong></li>;
+          return <li key={item.platform}><span>{item.label}</span><i><b style={{width: `${Math.max(2, share * 100)}%`}}/></i><strong><Count text={item.cost != null ? compactCurrency(item.cost, summary.currency) : compact(item.impressions)}/></strong></li>;
         })}</ul>
       </TrendAside>}
     </TrendGrid></Later>
-  </div>;
+  </MotionScreen>;
 }

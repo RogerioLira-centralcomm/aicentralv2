@@ -473,3 +473,11 @@ div.rs-asset-type{cursor:default}
 
 /* The menu scrolls, so a ring drawn outside the item is cut on the sides: it goes inside (keyboard only). */
 #cadu-reports-v1-root .cadu-solution-sidebar__nav a:focus-visible{outline:2px solid var(--color-border-brand);outline-offset:-2px}
+
+/* Entrada dos números e gráficos (motion.jsx): 5 s, a mesma curva da contagem. */
+.rs-count{font-variant-numeric:tabular-nums}
+.reports-chart.is-rising :is(.apexcharts-area-series,.apexcharts-line-series,.apexcharts-bar-series){transform-box:fill-box;transform-origin:50% 100%;animation:rs-rise 5s cubic-bezier(.33,1,.68,1) var(--rs-rise-from,0ms) both}
+.reports-chart.is-live .apexcharts-series-markers .apexcharts-marker{animation:rs-live-point 2s ease-in-out infinite}
+@keyframes rs-rise{from{transform:scaleY(0)}}
+@keyframes rs-live-point{50%{stroke:rgba(23,92,211,.3);stroke-width:10}}
+@media (prefers-reduced-motion:reduce){.reports-chart.is-rising *,.reports-chart.is-live *{animation:none!important}}

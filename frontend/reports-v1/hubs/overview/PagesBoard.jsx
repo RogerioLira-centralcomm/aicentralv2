@@ -2,6 +2,7 @@ import React, {useState} from 'react';
 import {ArrowRight} from '@untitledui/icons';
 import {friendlyAgo} from '../../friendlyDates.js';
 import {reportUrl} from '../../reportsCommon.jsx';
+import {Count} from '../../shell/motion.jsx';
 import {AppLink, ErrorState, LoadingState, Section} from '../../shell/primitives.jsx';
 import {number} from '../shared.jsx';
 
@@ -47,11 +48,11 @@ export function PagesBoard({state, onRetry, several}) {
         : !pages.length ? <p className="rs-muted">Nenhuma página monitorada ainda. O monitor acompanha as páginas do fluxo publicado do site.</p>
           : <>
             <p className="ov-pages__total">{allStale ? <><strong>Sem leitura recente</strong><span>de {number(pages.length)} {pages.length === 1 ? 'página' : 'páginas'}</span></>
-              : <><strong>{number(summary.stable)} de {number(summary.total)}</strong><span>{summary.total === 1 ? 'página estável' : 'páginas estáveis'}</span></>}</p>
+              : <><strong><Count text={number(summary.stable)}/> de {number(summary.total)}</strong><span>{summary.total === 1 ? 'página estável' : 'páginas estáveis'}</span></>}</p>
             <div className="ov-pages__grid" role="group" tabIndex={0}
               aria-label={`${summary.stable} estáveis, ${summary.attention} pedem atenção, ${summary.critical} fora do ar, ${summary.stale} sem leitura recente. Use as setas para percorrer as páginas.`}
               onMouseMove={pick} onMouseLeave={() => setActive(-1)} onFocus={() => setFocused(true)} onBlur={() => {setFocused(false); setActive(-1);}} onKeyDown={onKeyDown}>
-              {shown.map((page, index) => <i key={`${page.host}${page.path}`} data-i={index} className={`is-${page.vital}${active === index ? ' is-active' : ''}`} aria-hidden="true">{VITAL[page.vital][0]}</i>)}
+              {shown.map((page, index) => <i key={`${page.host}${page.path}`} data-i={index} style={{'--i': index / shown.length}} className={`is-${page.vital}${active === index ? ' is-active' : ''}`} aria-hidden="true">{VITAL[page.vital][0]}</i>)}
               {pages.length > shown.length && <span>+{number(pages.length - shown.length)}</span>}
             </div>
             <p className="ov-pages__readout" aria-live={focused ? 'polite' : 'off'}>{current

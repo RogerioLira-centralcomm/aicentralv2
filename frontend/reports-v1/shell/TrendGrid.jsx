@@ -1,6 +1,7 @@
 import React from 'react';
 import {addDays, dayLabel, toIsoDay} from '../friendlyDates.js';
 import {Chart} from './media.jsx';
+import {Count} from './motion.jsx';
 import {AppLink} from './primitives.jsx';
 import './trend.css';
 
@@ -19,7 +20,7 @@ export function TrendCard({title, total, points, previous, format, href, height 
   const comparable = previous?.length === points.length && previous.some(value => value);
   if (comparable) series.push({name: 'Anterior', data: previous});
   return <article className="rs-trend">
-    <header><h3>{title}</h3>{href ? <AppLink className="rs-trend__total" href={href}>{total}</AppLink> : <span className="rs-trend__total">{total}</span>}</header>
+    <header><h3>{title}</h3>{href ? <AppLink className="rs-trend__total" href={href}><Count text={total}/></AppLink> : <span className="rs-trend__total"><Count text={total}/></span>}</header>
     <Chart type="area" height={height} labels={labels} series={series} dash={comparable ? [0, 4] : undefined} colors={['#175cd3', '#98a2b3']} format={format} legend={false}/>
   </article>;
 }

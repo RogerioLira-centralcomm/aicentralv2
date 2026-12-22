@@ -163,3 +163,28 @@
 .ov-origins-key{display:flex;gap:14px;margin:0;color:var(--color-text-tertiary);font-size:12px}
 .ov-origins-key i{display:inline-block;width:10px;height:7px;margin-right:5px;border-radius:2px;background:#175cd3}
 .ov-origins-key i.is-conversions{background:#12b76a}
+
+/* Entrada de cada seção, nos mesmos 5 s dos números. Depois dela só se mexe o que é ao vivo e o que pede atenção. */
+.is-entering :is(.ov-kpi,.ov-weeks__table tbody tr,.ov-origins li,.ov-pages__problems li){animation:ovAlertIn .5s cubic-bezier(.2,.7,.2,1) both}
+.is-entering :is(.ov-kpi,.ov-weeks__table tbody tr,.ov-origins li,.ov-pages__problems li):nth-child(2){animation-delay:.1s}
+.is-entering :is(.ov-kpi,.ov-weeks__table tbody tr,.ov-origins li,.ov-pages__problems li):nth-child(3){animation-delay:.2s}
+.is-entering :is(.ov-kpi,.ov-weeks__table tbody tr,.ov-origins li,.ov-pages__problems li):nth-child(4){animation-delay:.3s}
+.is-entering :is(.ov-kpi,.ov-weeks__table tbody tr,.ov-origins li,.ov-pages__problems li):nth-child(n+5){animation-delay:.4s}
+.is-entering .ov-pages__grid i{animation:ovSquareIn .4s ease-out both;animation-delay:calc(var(--i,0) * 4.6s)}
+.is-entering :is(.ov-origins div i,.rs-bars i b){transform-origin:0 50%;animation:ovGrowX 5s cubic-bezier(.33,1,.68,1) both}
+.is-entering .ov-weeks__chart i span{transform-origin:50% 100%;animation:ovGrowY 5s cubic-bezier(.33,1,.68,1) both}
+@keyframes ovSquareIn{from{opacity:0;transform:scale(.3)}}
+@keyframes ovGrowX{from{transform:scaleX(0)}}
+@keyframes ovGrowY{from{transform:scaleY(0)}}
+/* Ao vivo: o ponto pulsa enquanto a leitura está em dia */
+.ov-online__now .is-on.is-live i{animation:ovLive 2s ease-out infinite}
+@keyframes ovLive{from{box-shadow:0 0 0 0 rgba(7,148,85,.45)}70%,to{box-shadow:0 0 0 9px rgba(7,148,85,0)}}
+/* Alertas graves: a bandeira balança e pisca, com pausa entre uma vez e outra; para com o mouse ou o foco no painel */
+.ov-alert-list li.is-high .ov-alert-list__icon{width:18px;height:18px;margin:1px -1px 0;fill:currentColor;transform-origin:15% 100%;animation:ovFlag 3s ease-in-out infinite}
+.ov-alerts__tab span.is-high{background:var(--color-bg-error-solid,#d92d20);color:#fff;animation:ovBlink 3s ease-in-out infinite}
+.ov-pages__grid i.is-critical{animation:ovBlink 3s ease-in-out infinite}
+.is-entering .ov-pages__grid i.is-critical{animation:ovSquareIn .4s ease-out calc(var(--i,0) * 4.6s) both,ovBlink 3s ease-in-out 5s infinite}
+.ov-alerts:is(:hover,:focus-within) :is(.ov-alert-list__icon,.ov-alerts__tab span),.ov-pages:is(:hover,:focus-within) .ov-pages__grid i.is-critical{animation-play-state:paused}
+@keyframes ovFlag{0%,60%,to{transform:none;opacity:1}8%{transform:rotate(-16deg) skewY(5deg)}16%{transform:rotate(12deg) skewY(-5deg);opacity:.45}24%{transform:rotate(-12deg) skewY(4deg);opacity:1}34%{transform:rotate(9deg) skewY(-3deg);opacity:.45}46%{transform:rotate(-5deg);opacity:1}}
+@keyframes ovBlink{0%,50%,to{opacity:1}12%,37%{opacity:.35}25%{opacity:1}}
+@media (prefers-reduced-motion:reduce){.ov-online__now i,.ov-alert-list li .ov-alert-list__icon,.ov-alerts__tab span,.ov-pages__grid i{animation:none!important}}

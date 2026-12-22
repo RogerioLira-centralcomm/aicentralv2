@@ -2,6 +2,7 @@ import React, {useEffect, useRef} from 'react';
 import {ArrowRight} from '@untitledui/icons';
 import {reportUrl} from '../../reportsCommon.jsx';
 import {Chart} from '../../shell/media.jsx';
+import {Count} from '../../shell/motion.jsx';
 import {AppLink, ErrorState, LoadingState, Section} from '../../shell/primitives.jsx';
 import {apiUrl, useApi} from '../../shell/useApi.js';
 import {number} from '../shared.jsx';
@@ -34,13 +35,13 @@ export function OnlineNow({customer, site, several}) {
     {!body ? state.error ? <ErrorState message="Não foi possível ler quem está online agora." onRetry={retry}/> : <LoadingState rows={6}/>
         : <div className="ov-online__body">
           <div className="ov-online__now">
-            <p><strong className={body.online ? 'is-on' : ''}><i aria-hidden="true"/>{number(body.online)}</strong>
+            <p><strong className={`${body.online ? 'is-on' : ''}${state.error ? '' : ' is-live'}`}><i aria-hidden="true"/><Count text={number(body.online)}/></strong>
               <span>{body.online === 1 ? 'pessoa online' : 'pessoas online'}</span></p>
-            <small>{body.people ? `${people(body.people)} em ${body.hours} horas · pico de ${number(body.peak)}` : `Ninguém nas últimas ${body.hours} horas`}</small>
+            <small>{body.people ? <><Count text={people(body.people)}/> em {body.hours} horas · pico de <Count text={number(body.peak)}/></> : `Ninguém nas últimas ${body.hours} horas`}</small>
             {state.error && <small className="ov-online__stale" role="status">Sem atualizar desde {clock(body.generated_at)}</small>}
           </div>
           <div className="ov-online__chart" role="img" aria-label={`Últimas ${body.hours} horas: ${people(body.people)}, pico de ${number(body.peak)} em ${body.slot_minutes} minutos.`}>
-            <Chart type="area" height={200} labels={points.map(point => clock(point.at))} series={[{name: 'Pessoas', data: points.map(point => point.people)}]}
+            <Chart live type="area" height={200} labels={points.map(point => clock(point.at))} series={[{name: 'Pessoas', data: points.map(point => point.people)}]}
               colors={['#175cd3']} format={number} legend={false}/>
           </div>
         </div>}

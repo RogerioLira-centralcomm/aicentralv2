@@ -63,7 +63,7 @@ async function main() {
   const errors = [], calls = [];
   let hold = false;
   const open = async (changes = {}, viewport = {width: 1440, height: 1000}) => {
-    const page = await browser.newPage({viewport});
+    const page = await browser.newPage({viewport, reducedMotion: 'reduce'});
     page.setDefaultTimeout(10000);
     page.on('pageerror', error => errors.push(error.message));
     const answers = {...base, ...changes};

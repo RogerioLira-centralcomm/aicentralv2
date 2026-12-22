@@ -66,7 +66,7 @@ async function main() {
       origins: Array.from({length: 7}, (_, index) => ({platform: `o${index}`, label: `Origem ${index}`, sessions: 10}))}, '/journey/content': {sections: []}};
   /** `held` readings only answer after release(name); `counts` says how many times each one was asked for. */
   const open = async (address, held, viewport = {width: 1440, height: 900}) => {
-    const page = await browser.newPage({viewport});
+    const page = await browser.newPage({viewport, reducedMotion: 'reduce'});
     page.setDefaultTimeout(10000);
     page.on('pageerror', error => errors.push(error.message));
     const waiting = new Map(held.map(name => [name, []])), counts = {};
@@ -203,7 +203,7 @@ async function main() {
   await lost.page.close();
 
   // A header button that cannot be downloaded is left out; the screen stays.
-  const part = await browser.newPage({viewport: {width: 1440, height: 900}});
+  const part = await browser.newPage({viewport: {width: 1440, height: 900}, reducedMotion: 'reduce'});
   await part.route('**/connect/api/v2/reports/**', route => {
     const name = new URL(route.request().url()).pathname.replace('/connect/api/v2/reports', '');
     return route.fulfill({json: name === '/bootstrap' ? {ready: true, client: {client_id: 1, client_name: 'Cliente', role: 'admin'}, csrf: 'x', clients: [{id: 1, name: 'Cliente'}],

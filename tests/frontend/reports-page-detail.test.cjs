@@ -80,6 +80,8 @@ async function main() {
     if (name === '/bootstrap') return route.fulfill({json: {ready: true, client: {client_id: clientId, client_name: 'Cliente', role: 'admin'}, csrf: 'x',
       clients: [{id: clientId, name: 'Cliente'}], accounts: [], campaigns: [], reports: [], link_tests: [], workspace_projects: [], features: {}}});
     if (name === '/pages/overview') return route.fulfill({json: overview});
+    if (name === '/alerts') return route.fulfill({json: {alerts: [['a1', '/lp/verao/', 'open', 'Muita saída nesta página'], ['a2', '/lp/verao/promo', 'open', 'Alerta de outra página'], ['a3', '/lp/verao', 'silenced', 'Alerta silenciado']]
+      .map(([id, page_path, status, title]) => ({id, page_path, status, title, site_id: siteId, rule: 'high_bounce', severity: 'high', summary: 'Resumo do alerta.', evidence: [], first_seen_at: '2026-09-28T12:00:00Z'}))}});
     if (name === '/pages/trend') return route.fulfill({json: trend});
     if (name === '/journey/heatmap-detail') return route.fulfill({json: heatDetail(url.searchParams.get('device'))});
     if (name === '/pages/capture' && route.request().method() === 'GET') return route.fulfill({json: captureState});
@@ -117,33 +119,38 @@ async function main() {
   for (const expected of ['124', '8,9%', '1 min 23 s', 'Google Ads', 'Celular', 'Verão Search', 'R$', 'tênis de verão', 'Sem correspondência', 'Disponível', 'Como lemos esses números']) {
     assert.ok(text.includes(expected), `a página deve mostrar "${expected}"`);
   }
-  // Speed comes first, on the device with more visits; the conversion says what it is made of.
+  // The numbers come first; speed is a short panel further down, with the three measures one click away.
   await page.getByRole('heading', {name: 'Core Web Vitals'}).waitFor();
+  assert.ok(!(await page.locator('#velocidade').innerText()).includes('2,9 s'), 'as medidas começam fechadas');
+  await page.locator('.page-suggestion', {hasText: 'Página lenta no celular'}).getByRole('link', {name: 'Ver os dados'}).click();
+  await page.locator('.page-vitals-more[open]').waitFor();
   const vitals = await page.locator('#velocidade').innerText();
-  for (const expected of ['Mais acessos', '4,0', '2,9 s', 'Melhorar', '180 ms', 'Poucos dados', '0,31', 'Ruim', 'Sem medições neste aparelho']) assert.ok(vitals.includes(expected), `a velocidade deve mostrar "${expected}"`);
+  for (const expected of ['Mais acessos', '4,0', '2,9 s', 'Melhorar', '180 ms', 'Poucos dados', '0,31', 'Ruim', 'Sem medições']) assert.ok(vitals.includes(expected), `a velocidade deve mostrar "${expected}"`);
   const top = selector => page.locator(selector).first().evaluate(node => node.getBoundingClientRect().top);
-  assert.ok(await top('#velocidade') < await top('#numeros'), 'a velocidade vem antes dos números');
+  assert.ok(await top('#numeros') < await top('#comportamento') && await top('#comportamento') < await top('.page-fold') && await top('.page-fold') < await top('#evolucao')
+    && await top('#evolucao') < await top('#velocidade'), 'números, comportamento, heatmap, evolução e só então velocidade');
   const conversions = await page.locator('.page-detail-conversions').innerText();
   for (const expected of ['11 sessões converteram', 'WhatsApp 8', 'Fora da conta']) assert.ok(conversions.includes(expected), `o resumo de conversões deve mostrar "${expected}"`);
   await page.getByRole('heading', {name: 'Evolução semanal'}).waitFor();
   assert.ok((await page.locator('#evolucao').innerText()).includes('os 2 dias mais antigos ficam fora'), 'diz quais dias não formam semana');
   await page.locator('.page-trend-figure .apexcharts-svg').nth(4).waitFor();
   assert.equal(await page.locator('.page-trend-figure').count(), 5, 'cinco gráficos semanais');
-  // The heat sits beside the suggestions and never captures by itself.
+  // The heat never captures by itself.
   await page.locator('.page-fold').getByText('Ainda não há captura desta página neste aparelho.').waitFor();
   assert.ok(calls.some(call => call.includes('heatmap-detail') && call.includes('device=mobile')) && !calls.some(call => call.includes('heatmap-detail') && call.includes('device=desktop')), 'abre no aparelho com mais acessos');
   assert.equal(captureCalls.length, 0, 'não captura sozinho');
-  assert.equal(await top('#acoes'), await top('.page-fold'), 'ações e heatmap lado a lado');
+  assert.equal(await top('#acoes'), await top('#comportamento'), 'alertas e comportamento lado a lado');
   assert.ok(text.includes('▲ 24 % vs. período anterior') || text.includes('▲ 24% vs. período anterior'), 'mostra a variação de sessões');
   assert.ok(calls.some(call => call.includes('/pages/overview') && call.includes('days=30') && call.includes('path=%2Flp%2Fverao')), 'consulta o endpoint com período e caminho');
   await page.screenshot({path: process.env.SCREENSHOT_DIR ? path.join(process.env.SCREENSHOT_DIR, 'page-detail-desktop.png') : undefined, fullPage: true});
 
-  await page.getByRole('heading', {name: 'Ações sugeridas'}).waitFor();
-  await page.getByText('Prioridade alta').waitFor();
+  await page.getByRole('heading', {name: 'Alertas e ações sugeridas'}).waitFor();
+  await page.getByText('Prioridade alta').first().waitFor();
   const suggestionText = await page.locator('#acoes').innerText();
-  for (const expected of ['Página fora do ar com anúncio gastando', 'R$', '50,00', 'tênis grátis', 'O que verificar', 'não dá para dizer', 'Como decidimos']) assert.ok(suggestionText.includes(expected), `as ações devem mostrar "${expected}"`);
-  assert.equal(await page.locator('.page-suggestion').count(), 2, 'uma ação por sugestão');
-  assert.ok((await page.locator('.page-suggestion a').first().getAttribute('href')) === '#saude', 'a ação aponta para o dado de origem');
+  for (const expected of ['Página fora do ar com anúncio gastando', 'R$', '50,00', 'tênis grátis', 'O que verificar', 'não dá para dizer', 'Como decidimos', 'Alerta aberto', 'Muita saída nesta página']) assert.ok(suggestionText.includes(expected), `as ações devem mostrar "${expected}"`);
+  assert.equal(await page.locator('.page-suggestion').count(), 4, 'um alerta desta página, a velocidade e as duas ações');
+  assert.ok(!suggestionText.includes('Alerta de outra página') && !suggestionText.includes('Alerta silenciado'), 'só alertas abertos desta página');
+  assert.ok((await page.locator('.page-suggestion', {hasText: 'Página fora do ar'}).locator('a').getAttribute('href')) === '#saude', 'a ação aponta para o dado de origem');
   assert.ok(await page.locator('#saude').count() === 1 && await page.locator('#origem-paga').count() === 1, 'as âncoras existem');
   await page.getByRole('heading', {name: 'Mapa de conversão'}).waitFor();
   await page.locator('.page-detail-sankey').waitFor();

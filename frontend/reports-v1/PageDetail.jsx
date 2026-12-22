@@ -8,6 +8,7 @@ import {PageFold} from './PageFold.jsx';
 import {PageHeat, mainDevice} from './PageHeat.jsx';
 import {PageVitals, SegmentTable, WeeklyTrend} from './PageAnalytics.jsx';
 import {TrendLine} from './FlowMonitorCharts.jsx';
+import {ErrorState} from './shell/primitives.jsx';
 import {apiUrl, useApi} from './shell/useApi.js';
 import {periodDays, useReportsContext} from './shell/context.js';
 import './page-detail.css';
@@ -130,33 +131,47 @@ function evidenceValue(item) {
   return String(item.value);
 }
 
-function Suggestions({siteId, path, days, client}) {
-  const [state, setState] = useState({loading: true, error: '', body: null});
-  useEffect(() => {
-    let active = true;
-    setState({loading: true, error: '', body: null});
-    json(`/connect/api/v2/reports/pages/suggestions?${new URLSearchParams({site_id: siteId, path, days})}`)
-      .then(body => { if (active) setState({loading: false, error: '', body}); })
-      .catch(failure => { if (active) setState({loading: false, error: failure.message, body: null}); });
-    return () => { active = false; };
-  }, [siteId, path, days, client]);
+const RANK = {high: 0, medium: 1, low: 2};
+const samePath = value => String(value || '/').replace(/\/+$/, '') || '/';
+const DEVICE_NAMES = {mobile: 'celular', desktop: 'computador'};
+
+/** Poor speed as one more thing to look at, unless the alert center already has it open for that device. */
+function speedItems(vitals, alerts) {
+  const known = new Set(alerts.filter(item => item.rule === 'page_speed_poor').map(item => item.evidence?.find(entry => entry.label === 'Aparelho')?.value));
+  return Object.entries(vitals?.devices || {}).filter(([device, data]) => data.grade === 'poor' && !known.has(DEVICE_NAMES[device])).map(([device, data]) => ({
+    id: `speed:${device}`, severity: 'medium', title: `Página lenta no ${DEVICE_NAMES[device]}`,
+    summary: `Nota de velocidade ${Number(data.score).toLocaleString('pt-BR', {maximumFractionDigits: 1})} de 10, medida em ${number(data.samples)} aberturas de visitantes reais.`,
+    evidence: [], action: 'Veja qual das três medidas está ruim.', anchor: 'velocidade'}));
+}
+
+/** What asks for attention on this page: its open alerts first, then poor speed and the suggested actions. */
+function Attention({siteId, path, days, vitals}) {
+  const [state, retry] = useApi(apiUrl('/pages/suggestions', {site_id: siteId, path, days}));
+  const [alertState, retryAlerts] = useApi(apiUrl('/alerts', {site_id: siteId, q: path, per_page: 200}));
   const body = state.body;
-  // Nothing to suggest is not news worth a panel: one quiet line, with the rules one click away.
-  if (body && !body.suggestions.length && !body.skipped.length) return <details className="page-detail-slim" id="acoes">
-    <summary>Ações sugeridas · nenhuma neste período</summary>
-    <p>Nada ultrapassou os limites com os dados deste período. As sugestões olham a saída sem rolagem, páginas com tráfego e sem resultado, quedas de conversão e, quando há dados do Google Ads, campanhas e termos de pesquisa.</p>
-    <ul>{body.rules.map(rule => <li key={rule.rule}><b>{rule.title}.</b> {rule.when}</li>)}</ul></details>;
-  return <article className="reports-panel" id="acoes"><div className="reports-panel-head"><h2>Ações sugeridas</h2><span>Só sugestões: nada é alterado no Google Ads</span></div>
-    {state.error && <div className="reports-error" role="alert">{state.error}</div>}
-    {state.loading && <div className="rs-loading reports-loading" role="status"><i className="rs-spinner" aria-hidden="true"/>Analisando a página…</div>}
-        {body?.suggestions.length > 0 && <ol className="page-suggestions">{body.suggestions.map(item => <li key={item.id} className={`page-suggestion is-${item.severity}`}>
-      <header><span className="page-suggestion-badge">{SEVERITY[item.severity]}</span><h3>{item.title}</h3></header>
+  // The search also finds longer addresses and other texts: only the alerts of this very page stay.
+  const alerts = (alertState.body?.alerts || []).filter(item => item.page_path && samePath(item.page_path) === samePath(path)
+    && String(item.site_id) === String(siteId) && item.status !== 'silenced');
+  const rules = new Set(alerts.map(item => item.rule));
+  const items = [...alerts.map(item => ({...item, key: `alert:${item.id}`, alert: true})),
+    ...[...speedItems(vitals, alerts), ...(body?.suggestions || []).filter(item => !rules.has(item.rule))].map(item => ({...item, key: item.id}))]
+    .sort((x, y) => RANK[x.severity] - RANK[y.severity]);
+  const loading = (state.loading && !body) || (alertState.loading && !alertState.body);
+  return <article className="reports-panel" id="acoes"><div className="reports-panel-head"><h2>Alertas e ações sugeridas</h2><span>Nada é alterado no site nem no Google Ads</span></div>
+    {state.error && <ErrorState message={state.error} onRetry={retry}/>}
+    {alertState.error && <ErrorState message={`Alertas: ${alertState.error}`} onRetry={retryAlerts}/>}
+    {items.length > 0 && <ol className="page-suggestions">{items.map(item => <li key={item.key} className={`page-suggestion is-${item.severity}`}>
+      <header><span className="page-suggestion-badge">{SEVERITY[item.severity]}</span>{item.alert && <span className="page-suggestion-badge is-alert">Alerta aberto</span>}<h3>{item.title}</h3></header>
       <p>{item.summary}</p>
-      <dl className="page-suggestion-evidence">{item.evidence.map((entry, index) => <div key={index}><dt>{entry.label}</dt><dd>{evidenceValue(entry)}</dd></div>)}</dl>
-      <p className="page-suggestion-action"><b>O que verificar:</b> {item.action} <a className="reports-inline-link" href={`#${item.anchor}`}>Ver os dados</a></p>
+      {!item.alert && item.evidence.length > 0 && <dl className="page-suggestion-evidence">{item.evidence.map((entry, index) => <div key={index}><dt>{entry.label}</dt><dd>{evidenceValue(entry)}</dd></div>)}</dl>}
+      {item.alert ? <p className="page-suggestion-action">Desde {dateTime(item.first_seen_at)} · <a className="reports-inline-link" href={reportUrl('alerts')}>Abrir na central de Alertas</a></p>
+        : <p className="page-suggestion-action"><b>O que verificar:</b> {item.action} <a className="reports-inline-link" href={`#${item.anchor}`}
+          onClick={() => { const target = document.querySelector(`#${item.anchor} details`); if (target && item.anchor === 'velocidade') target.open = true; }}>Ver os dados</a></p>}
     </li>)}</ol>}
+    {loading && <div className="rs-loading reports-loading" role="status"><i className="rs-spinner" aria-hidden="true"/>Analisando a página…</div>}
+    {!loading && !items.length && !state.error && !alertState.error && <p className="page-detail-note">Nenhum alerta aberto nesta página e nada passou dos limites no período.</p>}
     {body?.skipped.map(note => <p key={note} className="page-detail-note" role="note">{note}</p>)}
-    {body && <details className="page-detail-rules"><summary>Como decidimos</summary>
+    {body && <details className="page-detail-rules"><summary>Como decidimos as ações</summary>
       <ul>{body.rules.map(rule => <li key={rule.rule}><b>{rule.title}.</b> {rule.when}</li>)}</ul></details>}
   </article>;
 }
@@ -346,7 +361,6 @@ export function PageDetail({data}) {
     {!body.has_data && <Empty message="Nenhuma visita registrada para esta página no período. Confira o caminho, o período e se a Super Tag está instalada."/>}
     {body.has_data && !m.reliable && <p className="page-detail-warning" role="note">Amostra pequena ({number(m.sessions)} sessões): percentuais variam muito com poucas visitas.</p>}
     {body.has_data && <>
-      <PageVitals state={trendState} retry={retryTrend} main={main}/>
       <section className="page-detail-kpis" id="numeros" aria-label="Números da página">
         <Metric label="Sessões" value={number(m.sessions)} change={change.sessions} hint="Sessões com ao menos uma visualização desta página" trend={line('sessions')} color="#175cd3"/>
         <Metric label="Visitantes únicos" value={number(m.visitors)} change={change.visitors} trend={line('visitors')} color="#175cd3"/>
@@ -357,16 +371,6 @@ export function PageDetail({data}) {
       </section>
       <ConversionSummary metrics={m} types={body.conversion_types || []} excluded={body.conversion_excluded || []}/>
       <div className="page-detail-split">
-        <Suggestions siteId={siteId} path={path} days={days} client={client}/>
-        <PageFold/>
-      </div>
-      <WeeklyTrend state={trendState} retry={retryTrend}/>
-      <div className="page-detail-grid">
-        <article className="reports-panel"><div className="reports-panel-head"><h2>Origem do tráfego</h2><span>Volume e conversão</span></div>
-          <SegmentTable label="Origem" total={m.sessions} rows={(body.sources || []).map(item => ({key: item.platform, ...item}))}/></article>
-        <article className="reports-panel"><div className="reports-panel-head"><h2>Dispositivos</h2><span>Volume e conversão</span></div>
-          <SegmentTable label="Dispositivo" total={m.sessions} rows={(body.devices || []).map(item => ({key: item.device, ...item}))}/></article>
-        <article className="reports-panel"><div className="reports-panel-head"><h2>Rolagem</h2><span>% das sessões</span></div><Scroll metrics={m}/></article>
         <article className="reports-panel" id="comportamento"><div className="reports-panel-head"><h2>Comportamento</h2><span>O que os números dizem</span></div>
           <ul className="page-detail-readings">{readings(m, change).map((item, index) => <li key={index} className={`is-${item.tone}`}>{item.text}</li>)}</ul>
           <details className="page-detail-slim"><summary>Números completos</summary><dl className="page-detail-facts">
@@ -379,6 +383,17 @@ export function PageDetail({data}) {
             <div><dt>Envios de formulário</dt><dd>{number(m.form_submits)}</dd></div>
             <div><dt>Conversões na página</dt><dd>{number(m.conversions_on_page)}</dd></div>
           </dl></details></article>
+        <Attention siteId={siteId} path={body.page.path} days={days} vitals={trend?.vitals}/>
+      </div>
+      <PageFold/>
+      <WeeklyTrend state={trendState} retry={retryTrend}/>
+      <div className="page-detail-grid">
+        <article className="reports-panel"><div className="reports-panel-head"><h2>Origem do tráfego</h2><span>Volume e conversão</span></div>
+          <SegmentTable label="Origem" total={m.sessions} rows={(body.sources || []).map(item => ({key: item.platform, ...item}))}/></article>
+        <article className="reports-panel"><div className="reports-panel-head"><h2>Dispositivos</h2><span>Volume e conversão</span></div>
+          <SegmentTable label="Dispositivo" total={m.sessions} rows={(body.devices || []).map(item => ({key: item.device, ...item}))}/></article>
+        <article className="reports-panel"><div className="reports-panel-head"><h2>Rolagem</h2><span>% das sessões</span></div><Scroll metrics={m}/></article>
+        <PageVitals state={trendState} retry={retryTrend} main={main}/>
       </div>
     </>}
     <ConversionMap siteId={siteId} path={path} days={days} client={client}/>

@@ -33,24 +33,32 @@ function VitalMeter({metric, data, range}) {
   </div>;
 }
 
-/** Core Web Vitals of the page per device, the one with more visits first. */
+/** Core Web Vitals in short: the score of each device, the one with more visits first; the three measures open on demand. */
 export function PageVitals({state, retry, main}) {
   const vitals = state.body?.vitals;
   const order = main === 'desktop' ? ['desktop', 'mobile'] : ['mobile', 'desktop'];
   const measured = vitals && Object.keys(vitals.devices).length > 0;
-  return <article className="reports-panel page-vitals" id="velocidade"><div className="reports-panel-head"><h2>Core Web Vitals</h2><span>Medido nos visitantes reais · 75% das aberturas ficaram nisso ou melhor</span></div>
+  return <article className="reports-panel page-vitals" id="velocidade"><div className="reports-panel-head"><h2>Core Web Vitals</h2><span>Velocidade para visitantes reais</span></div>
     {state.error && <ErrorState message={state.error} onRetry={retry}/>}
     {state.loading && !vitals && <Loading text="Carregando velocidade…"/>}
     {vitals && !measured && <p className="page-detail-note">Ainda não há medições de velocidade desta página no período. Elas chegam com as próximas visitas, desde a atualização da Super Tag.</p>}
-    {measured && <div className="page-vitals-devices">{order.map(device => {
-      const data = vitals.devices[device];
-      return <section key={device} aria-label={DEVICES[device]}>
-        <header><h3>{DEVICES[device]}</h3><SpeedScore data={data} title="Nota de 0 a 10: vale a pior das três medidas. Bom a partir de 8, ruim abaixo de 5."/>{device === main && <small className="page-vitals-main">Mais acessos</small>}
-          <small>{data ? `${integer(data.samples)} ${data.samples === 1 ? 'medição' : 'medições'}` : ''}</small></header>
-        {data ? METRICS.map(metric => <VitalMeter key={metric.key} metric={metric} data={data.metrics[metric.key]} range={vitals.ranges[metric.key]}/>)
-          : <p className="page-detail-note">Sem medições neste aparelho.</p>}
-      </section>;
-    })}</div>}
+    {measured && <>
+      <ul className="page-vitals-scores">{order.map(device => {
+        const data = vitals.devices[device];
+        return <li key={device}><span>{DEVICES[device]}{device === main && <small>Mais acessos</small>}</span>
+          <SpeedScore data={data} title="Nota de 0 a 10: vale a pior das três medidas. Bom a partir de 8, ruim abaixo de 5."/>
+          <em className={data?.score != null ? `is-${data.grade}` : ''}>{!data ? 'Sem medições' : data.score == null ? 'Poucos dados' : GRADES[data.grade]}</em></li>;
+      })}</ul>
+      <details className="page-vitals-more"><summary>Ver detalhes</summary>
+        <p className="page-detail-note">75% das aberturas ficaram nestes valores ou melhor.</p>
+        <div className="page-vitals-devices">{order.filter(device => vitals.devices[device]).map(device => {
+          const data = vitals.devices[device];
+          return <section key={device} aria-label={DEVICES[device]}>
+            <header><h3>{DEVICES[device]}</h3><small>{`${integer(data.samples)} ${data.samples === 1 ? 'medição' : 'medições'}`}</small></header>
+            {METRICS.map(metric => <VitalMeter key={metric.key} metric={metric} data={data.metrics[metric.key]} range={vitals.ranges[metric.key]}/>)}
+          </section>;
+        })}</div></details>
+    </>}
   </article>;
 }
 

@@ -6,7 +6,7 @@ import {useReportsContext} from '../../shell/context.js';
 import {apiUrl, useApi} from '../../shell/useApi.js';
 import {customerParam} from '../../shell/customerScope.js';
 import {TrendAside, TrendGrid, daySeries} from '../../shell/TrendGrid.jsx';
-import {AppLink, LoadingState, Section} from '../../shell/primitives.jsx';
+import {AppLink, ErrorState, LoadingState, Section} from '../../shell/primitives.jsx';
 import {SourceHealth, compact, compactCurrency, currency, number, siteTotals, useMedia} from '../shared.jsx';
 import {OriginResults} from './OriginResults.jsx';
 import {OverviewSetup} from './OverviewSetup.jsx';
@@ -237,6 +237,8 @@ export function Overview({data}) {
         })}</ul>
       </TrendAside>}
     </TrendGrid>
+    {/* Without this, a failed reading would look like a client with no media. */}
+    {settled && media.error && <ErrorState message={`Investimento e campanhas ficaram de fora: ${media.error}`} onRetry={media.retry}/>}
     <div className="ov-row ov-row--even">
       <div className="ov-alerts-wrap">
         {actionError && <div className="reports-error" role="alert">{actionError}</div>}

@@ -41,7 +41,7 @@ import {
   selectFlow,
 } from "./sites";
 import { ACTIVE_SECONDS } from "./model.js";
-import { reaches } from "./flow.js";
+import { happenedOn, reaches } from "./flow.js";
 const REPLAY_SECONDS = 3600;
 const STALE_SECONDS = 30;
 const wall = ref(Date.now());
@@ -190,8 +190,7 @@ const nodeOf = (id) =>
   site.value.stages?.find((n) => n.id === id);
 // Whether a page (where a conversion happened) belongs to a funnel step.
 const onStep = (pageId, stepId) =>
-  pageId === stepId ||
-  reaches(site.value.nodes.find((n) => n.id === pageId), stepId);
+  happenedOn(site.value.nodes.find((n) => n.id === pageId), stepId);
 const options = computed(() => [
   ...site.value.funnels,
   ...site.value.journeys

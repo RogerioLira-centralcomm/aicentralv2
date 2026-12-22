@@ -16,7 +16,7 @@ const steps = computed(() => {
       detail: e.page ? e.node.path : e.node.type,
     }),
   );
-  if (props.ended && !entries.some((e) => e.type === "Conversão"))
+  if (props.ended)
     entries.push({
       at: s.end,
       name: "Saiu do site",
@@ -62,9 +62,6 @@ const current = computed(() =>
   Math.min(steps.value.length - 1, Math.floor(phase.value)),
 );
 const finished = computed(() => current.value === steps.value.length - 1);
-const terminal = computed(
-  () => props.ended || steps.value.at(-1).type === "Conversão",
-);
 const stop = computed(() => points.value[current.value]);
 const hold = computed(() => (stop.value.page ? 0.7 : 0.3));
 const fraction = computed(() =>
@@ -182,7 +179,7 @@ onUnmounted(() => {
           >{{ current + 1 }} de {{ steps.length }} ·
           {{
             finished
-              ? terminal
+              ? ended
                 ? "Trajeto concluído"
                 : "Aguardando atividade"
               : paused

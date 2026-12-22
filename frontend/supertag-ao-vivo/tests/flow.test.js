@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { flowPlan, followed, reaches } from "../src/flow.js";
+import { flowPlan, followed, happenedOn, reaches } from "../src/flow.js";
 import { at, buildModel, indexer } from "../src/model.js";
 
 const T0 = Date.parse("2026-12-19T14:00:00Z") / 1000;
@@ -100,4 +100,13 @@ test("a stage step is reached by its stage or a later one, so a visit can jump s
   const visit = { events: [{ node: entry }, { node: form }] };
   assert.equal(followed([visit], ["stage:entry", "stage:exploration", "stage:intent"]), 1);
   assert.equal(followed([visit], ["stage:entry", "stage:intent", "stage:conversion"]), 0);
+});
+
+test("a conversion belongs to the stage of its page, not to the ones before it", () => {
+  const page = { id: "matricula", stage: "intent" };
+  assert.equal(happenedOn(page, "stage:intent"), true);
+  assert.equal(happenedOn(page, "stage:entry"), false);
+  assert.equal(happenedOn(page, "matricula"), true);
+  assert.equal(happenedOn({ id: "other" }, "stage:entry"), false);
+  assert.equal(happenedOn(undefined, "stage:entry"), false);
 });

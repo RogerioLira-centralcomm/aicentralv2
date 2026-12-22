@@ -25,6 +25,11 @@ export function reaches(node, step) {
   return rank !== undefined && rank >= RANK[step.slice(STAGE_PREFIX.length)];
 }
 
+/** Whether a page is the funnel step itself, or belongs to that very stage (not to a later one, as in `reaches`). */
+export function happenedOn(node, step) {
+  return !!node && (node.id === step || (!!node.stage && STAGE_PREFIX + node.stage === step));
+}
+
 /** The stage steps of a plan: the stages its pages and goals use, each named with how many steps it holds. */
 export function stageSteps(plan) {
   if (!plan) return [];

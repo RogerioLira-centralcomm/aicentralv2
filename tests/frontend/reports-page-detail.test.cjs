@@ -159,6 +159,7 @@ async function main() {
   assert.ok((await map.innerText()).includes('usa tokens'), 'avisa sobre o custo da captura');
   await map.getByRole('button', {name: 'Capturar'}).click();
   await map.locator('.heat-explorer-stage img').waitFor();
+  assert.equal(await page.getByText('Mostrando a captura anterior').count(), 0, 'captura boa não traz aviso');
   assert.deepEqual([captureCalls.length, captureCalls[0].csrf, captureCalls[0].body.device, captureCalls[0].body.path], [1, 'x', 'mobile', '/lp/verao'], 'uma captura, com CSRF');
   await page.locator('.page-fold-thumb').nth(1).waitFor();      // the same capture feeds the thumbs on top
   assert.equal(await map.locator('.heat-pin').count(), 2, 'só quem tem lugar na página ganha marcador');
@@ -198,6 +199,12 @@ async function main() {
   assert.equal(await page.locator('.page-fold-thumb').first().getAttribute('href'), '#interacao', 'a miniatura leva ao mapa da página');
   await page.locator('.page-trend-figure .apexcharts-svg').nth(4).waitFor();
   if (process.env.SCREENSHOT_DIR) await page.screenshot({path: path.join(process.env.SCREENSHOT_DIR, 'page-detail-capture.png'), fullPage: true});
+
+  // A failed recapture keeps the old image, and the page says so.
+  captureState = {...captureState, status: 'failed', message: 'O site não respondeu.'};
+  await page.reload();
+  await page.getByText('O site não respondeu. Mostrando a captura anterior.').first().waitFor();
+  await page.locator('.heat-explorer-stage img').waitFor();
 
   await page.setViewportSize({width: 390, height: 844});
   await page.waitForTimeout(300);

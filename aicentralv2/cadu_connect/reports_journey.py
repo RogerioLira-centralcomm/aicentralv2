@@ -406,12 +406,13 @@ _CONV_ORIGINS_SQL = f'''
 
 # Conteúdos: a site section (first path segment) is the editorial unit until content gets its own entity.
 _SECTION = "CASE WHEN {path}='/' THEN '/' ELSE '/'||SPLIT_PART(LTRIM({path},'/'),'/',1) END"
+# ``leads``: the visits that converted by the Conversions panel rule, the same as the totals on this screen.
 _CONTENT_SQL = f'''WITH ev AS (
-        SELECT e.site_id,s.allowed_host AS host,{_PATH} AS path,e.session_id,e.visitor_id,e.event_kind
-        {_SCOPE} AND e.event_kind IN ('page_view','conversion')
-    ), converted AS (SELECT DISTINCT site_id,session_id FROM ev WHERE event_kind='conversion'
+        SELECT e.site_id,s.allowed_host AS host,{_PATH} AS path,e.session_id,e.visitor_id
+        {_SCOPE} AND e.event_kind='page_view'
+    ), converted AS (SELECT DISTINCT UNNEST(%(leads)s::uuid[]) AS session_id
     ), sections AS (
-        SELECT site_id,host,{_SECTION.format(path='path')} AS section,path,session_id,visitor_id FROM ev WHERE event_kind='page_view'
+        SELECT site_id,host,{_SECTION.format(path='path')} AS section,path,session_id,visitor_id FROM ev
     ), ranked AS (
         SELECT site_id,section,path,ROW_NUMBER() OVER (PARTITION BY site_id,section ORDER BY COUNT(*) DESC) AS rn
         FROM sections GROUP BY site_id,section,path
@@ -420,7 +421,7 @@ _CONTENT_SQL = f'''WITH ev AS (
         COUNT(DISTINCT x.visitor_id)::bigint AS visitors,COUNT(DISTINCT x.path)::int AS pages,
         COUNT(DISTINCT x.session_id) FILTER (WHERE c.session_id IS NOT NULL)::bigint AS converted_sessions,
         (SELECT r.path FROM ranked r WHERE r.site_id=x.site_id AND r.section=x.section AND r.rn=1) AS top_path
-    FROM sections x LEFT JOIN converted c ON c.site_id=x.site_id AND c.session_id=x.session_id
+    FROM sections x LEFT JOIN converted c ON c.session_id=x.session_id
     GROUP BY x.site_id,x.host,x.section ORDER BY views DESC LIMIT 60'''
 _CONTENT_PAID_SQL = f'''SELECT l.page_host AS host,{_SECTION.format(path="NULLIF(RTRIM(LOWER(l.page_path),'/'),'')")} AS section,
         ARRAY_AGG(DISTINCT l.campaign_name) AS campaigns,SUM(l.clicks)::bigint AS clicks,SUM(l.cost_micros)::bigint AS cost_micros
@@ -887,7 +888,9 @@ def register(bp):
         site = _site_param()
         customer = _customer_scope(selected)
         scope = {'client': selected['client_id'], 'since': since, 'until': until, 'site': site, 'customer': customer}
-        sections = _read(_one_site(_CONTENT_SQL, site, customer), scope)
+        from .reports_conversion_panel import client_actions, conversions_by_site      # that module reads this one: imported when used
+        found = conversions_by_site(client_actions(_rows, selected['client_id'], since, until, customer, site))
+        sections = _read(_one_site(_CONTENT_SQL, site, customer), {**scope, 'leads': [visit for item in found.values() for visit in item['session_ids']]})
         paid_ready = _rows("SELECT to_regclass('public.cadu_reports_gads_landing_page_daily') IS NOT NULL AS ready")[0]['ready']
         paid = {(_bare_host(row['host']), row['section'] or '/'): row for row in (_read(_CONTENT_PAID_SQL, scope) if paid_ready else [])}
         for row in sections:

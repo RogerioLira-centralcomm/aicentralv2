@@ -28,7 +28,8 @@ export function PageHeat({siteId, path, days, main, client, csrf, canEdit, child
 export function CaptureNotice() {
   const {shot, capture, canEdit} = usePageHeat();
   if (shot.state.loading) return <div className="rs-loading reports-loading" role="status"><i className="rs-spinner" aria-hidden="true"/>Verificando captura…</div>;
-  if (!capture || shot.ready) return shot.state.error ? <div className="reports-error" role="alert">{shot.state.error}</div> : null;
+  if (!capture || shot.ready) return shot.state.error ? <div className="reports-error" role="alert">{shot.state.error}</div>
+    : capture?.status === 'failed' ? <p className="page-detail-warning" role="note">{capture.message || 'A última captura falhou.'} Mostrando a captura anterior.</p> : null;
   const working = capture.status === 'capturing';
   return <div className="page-detail-capture-empty">
     {shot.state.error && <div className="reports-error" role="alert">{shot.state.error}</div>}

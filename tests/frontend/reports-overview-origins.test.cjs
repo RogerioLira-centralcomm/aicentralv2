@@ -63,6 +63,7 @@ async function main() {
   if (!fixture) {
     const rows = await page.locator('.ov-origins li').allInnerTexts();
     assert.equal(rows.length, 3, 'as duas origens e o que falta para o total');
+    assert.ok(!rows[2].includes('converte'), 'o que falta para o total não tem taxa: inclui conversões de visitas de antes do período');
     for (const [index, expected] of [[0, 'Meta Ads'], [0, '60%'], [0, '20%'], [1, 'Google Ads'], [1, '75%'], [1, '25% converte'], [2, 'Outras origens'], [2, '100']]) assert.ok(rows[index].includes(expected), `a origem ${index} deve mostrar "${expected}": ${rows[index]}`);
   }
   if (process.env.SCREENSHOT_DIR) await page.screenshot({path: path.join(process.env.SCREENSHOT_DIR, 'overview.png')});

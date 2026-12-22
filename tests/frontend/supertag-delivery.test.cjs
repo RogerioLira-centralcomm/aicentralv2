@@ -59,6 +59,7 @@ async function hiddenPage(browser, file) {
   await visibility(page, 'hidden');
   await until(() => of(sent, 'page_leave').length === 1, `${file}: ocultar a página já envia a saída`);
   await visibility(page, 'visible');
+  await until(() => of(sent, 'heartbeat').length === 1, `${file}: voltar à aba avisa que a pessoa está ali`, 7000);
   await page.waitForTimeout(300);
   await visibility(page, 'hidden');
   await until(() => of(sent, 'page_leave').length === 2, `${file}: sair de novo atualiza a saída`);
@@ -134,6 +135,10 @@ async function idleAndFailures(browser, file) {
   await ready(down.page);
   for (let step = 0; step < 120; step++) { await down.page.clock.runFor(1000); await down.page.waitForTimeout(5); }
   assert.ok(down.posts.length >= 2 && down.posts.length <= 6, `${file}: servidor fora do ar recebe poucas tentativas (${down.posts.length} em 2 minutos)`);
+  const attempts = down.posts.length;
+  await visibility(down.page, 'hidden');
+  await down.page.waitForTimeout(300);
+  assert.equal(down.posts.length, attempts, `${file}: com o servidor falhando, ocultar a página não descarta a fila num beacon`);
   await down.context.close();
 }
 

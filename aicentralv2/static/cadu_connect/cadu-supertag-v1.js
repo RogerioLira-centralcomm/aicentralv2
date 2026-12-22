@@ -161,8 +161,9 @@
   // A page that does not scroll (slides, steps, a deck moving sideways) says how much was seen: every mark up to
   // that point is recorded once per page path, as a scroll_depth event.
   function progress(value) {
+    if (typeof value !== 'number' || !isFinite(value)) return false;
     if (waits(function () { progress(value); })) return true;
-    if (!started || optedOut || typeof value !== 'number' || !isFinite(value)) return false;
+    if (!started || optedOut) return false;
     var percent = Math.max(0, Math.min(100, value));
     var path = location.pathname || '/';
     if (path !== progressPath) { progressPath = path; progressDepth = 0; }
@@ -849,8 +850,13 @@
       window.addEventListener('pageshow', function (eventObject) { if (eventObject.persisted) trackPage(); });
       document.addEventListener('visibilitychange', function () {
         // Phones often close a hidden page without any other notice: this may be the last chance to send.
-        if (document.visibilityState === 'hidden') { recordLeave(); flush(true); }
-        else { gestureAt = Date.now(); resumeActivePage(); }
+        if (document.visibilityState === 'hidden') { recordLeave(); flush(!failures); }
+        else {
+          gestureAt = Date.now();
+          resumeActivePage();
+          // The leave sent on hiding took this visit off "online now": say it is back without waiting for the next beat.
+          if (started && !optedOut && lastPath) event('heartbeat');
+        }
       });
     }
     flushTimer = window.setInterval(function () { flush(false); }, 5000);

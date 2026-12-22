@@ -42,9 +42,11 @@ export function useMedia(period, scope = {}) {
   const [metrics, retryMetrics] = useApi(apiUrl('/metrics', query));
   const [imported, retryImported] = useApi(apiUrl('/import-metrics', query));
   const loading = metrics.loading || imported.loading;
-  const error = metrics.error && imported.error ? metrics.error : '';
+  const summary = loading ? null : mediaSummary(metrics.body, imported.body);
+  // One failed reading only matters when the other has nothing to show: then "no data" may not be true.
+  const error = summary ? '' : metrics.error || imported.error;
   return {
-    loading, error, summary: loading ? null : mediaSummary(metrics.body, imported.body),
+    loading, error, summary,
     conflicts: Number(imported.body?.conflicts || 0),
     retry: () => {retryMetrics(); retryImported();},
   };

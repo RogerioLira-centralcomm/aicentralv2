@@ -24,7 +24,7 @@ from . import reports_alert_settings as client_settings
 from .reports_alert_rules import (RULES, SILENT_AFTER_HOURS, anomaly_findings, campaign_page_findings, channel_entry_findings, collection_absent_findings, conversion_drop_findings,
                                   page_down_findings, tech_conversion_findings)
 from .reports_alert_speed import SPEED_RULES, evaluate_speed
-from .reports_alert_vitals import HEAT_DAYS, PULSE, attach_heat, summarize, url_vitals
+from .reports_alert_vitals import HEAT_DAYS, PULSE, attach_heat, page_board, summarize, url_vitals
 from .reports_page_identity import sql_normalized_path
 from .reports_campaign_sites import media_scope
 from .reports_v1 import _rows, _selection, _write_guard
@@ -590,7 +590,7 @@ _MONITOR_COUNT_SQL = '''
                 AND (%(customer)s::bigint IS NULL OR customer_id=%(customer)s) AND (%(site)s::uuid IS NULL OR id=%(site)s::uuid)) AS n'''
 # One row per (flow, check): the last PULSE checks of every monitored flow, newest first.
 _MONITOR_CHECKS_SQL = f'''
-    SELECT f.id::text AS flow_id,f.name,t.allowed_host,c.checked_at,c.pages
+    SELECT f.id::text AS flow_id,f.name,t.allowed_host,f.monitor_interval_minutes,c.checked_at,c.pages
     FROM cadu_reports_flow_registry f JOIN cadu_reports_site_tags t ON t.id=f.tag_id
     CROSS JOIN LATERAL (SELECT checked_at,pages FROM cadu_reports_flow_monitor_checks WHERE flow_id=f.id ORDER BY checked_at DESC LIMIT {PULSE}) c
     WHERE f.client_id=%s AND f.status='published' AND f.monitor_enabled=TRUE AND (%s::bigint IS NULL OR f.customer_id=%s)
@@ -716,7 +716,21 @@ def register(bp):
             uptime=uptime_now, uptime_change=round(uptime_now - uptime_before, 1) if uptime_now is not None and uptime_before is not None else None,
             # Lost conversions of the open conversion alerts times the value the client set for one conversion; without that value there is no number to show.
             estimated_impact={'micros': round(lost * value * 1_000_000), 'currency': 'BRL', 'lost_conversions': round(lost, 1)} if value else None,
-            conversion_value_set=bool(value))
+            # The same loss without money: the Visão geral shows it whether or not a value was set.
+            lost_conversions=round(lost, 1), conversion_value_set=bool(value))
+
+    @bp.get('/api/v2/reports/alerts/pages')
+    @login_required_api
+    def reports_alert_pages():
+        """The monitored pages of the Visão geral, each once. No 90-day history and no event scan, unlike /alerts/monitors."""
+        selected = _selection()
+        scope = _scope_params(selected)
+        flows = {}
+        for row in _rows(_MONITOR_CHECKS_SQL, (selected['client_id'], scope['customer'], scope['customer'], scope['site'], scope['site'])):
+            flow = flows.setdefault(row['flow_id'], ({'id': row['flow_id'], 'name': row['name'], 'allowed_host': row['allowed_host'],
+                                                      'interval': row['monitor_interval_minutes']}, []))
+            flow[1].append({'checked_at': row['checked_at'], 'pages': row['pages']})
+        return jsonify(page_board(flows.values(), datetime.now(timezone.utc)))
 
     @bp.get('/api/v2/reports/alerts/monitors')
     @login_required_api

@@ -82,7 +82,7 @@ export function siteTotals(domains = []) {
 }
 
 /** Freshness of each data source — the "partial data" state: one line per source with its last update. */
-export function SourceHealth({sources, sites, conflicts}) {
+export function healthItems({sources, sites, conflicts}) {
   const items = [
     ...(sources || []).filter(item => !item.revoked_at).map(item => ({
       key: `source-${item.id}`, label: item.label || (item.source_kind === 'google_ads_script' ? 'Google Ads' : 'Webhook de conversões'),
@@ -97,6 +97,11 @@ export function SourceHealth({sources, sites, conflicts}) {
     })),
   ];
   if (conflicts) items.push({key: 'conflicts', label: 'Importações', kind: 'Arquivos', tone: 'warning', detail: `${number(conflicts)} ${conflicts === 1 ? 'valor divergente' : 'valores divergentes'} para revisar`});
+  return items;
+}
+
+export function SourceHealth(props) {
+  const items = healthItems(props);
   if (!items.length) return <p className="rs-muted">Nenhuma fonte conectada ainda.</p>;
   return <ul className="rs-health">{items.map(item => <li key={item.key}>
     <span className={`rs-dot is-${item.tone}`} aria-hidden="true"/>

@@ -536,6 +536,20 @@ def test_the_degraded_state_is_attention_and_an_unknown_state_never_looks_health
     assert url_vitals(FLOW, []) == [] and url_vitals(FLOW, [reading(1)]) == []
 
 
+def test_the_page_board_counts_each_address_once_and_never_shows_an_old_reading_as_healthy():
+    from aicentralv2.cadu_connect.reports_alert_vitals import page_board
+    first = ({**FLOW, 'interval': 5}, [reading(1, vpage('online'), vpage('online', '/lenta', ms=3600), vpage('offline', '/fora', http=503)),
+                                       reading(6, vpage('online'), vpage('online', '/retirada'))])
+    second = ({**FLOW, 'id': 'f2', 'interval': 5}, [reading(3, vpage('offline'))])          # /lp again, read earlier: the newest reading wins
+    board = page_board([second, first], NOW)
+    assert [(row['path'], row['vital'], row['reason']) for row in board['pages']] == [('/fora', 'critical', 'offline'), ('/lenta', 'attention', 'slow'), ('/lp', 'stable', None)]
+    assert board['summary'] == {'critical': 1, 'attention': 1, 'stale': 0, 'stable': 1, 'total': 3} and board['last_checked_at'] == NOW - datetime.timedelta(minutes=1)
+    stopped = page_board([({**FLOW, 'interval': 5}, [reading(31, vpage('online'))])], NOW)
+    assert stopped['summary']['stale'] == 1 and stopped['summary']['stable'] == 0 and stopped['average_ms'] is None
+    assert page_board([({**FLOW, 'interval': 60}, [reading(170, vpage('online'))])], NOW)['summary']['stable'] == 1     # three intervals of tolerance
+    assert page_board([], NOW)['summary']['total'] == 0
+
+
 def test_the_ninety_day_heatmap_has_one_cell_per_day_oldest_first_with_gaps_left_empty():
     from aicentralv2.cadu_connect.reports_alert_vitals import HEAT_DAYS, attach_heat
     today = datetime.date(2026, 10, 7)
@@ -848,7 +862,7 @@ def test_the_estimated_impact_needs_a_conversion_value_and_counts_only_lost_conv
     body = run(100)
     assert body['estimated_impact'] == {'micros': 2_000_000_000, 'currency': 'BRL', 'lost_conversions': 20.0} and body['conversion_value_set'] is True    # drops 20 + 0 vs anomaly 3.5: the larger, never the sum, × R$ 100
     body = run(None)
-    assert body['estimated_impact'] is None and body['conversion_value_set'] is False
+    assert body['estimated_impact'] is None and body['conversion_value_set'] is False and body['lost_conversions'] == 20.0
 
 
 def test_the_text_sent_to_the_model_is_redacted_like_every_other_reports_ai_call():

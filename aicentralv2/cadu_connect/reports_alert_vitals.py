@@ -3,6 +3,8 @@
 Pure: it reads the last checks of one flow (newest first, as the monitor stores them) and returns one row per page. Nothing
 here measures anything new; the flow monitor already records status, HTTP code and response time of every page at each check.
 """
+from datetime import timedelta
+
 SLOW_MS = 3000            # average response above this puts a page under attention
 LOW_UPTIME = 95.0         # availability under this (percent of the recent readings) puts a page under attention
 PULSE = 30                # readings kept for the pulse strip
@@ -49,6 +51,44 @@ def url_vitals(flow, checks):
 
 def summarize(rows):
     return {key: sum(1 for row in rows if row['vital'] == key) for key in _RANK} | {'total': len(rows)}
+
+
+STALE_CHECKS = 3          # a page not read for this many intervals (and at least STALE_MINUTES) has no current state
+STALE_MINUTES = 30
+_BOARD_ORDER = {'critical': 0, 'attention': 1, 'stale': 2, 'stable': 3}
+
+
+def _reason(row):
+    """Why the page is not stable, in the order that matters most to the reader."""
+    if row['vital'] == 'stable':
+        return None
+    if row['state'] != 'online':
+        return row['state']
+    return 'unstable' if row['uptime'] is not None and row['uptime'] < LOW_UPTIME else 'slow'
+
+
+def page_board(flows, now):
+    """flows: [({id, name, allowed_host, interval}, checks newest first)]. One entry per address, for the Visão geral.
+
+    Only the pages of the latest check count (one taken out of the flow is no longer monitored), a page in two flows counts
+    once, by its newest reading, and an old reading becomes `stale`: a stopped monitor must never look like healthy pages."""
+    found = {}
+    for flow, checks in flows:
+        if not checks:
+            continue
+        latest = checks[0]['checked_at']
+        stale = now - latest > timedelta(minutes=max(STALE_MINUTES, STALE_CHECKS * (flow.get('interval') or 0)))
+        for row in url_vitals(flow, checks):
+            key = (row['host'], row['path'])
+            if row['last_checked_at'] != latest or (key in found and found[key]['last_checked_at'] >= latest):
+                continue
+            found[key] = {**{field: row[field] for field in ('host', 'path', 'label', 'average_ms', 'uptime', 'http_status', 'last_checked_at')},
+                          'vital': 'stale' if stale else row['vital'], 'reason': 'stale' if stale else _reason(row)}
+    pages = sorted(found.values(), key=lambda row: (_BOARD_ORDER[row['vital']], row['host'], row['path']))
+    times = [row['average_ms'] for row in pages if row['vital'] != 'stale' and row['average_ms'] is not None]
+    return {'pages': pages, 'summary': {key: sum(1 for row in pages if row['vital'] == key) for key in _BOARD_ORDER} | {'total': len(pages)},
+            'average_ms': round(sum(times) / len(times)) if times else None,
+            'last_checked_at': max((row['last_checked_at'] for row in pages), default=None)}
 
 
 HEAT_DAYS = 90

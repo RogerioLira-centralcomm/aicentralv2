@@ -1,14 +1,16 @@
-import {formatDay, formatRange} from '../../friendlyDates.js';
+import {dayLabel, formatDay, formatRange} from '../../friendlyDates.js';
 import React, {useMemo, useRef, useState} from 'react';
 import {AlertCircle, AlertTriangle, ArrowDown, ArrowRight, ArrowUp, CheckCircle, InfoCircle} from '@untitledui/icons';
 import {json, reportUrl} from '../../reportsCommon.jsx';
 import {useReportsContext} from '../../shell/context.js';
 import {apiUrl, useApi} from '../../shell/useApi.js';
 import {customerParam} from '../../shell/customerScope.js';
+import {effectiveSite} from '../../shell/siteScope.js';
 import {TrendAside, TrendGrid, daySeries} from '../../shell/TrendGrid.jsx';
 import {AppLink, ErrorState, LoadingState, Section} from '../../shell/primitives.jsx';
-import {SourceHealth, compact, compactCurrency, currency, number, siteTotals, useMedia} from '../shared.jsx';
+import {compact, compactCurrency, currency, number, siteTotals, useMedia} from '../shared.jsx';
 import {OriginResults} from './OriginResults.jsx';
+import {PagesBoard} from './PagesBoard.jsx';
 import {OverviewSetup} from './OverviewSetup.jsx';
 import './overview.css';
 
@@ -29,9 +31,10 @@ const METRICS = [
   {key: 'cpa', label: 'Custo por conversão', money: true, tone: 'inverse', get: w => ratio(w.media?.cost, w.media?.conversions)},
   {key: 'sessions', label: 'Visitas no site', get: w => w.site?.sessions},
   {key: 'site_conversions', label: 'Conversões no site', get: w => w.site?.conversions},
+  {key: 'site_rate', label: 'Taxa de conversão', rate: true, get: w => ratio(w.site?.conversions, w.site?.sessions)},
 ];
 const byKey = Object.fromEntries(METRICS.map(item => [item.key, item]));
-const STRIP = ['cost', 'clicks', 'cpc', 'conversions', 'cpa', 'sessions', 'site_conversions'];
+const STRIP = ['cost', 'clicks', 'cpc', 'conversions', 'cpa'];
 const ROLLING = ['cost', 'clicks', 'ctr', 'conversions', 'cpa', 'sessions', 'site_conversions'];
 
 const formatValue = (metric, value, code, short = true) => {
@@ -64,7 +67,7 @@ function Delta({metric, value, before, suffix}) {
 
 /**
  * Open monitor alerts, worst first. Acknowledged or silenced ones stay in the Central de alertas; data freshness is
- * shown once, in Saúde dos dados, instead of being repeated here as an alert.
+ * shown once, next to the page title, instead of being repeated here as an alert.
  */
 function collectAlerts(alerts, conflicts) {
   const items = (alerts || []).filter(alert => alert.status === 'open').map(alert => ({
@@ -135,21 +138,70 @@ function AlertsPanel({incidents, improvements, loading, onAct, busy}) {
   </Section>;
 }
 
-const isSite = metric => metric.key === 'sessions' || metric.key === 'site_conversions';
+const isSite = metric => ['sessions', 'site_conversions', 'site_rate'].includes(metric.key);
 
-function KpiStrip({current, compare, code, loading}) {
-  const previousPeriod = compare?.windows?.period_previous;
+function Kpi({metric, current, compare, code, loading}) {
   const now = {media: compare?.media?.period, site: compare?.site?.period};
   const before = {media: compare?.media?.period_previous, site: compare?.site?.period_previous};
-  const items = STRIP.map(key => byKey[key]).filter(metric => isSite(metric) ? current.site : current.media);
-  return <section className="ov-kpis" aria-label="Resumo do período">
-    <div className="ov-kpis__row">{items.map(metric => <article key={metric.key} className="ov-kpi">
-      <span className="ov-kpi__label">{metric.label}</span>
-      <strong className="ov-kpi__value">{formatValue(metric, metric.get(current), code)}</strong>
-      {loading ? <small className="ov-delta is-none">Comparando…</small>
-        : <Delta metric={metric} value={compare ? change(metric, metric.get(now), metric.get(before)) : null} before={compare ? metric.get(before) : null} suffix="vs anterior"/>}
-    </article>)}</div>
-    {previousPeriod && <p className="ov-kpis__note">Variação contra {formatRange(previousPeriod.start, previousPeriod.end)}, o período anterior de mesma duração.</p>}
+  return <article className="ov-kpi">
+    <span className="ov-kpi__label">{metric.label}</span>
+    <strong className="ov-kpi__value">{formatValue(metric, metric.get(current), code)}</strong>
+    {loading ? <small className="ov-delta is-none">Comparando…</small>
+      : <Delta metric={metric} value={compare ? change(metric, metric.get(now), metric.get(before)) : null} before={compare ? metric.get(before) : null} suffix="vs anterior"/>}
+  </article>;
+}
+
+/** An indicator that explains the numbers next to it; the whole card opens the screen behind it. */
+function Insight({label, value, detail, href, tone, text}) {
+  return <AppLink className={`ov-kpi ov-kpi--link${text ? ' is-text' : ''}`} href={href}>
+    <span className="ov-kpi__label">{label}</span>
+    <strong className={`ov-kpi__value${tone ? ` is-${tone}` : ''}`}>{value}</strong>
+    <small className="ov-kpi__detail">{detail}</small>
+  </AppLink>;
+}
+
+function topOriginCard(site) {
+  const best = site.origins.reduce((top, item) => item.conversions > (top?.conversions || 0) ? item : top, null);
+  const share = best && site.conversions ? Math.min(100, Math.round(100 * best.conversions / site.conversions)) : null;
+  return {label: 'Origem que mais converte', href: reportUrl('journey/channels'), text: true, value: best ? best.label : '—',
+    detail: best ? `${share}% das conversões` : 'Nenhuma conversão com origem no período'};
+}
+
+function atRiskCard(state) {
+  const lost = state.body?.lost_conversions;
+  const card = {label: 'Conversões em risco', href: reportUrl('alerts')};
+  if (state.error) return {...card, value: '—', detail: 'Não foi possível ler os alertas'};
+  if (lost == null) return {...card, value: '—', detail: state.loading ? 'Lendo alertas…' : 'Sem leitura dos alertas'};
+  const rounded = Math.round(lost);
+  return rounded > 0 ? {...card, value: number(rounded), tone: 'bad', detail: 'a menos, nos alertas de queda abertos'}
+    : {...card, value: '0', detail: 'Nenhum alerta de queda aberto'};
+}
+
+/** The last analysis made in Previsão. It is only read here: a new one costs credits and starts there, by choice. */
+function forecastCard(state, site, several) {
+  const card = {label: 'Previsão em 30 dias', href: reportUrl('journey/forecast', {scope_site: site?.id})};
+  if (!site) return {...card, value: 'Escolher site', text: true, detail: 'A previsão é feita por site'};
+  if (state.error || state.body?.ready === false) return {...card, value: '—', detail: 'Previsão indisponível agora'};
+  if (!state.body) return {...card, value: '—', detail: state.loading ? 'Lendo previsão…' : 'Sem leitura da previsão'};
+  const month = state.body.latest?.result?.forecast?.horizons?.['30']?.conversions;
+  if (month) return {...card, value: number(Math.round(month.total)),
+    detail: `${number(Math.round(month.range80[0]))} a ${number(Math.round(month.range80[1]))} conversões · dados até ${dayLabel(state.body.latest.data_day)}${several ? ` · ${site.allowed_host}` : ''}`};
+  if (state.body.current?.status === 'running') return {...card, value: 'Em análise', text: true, detail: 'Acompanhe em Previsão'};
+  return {...card, value: state.body.can_run ? 'Gerar previsão' : 'Ainda não gerada', text: true, detail: 'Nenhuma análise pronta deste site'};
+}
+
+function SiteKpis({insights, ...shared}) {
+  return <section className="ov-kpis" aria-label="Resumo do site">
+    <div className="ov-kpis__grid">
+      {['sessions', 'site_conversions', 'site_rate'].map(key => <Kpi key={key} metric={byKey[key]} {...shared}/>)}
+      {insights.map(item => <Insight key={item.label} {...item}/>)}
+    </div>
+  </section>;
+}
+
+function MediaKpis(shared) {
+  return <section className="ov-kpis" aria-label="Resumo da mídia">
+    <div className="ov-kpis__row">{STRIP.map(key => <Kpi key={key} metric={byKey[key]} {...shared}/>)}</div>
   </section>;
 }
 
@@ -172,19 +224,26 @@ function RollingTable({compare, code}) {
   </Section>;
 }
 
-/** The client at a glance: headline numbers, daily trend of campaigns and site, alerts and data health. */
+/** The client at a glance: headline numbers, daily trend of campaigns and site, monitored pages and alerts. */
 export function Overview({data}) {
-  const {period} = useReportsContext();
+  const {period, scope} = useReportsContext();
   // Everything here is the chosen client's (sidebar picker); the API narrows each list and metric to it.
   const customer_id = customerParam();
   const media = useMedia(period);
-  const [domains] = useApi(apiUrl('/pages/domains', {start_date: period.start, end_date: period.end, customer_id}));
+  const [domains, retryDomains] = useApi(apiUrl('/pages/domains', {start_date: period.start, end_date: period.end, customer_id}));
   const [compareState] = useApi(apiUrl('/overview/compare', {start_date: period.start, end_date: period.end, customer_id}));
   // The API returns one kind per call: incidents (the default) and page improvements (opportunities).
   const [alerts, retryAlerts] = useApi(apiUrl('/alerts', {kind: 'incident', customer_id, per_page: 50}));
   const [improvements, retryImprovements] = useApi(apiUrl('/alerts', {kind: 'opportunity', customer_id, per_page: 50}));
   const [sites] = useApi(apiUrl('/supertag/sites', {customer_id}));
   const [sources] = useApi(apiUrl('/ingest-keys', {customer_id}));
+  const [pagesState, retryPages] = useApi(apiUrl('/alerts/pages', {customer_id}));
+  const [risk, retryRisk] = useApi(apiUrl('/alerts/summary', {customer_id}));
+  // A forecast belongs to one site: the only one of this client or the one picked in the sidebar, never a sum.
+  const ownSites = (sites.body?.sites || []).filter(item => !item.revoked_at);
+  const pickedSite = effectiveSite({customer: customer_id, site: scope.site, sites: ownSites});
+  const forecastSite = ownSites.length === 1 ? ownSites[0] : ownSites.find(item => item.id === pickedSite);
+  const [forecast] = useApi(forecastSite ? apiUrl('/forecast', {site_id: forecastSite.id}) : '');
   const campaigns = (data.campaigns || []).filter(item => !customer_id || String(item.customer_id || '') === customer_id);
   const [busy, setBusy] = useState('');
   const [actionError, setActionError] = useState('');
@@ -199,7 +258,7 @@ export function Overview({data}) {
     setBusy(item.id); setActionError('');
     try {
       await json(`/connect/api/v2/reports/alerts/${item.id}/${action}`, {method: 'POST', headers: {'Content-Type': 'application/json', 'X-CSRF-Token': data.csrf}, body: JSON.stringify(body)});
-      retryAlerts(); retryImprovements();
+      retryAlerts(); retryImprovements(); retryRisk();
     } catch (failure) {setActionError(failure.message);} finally {setBusy('');}
   };
   // Onboarding stays until there is something to read in either media or the site.
@@ -229,8 +288,29 @@ export function Overview({data}) {
   // Cards fill whole rows: 2 or 4 in two columns, otherwise three (the channel breakdown counts as one card).
   const trendCount = charts.length + (platforms.length > 0 ? 1 : 0);
   const trendColumns = trendCount === 2 || trendCount === 4 ? 2 : 3;
+  const kpis = {current, compare, code, loading: compareState.loading && !compare};
+  const previousPeriod = compare?.windows?.period_previous;
   return <div className="rs-stack ov-page">
-    {!settled ? <LoadingState rows={2}/> : <KpiStrip current={current} compare={compare} code={code} loading={compareState.loading && !compare}/>}
+    {!settled ? <LoadingState rows={2}/> : <>
+      <div className="ov-top">
+        {current.site ? <SiteKpis {...kpis} insights={[topOriginCard(current.site), atRiskCard(risk), forecastCard(forecast, forecastSite, ownSites.length > 1)]}/>
+          : domains.error ? <ErrorState message={`Os números do site ficaram de fora: ${domains.error}`} onRetry={retryDomains}/> : <MediaKpis {...kpis}/>}
+        <PagesBoard state={pagesState} onRetry={retryPages} several={ownSites.length > 1}/>
+      </div>
+      {current.media && (current.site || domains.error) && <MediaKpis {...kpis}/>}
+      {previousPeriod && <p className="ov-kpis__note">Variação contra {formatRange(previousPeriod.start, previousPeriod.end)}, o período anterior de mesma duração.</p>}
+    </>}
+    {/* Without this, a failed reading would look like a client with no media. */}
+    {settled && media.error && <ErrorState message={`Investimento e campanhas ficaram de fora: ${media.error}`} onRetry={media.retry}/>}
+    <div className="ov-row ov-row--even">
+      <div className="ov-alerts-wrap">
+        {actionError && <div className="reports-error" role="alert">{actionError}</div>}
+        <AlertsPanel incidents={alertItems} improvements={improvementItems} loading={(alerts.loading && !alerts.body) || (improvements.loading && !improvements.body)} onAct={act} busy={busy}/>
+      </div>
+      {compare ? <RollingTable compare={compare} code={code}/> : <Section className="ov-rolling" title="7 dias × 30 dias">
+        {compareState.error ? <p className="rs-muted">Não foi possível calcular os comparativos agora.</p> : <LoadingState rows={3}/>}
+      </Section>}
+    </div>
     <TrendGrid description="Campanhas e site, contra o período anterior de mesma duração" charts={charts} columns={trendColumns}>
       {platforms.length > 0 && <TrendAside title="Investimento por canal" action={more(reportUrl('media'), 'Mídia')}>
         <ul className="rs-bars">{platforms.slice(0, 5).map(item => {
@@ -239,19 +319,5 @@ export function Overview({data}) {
         })}</ul>
       </TrendAside>}
     </TrendGrid>
-    {/* Without this, a failed reading would look like a client with no media. */}
-    {settled && media.error && <ErrorState message={`Investimento e campanhas ficaram de fora: ${media.error}`} onRetry={media.retry}/>}
-    <div className="ov-row ov-row--even">
-      <div className="ov-alerts-wrap">
-        {actionError && <div className="reports-error" role="alert">{actionError}</div>}
-        <AlertsPanel incidents={alertItems} improvements={improvementItems} loading={(alerts.loading && !alerts.body) || (improvements.loading && !improvements.body)} onAct={act} busy={busy}/>
-      </div>
-      <Section className="ov-health" title="Saúde dos dados" description="Última atualização de cada fonte" action={more(reportUrl('data-sources'), 'Fontes')}>
-        {sources.loading || sites.loading ? <LoadingState rows={2}/> : <SourceHealth sources={sources.body?.keys} sites={sites.body?.sites} conflicts={media.conflicts}/>}
-      </Section>
-    </div>
-    {compare ? <RollingTable compare={compare} code={code}/> : <Section className="ov-rolling" title="Comparar últimos 7 × 30 dias">
-      {compareState.error ? <p className="rs-muted">Não foi possível calcular os comparativos agora.</p> : <LoadingState rows={3}/>}
-    </Section>}
   </div>;
 }

@@ -37,7 +37,7 @@ export const HUBS = {
  * `bySite` screens show only the campaigns, accounts, reports and alerts of the site chosen in the sidebar.
  */
 export const ROUTES = {
-  overview: {page: 'overview', nav: 'overview', needsCustomer: true, title: 'Visão geral', description: 'Saúde dos dados, resultados e próxima ação.', period: true},
+  overview: {page: 'overview', nav: 'overview', needsCustomer: true, title: 'Visão geral', description: 'Resultados, páginas monitoradas e o que pede atenção.', period: true},
   onboarding: {page: 'onboarding', nav: 'onboarding', title: 'Conhecer o Reports', description: 'Um passeio pelas áreas e a preparação do seu ambiente.'},
   media: {page: 'media', bySite: true, nav: 'media', hub: 'media', needsCustomer: true, period: true, scope: true},
   'media/campaigns': {page: 'campaigns', bySite: true, nav: 'media', hub: 'media', needsCustomer: true, period: true},

@@ -9,6 +9,46 @@
 .ov-kpi__value{color:var(--color-text-primary);font-size:22px;font-weight:600;line-height:30px;letter-spacing:-.01em;font-variant-numeric:tabular-nums;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .ov-kpis__note{margin:0;color:var(--color-text-quaternary);font-size:12px;line-height:18px}
 
+/* Top of the page: six indicators of the site (three by two) beside the monitored pages */
+.ov-top{display:grid;grid-template-columns:minmax(0,1fr) 340px;gap:16px;align-items:stretch}
+.ov-top>.ov-kpis{grid-template-rows:1fr}
+.ov-kpis__grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:1px;border:1px solid var(--color-border-secondary);border-radius:12px;overflow:hidden;background:var(--color-border-secondary);box-shadow:0 1px 2px rgba(16,24,40,.05)}
+.ov-kpis__grid .ov-kpi{align-content:center;margin:0;padding:16px;border:0;background:var(--color-bg-primary)}
+.ov-kpis__grid .ov-kpi__value{font-size:26px;line-height:34px}
+.ov-kpis__grid .ov-kpi.is-text .ov-kpi__value{font-size:18px}
+.ov-kpi__value.is-bad{color:var(--color-text-error-primary)}
+.ov-kpi__detail{color:var(--color-text-tertiary);font-size:12px;line-height:18px}
+.ov-kpi--link{color:inherit;text-decoration:none}
+.ov-kpis__grid .ov-kpi--link:hover{background:var(--color-bg-primary_hover,#fafafa)}
+.ov-kpi--link:focus-visible{outline:2px solid var(--color-border-brand);outline-offset:-2px;border-radius:4px}
+
+/* Monitored pages: one square per page, a symbol besides the color */
+.ov-pages__total{display:flex;align-items:baseline;flex-wrap:wrap;gap:2px 8px;margin:0 0 10px;color:var(--color-text-tertiary);font-size:13px}
+.ov-pages__total strong{color:var(--color-text-primary);font-size:22px;font-weight:600;line-height:30px;font-variant-numeric:tabular-nums}
+.ov-pages__grid{display:flex;flex-wrap:wrap;gap:4px;border-radius:4px}
+.ov-pages__grid:focus-visible{outline:2px solid var(--color-border-brand);outline-offset:3px}
+.ov-pages__grid i{display:grid;place-items:center;width:20px;height:20px;border-radius:4px;background:var(--color-bg-success-solid,#079455);color:#fff;font-size:12px;font-style:normal;font-weight:700;line-height:1;cursor:default}
+.ov-pages__grid i.is-critical{background:var(--color-bg-error-solid,#d92d20)}
+.ov-pages__grid i.is-attention{background:var(--color-bg-warning-solid,#dc6803)}
+.ov-pages__grid i.is-stale{background:var(--color-bg-tertiary,#f2f4f7);color:var(--color-text-secondary)}
+.ov-pages__grid i.is-active{box-shadow:0 0 0 2px var(--color-bg-primary),0 0 0 4px var(--color-border-brand)}
+.ov-pages__grid span{align-self:center;color:var(--color-text-tertiary);font-size:12px}
+.ov-pages__readout{min-height:36px;margin:8px 0 0;color:var(--color-text-tertiary);font-size:12px;line-height:18px;overflow-wrap:anywhere}
+.ov-pages__problems{display:grid;gap:6px;margin:4px 0 0;padding:0;list-style:none}
+.ov-pages__problems li{display:grid;padding-left:10px;border-left:3px solid var(--color-bg-warning-solid,#dc6803)}
+.ov-pages__problems li.is-critical{border-left-color:var(--color-bg-error-solid,#d92d20)}
+.ov-pages__problems strong{overflow:hidden;color:var(--color-text-primary);font-size:13px;font-weight:600;line-height:18px;text-overflow:ellipsis;white-space:nowrap}
+.ov-pages__problems small,.ov-pages__problems .ov-pages__rest{color:var(--color-text-tertiary);font-size:12px;line-height:16px}
+.ov-pages__problems .ov-pages__rest{border-left-color:transparent}
+
+/* Data health next to the page title */
+.rs-header__title{display:flex;align-items:center;flex-wrap:wrap;gap:4px 10px;min-width:0}
+.ov-datahealth{display:inline-flex;align-items:center;gap:6px;padding:2px 8px;border:1px solid var(--color-border-secondary);border-radius:999px;background:var(--color-bg-primary);color:var(--color-text-secondary);font:inherit;font-size:12px;font-weight:500;line-height:18px;white-space:nowrap;cursor:pointer}
+.ov-datahealth[data-hovered]{background:var(--color-bg-primary_hover,#fafafa)}
+.ov-datahealth[data-focus-visible]{outline:2px solid var(--color-border-brand);outline-offset:2px}
+.ov-datahealth__popover{z-index:2000;box-sizing:border-box;width:340px;max-width:calc(100vw - 24px);overflow:auto;border:1px solid var(--color-border-secondary);border-radius:12px;background:var(--color-bg-primary);box-shadow:0 20px 24px -4px rgba(16,24,40,.08),0 8px 8px -4px rgba(16,24,40,.03);color:var(--color-text-primary);font-family:Inter,ui-sans-serif,system-ui,-apple-system,'Segoe UI',sans-serif}
+.ov-datahealth__dialog{display:grid;gap:10px;padding:14px 16px;outline:0;font-size:14px}
+
 /* Change chip: green = better, red = worse, gray = neutral or no base. */
 .ov-delta{display:inline-flex;align-items:center;gap:3px;font-size:12px;font-weight:600;line-height:18px;white-space:nowrap}
 .ov-delta em{margin-left:2px;color:var(--color-text-quaternary);font-style:normal;font-weight:400}
@@ -27,7 +67,7 @@
 .ov-row{display:grid;grid-template-columns:minmax(0,1.7fr) minmax(0,1fr);gap:16px;align-items:start}
 .ov-rolling__wrap{overflow-x:auto}
 .ov-rolling__table{width:100%;border-collapse:collapse;font-size:13px;font-variant-numeric:tabular-nums}
-.ov-rolling__table th,.ov-rolling__table td{padding:7px 10px;border-top:1px solid var(--color-border-secondary);text-align:right;white-space:nowrap}
+.ov-rolling__table th,.ov-rolling__table td{padding:7px 8px;border-top:1px solid var(--color-border-secondary);text-align:right;white-space:nowrap}
 .ov-rolling__table thead th{border-top:0;padding-top:0;color:var(--color-text-quaternary);font-size:12px;font-weight:500}
 .ov-rolling__table th:first-child{padding-left:0;text-align:left}
 .ov-rolling__table td:last-child{padding-right:0}
@@ -52,7 +92,8 @@
 .ov-allgood{display:flex;align-items:center;gap:8px;margin:0;color:var(--color-text-tertiary);font-size:13px;line-height:18px}
 .ov-allgood svg{flex:none;color:var(--color-fg-success-primary,var(--color-text-success-primary))}
 
-.ov-row--even{grid-template-columns:repeat(2,minmax(0,1fr))}
+/* Alerts beside the 7 × 30 table, which needs the wider side for its five columns */
+.ov-row--even{grid-template-columns:minmax(0,.75fr) minmax(0,1fr)}
 .ov-alerts-wrap{display:grid;gap:8px;min-width:0}
 .ov-alert-list__actions{display:flex;flex-wrap:wrap;justify-content:flex-end;gap:4px 10px}
 .ov-alert-list__dismiss{padding:0;border:0;background:none;color:var(--color-text-tertiary);font:inherit;font-size:12px;font-weight:600;line-height:18px;white-space:nowrap;cursor:pointer}
@@ -64,9 +105,12 @@
 .ov-more>summary:focus-visible{outline:2px solid var(--color-border-brand);outline-offset:2px;border-radius:2px}
 
 @media (max-width:1100px){
-  .ov-row,.ov-row--even{grid-template-columns:1fr}
+  .ov-row,.ov-row--even,.ov-top{grid-template-columns:minmax(0,1fr)}
 }
 @media (max-width:760px){
+  .ov-kpis__grid{grid-template-columns:repeat(2,minmax(0,1fr))}
+  .ov-kpis__grid .ov-kpi{margin:0;padding:12px;border:0}
+  .ov-kpis__grid .ov-kpi__value{font-size:20px;line-height:28px}
   .ov-kpis__row{grid-template-columns:repeat(2,minmax(0,1fr))}
   .ov-kpi{border-top:1px solid var(--color-border-secondary);margin-top:-1px}
   .ov-kpi__value{font-size:20px;line-height:28px}

@@ -1,0 +1,140 @@
+// Top of the Visão geral (data health, six indicators, monitored pages) against simulated APIs. Run after building Reports:
+//   REPORTS_BUILD_DIR=<vite outDir> [SCREENSHOT_DIR=<dir>] node tests/frontend/reports-overview-top.test.cjs
+const assert = require('node:assert/strict');
+const fs = require('node:fs');
+const http = require('node:http');
+const path = require('node:path');
+const {chromium} = require(process.env.PLAYWRIGHT_MODULE || 'playwright');
+
+const root = path.resolve(__dirname, '../..');
+const buildDir = process.env.REPORTS_BUILD_DIR || path.join(root, 'aicentralv2/static/cadu_connect/react');
+const SITE = '8f1f2c3a-0000-4000-8000-000000000001', OTHER = '8f1f2c3a-0000-4000-8000-000000000002';
+// The same style sheets, in the same order, as cadu_portals/base.html plus app_v1.html.
+const styles = ['css/cadu-portals.css', 'css/cadu-shell-tokens.css', 'css/cadu-product-switch.css', 'css/cadu-nav-compact.css', 'css/cadu-app-sidebar.css', 'cadu_connect/react/app.css', 'cadu_connect/react/untitled.css'];
+const html = `<!doctype html><html lang="pt-BR"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">${styles.map(file => `<link rel="stylesheet" href="/static/${file}">`).join('')}</head><body class="portal portal--connect"><div id="cadu-reports-v1-root" data-user-name="Teste"></div><script src="/static/js/vendor/apexcharts.min.js"></script><script type="module" src="/static/cadu_connect/react/app.js"></script></body></html>`;
+const server = http.createServer((req, res) => {
+  const url = new URL(req.url, 'http://127.0.0.1');
+  const file = url.pathname.startsWith('/static/cadu_connect/react/') ? path.join(buildDir, url.pathname.slice('/static/cadu_connect/react/'.length))
+    : url.pathname.startsWith('/static/') ? path.join(root, 'aicentralv2', url.pathname) : '';
+  if (file && fs.existsSync(file)) {
+    res.writeHead(200, {'Content-Type': file.endsWith('.css') ? 'text/css' : file.endsWith('.js') ? 'text/javascript' : 'application/octet-stream'});
+    return res.end(fs.readFileSync(file));
+  }
+  res.writeHead(file ? 404 : 200, {'Content-Type': 'text/html; charset=utf-8'});
+  return res.end(file ? '' : html);
+});
+
+const ago = minutes => new Date(Date.now() - minutes * 60000).toISOString();
+const day = offset => ago(offset * 1440).slice(0, 10);
+const siteRow = (id, host) => ({id, label: host, allowed_host: host, enabled: true, last_event_at: ago(5)});
+const domainRow = (id, host) => ({site_id: id, label: host, host, enabled: true, metrics: {sessions: 1000, visitors: 900, views: 1200, conversions: 100}, previous: null, change: {},
+  daily: [{date: day(2), sessions: 600, conversions: 60}, {date: day(1), sessions: 400, conversions: 40}], top_pages: [], devices: [],
+  sources: [{platform: 'meta', label: 'Meta Ads', sessions: 600, conversions: 20}, {platform: 'google', label: 'Google Ads', sessions: 300, conversions: 75}]});
+const keys = ['period', 'period_previous', 'last7', 'previous7', 'last30', 'previous30'];
+const windows = value => Object.fromEntries(keys.map(key => [key, value]));
+const compare = {currency: null, media: null, previous_daily: {media: [], site: []}, windows: windows({start: day(9), end: day(1)}),
+  site: {...windows({sessions: 1000, visitors: 900, conversions: 100}), period_previous: {sessions: 1000, visitors: 900, conversions: 80}}};
+const pageRow = (index, vital = 'stable', extra = {}) => ({host: 'exemplo.com.br', path: `/curso-${index}`, label: `Curso ${index}`, vital, reason: null, average_ms: 700, uptime: 100, http_status: 200, last_checked_at: ago(4), ...extra});
+const board = pages => {
+  const count = vital => pages.filter(item => item.vital === vital).length;
+  return {pages, average_ms: 800, last_checked_at: pages[0]?.last_checked_at || null,
+    summary: {critical: count('critical'), attention: count('attention'), stale: count('stale'), stable: count('stable'), total: pages.length}};
+};
+const stable = count => Array.from({length: count}, (_, index) => pageRow(index));
+const forecast = {ready: true, can_run: true, current: null, latest: {data_day: day(1), result: {forecast: {horizons: {30: {conversions: {total: 118, range80: [96.4, 141.2]}}}}}}};
+const base = {
+  '/pages/domains': {domains: [domainRow(SITE, 'exemplo.com.br')]}, '/overview/compare': compare, '/supertag/sites': {sites: [siteRow(SITE, 'exemplo.com.br')]}, '/ingest-keys': {keys: []},
+  '/alerts': {alerts: []}, '/alerts/summary': {lost_conversions: 12, tabs: {incidents: 0, monitors: 23, opportunities: 0}}, '/forecast': forecast,
+  '/alerts/pages': board([pageRow('a', 'critical', {path: '/matricula', reason: 'offline', http_status: 503}), pageRow('b', 'attention', {path: '/cursos', reason: 'slow', average_ms: 3400}), ...stable(20)]),
+  '/alerts/monitors': {urls: [], monitors: [], summary: {}, rules: []},
+};
+const mediaDay = {date: day(1), impressions: 90000, clicks: 3000, cost: 4500, conversions: 60};
+
+async function main() {
+  await new Promise(resolve => server.listen(0, '127.0.0.1', resolve));
+  const origin = `http://127.0.0.1:${server.address().port}`;
+  const browser = await chromium.launch({headless: true, ...(process.env.CHROME_PATH ? {executablePath: process.env.CHROME_PATH} : {})});
+  const errors = [], calls = [];
+  const open = async (changes = {}, viewport = {width: 1440, height: 1000}) => {
+    const page = await browser.newPage({viewport});
+    page.setDefaultTimeout(10000);
+    page.on('pageerror', error => errors.push(error.message));
+    const answers = {...base, ...changes};
+    await page.route('**/workspace/api/creditos/resumo', route => route.fulfill({json: {monthly_usage_percentage: 10}}));
+    await page.route('**/connect/api/v2/reports/**', route => {
+      const name = new URL(route.request().url()).pathname.replace('/connect/api/v2/reports', '');
+      calls.push(`${route.request().method()} ${name}`);
+      if (name === '/bootstrap') return route.fulfill({json: {ready: true, client: {client_id: 1, client_name: 'Cliente', role: 'admin'}, csrf: 'x',
+        clients: [{id: 1, name: 'Cliente'}], accounts: [], campaigns: [], reports: [], link_tests: [], workspace_projects: [], features: {}}});
+      if (answers[name] === 'fail') return route.fulfill({status: 500, json: {error: 'falhou'}});
+      return route.fulfill({json: answers[name] || {}});
+    });
+    await page.goto(`${origin}/connect/app`);
+    await page.locator('.ov-page').waitFor();
+    await page.locator('.ov-datahealth').waitFor();
+    await page.waitForLoadState('networkidle');
+    return page;
+  };
+  const shot = (page, name) => process.env.SCREENSHOT_DIR ? page.screenshot({path: path.join(process.env.SCREENSHOT_DIR, `${name}.png`), fullPage: true}) : null;
+  const has = (text, ...expected) => expected.forEach(item => assert.ok(text.includes(item), `deve mostrar "${item}": ${text}`));
+
+  let page = await open();
+  const cards = await page.locator('.ov-kpis__grid .ov-kpi').allInnerTexts();
+  assert.equal(cards.length, 6, 'sem mídia são seis indicadores');
+  has(cards[2], 'Taxa de conversão', '10%', 'antes: 8%');
+  has(cards[3], 'Google Ads', '75% das conversões');
+  has(cards[4], 'Conversões em risco', '12');
+  has(cards[5], '118', '96 a 141');
+  has(await page.locator('.ov-pages').innerText(), '20 de 22', '/matricula', 'erro 503', '/cursos', '3,4 s');
+  assert.equal(await page.locator('.ov-pages__grid i').count(), 22);
+  await page.locator('.ov-pages__grid').focus();
+  await page.keyboard.press('ArrowRight');
+  has(await page.locator('.ov-pages__readout').innerText(), '/matricula', 'fora do ar');
+  await shot(page, 'overview');
+  has(await page.locator('.ov-datahealth').innerText(), 'Dados em dia');
+  await page.locator('.ov-datahealth').click();
+  has(await page.locator('.ov-datahealth__dialog').innerText(), 'exemplo.com.br');
+  await shot(page, 'overview-health');
+  await page.keyboard.press('Escape');
+  await page.getByRole('link', {name: 'Ver monitores'}).click();
+  await page.locator('[data-cadu-tab="monitors"].is-active').waitFor();
+  await page.close();
+
+  page = await open({'/alerts/pages': board(stable(22)), '/alerts/summary': {lost_conversions: 0}, '/forecast': {ready: true, can_run: true, latest: null},
+    '/ingest-keys': {keys: [{id: 1, label: 'Google Ads', source_kind: 'google_ads_script', last_used_at: ago(5000)}]},
+    '/metrics': {days: [mediaDay], totals: mediaDay, currency: 'BRL', by_platform: []}});
+  has(await page.locator('.ov-pages').innerText(), '22 de 22', 'páginas estáveis');
+  assert.equal(await page.locator('.ov-pages__problems').count(), 0);
+  assert.equal(await page.locator('.ov-kpis__row .ov-kpi').count(), 5, 'com mídia, a faixa de campanhas vem abaixo');
+  await shot(page, 'overview-media');
+  has(await page.locator('.ov-kpis__grid').innerText(), 'Gerar previsão', 'Nenhum alerta de queda aberto');
+  has(await page.locator('.ov-datahealth').innerText(), '1 fonte atrasada');
+  await page.close();
+
+  page = await open({'/alerts/pages': board(stable(3).map(item => ({...item, vital: 'stale', reason: 'stale', last_checked_at: ago(300)}))), '/ingest-keys': 'fail', '/alerts/summary': 'fail', '/forecast': 'fail',
+    '/supertag/sites': {sites: [siteRow(SITE, 'exemplo.com.br')]}});
+  const stopped = await page.locator('.ov-pages').innerText();
+  has(stopped, 'Sem leitura recente');
+  assert.ok(!/est[áa]ve/.test(stopped), 'monitor parado nunca parece saudável');
+  has(await page.locator('.ov-datahealth').innerText(), 'indisponível');
+  has(await page.locator('.ov-kpis__grid').innerText(), 'Não foi possível ler os alertas', 'Previsão indisponível');
+  await page.close();
+
+  page = await open({'/alerts/pages': board([]), '/supertag/sites': {sites: [siteRow(SITE, 'exemplo.com.br'), siteRow(OTHER, 'outro.com.br')]},
+    '/pages/domains': {domains: [domainRow(SITE, 'exemplo.com.br'), domainRow(OTHER, 'outro.com.br')]}});
+  has(await page.locator('.ov-pages').innerText(), 'Nenhuma página monitorada ainda');
+  has(await page.locator('.ov-kpis__grid').innerText(), 'Escolher site');
+  await page.close();
+
+  for (const width of [390, 820]) {
+    page = await open({}, {width, height: 900});
+    assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), `cabe em ${width}px`);
+    await shot(page, `overview-${width}`);
+    await page.close();
+  }
+  assert.ok(!calls.some(call => call.startsWith('POST')), 'abrir a Visão geral nunca inicia uma previsão');
+  assert.deepEqual(errors, []);
+  await browser.close();
+  console.log('reports-overview-top: ok');
+}
+main().then(() => process.exit(0), error => {console.error(error); process.exit(1);});

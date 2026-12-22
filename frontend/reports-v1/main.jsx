@@ -33,6 +33,7 @@ import {LoadingState} from './shell/primitives.jsx';
 import {apiUrl, setActiveClient, useApi} from './shell/useApi.js';
 import {platformName} from './shell/media.jsx';
 import {Overview} from './hubs/overview/Overview.jsx';
+import {DataHealth} from './hubs/overview/DataHealth.jsx';
 import {MediaOverview} from './hubs/media/MediaOverview.jsx';
 import {GoogleAds} from './hubs/media/GoogleAds.jsx';
 import {MediaCreatives} from './hubs/media/MediaCreatives.jsx';
@@ -390,7 +391,7 @@ function App() {
       sites={route.bySite && !customer ? [] : sites} site={scope.site} onSiteChange={site => setScope({...scope, site})}/> : null} />}
     <main className="reports-main">
       <>
-          {data && !isFlowEditor && <PageHeader {...header} activeTab={route.path} actions={pageSection === 'onboarding' ? <OnboardingHeaderActions/> : pageSection === 'reports' && data.client.role !== 'viewer' ? <NewReportButton/> : pageSection === 'accounts' && data.can_manage_clients ? <NewClientButton/> : undefined}
+          {data && !isFlowEditor && <PageHeader {...header} status={pageSection === 'overview' && data.ready ? <DataHealth key={clientKey}/> : undefined} activeTab={route.path} actions={pageSection === 'onboarding' ? <OnboardingHeaderActions/> : pageSection === 'reports' && data.client.role !== 'viewer' ? <NewReportButton/> : pageSection === 'accounts' && data.can_manage_clients ? <NewClientButton/> : undefined}
             context={<ContextSelector accounts={route.scope === true || route.scope === 'account' ? scopeAccounts : undefined} campaigns={route.scope === true ? scopeCampaigns : undefined} sites={route.scope === 'site' ? sites : undefined} siteRequired={Boolean(route.siteRequired)} showPeriod={Boolean(route.period) && !(pageSection === 'pages' && new URLSearchParams(location.search).get('site_id'))}/>}/>}
           {showFilterBar && <ReportsFilterBar data={scoped} filters={filters} onChange={updateFilters} onRefresh={onRefresh} />}
           <div className="reports-content">{error && <div className="reports-error" role="alert">{error}</div>}<PageErrorBoundary key={`${clientKey}:${route.path}${route.bySite ? `:${customer}:${mediaSite}` : ''}`}>{route.hub === 'media' && pageSection !== 'campaigns' && !waitingForMediaSite && <UnlinkedNote count={scoped?.unlinkedCampaigns?.length}/>}{stageSite && <SiteStage key={stageSite.id} site={stageSite} onActive={reloadSites} onLongerPeriod={route.period && periodDays(period) < 90 ? () => setPeriod(PRESETS.find(item => item.id === '90').range()) : null}/>}{page}</PageErrorBoundary></div>

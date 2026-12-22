@@ -156,6 +156,9 @@ def test_listing_filters_summary_and_monitors_run_on_the_real_schema(api, db):
     assert url['heat'][-1] == [66.7, 400] and url['uptime_90'] == 66.7 and uti['summary'] == {'critical': 0, 'attention': 1, 'stable': 0, 'total': 1}
     assert get('/alerts/summary').get_json()['tabs']['monitors'] == 2          # 1 monitored URL (last check) + 1 Super Tag site
     assert get('/alerts/monitors?customer_id=2').get_json()['urls'] == []
+    board = get('/alerts/pages').get_json()
+    assert board['summary'] == {'critical': 0, 'attention': 1, 'stale': 0, 'stable': 0, 'total': 1} and board['pages'][0]['reason'] == 'unstable'
+    assert get('/alerts/pages?customer_id=2').get_json()['pages'] == []
     csv_body = get('/alerts/export').data.decode()
     assert csv_body.startswith('﻿Alerta,') and 'google_ads' in csv_body
     ids = [a['id'] for a in body['alerts']]

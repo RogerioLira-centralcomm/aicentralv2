@@ -55,9 +55,10 @@ export function SectionTabs({tabs, active}) {
 
 /**
  * The one title of every screen. Inner components use h2/h3 only.
+ * `status` is a small label right after the title.
  * `crumbs` appear only on entity pages (third level), e.g. Mídia / Campanhas / Luz para Todos.
  */
-export function PageHeader({title, description, crumbs, actions, context, tabs, activeTab}) {
+export function PageHeader({title, status, description, crumbs, actions, context, tabs, activeTab}) {
   return <header className={`rs-header${tabs ? ' rs-header--tabs' : ''}`}>
     <div className="rs-header__row">
       <div className="rs-header__copy">
@@ -65,7 +66,7 @@ export function PageHeader({title, description, crumbs, actions, context, tabs, 
           {href ? <a href={href} onClick={event => navigateOnClick(event, href)}>{label}</a> : <span aria-current="page">{label}</span>}
           {index < crumbs.length - 1 && <ChevronRight size={14} aria-hidden="true"/>}
         </li>)}</ol>}
-        <h1>{title}</h1>
+        {status ? <div className="rs-header__title"><h1>{title}</h1>{status}</div> : <h1>{title}</h1>}
         {description && <p>{description}</p>}
       </div>
       <div className="rs-header__actions">{actions}{context}</div>

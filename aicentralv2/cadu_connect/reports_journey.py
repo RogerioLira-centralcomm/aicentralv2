@@ -53,6 +53,7 @@ SCREEN_LIMIT = 300          # screen sizes kept: the screen groups them in bands
 GAP_MIN_MEDIAN = 30         # sessions a day a site needs before a day without them reads as a collection failure
 GAP_SHARE = 0.1             # a day below this share of the median day is a failure
 ROLE_MIN_VIEWS = 5          # a page needs this many views before it is given a role
+ROLE_CONVERSION_SHARE = 0.1 # sessions of the page that must convert on it: a WhatsApp button sits on every page, one click is not a role
 
 # Origin of a session, read from its first page view. The groups answer "where did this visit come from?" without
 # mixing two very different cases: Direto (no campaign tag, no click id and no referrer at all) and Origem desconhecida
@@ -684,7 +685,8 @@ def page_role(item):
     views, entries, exits = item['views'], item['entries'], item['exits']
     if views < ROLE_MIN_VIEWS:
         return None
-    if item['conversions']:   # the page itself fired the conversion; sessions that merely passed through it do not count
+    # Visits that converted on the page itself; sessions that merely passed through it do not count.
+    if item['conversions'] and item['conversions'] >= item['sessions'] * ROLE_CONVERSION_SHARE:
         return 'conversion'
     if entries * 2 >= views:
         return 'entry'

@@ -16,7 +16,7 @@ import './journey.css';
 
 const seconds = value => value == null ? '—' : value < 60 ? `${Number(value).toLocaleString('pt-BR', {maximumFractionDigits: 0})} s` : `${Math.floor(value / 60)} min ${Math.round(value % 60)} s`;
 const ROLES = {
-  conversion: ['Conversão', 'Sessões que passaram por esta página converteram.'],
+  conversion: ['Conversão', '10% ou mais das sessões da página converteram nela.'],
   entry: ['Entrada', 'Metade ou mais das visualizações começam a visita aqui.'],
   exit: ['Saída', 'Metade ou mais das visualizações terminam a visita aqui.'],
   transit: ['Passagem', 'A maior parte das visitas chega e segue para outra página.'],

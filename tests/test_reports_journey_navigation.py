@@ -218,16 +218,17 @@ def test_route_requires_login(app):
 
 
 def test_page_role_reads_the_dominant_behaviour_and_needs_a_base():
-    role = lambda **item: journey.page_role({'views': 10, 'entries': 0, 'exits': 0, 'conversions': 0, 'converted_sessions': 0, **item})
+    role = lambda **item: journey.page_role({'views': 10, 'sessions': 10, 'entries': 0, 'exits': 0, 'conversions': 0, 'converted_sessions': 0, **item})
     assert role(conversions=1, entries=9) == 'conversion'          # conversion wins over entry
+    assert role(conversions=1, sessions=11, entries=9) == 'entry'  # a stray WhatsApp click does not hide what the page does
     assert role(converted_sessions=2, entries=6) == 'entry'        # a session that converted elsewhere does not make this a conversion page
     assert role(entries=5) == 'entry' and role(exits=6) == 'exit' and role(entries=2, exits=2) == 'transit'
     assert role(views=4, entries=4) is None                       # below ROLE_MIN_VIEWS
 
 
 def test_attach_page_origins_keeps_the_top_three_with_their_share():
-    pages = [{'site_id': SITE, 'path': '/', 'views': 10, 'entries': 6, 'exits': 0, 'conversions': 0, 'converted_sessions': 0},
-             {'site_id': SITE, 'path': '/vazia', 'views': 10, 'entries': 0, 'exits': 0, 'conversions': 0, 'converted_sessions': 0}]
+    pages = [{'site_id': SITE, 'path': '/', 'views': 10, 'sessions': 10, 'entries': 6, 'exits': 0, 'conversions': 0, 'converted_sessions': 0},
+             {'site_id': SITE, 'path': '/vazia', 'views': 10, 'sessions': 10, 'entries': 0, 'exits': 0, 'conversions': 0, 'converted_sessions': 0}]
     rows = [{'site_id': uuid.UUID(SITE), 'path': '/', 'origin': origin, 'sessions': count}
             for origin, count in (('social', 1), ('direct', 5), ('google_ads', 3), ('organic', 1))]
     out = journey.attach_page_origins(pages, rows)

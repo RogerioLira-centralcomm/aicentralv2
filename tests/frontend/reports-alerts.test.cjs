@@ -21,7 +21,7 @@ const server = http.createServer((req, res) => {
 });
 
 const alert = (id, overrides = {}) => ({id, rule: 'page_down', channel: 'site', kind: 'incident', severity: 'high', status: 'open', resolution: null, title: 'Página indisponível',
-  summary: 'exemplo.com.br/lp falhou em 3 verificações seguidas.', evidence: [{label: 'Falhas seguidas', value: 3, unit: 'count'}, {label: 'Código HTTP', value: 503, unit: 'count'}],
+  summary: 'loja.exemplo.com.br/lp falhou em 3 verificações seguidas.', evidence: [{label: 'Falhas seguidas', value: 3, unit: 'count'}, {label: 'Código HTTP', value: 503, unit: 'count'}],
   impact: {value: 'erro 503', unit: 'text', label: 'página fora do ar'}, page_path: '/lp', occurrences: 3, assigned_to: null, assigned_name: null, acknowledged_at: null, silenced_until: null,
   first_seen_at: '2026-10-01T10:00:00Z', last_seen_at: '2026-10-01T12:00:00Z', resolved_at: null, site_id: 'site-1', site_label: 'Site principal', allowed_host: 'exemplo.com.br',
   causes: [], recommendations: [], ...overrides});
@@ -122,7 +122,7 @@ async function main() {
   await panel.getByText('não provam a causa').waitFor();
   await panel.getByText('Alerta aberto').waitFor();
   assert.ok((await panel.locator('.alerts-history').innerText()).includes('a queda já é avisada pelo monitor de páginas'), 'o histórico explica por que não houve e-mail');
-  assert.equal(await panel.getByRole('link', {name: /Abrir página/}).getAttribute('href'), 'https://exemplo.com.br/lp');
+  assert.equal(await panel.getByRole('link', {name: /Abrir página/}).getAttribute('href'), 'https://loja.exemplo.com.br/lp');
   await panel.getByLabel('Nova anotação').fill('  cliente avisado  ');
   await panel.getByRole('button', {name: 'Salvar anotação'}).click();
   await panel.locator('.alerts-history').getByText('cliente avisado').waitFor();

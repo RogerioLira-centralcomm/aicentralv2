@@ -215,7 +215,7 @@ function Investigation({alert, csrf, events, onSaved}) {
   };
   return <section className="al-block al-ai"><h3 className="al-section">Investigação com IA</h3>
     <p className="alerts-note">Lê a evidência deste alerta e sugere o que verificar. Não altera nada e usa créditos de IA do cliente.</p>
-    <ReportsActionButton color="secondary" size="sm" disabled={state.running} onClick={run}><Stars01 width={16} height={16} aria-hidden="true"/> {state.running ? 'Analisando…' : text ? 'Investigar de novo' : 'Investigar com IA'}</ReportsActionButton>
+    <ReportsActionButton color="secondary" size="sm" disabled={state.running || !events} onClick={run}><Stars01 width={16} height={16} aria-hidden="true"/> {state.running ? 'Analisando…' : text ? 'Investigar de novo' : 'Investigar com IA'}</ReportsActionButton>
     {state.error && <div className="reports-error" role="alert">{state.error}</div>}
     {text && <article className="al-ai__text"><RichText text={text}/><small>Gerada {ago(state.at || saved?.created_at)}</small></article>}
   </section>;
@@ -238,8 +238,11 @@ function AlertPanel({alert, userId, choices, busy, onAct, onClose, client, csrf,
   const mineHistory = history.id === alert.id ? history : {events: null, previous: []};
   const live = alert.status !== 'resolved';
   const mine = alert.assigned_to === userId;
-  const pageUrl = alert.page_path && alert.allowed_host && !alert.allowed_host.includes('*') && alert.channel !== 'google_ads'
-    ? `https://${alert.allowed_host}${alert.page_path}` : '';
+  // A monitored page can live on another host than the site's: its summary starts with the full address.
+  const address = alert.summary?.split(' ')[0] || '';
+  const host = alert.rule === 'page_down' && alert.page_path && address.endsWith(alert.page_path)
+    ? address.slice(0, -alert.page_path.length) : alert.allowed_host;
+  const pageUrl = alert.page_path && host && !host.includes('*') && alert.channel !== 'google_ads' ? `https://${host}${alert.page_path}` : '';
   const cards = alert.metrics?.length ? 0 : Math.min(3, alert.evidence.length);
   const rest = alert.evidence.slice(cards);
   const menu = [{id: 'assign', label: mine ? 'Liberar' : 'Assumir', onAction: () => onAct([alert.id], 'assign', {assign: !mine})},

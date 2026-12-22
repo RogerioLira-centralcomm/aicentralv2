@@ -73,6 +73,19 @@ def test_an_open_item_closes_only_when_the_page_is_clearly_better():
     assert rules(loads('/lp', 40, lcp=1500)) == []
 
 
+def test_an_open_item_never_grows_to_poor_on_too_few_values():
+    opened = {('page_speed_improve', 'mobile|/lp')}
+    rows = loads('/lp', 40, lcp=3000, inp=None) + loads('/lp', 12, lcp=3000, inp=900)
+    found = speed.speed_findings(rows, opened=opened)
+    assert found['page_speed_poor'] == [] and len(found['page_speed_improve']) == 1
+
+
+def test_the_link_goes_to_a_real_path_when_the_place_has_ids():
+    rows = loads('/blog/2026/lista', 30, lcp=6000) + loads('/blog/2025/lista', 10, lcp=6000)
+    item, = speed.speed_findings(rows)['page_speed_poor']
+    assert item['page_path'] == '/blog/2026/lista' and item['subject_key'] == 'mobile|/blog/*/lista'
+
+
 def test_scores_follow_the_bands():
     score = panel.metric_score
     assert (score('lcp', 0), score('lcp', 2500), score('lcp', 2501), score('lcp', 4000), score('lcp', 4001), score('lcp', 8000)) == (10, 8, 7.9, 5, 4.9, 2.5)

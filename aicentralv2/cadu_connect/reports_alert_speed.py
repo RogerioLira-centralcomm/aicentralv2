@@ -113,18 +113,26 @@ def speed_findings(rows, traffic=None, opened=(), limits=None):
     traffic, opened, limits = traffic or {}, set(opened), limits or {}
     places = {page_pattern(row['path']) for row in rows}
     steady, loose = page_vitals(rows, places, SPEED_MIN_SAMPLES), page_vitals(rows, places, SPEED_KEEP_SAMPLES)
+    # The alert's link needs a path that exists: a place with ids collapsed ("/pedido/*") opens nothing.
+    measured = {}
+    for row in rows:
+        paths = measured.setdefault(page_pattern(row['path']), {})
+        paths[row['path']] = paths.get(row['path'], 0) + 1
     found = {rule: [] for rule in SPEED_RULES}
     for place, devices in loose.items():
         for device, data in devices.items():
             subject = f'{device}|{place}'[:520]
             was_poor = ('page_speed_poor', subject) in opened
             was_open = was_poor or ('page_speed_improve', subject) in opened
-            keys = data['graded'] if was_open else steady[place][device]['graded']
+            firm = steady[place][device]['graded']
+            keys = data['graded'] if was_open else firm
             over = lambda band, slack: [key for key in keys if data[key] > VITAL_RANGES[key][band] * (SPEED_SLACK if slack else 1)]
             bad = over(0, was_open)
             if not bad:
                 continue
-            rule = 'page_speed_poor' if over(1, was_poor) else 'page_speed_improve'
+            # Few loads keep an item open, but never open the poor one: that asks for the same minimum as any new alert.
+            poor = [key for key in over(1, was_poor) if was_poor or key in firm]
+            rule = 'page_speed_poor' if poor else 'page_speed_improve'
             meta, reach = SPEED_RULES[rule], traffic.get(f'{device}|{place}') or {'sessions': 0, 'visits': 0.0, 'conversions': None}
             share = max(reach['visits'], reach['conversions'] or 0)
             severity = speed_severity(rule, share, limits.get(rule) or HIGH_SHARE)
@@ -134,7 +142,7 @@ def speed_findings(rows, traffic=None, opened=(), limits=None):
             passing = f"{_percent(reach['visits'])} das visitas" + (f" e {_percent(reach['conversions'])} das conversões" if reach['conversions'] is not None else '')
             item = {
                 'rule': rule, 'subject_key': subject, 'severity': severity, 'title': meta['title'],
-                'channel': meta['channel'], 'kind': meta['kind'], 'page_path': place,
+                'channel': meta['channel'], 'kind': meta['kind'], 'page_path': max(measured[place], key=measured[place].get),
                 'summary': f'No {_DEVICES[device]}, {place} está com {said}: nota {_shown_score(score)} de 10.'
                            + (f' Por ela passam {passing} do site.' if reach['sessions'] else ''),
                 'evidence': [{'label': 'Nota de velocidade', 'value': f'{_shown_score(score)} de 10', 'unit': 'text'},

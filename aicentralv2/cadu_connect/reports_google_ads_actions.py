@@ -389,7 +389,8 @@ def register(bp):
         get_db().commit()
         now = datetime.now(timezone.utc)
         media = media_scope(selected)
-        mine = lambda account_id: media.accounts is None or account_id in media.accounts
+        # open_accounts: a change waiting on an account with no site found must not vanish from its own client.
+        mine = lambda account_id: media.open_accounts is None or account_id in media.open_accounts
         accounts = []
         for row in _rows(_ACCOUNTS_SQL, {'client': selected['client_id'], 'kind': SOURCE_KIND}):
             if not mine(row['id']):
@@ -400,7 +401,7 @@ def register(bp):
                              'engine_version': row['engine_version'], 'outdated': bool(row['engine_version']) and _version(row['engine_version']) < _version(ENGINE_VERSION),
                              'allow_writes': row['allow_writes'] if row['last_poll_at'] else None, 'preview': row['preview'],
                              'limits': _limits_for(selected['client_id'], re.sub(r'\D', '', row['external_id'] or ''))})
-        return jsonify(ready=True, actions=[_public(row) for row in _rows(_LIST_SQL, (selected['client_id'], media.accounts, media.accounts))], accounts=accounts,
+        return jsonify(ready=True, actions=[_public(row) for row in _rows(_LIST_SQL, (selected['client_id'], media.open_accounts, media.open_accounts))], accounts=accounts,
                        schedule_minutes=SCHEDULE_MINUTES, latest_version=ENGINE_VERSION, limits=DEFAULT_LIMITS, server_time=now.isoformat())
 
     @bp.post('/api/v2/reports/google-ads/actions')

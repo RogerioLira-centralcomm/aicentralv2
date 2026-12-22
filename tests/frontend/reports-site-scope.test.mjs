@@ -6,7 +6,8 @@ const sites = [{id: 'a', customer_id: 1}, {id: 'b', customer_id: 1}, {id: 'c', c
 const data = {
   accounts: [{id: 9, customer_id: null, account_kind: 'manager', site_ids: []}, {id: 10, customer_id: 1, parent_account_id: 9, site_ids: ['a']}, {id: 11, customer_id: 1, site_ids: []}, {id: 20, customer_id: 2, site_ids: ['c']}],
   campaigns: [{id: 1, customer_id: 1, site_ids: ['a']}, {id: 2, customer_id: 1, site_ids: ['b']}, {id: 3, customer_id: 1, site_ids: []}, {id: 4, customer_id: 2, site_ids: []}],
-  reports: [{id: 1, customer_id: 1, site_ids: ['a']}, {id: 2, customer_id: 1, site_ids: ['b']}, {id: 3, customer_id: 1, site_ids: []}, {id: 4, customer_id: 2, site_ids: ['c']}, {id: 5, customer_id: null, site_ids: []}],
+  reports: [{id: 1, customer_id: 1, site_ids: ['a']}, {id: 2, customer_id: 1, site_ids: ['b']}, {id: 3, customer_id: 1, site_ids: []}, {id: 4, customer_id: 2, site_ids: ['c']}, {id: 5, customer_id: null, site_ids: []},
+    {id: 6, customer_id: null, flow_id: 'f', site_ids: ['x']}, {id: 7, customer_id: null, media_campaign_id: 9, site_ids: []}],   // no client, but about a flow or campaign
 };
 const ids = list => list.map(item => item.id);
 

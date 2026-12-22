@@ -370,7 +370,7 @@ function HierarchyTable({data, accounts, campaigns, query, platform, showInactiv
     <div role="gridcell" className="flex min-w-0 items-center gap-2" style={{paddingLeft: depth * 28 + 32}}>
       <div className="min-w-0">
         <a href={`${APP_BASE}/media/campaigns/${campaign.id}`} className="block truncate text-sm font-medium text-primary hover:text-brand-secondary hover:underline">{campaign.name}</a>
-        <p className="truncate text-xs text-tertiary">{[channelLabel(campaign.channel_type || campaign.objective), !campaign.account_id && 'Campanha manual', !campaign.site_ids?.length && (data.media_sites || []).some(site => site.customer_id === campaign.customer_id) && 'Sem site vinculado', showClient && customerName(campaign.customer_id)].filter(Boolean).join(' · ') || 'Campanha'}</p>
+        <p className="truncate text-xs text-tertiary">{[channelLabel(campaign.channel_type || campaign.objective), !campaign.account_id && 'Campanha manual', campaign.customer_id && !campaign.site_ids?.length && (data.media_sites || []).some(site => site.customer_id === campaign.customer_id) && 'Sem site vinculado', showClient && customerName(campaign.customer_id)].filter(Boolean).join(' · ') || 'Campanha'}</p>
       </div>
     </div>
     <span role="gridcell" className="truncate font-mono text-xs text-tertiary">{campaign.external_id || '—'}</span>
@@ -530,7 +530,8 @@ function CampaignDrawer({open, campaign, data, save, reload, busy, customerId, c
   const set = patch => setForm(previous => ({...previous, ...patch}));
   const advertisers = data.accounts.filter(item => item.account_kind === 'advertiser' && item.status !== 'disabled' && String(item.customer_id || '') === form.customer_id);
   const locked = Boolean(campaign?.account_id);
-  const sites = (data.media_sites || []).filter(item => String(item.customer_id || '') === form.customer_id);
+  // A site is only chosen for a campaign that has a client: the API refuses the others.
+  const sites = (data.media_sites || []).filter(item => form.customer_id && String(item.customer_id || '') === form.customer_id);
   const savedSites = campaign?.site_source === 'manual' ? campaign.site_ids : [];
   const automatic = campaign?.site_source && campaign.site_source !== 'manual'
     ? `${sites.filter(item => campaign.site_ids.includes(item.id)).map(item => item.allowed_host).join(', ')} (${SITE_SOURCE[campaign.site_source]})` : '';

@@ -165,8 +165,8 @@ function App() {
   // Platform/account/campaign filters stay per page; the period is one for the whole app.
   const [filtersByPage, setFiltersByPage] = useState({});
   const filters = {...REPORT_FILTER_DEFAULTS, ...(filtersByPage[pageSection] || {}), ...periodFilters(period)};
-  // Account and campaign picked on the previous client or site do not exist on the new one.
-  useEffect(() => setFiltersByPage(current => current.campaigns ? {...current, campaigns: {...current.campaigns, account: '', campaign: ''}} : current), [customer, scope.site]);
+  // The options come from the chosen client and site: what was picked on the previous one may not exist here.
+  useEffect(() => setFiltersByPage(current => current.campaigns ? {...current, campaigns: {}} : current), [customer, scope.site]);
   const updateFilters = ({period: preset, startDate, endDate, ...changes}) => {
     if (startDate && endDate) setPeriod({start: startDate, end: endDate});
     if (Object.keys(changes).length) setFiltersByPage(current => ({...current, [pageSection]: {...(current[pageSection] || {}), ...changes}}));

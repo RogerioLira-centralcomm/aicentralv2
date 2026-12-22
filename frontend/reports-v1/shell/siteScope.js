@@ -5,6 +5,8 @@ const same = (left, right) => String(left ?? '') === String(right ?? '');
 export const inSite = (item, site) => (item.site_ids || []).includes(site);
 export const withoutSite = item => !(item.site_ids || []).length;
 
+const independent = report => report.customer_id == null && !report.media_campaign_id && !report.flow_id;
+
 /** The site a screen filters by: only a site of the chosen client counts, so an old choice never reaches another client. */
 export const effectiveSite = ({customer, site, sites}) =>
   customer && sites.some(item => item.id === site && same(item.customer_id, customer)) ? site : '';
@@ -27,7 +29,7 @@ export function narrowData(data, {customer, site}) {
     unlinkedCampaigns: site ? campaigns.filter(withoutSite) : [],
     accounts: (data.accounts || []).filter(item => accounts.includes(item) || parents.has(String(item.id))),
     // An independent report has no client at all: it shows everywhere, or whoever created it would not find it.
-    reports: (data.reports || []).filter(item => item.customer_id == null || visible(item)),
+    reports: (data.reports || []).filter(item => independent(item) || visible(item)),
   };
 }
 

@@ -1,6 +1,7 @@
 <!doctype html>
-{# Planos do Reports. Página de preços, não apresentação: por isso não usa o motor de telas.
+{# Planos da Super Tag. Página de preços com cara de software, não apresentação: não usa o motor de telas.
    Preços e margens: output/custos-dominios/base-custos-dominios.xlsx (aba Planos). Recursos "Em breve" ainda não existem. #}
+{% from 'apresentacoes/_planos_icones.html' import icone %}
 {% set volumes = ['50 mil', '250 mil', '500 mil', '1 milhão', '2 milhões', '3 milhões'] %}
 {% set planos = {
   'essencial': {'preco': [397, 897, 1497, 2497, 4497, 6497], 'dominios': [2, 5, 10, 15, 25, 40], 'creditos': [500, 750, 1000, 1500, 2000, 3000]},
@@ -11,31 +12,56 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-  <title>{{ deck.titulo }} · Centralcomm</title>
+  <title>{{ deck.titulo }}</title>
   <meta name="description" content="{{ deck.descricao }}">
   <meta name="robots" content="noindex, nofollow">
-  <meta name="theme-color" content="#0a1f17">
+  <meta name="theme-color" content="#ffffff">
   <link rel="canonical" href="{{ canonical }}">
   <meta property="og:type" content="website">
-  <meta property="og:title" content="{{ deck.titulo }} · Centralcomm">
+  <meta property="og:site_name" content="Super Tag do Cadu">
+  <meta property="og:title" content="{{ deck.titulo }}">
   <meta property="og:description" content="{{ deck.descricao }}">
   <meta property="og:image" content="{{ og_image }}">
-  <link rel="icon" href="{{ url_for('static', filename='images/logo-centralcomm.png') }}">
+  <meta property="og:image:width" content="1200"><meta property="og:image:height" content="630">
+  <link rel="icon" href="{{ url_for('static', filename='images/cadu/products/connect-icon.png') }}">
   <link rel="stylesheet" href="{{ asset('planos/planos.css') }}">
   <script async src="/v1/supertag.js" data-cadu-site="{{ supertag_site }}"></script>
 </head>
 <body>
   <a class="pular" href="#planos">Ir para os planos</a>
   <header class="topo"><div class="largura">
-    <a href="https://www.centralcomm.media/"><img src="{{ asset('logo-centralcomm-escuro.png') }}" alt="Centralcomm Media Hub" width="260" height="94"></a>
+    <a class="marca" href="#inicio" aria-label="Super Tag do Cadu, ir para o início"><img src="{{ url_for('static', filename='images/cadu/products/connect-icon.png') }}" alt="" width="30" height="30"><b>Super Tag</b> <span>do Cadu</span></a>
+    <nav aria-label="Nesta página"><a href="#planos">Planos</a><a href="#recursos">Recursos</a><a href="#comparar">Comparar</a><a href="#precos">Preços</a></nav>
+    <a class="entrar" href="/connect/app/overview">Entrar</a>
     <a class="botao" href="{{ deck.contato }}" data-conversao="falar_executivo">Falar com a gente</a>
   </div></header>
 
-  <main>
+  <main id="inicio">
     <section class="inicio"><div class="largura">
-      <h1>Um pacote para todos os seus sites</h1>
-      <p>Some os visitantes de todos os domínios e pague uma faixa só. Todo plano inclui créditos de IA por mês.</p>
+      <div>
+        <h1>Veja o que acontece depois do clique no anúncio</h1>
+        <p>A Super Tag acompanha cada link que recebe tráfego pago: quem chegou, onde clicou, até onde rolou, se a página abriu e se virou conversão.</p>
+        <div class="acoes"><a class="botao" href="#planos">Ver planos</a><a class="botao leve" href="#recursos">Conhecer os recursos</a></div>
+      </div>
+      <figure class="painel">
+        <figcaption><b>Links com tráfego pago</b><span>Exemplo</span></figcaption>
+        <ul>
+        {% for caminho, origem, visitas, tempo, conv, estado, nome in [
+          ('/matriculas-2027', 'Google Ads', '1.284', '1,9 s', '6,2%', 'bom', 'No ar'),
+          ('/bolsas-de-estudo', 'Meta Ads', '962', '5,8 s', '1,4%', 'lento', 'Lenta'),
+          ('/unidades', 'Google Ads', '431', '2,1 s', '4,0%', 'bom', 'No ar'),
+          ('/vestibular', 'Meta Ads', '318', 'Sem resposta', '0%', 'fora', 'Fora do ar'),
+        ] %}
+          <li><div><strong>{{ caminho }}</strong><span>{{ origem }}</span></div><em class="{{ estado }}">{{ nome }}</em>
+            <dl><div><dt>Visitas</dt><dd>{{ visitas }}</dd></div><div><dt>Abertura</dt><dd>{{ tempo }}</dd></div><div><dt>Conversão</dt><dd>{{ conv }}</dd></div></dl></li>
+        {% endfor %}
+        </ul>
+      </figure>
+    </div></section>
 
+    <section class="planos" id="planos"><div class="largura">
+      <h2>Um pacote para todos os seus sites</h2>
+      <p class="apoio">Some os visitantes de todos os domínios e pague uma faixa só.</p>
       <form class="escolha" id="escolha">
         <fieldset><legend>Visitantes por mês, somando os domínios</legend><div class="opcoes">
           {% for v in volumes %}<label><input type="radio" name="volume" value="{{ loop.index0 }}"{% if loop.first %} checked{% endif %}><span>{{ v }}</span></label>{% endfor %}
@@ -46,55 +72,104 @@
           <label><input type="radio" name="periodo" value="bienal"><span>2 anos <b>50% menos</b></span></label>
         </div></fieldset>
       </form>
-    </div></section>
-
-    <section class="planos" id="planos"><div class="largura duas" aria-live="polite">
-      {% for chave, nome, frase in [('essencial', 'Essencial', 'Para saber o que acontece nos seus sites.'), ('avancado', 'Avançado', 'Para agir também nas campanhas do Google Ads.')] %}
+      <div class="duas" aria-live="polite">
+      {% for chave, nome, frase, base, itens in [
+        ('essencial', 'Essencial', 'Para saber o que cada link pago entrega.', 'Inclui',
+          [('clique', 'Cliques, rolagem e caminho das visitas'), ('conversao', 'Conversões por página, canal e campanha'), ('lenta', 'Páginas lentas e fora do ar'), ('vivo', 'Tráfego ao vivo')]),
+        ('avancado', 'Avançado', 'Para agir também nas campanhas do Google Ads.', 'Tudo do Essencial, mais',
+          [('ads', 'Campanhas, termos e palavras-chave do Google Ads'), ('desfazer', 'Mudanças aprovadas por você, com desfazer'), ('negativo', 'Termos negativos revisados por IA'), ('agente', 'MCP e webhooks', true)]),
+      ] %}
       {% set p = planos[chave] %}
       <article class="plano {{ chave }}" data-plano="{{ chave }}">
-        <h2>{{ nome }}</h2><p>{{ frase }}</p>
+        <h3>{{ nome }}</h3><p>{{ frase }}</p>
         <p class="preco"><strong data-preco>R$ {{ '%.2f'|format(p.preco[0] * 0.6)|replace('.', ',') }}</strong> por mês</p>
         <p class="total" data-total>R$ {{ mil((p.preco[0] * 7.2)|int) }},{{ '%02d'|format(((p.preco[0] * 72)|round|int % 10) * 10) }} por ano. No mensal, R$ {{ mil(p.preco[0]) }} por mês.</p>
+        <a class="botao{% if chave == 'essencial' %} leve{% endif %}" href="{{ deck.contato }}" data-conversao="solicitar_plano" data-contratar>Pedir o {{ nome }}</a>
         <dl>
           <div><dt>Visitantes por mês</dt><dd data-visitantes>{{ volumes[0] }}</dd></div>
           <div><dt>Domínios</dt><dd data-dominios>até {{ p.dominios[0] }}</dd></div>
-          <div><dt>Créditos por mês</dt><dd data-creditos>{{ mil(p.creditos[0]) }}</dd></div>
+          <div><dt>Créditos de IA por mês</dt><dd data-creditos>{{ mil(p.creditos[0]) }}</dd></div>
         </dl>
-        <a class="botao" href="{{ deck.contato }}" data-conversao="solicitar_plano" data-contratar>Pedir o {{ nome }}</a>
+        <h4>{{ base }}</h4>
+        <ul>{% for item in itens %}<li>{{ icone(item[0]) }}<span>{{ item[1] }}{% if item[2] %} <small class="breve">Em breve</small>{% endif %}</span></li>{% endfor %}</ul>
       </article>
+      {% endfor %}
+      </div>
+    </div></section>
+
+    <section class="recursos" id="recursos"><div class="largura">
+      <h2>Do anúncio à conversão, sem ponto cego</h2>
+      {% for grupo, resumo, itens in [
+        ('A visita', 'Saiba de qual anúncio a pessoa veio e o que ela fez.', [
+          ('origem', 'Origem de cada visita', 'Canal, campanha e remarketing, lidos do próprio link do anúncio.'),
+          ('clique', 'Cliques', 'Onde as pessoas clicam em cada página, no mapa de calor.'),
+          ('rolagem', 'Rolagem', 'Quantas chegam ao meio da página e quantas vão até o fim.'),
+          ('robos', 'Pessoas, não robôs', 'As visitas automáticas identificadas ficam fora da conta.')]),
+        ('A página', 'Descubra o que faz você pagar por um clique perdido.', [
+          ('lenta', 'Páginas lentas', 'Tempo de abertura medido em quem visitou, no celular e no computador.'),
+          ('fora', 'Páginas indisponíveis', 'Checagem automática, com alerta no painel quando uma página cai.'),
+          ('link', 'Teste de link', 'Confira se o link chega ao destino e pode ser medido antes de anunciar.'),
+          ('alerta', 'Alertas com causa', 'O que mudou, quais páginas foram afetadas e por onde começar.')]),
+        ('A conversão', 'Veja quais links trazem resultado, não só visita.', [
+          ('conversao', 'Análise de conversão', 'WhatsApp, formulário e outros destinos, por página, canal e aparelho.'),
+          ('fluxo', 'Caminho até converter', 'Por quais páginas as pessoas passam e em qual delas desistem.')]),
+      ] %}
+      <div class="grupo"><div><h3>{{ grupo }}</h3><p>{{ resumo }}</p></div>
+        <ul>{% for i, titulo, texto in itens %}<li>{{ icone(i) }}<div><h4>{{ titulo }}</h4><p>{{ texto }}</p></div></li>{% endfor %}</ul></div>
       {% endfor %}
     </div></section>
 
-    <section class="claro"><div class="largura">
+    <section class="vivo"><div class="largura">
+      <div><h2>Nos dias críticos, deixe o Ao vivo aberto</h2>
+        <p>Vestibular, lançamento ou promoção: acompanhe quem está no site agora, de qual anúncio veio e em que página parou. Um link público leva a mesma tela para o time e para o cliente.</p>
+        <p class="nota">Incluído nos dois planos.</p></div>
+      <figure class="painel">
+        <figcaption><b><i></i>Ao vivo agora</b><span>Exemplo</span></figcaption>
+        <ol>
+        {% for titulo, detalhe, quando in [('Chamou no WhatsApp', 'Google Ads, São Paulo, celular', 'agora'), ('Abriu Matrículas 2027', 'Meta Ads, Recife, celular', 'há 8 s'), ('Rolou até o fim de Unidades', 'Google Ads, Curitiba, computador', 'há 15 s'), ('Enviou o formulário', 'Meta Ads, Goiânia, celular', 'há 31 s')] %}
+          <li><div><strong>{{ titulo }}</strong><span>{{ detalhe }}</span></div><time>{{ quando }}</time></li>
+        {% endfor %}
+        </ol>
+      </figure>
+    </div></section>
+
+    <section class="integra"><div class="largura">
+      <article class="ads"><p class="plano-de">Plano Avançado</p><h2>Google Ads ligado às suas páginas</h2>
+        <p>Compare o que a campanha gastou com o que a página entregou e corrija sem trocar de tela.</p>
+        <ul>
+          <li>{{ icone('ads') }}<div><h3>Campanhas, termos e palavras-chave</h3><p>Os números da conta ao lado das visitas e conversões do site.</p></div></li>
+          <li>{{ icone('desfazer') }}<div><h3>Nada muda sem você</h3><p>Cada mudança passa pela sua aprovação e pode ser desfeita.</p></div></li>
+          <li>{{ icone('negativo') }}<div><h3>Termos negativos com IA</h3><p>Uma lista revisada das buscas que gastam sem trazer cliente.</p></div></li>
+        </ul></article>
+      <div class="sistemas">
+        <article>{{ icone('agente') }}<h3>MCP nos seus agentes <small class="breve">Em breve</small></h3><p>Pergunte ao seu agente de IA quais links perderam conversão na semana e receba a resposta com os dados da Super Tag.</p></article>
+        <article>{{ icone('alerta') }}<h3>Webhooks para eventos <small class="breve">Em breve</small></h3><p>Página fora do ar, lentidão ou queda de conversão: seu sistema recebe o aviso e dispara o que você quiser.</p></article>
+      </div>
+    </div></section>
+
+    <section class="comparar" id="comparar"><div class="largura">
       <h2>O que vem em cada plano</h2>
-      <table class="recursos">
-        <thead><tr><th scope="col">Recurso</th><th scope="col">Essencial</th><th scope="col">Avançado</th></tr></thead>
-        <tbody>
+      <table class="matriz">
+        <thead><tr><th scope="col"><span class="oculto">Recurso</span></th><th scope="col">Essencial</th><th scope="col">Avançado</th></tr></thead>
         {% set sim, nao, breve = 'Incluído', '–', 'Em breve' %}
-        {% for r, e, a in [
-          ('Visitas, páginas, cliques e conversões', sim, sim),
-          ('Ao vivo e fluxo de páginas', sim, sim),
-          ('Velocidade real das páginas', sim, sim),
-          ('Separação de visitas de robôs', sim, sim),
-          ('Alertas no painel', sim, sim),
-          ('Análise de alertas com IA', sim, sim),
-          ('Google Ads: campanhas, termos e palavras-chave', nao, sim),
-          ('Google Ads: ações aprovadas por você, com desfazer', nao, sim),
-          ('Google Ads: termos negativos revisados por IA', nao, sim),
-          ('Análise de página com IA e melhorias', breve, breve),
-          ('Fechamento da semana com IA', breve, breve),
-          ('Leitura do fluxo e fechamento do dia com IA', nao, breve),
-          ('Alertas por e-mail', breve, breve),
-          ('Alertas por webhook', nao, breve),
-          ('MCP e chave de API com os dados da Super Tag', nao, breve),
+        {% for simbolo, grupo, linhas in [
+          ('clique', 'Visitas', [('Origem, páginas, cliques e rolagem', sim, sim), ('Ao vivo e fluxo de páginas', sim, sim), ('Separação de visitas de robôs', sim, sim)]),
+          ('lenta', 'Páginas', [('Velocidade real das páginas', sim, sim), ('Aviso de página fora do ar', sim, sim), ('Teste de link', sim, sim), ('Análise de página com IA e melhorias', breve, breve)]),
+          ('conversao', 'Conversões', [('Conversões por página, canal e campanha', sim, sim), ('Fechamento da semana com IA', breve, breve), ('Leitura do fluxo e fechamento do dia com IA', nao, breve)]),
+          ('ads', 'Google Ads', [('Campanhas, termos e palavras-chave', nao, sim), ('Ações aprovadas por você, com desfazer', nao, sim), ('Termos negativos revisados por IA', nao, sim)]),
+          ('alerta', 'Alertas e integrações', [('Alertas no painel', sim, sim), ('Análise de alertas com IA', sim, sim), ('Alertas por e-mail', breve, breve), ('Alertas por webhook', nao, breve), ('MCP e chave de API com os dados da Super Tag', nao, breve)]),
         ] %}
-        <tr><th scope="row">{{ r }}</th>{% for v in (e, a) %}<td class="{{ {'Incluído': 'sim', '–': 'nao', 'Em breve': 'breve'}[v] }}">{% if v == nao %}<span aria-hidden="true">–</span><span class="oculto">Não incluído</span>{% else %}{{ v }}{% endif %}</td>{% endfor %}</tr>
+        <tbody>
+        <tr class="grupo-linha"><th scope="rowgroup" colspan="3">{{ icone(simbolo) }}{{ grupo }}</th></tr>
+        {% for r, e, a in linhas %}
+        <tr><th scope="row">{{ r }}</th>{% for v in (e, a) %}<td>{% if v == sim %}<span class="sim">{{ icone('certo') }}</span><span class="oculto">Incluído</span>{% elif v == nao %}<span class="nao" aria-hidden="true">–</span><span class="oculto">Não incluído</span>{% else %}<span class="breve">{{ v }}</span>{% endif %}</td>{% endfor %}</tr>
         {% endfor %}
         </tbody>
+        {% endfor %}
       </table>
     </div></section>
 
-    <section class="claro linha"><div class="largura lado">
+    <section class="creditos-ia"><div class="largura lado">
       <div><h2>Os créditos pagam a IA</h2><p>Eles renovam todo mês e valem para todos os domínios do pacote.</p></div>
       <table class="creditos">
         <thead><tr><th scope="col">Uso</th><th scope="col">Créditos</th></tr></thead>
@@ -106,9 +181,9 @@
       </table>
     </div></section>
 
-    <section class="claro linha"><div class="largura">
+    <section id="precos"><div class="largura">
       <h2>Todos os preços</h2>
-      <p>Valor por mês, em reais.</p>
+      <p class="apoio">Valor por mês, em reais.</p>
       <div class="rola" tabindex="0" role="region" aria-label="Tabela de preços por volume e contrato"><table class="precos">
         <thead>
           <tr><th rowspan="2" scope="col">Visitantes por mês</th><th colspan="3" scope="colgroup">Essencial</th><th colspan="3" scope="colgroup">Avançado</th></tr>
@@ -125,12 +200,12 @@
     </div></section>
 
     <section class="fim"><div class="largura">
-      <h2>Conte quantos sites você tem</h2>
-      <p>Respondemos com a faixa certa para o seu volume.</p>
+      <div><h2>Conte quantos links você anuncia</h2>
+      <p>Respondemos com a faixa certa para o seu volume.</p></div>
       <a class="botao" href="{{ deck.contato }}" data-conversao="falar_executivo">Falar com a gente</a>
-      <p class="nota">Planos do Reports, dezembro de 2026. Recursos em breve ainda não estão disponíveis.</p>
     </div></section>
   </main>
+  <footer class="rodape"><div class="largura"><span>Super Tag do Cadu, da Centralcomm</span><span>Planos de dezembro de 2026. Recursos em breve ainda não estão disponíveis.</span></div></footer>
   <script id="dados" type="application/json">{{ {'volumes': volumes, 'planos': planos}|tojson }}</script>
   <script src="{{ asset('planos/planos.js') }}" defer></script>
 </body>

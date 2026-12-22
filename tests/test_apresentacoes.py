@@ -110,11 +110,11 @@ def test_media_kit_does_not_mention_cadu(client):
 
 
 def test_pricing_page_discounts_and_honest_labels(client):
-    """Planos do Reports: logo oficial, 40% e 50% de desconto em todas as faixas e nada pronto que ainda não existe."""
+    """Planos da Super Tag: marca do produto, 40% e 50% de desconto em todas as faixas e nada pronto que ainda não existe."""
     response = client.get('/connect/a/planos')
     assert response.status_code == 200
     html = response.get_data(as_text=True)
-    assert 'logo-centralcomm-escuro.png' in html and f'data-cadu-site="{routes.SUPERTAG_SITE}"' in html
+    assert 'connect-icon.png' in html and 'Reports' not in html and f'data-cadu-site="{routes.SUPERTAG_SITE}"' in html
     table = re.search(r'<table class="precos">.*?</table>', html, flags=re.S).group(0)
     values = [float(v.replace('.', '').replace(',', '.')) for v in re.findall(r'<td>([\d.]+,\d\d)</td>', table)]
     assert len(values) == 6 * 2 * 3
@@ -124,6 +124,10 @@ def test_pricing_page_discounts_and_honest_labels(client):
     for feature in ('Alertas por webhook', 'MCP e chave de API', 'Análise de página com IA'):
         row = re.search(rf'<th scope="row">{feature}.*?</tr>', html, flags=re.S).group(0)
         assert 'Em breve' in row and 'Incluído' not in row
+    for title in ('MCP nos seus agentes', 'Webhooks para eventos'):
+        assert re.search(rf'<h3>{title} <small class="breve">Em breve</small></h3>', html), title
+    image = re.search(r'og:image" content="https?://[^/]+(/connect/a/planos/og\.jpg\?v=\d+)"', html).group(1)
+    assert client.get(image).mimetype == 'image/jpeg'
     for internal in ('margem', 'custo de', 'Batista', 'Energy Future'):
         assert internal.lower() not in html.lower()
     for url in set(re.findall(r'"(/connect/a/_/[^"?]+)\?v=[0-9a-f]{10}"', html)):

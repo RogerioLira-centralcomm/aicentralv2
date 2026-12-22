@@ -20,8 +20,8 @@
       escreve('visitantes', volumes[i]);
       escreve('dominios', 'até ' + plano.dominios[i]);
       escreve('creditos', plano.creditos[i].toLocaleString('pt-BR'));
-      const nome = cartao.querySelector('h2').textContent;
-      const assunto = `Plano ${nome}, ${volumes[i]}${volumes[i].endsWith('mil') ? '' : ' de'} visitantes, ${periodo.nome || 'mensal'}`;
+      const nome = cartao.querySelector('h3').textContent;
+      const assunto = `Super Tag, plano ${nome}, ${volumes[i]}${volumes[i].endsWith('mil') ? '' : ' de'} visitantes, ${periodo.nome || 'mensal'}`;
       const link = cartao.querySelector('[data-contratar]');
       link.href = link.href.split('?')[0] + '?subject=' + encodeURIComponent(assunto);
     });

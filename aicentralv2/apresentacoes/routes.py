@@ -5,6 +5,8 @@ import os
 
 from flask import Blueprint, abort, current_app, render_template, request, url_for
 
+from ..cadu_connect.reports_public_og import og_response, og_url, plans_card
+
 bp = Blueprint(
     "apresentacoes",
     __name__,
@@ -46,10 +48,9 @@ DECKS = {
     },
     # Página de preços (não é apresentação: tem CSS e JS próprios em static/planos/).
     "planos": {
-        "titulo": "Planos do Reports",
-        "descricao": "Um pacote para todos os seus sites: visitantes somados, créditos de IA por mês e desconto em contratos de 1 e 2 anos.",
-        "imagem": "centralcomm/abertura-poster.jpg",
-        "contato": "mailto:contato@centralcomm.media?subject=Planos%20do%20Reports",
+        "titulo": "Planos da Super Tag",
+        "descricao": "Veja o que acontece depois do clique no anúncio: cliques, rolagem, páginas lentas ou fora do ar e conversões.",
+        "contato": "mailto:contato@centralcomm.media?subject=Planos%20da%20Super%20Tag",
     },
 }
 
@@ -109,7 +110,7 @@ def deck(slug):
         video=video_do_deck(meta, bool(request.args.get("interno"))),
         supertag_site=site,
         canonical=url_for("apresentacoes.deck", slug=slug, _external=True),
-        og_image=url_for("apresentacoes.static", filename=meta["imagem"], _external=True),
+        og_image=url_for("apresentacoes.static", filename=meta["imagem"], _external=True) if "imagem" in meta else og_url(f"/connect/a/{slug}"),
     ))
     # Links enviados a contatos (?cl=) não devem ser indexados nem vazar o código por Referer.
     response.headers["X-Robots-Tag"] = "noindex, nofollow"
@@ -118,3 +119,8 @@ def deck(slug):
     if request.args.get("interno"):
         response.headers["Cache-Control"] = "private, no-store"
     return response
+
+
+@bp.get("/planos/og.jpg")
+def planos_imagem():
+    return og_response("planos", plans_card)

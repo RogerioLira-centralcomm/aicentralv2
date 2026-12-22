@@ -122,7 +122,14 @@ def test_a_page_of_unclosed_tags_counts_as_unread_instead_of_freezing(piece):
     assert reading['reachable'] is False and monotonic() - started < 5
 
 
+def test_the_tag_is_still_found_on_a_page_of_broken_markup():
+    site = {'allowed_host': 'sol.com', 'public_id': 'pub123'}
+    with network({'https://sol.com/': Reply(body='<script data-cadu-site="pub123"></script>' + '<a>' * 1000)}):
+        assert setup.look_for_tag(site)['tag_in_html'] is True
+
+
 def test_an_ordinary_page_is_not_taken_for_broken():
+    assert not setup.broken_markup('<a href="/f" data-sub-html="<h4>Foto</h4>"><img></a>' * 2000 + '<article>x</article>' * 900)
     assert not setup.broken_markup('<title>Sol</title>' + '<li><a href="/x">x</a></li>' * 5000 + '<meta name="a" content="b">' * 900 + '<script>for(i=0;i<9;i++){}</script>' * 500)
 
 
@@ -349,6 +356,16 @@ def test_install_email_goes_to_both_and_waits_a_minute(db, client):
     mine, theirs = (call.kwargs['params'] for call in send.call_args_list)
     assert mine['CTA_URL'].startswith('https://r.test/connect/app/supertag') and theirs['CTA_URL'] == ''
     assert 'https://r.test/v1/supertag.js' in mine['SNIPPET']
+
+
+@pytest.mark.parametrize('customer, ending', [(10, '&customer=10'), (None, '')])
+def test_email_links_open_the_client_of_the_site(db, client, customer, ending):
+    site = post(client, body=FORM).get_json()['site']['id']
+    db.execute('UPDATE cadu_reports_supertag_sites SET customer_id=%s', (customer,))
+    db.commit()
+    with mock.patch.object(connector, 'send_cadu_event', return_value={'success': True}) as send:
+        post(client, f'/{site}/install-email')
+    assert send.call_args_list[0].kwargs['params']['CTA_URL'] == f'https://r.test/connect/app/supertag?scope_site={site}{ending}'
 
 
 def test_failed_install_email_can_be_sent_again_at_once(db, client):

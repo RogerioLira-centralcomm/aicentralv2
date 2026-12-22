@@ -61,16 +61,17 @@ class OtherDomain(Exception):
         self.host = host
 
 
-_SEARCHED = ('a', 'button', 'form', 'script', 'title')
-_CUT_TAG = re.compile(r'<(?:a|button|form|script|title|meta|link|iframe)\b[^<>]*(?=<|$)', re.I)
+_SEARCHED = [(re.compile(rf'<{tag}\b'), f'</{tag}>') for tag in ('a', 'button', 'form', 'script', 'title')]
+_OPENING = re.compile(r'<(?:a|button|form|script|title|meta|link|iframe)\b')
 MAX_BROKEN_TAGS = 300
 
 
 def broken_markup(html):
-    """Hundreds of tags never closed. No real page has that, and the searches made on the page (here and in the Link
-    Tester's inventory) would take minutes on it, so such a page counts as one we could not read."""
+    """Hundreds of tags left open: after the last closing tag of their kind, or in one stretch without any ">". The
+    searches made on a page (here and in the Link Tester's inventory) would take minutes on it."""
     text = html.lower()
-    return any(text.count(f'<{tag}', text.rfind(f'</{tag}>') + 1) > MAX_BROKEN_TAGS for tag in _SEARCHED) or len(_CUT_TAG.findall(text)) > MAX_BROKEN_TAGS
+    return any(len(opening.findall(text, text.rfind(closing) + 1)) > MAX_BROKEN_TAGS for opening, closing in _SEARCHED) \
+        or any(len(_OPENING.findall(stretch)) > MAX_BROKEN_TAGS for stretch in text.split('>'))
 
 
 def ascii_address(url):
@@ -105,9 +106,9 @@ def open_page(url, max_bytes=PAGE_MAX_BYTES):
             response.max_bytes = max_bytes
             content_type = response.headers.get('Content-Type', '').lower()
             html = b''.join(response.iter_content(16_384)).decode(supertag._html_charset(content_type), errors='replace') if 'html' in content_type else ''
-            html = '' if broken_markup(html) else html
             # Postgres refuses NUL in text and JSON (a UTF-16 page without charset is full of them).
-            return {'url': parsed.geturl(), 'host': host, 'status': response.status_code, 'html': html.replace('\x00', '')}
+            return {'url': parsed.geturl(), 'host': host, 'status': response.status_code, 'html': html.replace('\x00', ''),
+                    'broken': broken_markup(html)}
         finally:
             response.close()
     raise BadRequest('O endereço redireciona vezes demais. Informe a URL final do site.')
@@ -246,7 +247,7 @@ def read_site(url, seconds=READ_SECONDS):
     pool = ThreadPoolExecutor(max_workers=4)
     try:
         page = open_page(url)
-        result.update(host=page['host'], status=page['status'], reachable=page['status'] < 400 and bool(page['html']))
+        result.update(host=page['host'], status=page['status'], reachable=page['status'] < 400 and bool(page['html']) and not page['broken'])
         if not result['reachable']:
             return result
         result.update(_basics(page))
@@ -432,7 +433,7 @@ def _public_base():
 
 
 def _site_for_email(site_id):
-    rows = _rows('''SELECT s.id::text AS id,s.client_id,s.public_id,s.label,s.allowed_host,p.objective,p.reading,p.installer_email,
+    rows = _rows('''SELECT s.id::text AS id,s.client_id,s.customer_id,s.public_id,s.label,s.allowed_host,p.objective,p.reading,p.installer_email,
             u.email AS creator_email,u.nome_completo AS creator_name
         FROM cadu_reports_site_setup p JOIN cadu_reports_supertag_sites s ON s.id=p.site_id
         LEFT JOIN tbl_contato_cliente u ON u.id_contato_cliente=p.created_by AND u.status=TRUE
@@ -472,7 +473,9 @@ def send_setup_email(kind, site_id):
     people = [(creator, site['creator_name'] or 'Equipe', False)] if creator else []
     if kind != 'active' and installer and installer != (creator or '').lower():
         people.append((installer, 'Equipe', True))
-    path = f"/connect/app/journey/live?scope_site={site['id']}" if kind == 'active' else f"/connect/app/supertag?scope_site={site['id']}"
+    # The screens open on the last client used in the browser: without this one, the link could show another client's site.
+    customer = f"&customer={site['customer_id']}" if site['customer_id'] else ''
+    path = f"/connect/app/{'journey/live' if kind == 'active' else 'supertag'}?scope_site={site['id']}{customer}"
     for address, name, external in people:
         result = {}
         try:

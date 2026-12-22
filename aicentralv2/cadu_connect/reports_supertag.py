@@ -640,7 +640,7 @@ def register(bp):
             abort(400, description='O site não respondeu. Confira a URL e tente novamente.')
         if page['status'] >= 400:
             abort(400, description=f"O site respondeu HTTP {page['status']}. Confira a URL e tente novamente.")
-        title, icon = _site_preview(page['html'])
+        title, icon = _site_preview('' if page['broken'] else page['html'])
         return jsonify(host=page['host'], status=page['status'], title=title, favicon=urljoin(page['url'], icon),
             client_id=selected['client_id'])
 

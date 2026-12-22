@@ -20,6 +20,7 @@ from ..auth import login_required_api
 from ..db import get_db
 from .reports_v1 import _rows, _selection, _write_guard, _customer_id, _customer_scope, _optional_positive_id
 from .reports_swr import remembered, remembered_rows
+from .reports_campaign_sites import scoped_tag_ids
 from .reports_flow_versions import expected_revision, lock_flow, save_draft, publish_draft, session_snapshot, match_version_step
 from .reports_flow_schema import DEFAULT_KINDS, to_v3
 from .reports_flow_validation import MAX_FLOW_PAGES, SUGGESTED_FLOW_PAGES, validate_flow_config
@@ -1174,6 +1175,10 @@ def register(bp):
             abort(400, description='Período inválido.')
         where = ['e.client_id=%s']
         params = [selected['client_id']]
+        tag_ids = scoped_tag_ids(selected)
+        if tag_ids is not None:
+            where.append('e.tag_id = ANY(%s::uuid[])')
+            params.append(tag_ids)
         start_date = request.args.get('start_date', '').strip()
         end_date = request.args.get('end_date', '').strip()
         if start_date or end_date:

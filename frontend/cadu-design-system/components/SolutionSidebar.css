@@ -100,3 +100,10 @@
   .cadu-solution-sidebar.is-mobile-open .cadu-solution-sidebar__footer{display:block;border-top:1px solid var(--color-border-secondary,#eaecf0)}
   html.cadu-nav-open,html.cadu-nav-open body{overflow:hidden}
 }
+
+/* Count beside a menu item (alerts): red only when something needs action now. */
+.cadu-solution-sidebar__group a{position:relative}
+.cadu-solution-sidebar__badge{margin-left:auto;min-width:18px;padding:0 5px;border-radius:999px;font-size:11px;font-style:normal;font-weight:600;line-height:18px;text-align:center}
+.cadu-solution-sidebar__badge.is-danger{background:#d92d20;color:#fff}
+.cadu-solution-sidebar__badge.is-neutral{background:#eaecf0;color:#344054}
+.cadu-solution-sidebar.is-collapsed .cadu-solution-sidebar__badge{position:absolute;top:0;right:0;min-width:15px;padding:0 3px;font-size:9px;line-height:15px}

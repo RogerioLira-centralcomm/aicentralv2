@@ -8,6 +8,8 @@ import {ReportsFieldInput} from './ReportsFieldInput.jsx';
 import {ReportsNativeSelect} from './ReportsNativeSelect.jsx';
 import {ReportsTabs} from './ReportsTabs.jsx';
 import {json, shortDate} from './reportsCommon.jsx';
+import {useReportsContext} from './shell/context.js';
+import {apiUrl} from './shell/useApi.js';
 
 const API = '/connect/api/v2/reports';
 const FILE_STATUS = {parsed: ['Lido', 'brand'], needs_review: ['Revisão necessária', 'warning'], awaiting_extraction: ['Aguardando leitura', 'brand'],
@@ -53,11 +55,12 @@ export function ImportsPage({data, reloadBootstrap, focusLibrary = false}) {
   const activeClientRef = useRef(String(data.client.client_id));
   activeClientRef.current = String(data.client.client_id);
   const canEdit = data.client.role !== 'viewer';
+  const {narrow} = useReportsContext();
 
   const refresh = async () => {
     const clientId = String(data.client.client_id);
     const [body, pending, ranges] = await Promise.all([
-      json(`${API}/imports`), json(`${API}/import-conflicts`), json(`${API}/import-ranges`),
+      json(apiUrl('/imports', narrow)), json(apiUrl('/import-conflicts', narrow)), json(apiUrl('/import-ranges', narrow)),
     ]);
     if (activeClientRef.current !== clientId) return;
     setReady(body.ready); setItems(body.imports || []);
@@ -68,7 +71,7 @@ export function ImportsPage({data, reloadBootstrap, focusLibrary = false}) {
     setItems([]); setCustomMetrics([]); setRangeSnapshots([]); setConflicts([]); setDetail(null);
     setBusy(false); setError(''); setNote(''); setView(focusLibrary ? 'metrics' : 'files');
     refresh().catch(failure => {if (activeClientRef.current === String(data.client.client_id)) setError(failure.message);});
-  }, [data.client.client_id]);
+  }, [data.client.client_id, narrow]);
   useEffect(() => {if (focusLibrary) setView('metrics');}, [focusLibrary]);
 
   const open = async id => {

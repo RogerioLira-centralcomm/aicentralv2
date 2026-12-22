@@ -18,7 +18,7 @@ from ..db import get_db
 from .report_sources import prepare_image
 from .reports_import_parser import (ALIASES, FIELD_BY_HEADER, MAX_FILE_BYTES,
                                     normalized_header, normalized_platform, parse_record, read_export)
-from .reports_campaign_sites import site_campaign_ids
+from .reports_campaign_sites import scoped_campaign_ids
 from .reports_v1 import _customer_scope, _rows, _selection, _write_guard
 
 logger = logging.getLogger(__name__)
@@ -578,6 +578,7 @@ def register(bp):
         if not _ready():
             return jsonify(ready=False, snapshots=[])
         scope = (selected['client_id'],)
+        campaigns = scoped_campaign_ids(selected)
         snapshots = _rows('''SELECT s.id,s.import_id,s.scope_index,s.period_start,s.period_end,
             s.note,s.created_at,c.name AS campaign_name,a.name AS account_name,a.platform,
             f.original_name
@@ -588,8 +589,8 @@ def register(bp):
                 AND c.client_id=s.client_id
             JOIN cadu_reports_accounts a ON a.id=s.account_id
                 AND a.client_id=s.client_id
-            WHERE s.client_id=%s
-            ORDER BY s.created_at DESC,s.id DESC LIMIT 100''', scope)
+            WHERE s.client_id=%s AND (%s::bigint[] IS NULL OR s.campaign_id=ANY(%s::bigint[]))
+            ORDER BY s.created_at DESC,s.id DESC LIMIT 100''', (*scope, campaigns, campaigns))
         if snapshots:
             metrics = _rows('''SELECT snapshot_id,metric_key,value_numeric,unit,currency
                 FROM cadu_reports_import_range_metrics
@@ -609,8 +610,9 @@ def register(bp):
                     metric_label,unit,currency,metric_date,dimensions)::bigint AS observations,
                 value_numeric AS latest_value
                 FROM cadu_reports_import_custom_values WHERE client_id=%s
+                    AND (%s::bigint[] IS NULL OR campaign_id=ANY(%s::bigint[]))
                 ORDER BY campaign_id,channel,metric_key,metric_label,unit,currency,metric_date,
-                    dimensions,id DESC LIMIT 300''', scope)
+                    dimensions,id DESC LIMIT 300''', (*scope, campaigns, campaigns))
         else:
             custom_metrics = []
         return jsonify(ready=True, snapshots=snapshots, custom_metrics=custom_metrics)
@@ -622,6 +624,7 @@ def register(bp):
         if not _ready():
             return jsonify(ready=False, conflicts=[])
         scope = (selected['client_id'],)
+        campaigns = scoped_campaign_ids(selected)
         conflicts = _rows('''SELECT p.campaign_id,p.metric_date,p.metric_key,p.observation_count,
             p.version_count,c.name AS campaign_name,a.name AS account_name,a.platform
             FROM cadu_reports_import_metric_projection p
@@ -631,7 +634,8 @@ def register(bp):
                 AND a.client_id=c.client_id
             WHERE p.client_id=%s
                 AND p.version_count>1 AND p.value_numeric IS NULL
-            ORDER BY p.metric_date DESC,p.campaign_id,p.metric_key LIMIT 50''', scope)
+                AND (%s::bigint[] IS NULL OR p.campaign_id=ANY(%s::bigint[]))
+            ORDER BY p.metric_date DESC,p.campaign_id,p.metric_key LIMIT 50''', (*scope, campaigns, campaigns))
         for conflict in conflicts:
             conflict['metric_date'] = conflict['metric_date'].isoformat()
             conflict['candidates'] = _rows('''WITH conflicting_dimensions AS (
@@ -818,8 +822,8 @@ def register(bp):
         selected = _selection()
         if not _ready():
             return jsonify(ready=False, imports=[])
-        # A file belongs to a site through the campaigns of its rows; one with no campaign yet shows everywhere, marked as such.
-        site_campaigns = site_campaign_ids(selected)
+        # A file belongs to a site or client through the campaigns of its rows; one with no campaign yet shows everywhere, marked as such.
+        site_campaigns = scoped_campaign_ids(selected)
         batches = _rows('''SELECT f.id,f.original_name,f.file_kind,f.status,f.platform_hint,f.row_count,f.applied_count,f.created_at,
                 NOT EXISTS (SELECT 1 FROM cadu_reports_import_rows r WHERE r.import_id=f.id AND r.campaign_id IS NOT NULL) AS without_campaign
             FROM cadu_reports_import_files f
@@ -836,9 +840,10 @@ def register(bp):
                 metric_label,unit,currency,metric_date,dimensions)::bigint AS observations,
             value_numeric AS latest_value
             FROM cadu_reports_import_custom_values WHERE client_id=%s
+                AND (%s::bigint[] IS NULL OR campaign_id=ANY(%s::bigint[]))
             ORDER BY campaign_id,channel,metric_key,metric_label,unit,currency,metric_date,
                 dimensions,id DESC LIMIT 300''',
-            (selected['client_id'],)) if custom_ready else []
+            (selected['client_id'], site_campaigns, site_campaigns)) if custom_ready else []
         return jsonify(ready=True, imports=batches, custom_metrics=custom_metrics)
 
     @bp.get('/api/v2/reports/imports/<uuid:import_id>')

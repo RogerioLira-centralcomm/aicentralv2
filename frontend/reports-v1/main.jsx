@@ -29,7 +29,7 @@ import {PRESETS} from './friendlyDates.js';
 import {ReportsContext, periodDays, periodFilters, readPeriod, readSavedScope, readScope, initialScope, initialSite, saveScope, writePeriod, writeScope} from './shell/context.js';
 import {ContextSelector, PageHeader} from './shell/PageHeader.jsx';
 import {SidebarClient} from './shell/SidebarClient.jsx';
-import {customerParam, customerSearch, readCustomer, readSavedCustomer, scopeMemoryKey, writeCustomer} from './shell/customerScope.js';
+import {ALL_CUSTOMERS, customerParam, customerSearch, readCustomer, readSavedCustomer, scopeMemoryKey, writeCustomer} from './shell/customerScope.js';
 import {LoadingState} from './shell/primitives.jsx';
 import {apiUrl, setActiveClient, useApi} from './shell/useApi.js';
 import {platformName} from './shell/media.jsx';
@@ -132,10 +132,10 @@ const TABLET = typeof matchMedia === 'function' && matchMedia('(min-width: 761px
 const reportIcons = {overview:'home', onboarding:'check', media:'analysis', flows:'branch', live:'pulse', pages:'browser', site:'route', reports:'file', alerts:'alert', 'data-sources':'plugin', sites:'target', events:'calendar', imports:'download', links:'link', customers:'users', accounts:'table', access:'folder'};
 // Organised by job: follow journeys, read media, deliver, set up measurement, configure (Fase 5 do plano de reorganização).
 const NAV_GROUPS = [
-  ['', [['overview', 'Visão geral', 'overview']]],
+  ['', [['overview', 'Visão geral', 'overview'], ['alerts', 'Alertas', 'alerts']]],
   ['Jornadas', [['flows', 'Fluxos', 'journey/flows'], ['live', 'Ao vivo', 'journey/live'], ['pages', 'Páginas', 'journey/pages'], ['site', 'Comportamento do site', 'journey']]],
   ['Mídia', [['media', 'Mídia', 'media']]],
-  ['Entregas', [['reports', 'Relatórios', 'reports'], ['alerts', 'Alertas', 'alerts']]],
+  ['Entregas', [['reports', 'Relatórios', 'reports']]],
   ['Medição', [['sites', 'Sites e domínios', 'supertag'], ['data-sources', 'Fontes de dados', 'data-sources']]],
   ['Configurações', [['accounts', 'Clientes e contas', 'settings/accounts'], ['access', 'Acessos', 'settings/access'], ['links', 'Link Tester', 'tools/link-tester']]],
 ];
@@ -214,13 +214,11 @@ function App() {
       return result;
     } catch (failure) {if(!path.startsWith('/flow/'))setError(failure.message); throw failure;} finally {setBusy(false);}
   };
-  const groups = NAV_GROUPS.map(([label, items]) => ({label, items: items
-    .filter(([id]) => id !== 'access' || data?.can_manage_access)
-    .map(([id, title, path]) => ({id, label: title, icon: reportIcons[id],
-      href: `${APP_BASE}/${path}${customerSearch()}`}))}));
   // Single-client screens never show "all": open on the saved client, else the first one.
   useEffect(() => {
     const list = (data?.customers || []).filter(item => item.status !== 'archived');
+    // A client remembered from another account matches nobody here: go back to all.
+    if (data?.ready && /^\d+$/.test(readCustomer()) && !(data.customers || []).some(item => String(item.id) === readCustomer())) {writeCustomer(ALL_CUSTOMERS); return;}
     if (!data?.ready || !(route.needsCustomer || phoneScoped(route)) || openFlowEntity || !list.length) return;
     if (list.some(item => String(item.id) === readCustomer())) return;
     const saved = readSavedCustomer();
@@ -250,6 +248,26 @@ function App() {
     if (route.scope === 'site') reloadSites();
   }, [route.path]);
   const sites = (siteList.body?.sites || []).filter(item => !item.revoked_at);
+  // The menu badge counts what Alertas would list for the client and site of the sidebar; red when one is high.
+  const badgeSite = effectiveSite({customer, site: scope.site, sites});
+  const [alertCount, reloadAlertCount] = useApi(data?.ready && (!customer || siteList.body) ? apiUrl('/alerts/count', {for_client: data.client?.client_id, customer_id: customer, site_id: badgeSite}) : '');
+  const firstAlertCount = useRef(true);
+  useEffect(() => {
+    if (firstAlertCount.current) {firstAlertCount.current = false; return undefined;}
+    reloadAlertCount();
+    return undefined;
+  }, [route.path]);
+  useEffect(() => {
+    addEventListener('reports-alerts-changed', reloadAlertCount);
+    return () => removeEventListener('reports-alerts-changed', reloadAlertCount);
+  }, [reloadAlertCount]);
+  const active = Number(alertCount.body?.active) || 0;
+  const alertBadge = active ? {count: active > 99 ? '99+' : active, tone: alertCount.body.high ? 'danger' : 'neutral',
+    label: `${active} ${active === 1 ? 'ocorrência ativa' : 'ocorrências ativas'}${alertCount.body.high ? `, ${alertCount.body.high} de severidade alta` : ''}`} : null;
+  const groups = NAV_GROUPS.map(([label, items]) => ({label, items: items
+    .filter(([id]) => id !== 'access' || data?.can_manage_access)
+    .map(([id, title, path]) => ({id, label: title, icon: reportIcons[id],
+      href: `${APP_BASE}/${path}${customerSearch()}`, ...(id === 'alerts' && alertBadge ? {badge: alertBadge} : {})}))}));
   useEffect(() => {
     if (!siteList.body || siteList.loading) return;
     // Old Super Tag links carry the site in the path (/supertag/sites/<id>); the header picker takes it from there.

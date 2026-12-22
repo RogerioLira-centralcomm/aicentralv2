@@ -539,7 +539,8 @@ _BULK_ACTIONS = ('acknowledge', 'investigate', 'resolve')
 
 _LIST_COLUMNS = '''a.id,a.rule,a.channel,a.kind,a.severity,a.status,a.resolution,a.title,a.summary,a.evidence,a.impact,a.page_path,a.occurrences,
     a.assigned_to,u.nome_completo AS assigned_name,a.acknowledged_at,a.investigating_at,a.silenced_until,a.first_seen_at,a.last_seen_at,a.resolved_at,
-    a.site_id,s.label AS site_label,s.allowed_host,a.metrics,a.series,a.impacted_urls,a.causes,a.recommendations'''
+    a.site_id,s.label AS site_label,s.allowed_host,s.customer_id AS site_customer_id,
+    CASE WHEN a.site_id IS NULL AND a.channel='google_ads' AND a.rule<>'gads_device_cpa' THEN split_part(a.subject_key,':',2) END AS account_key,a.metrics,a.series,a.impacted_urls,a.causes,a.recommendations'''
 # Which alerts a site (or only its advertiser) sees. Alerts of a site follow the site. Google Ads alerts have none: they follow
 # the media account in their key ("rule:account:…"), and the campaign too when the rule is about one campaign.
 # gads_device_cpa compares devices across all accounts (its key is the device), so it shows for everyone.
@@ -677,6 +678,15 @@ def register(bp):
         return jsonify(alerts=rows, total=int(total), page=page, per_page=per_page, page_sizes=list(PAGE_SIZES), user_id=selected['user_id'],
                        emails_enabled=emails_enabled(), silence_choices=list(SILENCE_CHOICES_HOURS),
                        rules=rules_catalog())
+
+    @bp.get('/api/v2/reports/alerts/count')
+    @login_required_api
+    def reports_alerts_count():
+        """The menu badge: occurrences still active and how many of them are high (red)."""
+        selected = _selection()
+        where, params = _filters(selected)
+        row = _rows(f"SELECT COUNT(*) AS active,COUNT(*) FILTER (WHERE a.severity='high') AS high {_FROM} WHERE {where}", params)[0]
+        return jsonify(active=int(row['active']), high=int(row['high']))
 
     @bp.get('/api/v2/reports/alerts/summary')
     @login_required_api

@@ -188,6 +188,32 @@ def site_campaign_ids(selected):
     return scope_of(load_links(selected['client_id']), site).campaigns if site else None
 
 
+def scoped_campaign_ids(selected):
+    """Registered campaigns of ?site_id=, else of ?customer_id=; None when neither narrows."""
+    found = site_campaign_ids(selected)
+    customer = _customer_scope(selected) if found is None else None
+    if not customer:
+        return found
+    return [row['id'] for row in _rows('SELECT id FROM cadu_reports_campaigns WHERE client_id=%s AND customer_id=%s',
+                                       (selected['client_id'], customer))]
+
+
+def scoped_tag_ids(selected):
+    """Event tags on the domains of ?site_id= or ?customer_id=; None when neither narrows."""
+    customer, site = _customer_scope(selected), site_param(selected)
+    if not customer and not site:
+        return None
+    sites = _rows('''SELECT id::text AS id,customer_id,allowed_host FROM cadu_reports_supertag_sites
+        WHERE client_id=%s AND revoked_at IS NULL''', (selected['client_id'],))
+    tags = _rows('SELECT id::text AS id,allowed_host FROM cadu_reports_site_tags WHERE client_id=%s', (selected['client_id'],))
+    found = []
+    for tag in tags:
+        owner = site_for_host(tag['allowed_host'], sites)
+        if owner and (owner['id'] == site if site else owner['customer_id'] == customer):
+            found.append(tag['id'])
+    return found
+
+
 def decorate(client_id, accounts, campaigns, reports):
     """Adds site_ids (and how the link was found) to the bootstrap lists, so the screens filter without asking again.
     Returns (manual link available, sites of the account)."""

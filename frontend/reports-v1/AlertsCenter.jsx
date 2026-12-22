@@ -49,6 +49,22 @@ function SeverityIcon({severity, kind}) {
   return <span className={`al-sev-icon is-${severity}`} aria-hidden="true"><Icon width={18} height={18}/></span>;
 }
 
+/** Whose alert it is: the client and the media account (Google Ads) or the site (the rest). */
+function ownerOf(alert, data) {
+  const account = alert.account_key && (data.accounts || []).find(item => String(item.id) === alert.account_key);
+  const customerId = account ? account.customer_id : alert.site_customer_id;
+  const customer = (data.customers || []).find(item => item.id === customerId)?.name;
+  const source = account ? account.name || account.external_id : alert.site_label || alert.allowed_host
+    || (alert.rule === 'gads_device_cpa' ? 'Todas as contas' : '');
+  return {customer: customer || '', source: source || ''};
+}
+
+function Owner({alert, data}) {
+  const {customer, source} = ownerOf(alert, data);
+  if (!customer && !source) return dash;
+  return <span className="al-account"><b>{customer || 'Sem cliente'}</b>{source && <small>{source}</small>}</span>;
+}
+
 function StatusBadge({alert}) {
   return <BadgeWithDot size="sm" color={STATUS_COLOR[alert.status]}>{STATUS[alert.status]}</BadgeWithDot>;
 }
@@ -197,7 +213,7 @@ function AiTab({alert, client, csrf, runKey}) {
   </div>;
 }
 
-function AlertPanel({alert, userId, choices, busy, onAct, onClose, client, csrf}) {
+function AlertPanel({alert, userId, choices, busy, onAct, onClose, client, csrf, owner}) {
   const [runKey, setRunKey] = useState(0);
   const [tab, setTab] = useState('overview');
   const [hours, setHours] = useState(String(choices[1] || choices[0]));
@@ -207,7 +223,7 @@ function AlertPanel({alert, userId, choices, busy, onAct, onClose, client, csrf}
   return <aside className="al-panel" aria-label={`Detalhes: ${alert.title}`}>
     <header className="al-panel__head">
       <SeverityIcon severity={alert.severity} kind={alert.kind}/>
-      <div><h2>{alert.title}</h2><p>{alert.page_path || alert.site_label || CHANNEL[alert.channel]}</p>
+      <div><h2>{alert.title}</h2><p>{[owner.customer, owner.source, alert.page_path].filter(Boolean).join(' · ') || CHANNEL[alert.channel]}</p>
         <span className="al-panel__badges"><SeverityBadge severity={alert.severity}/><StatusBadge alert={alert}/></span></div>
       <ReportsActionButton color="tertiary" size="sm" aria-label="Fechar detalhes" onClick={onClose}><XClose width={16} height={16} aria-hidden="true"/></ReportsActionButton>
     </header>
@@ -345,11 +361,12 @@ function AlertsList({kind, data, onChanged}) {
           onSelectionChange={keys => setSelected(keys === 'all' ? new Set(rows.filter(item => item.status !== 'resolved').map(item => item.id)) : new Set(keys))}
           onRowAction={key => setOpenId(current => current === key ? '' : String(key))}>
           <Table.Header>
-            <Table.Head id="alert" isRowHeader label="Alerta"/><Table.Head id="channel" label="Canal"/><Table.Head id="severity" label="Severidade"/>
+            <Table.Head id="alert" isRowHeader label="Alerta"/><Table.Head id="account" label="Cliente e conta"/><Table.Head id="channel" label="Canal"/><Table.Head id="severity" label="Severidade"/>
             <Table.Head id="impact" label="Impacto"/><Table.Head id="last" label="Última ocorrência"/><Table.Head id="status" label="Status"/><Table.Head id="owner" label="Responsável"/>
           </Table.Header>
           <Table.Body>{rows.map(alert => <Table.Row key={alert.id} id={alert.id} className={openId === alert.id ? 'al-row is-open' : 'al-row'}>
             <Table.Cell><span className="al-title"><SeverityIcon severity={alert.severity} kind={alert.kind}/><span><b>{alert.title}</b><small>{alert.page_path || alert.summary}</small></span></span></Table.Cell>
+            <Table.Cell><Owner alert={alert} data={data}/></Table.Cell>
             <Table.Cell>{CHANNEL[alert.channel]}</Table.Cell>
             <Table.Cell><SeverityBadge severity={alert.severity}/></Table.Cell>
             <Table.Cell className="al-impact">{alert.impact ? <><b className={alert.impact.unit === 'percent' && Number(alert.impact.value) < 0 ? 'is-bad' : ''}>{impactValue(alert.impact)}</b><small>{alert.impact.label}</small></> : dash}</Table.Cell>
@@ -361,7 +378,7 @@ function AlertsList({kind, data, onChanged}) {
       {body && rows.length > 0 && <p className="alerts-note">{body.total > rows.length ? `Mostrando os ${integer(rows.length)} mais recentes de ${integer(body.total)}. Use os filtros para refinar.` : `${integer(body.total)} ${body.total === 1 ? noun : noun === 'ocorrência' ? 'ocorrências' : 'oportunidades'}`}</p>}
       {kind === 'incident' && filters.status === 'active' && <GoogleAdsAlerts/>}
     </section>
-    {open && <AlertPanel alert={open} userId={body.user_id} choices={body.silence_choices} busy={busy} onAct={act} onClose={() => setOpenId('')} client={client} csrf={data.csrf}/>}
+    {open && <AlertPanel alert={open} userId={body.user_id} choices={body.silence_choices} busy={busy} onAct={act} onClose={() => setOpenId('')} client={client} csrf={data.csrf} owner={ownerOf(open, data)}/>}
   </div>;
 }
 
@@ -547,7 +564,7 @@ export function AlertsCenter({data}) {
       <ReportsActionButton color="secondary" size="sm" onClick={() => setSettingsOpen(true)}><Settings01 width={16} height={16} aria-hidden="true"/> Configurar alertas</ReportsActionButton>
     </div>
     <Kpis summary={summary} onConfigure={() => setSettingsOpen(true)}/>
-    {tab === 'monitors' ? <MonitorsList client={client}/> : <AlertsList key={`${tab}-${revision}`} kind={tab} data={data} onChanged={loadSummary}/>}
+    {tab === 'monitors' ? <MonitorsList client={client}/> : <AlertsList key={`${tab}-${revision}`} kind={tab} data={data} onChanged={() => {loadSummary(); dispatchEvent(new Event('reports-alerts-changed'));}}/>}
     <SettingsDrawer open={settingsOpen} onOpenChange={setSettingsOpen} data={data} onSaved={() => { loadSummary(); setRevision(value => value + 1); }}/>
   </div>;
 }

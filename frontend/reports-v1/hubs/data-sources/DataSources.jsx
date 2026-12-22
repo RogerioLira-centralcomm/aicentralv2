@@ -51,7 +51,7 @@ export function DataSources({data}) {
       retrySites();
     } catch (failure) {setError(failure.message);} finally {setWorking('');}
   };
-  const accountNote = scopeLabel && <p className="rs-muted rs-sources__note">{narrow.site_id ? `Um arquivo aparece no site das campanhas que ele traz; os que ainda não têm campanha aparecem em todos, marcados. O CRM é da conta ${accountName}, igual em todos os sites.` : `Arquivos e CRM são da conta ${accountName}, sem separação por cliente; por isso aparecem iguais em todos os filtros.`}</p>;
+  const accountNote = scopeLabel && <p className="rs-muted rs-sources__note">{narrow.site_id || narrow.customer_id ? `Um arquivo aparece no cliente e no site das campanhas que ele traz; os que ainda não têm campanha aparecem em todos, marcados. O CRM é da conta ${accountName}, igual para todos os clientes.` : `Arquivos e CRM são da conta ${accountName}; em Sem cliente aparecem todos.`}</p>;
   return <div className="rs-stack">
     {error && <div className="rs-error" role="alert"><div><strong>Não foi possível concluir</strong><p>{error}</p></div></div>}
     <Section title="Mídia" description={`Plataformas de anúncio conectadas e contas cadastradas${scopeLabel ? ` · ${scopeLabel}` : ''}`} action={<ReportsActionButton color="secondary" size="sm" href={reportUrl('data-sources/connect')}>Conectar fonte</ReportsActionButton>}>
@@ -89,7 +89,7 @@ export function DataSources({data}) {
           ]}/>}
       </Async>
     </Section>
-    <Section title="Arquivos" description="Planilhas e relatórios importados pela conta" action={<ReportsActionButton color="secondary" size="sm" href={reportUrl('imports')}>Nova importação</ReportsActionButton>}>
+    <Section title="Arquivos" description={`Planilhas e relatórios importados${current ? ` · ${current.name}` : ' pela conta'}`} action={<ReportsActionButton color="secondary" size="sm" href={reportUrl('imports')}>Nova importação</ReportsActionButton>}>
       <Async state={files} onRetry={retryFiles}>
         {body => <DataTable label="Arquivos importados" limit={10} rows={body.imports || []} rowKey={row => row.id}
           empty={<EmptyState title="Nenhum arquivo importado" description="Envie CSV, XLSX ou capturas de relatório para incluir mídia sem integração."/>} columns={[

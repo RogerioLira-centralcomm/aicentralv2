@@ -1,3 +1,4 @@
+import {useReportsContext} from './shell/context.js';
 import React, {useEffect, useRef, useState} from 'react';
 import {CheckCircle, Code02, Copy01, CursorClick01, File02, MessageChatCircle, SearchLg, Stars01} from '@untitledui/icons';
 import {Button} from '../cadu-design-system/untitled-kit/button.tsx';
@@ -30,17 +31,19 @@ export function EventsPage({data, filters, initialKind = 'all', refreshRevision}
   const [error, setError] = useState('');
   const requestVersion = useRef(0);
   useEffect(() => setKind(initialKind), [initialKind]);
+  const {narrow} = useReportsContext();
   useEffect(() => {
     const current = ++requestVersion.current;
     const params = new URLSearchParams({days: filters.period, start_date: filters.startDate, end_date: filters.endDate});
     if (filters.platform) params.set('platform', filters.platform);
     if (filters.account) params.set('account_id', filters.account);
     if (filters.campaign) params.set('campaign_id', filters.campaign);
+    Object.entries(narrow).forEach(([key, value]) => {if (value) params.set(key, value);});
     json(`/connect/api/v2/reports/flow/events?${params}`)
       .then(value => {if (current === requestVersion.current) {setResult(value); setError('');}})
       .catch(failure => {if (current === requestVersion.current) setError(failure.message);});
     return () => {requestVersion.current += 1;};
-  }, [data.client.client_id, filters.period, filters.startDate, filters.endDate, filters.platform, filters.account, filters.campaign, refreshRevision]);
+  }, [data.client.client_id, filters.period, filters.startDate, filters.endDate, filters.platform, filters.account, filters.campaign, narrow, refreshRevision]);
 
   const all = result.events || [];
   const sources = [...new Set(all.map(item => item.source_label))];

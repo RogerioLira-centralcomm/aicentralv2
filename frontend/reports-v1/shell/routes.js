@@ -1,6 +1,7 @@
 // Route table of the Reports SPA: product areas in the sidebar, sections as tabs inside each hub.
 // Paths keep their historical /journey/* addresses; only the sidebar grouping changed (Fase 5, 2026-12-17).
 import {useEffect, useState} from 'react';
+import {restoreCustomer} from './customerScope.js';
 
 export const APP_BASE = '/connect/app';
 
@@ -57,8 +58,8 @@ export const ROUTES = {
   'data-sources/connect': {page: 'monitor', bySite: true, nav: 'data-sources', hub: 'data', scope: 'account'},
   // Super Tag always shows one site: the header picks it, there is no "all sites" view.
   supertag: {page: 'supertag', nav: 'sites', title: 'Sites e domínios', description: 'Super Tag de cada site, domínios medidos e saúde da coleta.', scope: 'site', siteRequired: true},
-  events: {page: 'events', nav: 'data-sources', hub: 'data', period: true},
-  imports: {page: 'imports', nav: 'data-sources', hub: 'data'},
+  events: {page: 'events', bySite: true, nav: 'data-sources', hub: 'data', period: true},
+  imports: {page: 'imports', bySite: true, nav: 'data-sources', hub: 'data'},
   'tools/link-tester': {page: 'links', nav: 'links', title: 'Link Tester', description: 'Verifique destinos e associe links às campanhas certas.'},
   'settings/clients': {page: 'accounts', nav: 'accounts', title: 'Clientes e contas', description: 'Clientes e marcas, contas de mídia e campanhas com seus projetos do Workspace.'},
   'settings/accounts': {page: 'accounts', nav: 'accounts', title: 'Clientes e contas', description: 'Clientes e marcas, contas de mídia e campanhas com seus projetos do Workspace.'},
@@ -141,9 +142,9 @@ export function applyLegacyRedirect() {
 }
 
 export function useLocationKey() {
-  const [key, setKey] = useState(() => {applyLegacyRedirect(); return location.pathname + location.search;});
+  const [key, setKey] = useState(() => {applyLegacyRedirect(); restoreCustomer(); return location.pathname + location.search;});
   useEffect(() => {
-    const sync = () => {applyLegacyRedirect(); setKey(location.pathname + location.search);};
+    const sync = () => {applyLegacyRedirect(); restoreCustomer(); setKey(location.pathname + location.search);};
     addEventListener('popstate', sync);
     return () => removeEventListener('popstate', sync);
   }, []);

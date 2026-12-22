@@ -7,10 +7,27 @@ export const NO_CUSTOMER = 'none';
 export const readCustomer = () => new URLSearchParams(location.search).get('customer') || ALL_CUSTOMERS;
 
 export function writeCustomer(value) {
+  saveView(value || ALL_CUSTOMERS);
   if (value && value !== ALL_CUSTOMERS && value !== NO_CUSTOMER) saveCustomer(value);
   const url = new URL(location.href);
   if (value === ALL_CUSTOMERS || !value) url.searchParams.delete('customer'); else url.searchParams.set('customer', value);
   navigate(`${url.pathname}${url.search}${url.hash}`, {replace: true});
+}
+
+// What the sidebar shows, "all" included: an address without ?customer= (a tab, an inner button, a reload) keeps it.
+const VIEW_KEY = 'reports-customer-view';
+const saveView = value => {try {localStorage.setItem(VIEW_KEY, value);} catch {/* preference is optional */}};
+
+/** Puts the chosen client back in an address that lost it. Only choosing "Todos os clientes" goes back to all. */
+export function restoreCustomer() {
+  const url = new URL(location.href);
+  const current = url.searchParams.get('customer');
+  if (current) {saveView(current); return;}
+  let view = '';
+  try {view = localStorage.getItem(VIEW_KEY) || '';} catch {/* preference is optional */}
+  if (!view || view === ALL_CUSTOMERS) return;
+  url.searchParams.set('customer', view);
+  history.replaceState(history.state, '', `${url.pathname}${url.search}${url.hash}`);
 }
 
 const SAVED_KEY = 'reports-customer';

@@ -99,6 +99,21 @@
         "brainstorm-midia"
       ],
       "port": 8811
+    },
+    {
+      "name": "flask-super-tag",
+      "runtimeExecutable": "/usr/bin/env",
+      "runtimeArgs": [
+        "CONNECT_URL=http://reports.localhost:5056",
+        ".venv/bin/flask",
+        "--app",
+        "run:app",
+        "run",
+        "--port",
+        "5056"
+      ],
+      "port": 5056,
+      "url": "http://reports.localhost:5056"
     }
   ]
 }

@@ -1,0 +1,120 @@
+/* Login and password screens of the Super Tag. CentralX and sign up keep the photo layout of styles.css.
+   Nothing around the fields is transformed (iOS misplaces the caret); only the decorative panel moves. */
+.st-page { --st-blue: #066def; --st-ink: #090d12; --st-muted: #5d6670; --st-field: #f1f5fa;
+  display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.12fr); min-height: 100vh; min-height: 100svh; padding: 16px;
+  background: #e6eef8; color: var(--st-ink); }
+.st-side { display: flex; flex-direction: column; padding: 32px clamp(28px, 3vw, 44px) calc(32px + var(--auth-kb, 0px)); border-radius: 32px 0 0 32px; background: #fff; }
+.st-main { display: grid; flex: 1; place-items: center; padding-block: 24px; }
+.st-form { width: min(100%, 400px); animation: st-fade .4s ease-out backwards; }
+@keyframes st-fade { from { opacity: 0; } }
+
+.st-page .st-brand { display: inline-flex; align-items: center; align-self: flex-start; gap: 8px; min-height: 44px; color: var(--st-ink); font-size: 18px; letter-spacing: -.02em; text-decoration: none; white-space: nowrap; }
+.st-brand img { width: 36px; height: 36px; }
+.st-brand strong { font-weight: 700; }
+.st-brand span { color: var(--st-muted); }
+.st-brand.is-pill { display: none; }
+.st-page a:focus-visible { outline: 3px solid var(--st-blue); outline-offset: 3px; border-radius: 8px; }
+
+.st-form .cadu-auth-heading { margin-bottom: 30px; }
+.st-form .cadu-auth-heading h1 { color: var(--st-ink); font-size: clamp(34px, 3.2vw, 46px); font-weight: 700; letter-spacing: -.05em; line-height: 1.03; }
+.st-form .cadu-auth-heading > p:last-child { margin-top: 14px; color: var(--st-muted); font-size: 16px; }
+
+/* Tall fields with the label inside; the kit's ring is replaced by the blue one. */
+.st-form .cadu-auth-form { gap: 12px; }
+.st-form .cadu-auth-field label[data-label] { position: absolute; top: 11px; left: 18px; z-index: 1; margin: 0; color: var(--st-muted); font-size: 12px; font-weight: 400; line-height: 16px; pointer-events: none; }
+.st-form .cadu-auth-field .cadu-untitled-field__control { min-height: 62px; border-radius: 18px; background: var(--st-field); box-shadow: none; transition: background .15s, box-shadow .15s; }
+.st-form .cadu-auth-field .cadu-untitled-field__control:focus-within { background: #fff; box-shadow: inset 0 0 0 2px var(--st-blue), 0 0 0 5px #dcebff; }
+.st-form .cadu-auth-field .cadu-untitled-field__control:has(input[aria-invalid="true"]) { background: #fff; box-shadow: inset 0 0 0 2px var(--cadu-danger); }
+.st-form .cadu-auth-field .cadu-untitled-field__control input { min-height: 62px; padding: 26px 18px 8px; border-radius: 18px; background: transparent; color: var(--st-ink); }
+.st-form .cadu-auth-field .cadu-untitled-field__control input:-webkit-autofill { box-shadow: inset 0 0 0 100px var(--st-field); -webkit-text-fill-color: var(--st-ink); }
+.st-form .cadu-auth-leading { display: none; }
+.st-form .cadu-auth-toggle { margin-right: 8px; }
+.st-form .cadu-auth-rules { margin: 0 0 0 4px; }
+.st-form .cadu-auth-form > .st-forgot { justify-self: end; padding: 6px 2px; font-size: 14px; font-weight: 700; text-decoration: none; }
+.st-form .cadu-auth-form > .st-forgot, .st-page .cadu-auth-switch a { color: #0559c4; }
+.st-forgot:hover { text-decoration: underline; }
+.st-form .cadu-auth-form button[type="submit"], .st-form .cadu-auth-result > a.cadu-auth-wide { min-height: 58px; text-decoration: none; border-radius: 18px; background: var(--st-blue); color: #fff; font-size: 17px; font-weight: 700; box-shadow: 0 12px 28px rgba(6, 109, 239, .3); }
+.st-form .cadu-auth-form button[type="submit"]::before, .st-form .cadu-auth-result > a.cadu-auth-wide::before { display: none; }
+.st-form .cadu-auth-form button[type="submit"]:hover, .st-form .cadu-auth-result > a.cadu-auth-wide:hover { background: #0559c4; }
+.st-form .cadu-auth-form button[type="submit"]:focus-visible { outline: 3px solid var(--st-ink); outline-offset: 3px; }
+.st-form .cadu-auth-switch { font-size: 15px; color: var(--st-muted); }
+.st-form .cadu-auth-result { justify-items: start; text-align: left; }
+.st-form .cadu-auth-result-icon { margin: 0; background: #dcebff; color: var(--st-blue); }
+.st-page .cadu-auth-transition-mark { background: #eaf3ff; box-shadow: 0 18px 44px rgba(6, 109, 239, .2); }
+
+/* Decorative panel */
+.st-panel { position: relative; overflow: hidden; min-height: 620px; border-radius: 0 32px 32px 0; background: var(--st-blue); color: #fff; }
+.st-show, .st-art { position: absolute; inset: 0; width: 100%; height: 100%; }
+.st-arrow { animation: st-drift 14s ease-in-out infinite alternate; }
+.st-arrow.is-blue { animation-duration: 18s; }
+.st-arrow.is-ink { animation-duration: 22s; }
+@keyframes st-drift { from { transform: translateX(14px); } to { transform: translateX(-30px); } }
+.st-card { position: absolute; border-radius: 26px; background: #fff; color: var(--st-ink); box-shadow: 0 30px 70px rgba(2, 22, 60, .38); }
+.st-card small { display: block; color: var(--st-muted); font-size: 13px; }
+.st-live { top: 11%; left: 9%; width: 238px; padding: 22px; }
+.st-live-top { display: flex; align-items: center; gap: 9px; font-size: 14px; font-weight: 700; white-space: nowrap; }
+.st-live-top i { width: 9px; height: 9px; border-radius: 50%; background: var(--st-blue); box-shadow: 0 0 0 5px #dcebff; animation: st-pulse 2.6s ease-in-out infinite; }
+@keyframes st-pulse { 50% { box-shadow: 0 0 0 9px rgba(220, 235, 255, .55); } }
+.st-live > b { display: block; margin-top: 16px; font-size: 68px; letter-spacing: -.06em; line-height: 1; font-variant-numeric: tabular-nums; animation: st-fade .5s ease-out; }
+.st-live > small { font-size: 14px; }
+.st-bars { display: flex; align-items: flex-end; gap: 5px; height: 54px; margin-top: 18px; }
+.st-bars i { flex: 1; border-radius: 4px; background: #c4deff; }
+.st-bars i:last-child { background: var(--st-blue); }
+.st-visit { top: 38%; right: 9%; width: min(318px, 60%); padding: 22px; }
+.st-visit strong { display: block; font-size: 15px; }
+.st-visit small { margin-top: 2px; }
+.st-visit-top { display: flex; align-items: center; gap: 12px; }
+.st-visit-top > span { display: grid; flex: none; width: 42px; height: 42px; place-items: center; border-radius: 14px; background: var(--st-field); }
+.st-visit ol { margin: 20px -8px -8px; padding: 0; list-style: none; }
+.st-visit li { position: relative; display: flex; gap: 16px; padding: 0 18px 20px; opacity: .3; transition: opacity .5s, background .5s, color .5s; }
+.st-visit li.is-on { opacity: 1; }
+.st-visit li > i { z-index: 1; flex: none; width: 12px; height: 12px; margin-top: 4px; border-radius: 50%; background: #8ec1ff; }
+.st-visit li:not(:last-child)::before { position: absolute; top: 8px; bottom: -8px; left: 23px; width: 2px; background: #dcebff; content: ''; }
+.st-visit li.is-goal { padding-block: 12px; border-radius: 18px; background: var(--st-field); }
+.st-visit li.is-goal.is-on { background: var(--st-blue); color: #fff; }
+.st-visit li.is-goal.is-on > i { background: #fff; }
+.st-visit li.is-goal.is-on small { color: #fff; }
+.st-say { position: absolute; right: 9%; bottom: 7%; left: 9%; max-width: 12em; margin: 0; font-size: clamp(28px, 2.8vw, 40px); font-weight: 700; letter-spacing: -.045em; line-height: 1.05; text-wrap: balance; }
+
+/* Laptops with little height: the cards and the line never touch each other. */
+@media (max-height: 820px) and (min-width: 961px) {
+  .st-live { top: 7%; }
+  .st-visit { top: 30%; }
+  .st-say { font-size: 28px; }
+}
+@media (max-width: 1360px) and (min-width: 961px) {
+  .st-live { left: 5%; width: 212px; }
+  .st-visit { right: 5%; width: 290px; }
+}
+@media (max-width: 1180px) and (min-width: 961px) { .st-visit { top: 46%; } }
+@media (max-width: 1180px) and (max-height: 820px) and (min-width: 961px) { .st-say { display: none; } }
+
+/* Tablets and phones: the mark on top, the form as a sheet over it. */
+@media (max-width: 960px) {
+  .st-page { display: flex; flex-direction: column-reverse; justify-content: flex-end; padding: 0; background: #fff; }
+  .st-panel { flex: none; height: clamp(168px, 28svh, 270px); min-height: 0; padding: calc(16px + env(safe-area-inset-top, 0px)) 22px 0; border-radius: 0; }
+  .st-side { position: relative; z-index: 2; flex: 1; margin-top: -32px; padding: 28px 22px calc(28px + env(safe-area-inset-bottom, 0px) + var(--auth-kb, 0px)); border-radius: 30px 30px 0 0; }
+  .st-side > .st-brand { display: none; }
+  .st-page .st-brand.is-pill { position: relative; z-index: 2; display: inline-flex; padding: 0 14px 0 8px; border-radius: 16px; background: #fff; font-size: 15px; }
+  .st-brand.is-pill img { width: 30px; height: 30px; }
+  .st-main { display: block; padding: 0; }
+  .st-form { width: min(100%, 440px); margin-inline: auto; }
+  .st-form .cadu-auth-heading { margin-bottom: 22px; }
+  .st-form .cadu-auth-heading h1 { font-size: 36px; }
+  .st-form .cadu-auth-heading > p:last-child { margin-top: 10px; font-size: 15px; }
+  .st-visit, .st-say, .st-bars { display: none; }
+  .st-live { top: auto; right: 22px; bottom: 48px; left: auto; width: auto; min-width: 158px; padding: 14px 16px; border-radius: 20px; }
+  .st-live-top { font-size: 13px; }
+  .st-live > b { margin-top: 6px; font-size: 38px; }
+  .st-live > small { font-size: 13px; }
+}
+/* Phones too short for the sample, and any phone with the keyboard open: the form gets the room. */
+@media (max-width: 960px) and (max-height: 760px) { .st-live { display: none; } .st-panel { height: 116px; } }
+.is-keyboard-open .st-live { display: none; }
+@media (prefers-reduced-motion: reduce) { .st-form, .st-arrow, .st-live-top i, .st-live > b { animation: none; } .st-visit li { transition: none; } }
+@media (max-height: 700px) and (min-width: 961px) {
+  .st-side { padding-block: 20px calc(16px + var(--auth-kb, 0px)); }
+  .st-main { padding-block: 8px; }
+  .st-panel { min-height: 560px; }
+  .st-form .cadu-auth-heading { margin-bottom: 20px; }
+}

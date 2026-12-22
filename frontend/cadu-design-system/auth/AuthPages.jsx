@@ -1,7 +1,7 @@
 import React from 'react';
 import {ArrowLeft, ArrowRight, Check, Lock01, Mail01, User01} from '@untitledui/icons';
 import {Button} from '../untitled-kit/button';
-import {AuthFrame, PageHeading} from './AuthShell';
+import {AuthFrame, PageHeading, isSuperTag} from './AuthShell';
 import {AuthField, EMAIL_INPUT, GoogleButton, PasswordField, PasswordRules, SubmitButton} from './AuthFields';
 import {useAuthForm} from './useAuthForm';
 import {copyFor} from './brandCopy';
@@ -11,6 +11,7 @@ const hidden = (name, value) => value ? <input type="hidden" name={name} value={
 
 export function Login({bootstrap}) {
   const corporate = Boolean(bootstrap.isCorporate);
+  const superTag = isSuperTag(bootstrap);
   const copy = copyFor(bootstrap);
   const form = useAuthForm({email: bootstrap.email || '', password: ''}, {
     email: value => validateEmail(value, {corporate}),
@@ -18,8 +19,10 @@ export function Login({bootstrap}) {
   }, {overlay: true});
   return <AuthFrame bootstrap={bootstrap} overlay={form.overlayVisible}>
     <PageHeading title={copy.loginTitle} description={copy.loginDescription} />
-    <GoogleButton href={bootstrap.googleUrl} label="Continuar com Google" comingSoon />
-    <div className="cadu-auth-divider"><span>{copy.loginDivider}</span></div>
+    {!superTag && <>
+      <GoogleButton href={bootstrap.googleUrl} label="Continuar com Google" comingSoon />
+      <div className="cadu-auth-divider"><span>{copy.loginDivider}</span></div>
+    </>}
     <form action={bootstrap.formAction} method="POST" onSubmit={form.handleSubmit} className="cadu-auth-form" noValidate>
       {hidden('next', bootstrap.next)}
       {corporate ? <>
@@ -27,10 +30,13 @@ export function Login({bootstrap}) {
         <input type="hidden" name="email" value="" />
       </> : <AuthField id="email" label="Email de trabalho" icon={Mail01} placeholder="nome@empresa.com" autoComplete="username" {...EMAIL_INPUT} {...form.bind('email')} />}
       <PasswordField id="password" label="Senha" icon={Lock01} placeholder="Digite sua senha" autoComplete="current-password"
-        labelAction={<Button href={bootstrap.forgotUrl} color="link-color" size="sm">Esqueci minha senha</Button>} {...form.bind('password')} />
+        labelAction={!superTag && <Button href={bootstrap.forgotUrl} color="link-color" size="sm">Esqueci minha senha</Button>} {...form.bind('password')} />
+      {superTag && <a className="st-forgot" href={bootstrap.forgotUrl}>Esqueci minha senha</a>}
       <SubmitButton loading={form.loading}>Entrar</SubmitButton>
     </form>
-    {!corporate && <p className="cadu-auth-switch">Ainda não tem uma conta? <a href={bootstrap.signupUrl}>Criar conta</a></p>}
+    {!corporate && (superTag
+      ? <p className="cadu-auth-switch">Ainda não é cliente? <a href={bootstrap.plansUrl}>Conhecer os planos</a></p>
+      : <p className="cadu-auth-switch">Ainda não tem uma conta? <a href={bootstrap.signupUrl}>Criar conta</a></p>)}
   </AuthFrame>;
 }
 

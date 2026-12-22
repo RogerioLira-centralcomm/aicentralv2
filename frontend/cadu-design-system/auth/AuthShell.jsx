@@ -1,6 +1,7 @@
 import React from 'react';
 import {FlashMessages} from './AuthFields';
 import {copyFor} from './brandCopy';
+import {SuperTagFrame} from './SuperTagFrame';
 
 export const DEFAULT_TOOLS = [
   {id: 'workspace', name: 'Workspace', description: 'Projetos e contexto', icon: '/static/images/cadu/products/cadu-icon.png'},
@@ -67,11 +68,15 @@ function AuthTransition({bootstrap, signup}) {
   </div>;
 }
 
+/** Cadu opens to clients with the Super Tag: its login and password screens wear that product. */
+export const isSuperTag = bootstrap => bootstrap?.product === 'cadu';
+
 /**
  * Layout of every access screen: full-screen backdrop, brand header and one card that always fits the first screen.
  * Tablets and phones keep the same backdrop, darker, so a keyboard never has to share space with anything else.
  */
 export function AuthFrame({bootstrap, children, signup = false, overlay = false}) {
+  if (isSuperTag(bootstrap) && !signup) return <SuperTagFrame bootstrap={bootstrap} overlay={overlay}>{children}</SuperTagFrame>;
   const tools = bootstrap.tools?.length ? bootstrap.tools : DEFAULT_TOOLS;
   return <div className={`cadu-auth-page ${signup ? 'is-signup' : ''}`}>
     <Backdrop bootstrap={bootstrap}/>

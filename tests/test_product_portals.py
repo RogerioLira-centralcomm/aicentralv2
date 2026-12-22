@@ -94,7 +94,7 @@ class ProductPortalsTest(TestCase):
         client = _app().test_client()
         expected = {
             "auth.centralcomm.media": (302, "/auth/"),
-            "connect.centralcomm.media": (302, "https://workspace.centralcomm.media/"),
+            "connect.centralcomm.media": (302, "/login?next=%2F"),
             "studio.centralcomm.media": (200, None),
             "skills.centralcomm.media": (302, "/skills/"),
             "planner.centralcomm.media": (302, "/familia/planner/"),
@@ -159,13 +159,13 @@ class ProductPortalsTest(TestCase):
         self.assertEqual(response.status_code, 200)
         self.assertEqual(response.get_data(as_text=True), "login")
 
-    def test_connect_uses_workspace_as_guest_entry_and_opens_reports_overview_for_a_session(self):
+    def test_connect_sends_guests_to_its_login_and_opens_the_overview_for_a_session(self):
         app = _app()
         client = app.test_client()
         with mock.patch("aicentralv2.cadu_connect.routes.customization_targets") as targets:
             response = client.get("/", headers={"Host": "connect.centralcomm.media"})
         self.assertEqual(response.status_code, 302)
-        self.assertEqual(response.headers["Location"], "https://workspace.centralcomm.media/")
+        self.assertEqual(response.headers["Location"], "/login?next=%2F")
         targets.assert_not_called()
         with client.session_transaction(headers={"Host": "connect.centralcomm.media"}) as sess:
             sess.update(user_id=7, cliente_id=12, user_name="Apolo", user_email="apolo@centralcomm.media")

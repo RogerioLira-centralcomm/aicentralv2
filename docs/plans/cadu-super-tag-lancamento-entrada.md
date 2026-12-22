@@ -1,6 +1,6 @@
 # Cadu lança com a Super Tag: entrada, acesso e comunicação
 
-22/12/2026. Status: proposta, aguardando aprovação. Nada implementado.
+22/12/2026. Status: etapa 1 implementada em 22/12/2026, sem deploy. Etapas 2 a 5 aguardam aprovação.
 
 ## O que foi decidido
 
@@ -32,21 +32,22 @@ cadastro a liga, e ela também fecha plano, equipe e faturas, que hoje moram no 
 
 ### 1. Nomes
 
-- Assinatura única: **Cadu · Super Tag** (ícone do Cadu, nome da marca, nome do módulo).
+- Assinatura única: **Super Tag do Cadu**, com o ícone azul da barra de soluções
+  (`static/images/cadu/products/connect-icon.png`, azul `#066DEF` e preto). O ícone verde é do Workspace e não entra aqui.
 - "Reports" sai de tudo o que o cliente lê. "Relatórios" continua como nome da seção.
 - "Workspace" não aparece para clientes.
-- As imagens de compartilhamento trocam o logo da Centralcomm pelo do Cadu e a assinatura por "Cadu · Super Tag".
+- As imagens de compartilhamento trocam o logo da Centralcomm pelo ícone azul da Super Tag e a assinatura por "Super Tag do Cadu".
 
 ### 2. Login
 
 - Título: **Entre na Super Tag**. Apoio: "Veja quem está no seu site, de onde veio e o que converteu."
-- Foto do painel azul ao fundo, com três mensagens só da Super Tag: Ao vivo, Fluxos e Relatórios.
+- Sem foto: a marca azul ampliada é o visual, com cartões do Ao vivo por cima (números de exemplo).
 - Botão Google some até funcionar.
 - Quem recebeu um link volta para ele depois de entrar.
 - Imagem de compartilhamento por área, sem nome de cliente (etapa que estava em andamento).
 - O CentralX continua com o login dele.
 
-Desenho: `docs/design/mockups/cadu-super-tag-login/`.
+Desenho: `docs/design/mockups/cadu-super-tag-login/direcao-4-azul.png`.
 
 ### 3. Acesso
 
@@ -72,8 +73,8 @@ nome da Super Tag, sem criar versões novas.
 |---|---|
 | Boas-vindas | Sua conta na Super Tag está pronta: instale a tag no site |
 | Configurar marca e projeto | Sai; entra o lembrete de instalação, que já existe |
-| Senha, convite, senha alterada | Mesmo conteúdo, assinado Cadu · Super Tag |
-| Instalação e alertas | Trocar "Cadu Reports" por "Cadu · Super Tag" |
+| Senha, convite, senha alterada | Mesmo conteúdo, assinado Super Tag do Cadu |
+| Instalação e alertas | Trocar "Cadu Reports" por "Super Tag do Cadu" |
 
 ### 7. Página inicial do Cadu
 
@@ -82,7 +83,8 @@ do menu e do Google até o lançamento deles.
 
 ## Etapas
 
-1. **Entrada:** login, senha e retorno ao link, com imagens de compartilhamento. Sem banco.
+1. **Entrada (feita):** login, senha e retorno ao link, com imagens de compartilhamento. Sem banco. Login sem destino abre a
+   Super Tag. A tela de criar conta continua a antiga, sem link no login novo, até a etapa 5.
 2. **Acesso:** regra única de módulos, menus e APIs. Antes, levantar quais clientes usam os outros módulos hoje.
 3. **Conta:** perfil, equipe, plano, créditos e faturas dentro da Super Tag.
 4. **E-mails e nomes** dentro das telas.

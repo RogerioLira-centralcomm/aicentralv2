@@ -10,7 +10,6 @@ from ..auth import login_required, login_required_api
 from ..cadu_skills.repository import customization_targets
 from ..cadu_family import repository as family_repository
 from ..services import integration_credentials
-from ..product_domains import workspace_public_url
 from .repository import accounts_for_workspace_context, campaigns_for_client, files_for_workspace_context, link_campaign_project
 
 
@@ -97,6 +96,8 @@ from .reports_imports import register as register_reports_imports
 register_reports_imports(bp)
 from .reports_access import register as register_reports_access
 register_reports_access(bp)
+from .reports_access_preview import guest_login, register as register_reports_access_preview
+register_reports_access_preview(bp)
 from .reports_management import register as register_reports_management
 register_reports_management(bp)
 from .reports_flow_monitor import worker_once_command as reports_flow_monitor_once_command
@@ -116,7 +117,7 @@ def reports_retired_private_contract():
 
 @bp.before_request
 def route_guest_connect_pages():
-    """Use Workspace as the only guest entry for Reports pages."""
+    """A visitor without a session signs in and lands on the address received."""
     if (
         request.method in {"GET", "HEAD"}
         and not session.get("user_id")
@@ -127,9 +128,10 @@ def route_guest_connect_pages():
         and not request.path.startswith("/connect/public/flow/")
         and not request.path.startswith("/connect/public/base/")
         and not request.path.startswith("/connect/public/forecast/")
+        and not request.path.startswith("/connect/public/acesso/")
         and not request.path.startswith("/connect/public/supertag/v1/")
     ):
-        return redirect(workspace_public_url(), code=302)
+        return redirect(guest_login(), code=302)
 
 
 def workspace_project_context(projects: list[dict]) -> Optional[dict]:
@@ -196,10 +198,8 @@ def workspace_projects(client_id: int, legacy_projects: list[dict]) -> list[dict
 @bp.get("")
 @bp.get("/")
 def index():
-    # Reports keeps its own authenticated page, but the product family has a
-    # single unauthenticated entry point: the public Workspace page.
     if not session.get("user_id"):
-        return redirect(workspace_public_url(), code=302)
+        return redirect(guest_login(), code=302)
     # The SPA shares one endpoint across several rules; without a section url_for picks /app/flows/new.
     return redirect(url_for('cadu_connect.reports_v1_app', section='overview'), code=302)
 

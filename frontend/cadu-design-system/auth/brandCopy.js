@@ -2,13 +2,11 @@
 // CentralX host, otherwise 'cadu'); nothing on a CentralX screen may say "Cadu".
 const COPY = {
   cadu: {
-    loginTitle: 'Continue seu trabalho no Cadu',
-    loginDescription: 'Entre para retomar projetos, fontes, decisões e entregas.',
+    loginTitle: 'Entre na Super Tag',
+    loginDescription: 'Veja quem está no seu site, de onde veio e o que converteu.',
     loginDivider: 'ou entre com email',
-    visualKicker: 'Cadu Workspace',
-    visualText: 'Retome o trabalho com o contexto por perto.',
-    transitionTitle: 'Entrando no Cadu Workspace',
-    transitionText: 'Preparando seu espaço de trabalho…',
+    transitionTitle: 'Entrando na Super Tag',
+    transitionText: 'Abrindo sua página…',
     forgotDescription: 'Informe seu email e enviaremos um link para redefinir sua senha.',
     forgotLabel: 'Email de trabalho',
     forgotPlaceholder: 'nome@empresa.com',
@@ -17,8 +15,6 @@ const COPY = {
     loginTitle: 'Acesse o CentralX',
     loginDescription: 'Use seu acesso @centralcomm.media para entrar.',
     loginDivider: 'ou entre com seu usuário',
-    visualKicker: 'CentralX',
-    visualText: 'O acesso interno da CentralComm.',
     transitionTitle: 'Entrando no CentralX',
     transitionText: 'Preparando seu ambiente…',
     forgotDescription: 'Informe seu email @centralcomm.media e enviaremos um link para redefinir sua senha.',

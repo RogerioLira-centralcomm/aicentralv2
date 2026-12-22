@@ -108,8 +108,8 @@ def test_catalogos_com_skills_quando_ligada(app, skills_on):
     assert "Skills" in _render_switch(app)
 
 
-@pytest.mark.parametrize("template", ["login_tailwind.html", "signup_tailwind.html"])
-def test_login_e_cadastro_sem_skills(app, skills_off, template):
+@pytest.mark.parametrize("template", ["signup_tailwind.html"])
+def test_cadastro_sem_skills(app, skills_off, template):
     try:
         tools = _auth_tools(app, template)
     except Exception as exc:  # pragma: no cover - template pede contexto extra
@@ -117,8 +117,8 @@ def test_login_e_cadastro_sem_skills(app, skills_off, template):
     assert "skills" not in tools and "workspace" in tools
 
 
-@pytest.mark.parametrize("template", ["login_tailwind.html", "signup_tailwind.html"])
-def test_login_e_cadastro_com_skills(app, skills_on, template):
+@pytest.mark.parametrize("template", ["signup_tailwind.html"])
+def test_cadastro_com_skills(app, skills_on, template):
     try:
         tools = _auth_tools(app, template)
     except Exception as exc:  # pragma: no cover

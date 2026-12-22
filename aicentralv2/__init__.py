@@ -223,8 +223,8 @@ def create_app(config_class=Config):
         if not reports_only():
             return None
         path = request.path
-        allowed = (path in {'/connect', '/connect/', '/connect/app', '/login', '/logout', '/perfil', '/favicon.ico', '/workspace/api/creditos/resumo'}
-                   or path.startswith(('/connect/app/', '/connect/public/supertag/', '/connect/public/live/', '/connect/public/flow/', '/connect/public/base/', '/connect/public/forecast/', '/connect/api/v1/reports/', '/connect/api/v2/reports/', '/connect/relatorios',
+        allowed = (path in {'/connect', '/connect/', '/connect/app', '/login', '/logout', '/perfil', '/favicon.ico', '/workspace/api/creditos/resumo', '/acesso-confirmado'}
+                   or path.startswith(('/connect/app/', '/connect/public/acesso/', '/connect/public/supertag/', '/connect/public/live/', '/connect/public/flow/', '/connect/public/base/', '/connect/public/forecast/', '/connect/api/v1/reports/', '/connect/api/v2/reports/', '/connect/relatorios',
                                        '/connect/importacoes', '/connect/r/', '/connect/a/')))
         if allowed:
             return None

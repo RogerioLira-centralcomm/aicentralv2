@@ -1,6 +1,6 @@
 """Preview images (og:image) of the Super Tag links: one look for every site, drawn on request.
 
-1200x630 JPEG over the photo of the sign-in screen. The name and the screenshots come from the link itself, so every
+1200x630 JPEG over the blue mark of the sign-in screen. The name and the screenshots come from the link itself, so every
 domain gets its own picture with nothing to set up; a site without screenshots gets a drawn page instead. No traffic or
 conversion numbers: a preview is copied by WhatsApp, Slack and others and cannot be taken back.
 """
@@ -12,12 +12,12 @@ from PIL import Image, ImageDraw, ImageFilter, ImageFont, ImageOps
 
 W, H = 1200, 630
 S = 2                                                          # drawn at twice the size, so edges come out smooth
-WHITE, SOFT, INK = (255, 255, 255), (208, 218, 240), (16, 24, 40)
-BLUE, SKY, GREEN, NIGHT = (21, 94, 239), (132, 173, 255), (18, 183, 106), (4, 12, 36)
+WHITE, SOFT, INK = (255, 255, 255), (226, 238, 255), (9, 13, 18)
+BLUE, SKY, GREEN = (6, 109, 239), (142, 193, 255), (18, 183, 106)
+ARROW = ((44, 0), (95, 0), (52, 60), (91, 120), (40, 120), (0, 60))
 STATIC = Path(__file__).resolve().parent.parent / 'static'
 FONTS = STATIC / 'fonts' / 'brand'
-PHOTO = STATIC / 'images' / 'cadu' / 'auth-slides' / 'reports.webp'
-LOGO = STATIC / 'images' / 'cc_logo.png'
+LOGO = STATIC / 'images' / 'cadu' / 'products' / 'connect-icon.png'
 LEFT, TEXT_WIDTH = 64, 540
 
 
@@ -64,18 +64,23 @@ def _title(draw, text, width):
     return size, font, [_fit(draw, line, font, width) for line in lines]
 
 
+def _gradient(top, bottom):
+    """Diagonal blend of two colours, the size of the card."""
+    ramp = Image.new('L', (64, 64))
+    ramp.putdata([round((x + y) * 255 / 126) for y in range(64) for x in range(64)])
+    size = (W * S, H * S)
+    return Image.composite(Image.new('RGB', size, bottom), Image.new('RGB', size, top), ramp.resize(size, Image.BICUBIC))
+
+
 @lru_cache(maxsize=1)
 def _background():
-    """The photo, darker on the left where the text goes. The same for every card: read once."""
-    dark = Image.new('RGB', (W * S, H * S), NIGHT)
-    try:
-        with Image.open(PHOTO) as source:
-            photo = ImageOps.fit(source.convert('RGB'), dark.size, Image.LANCZOS, centering=(1, .5))
-    except OSError:
-        return dark
-    shade = Image.new('L', (W, 1))
-    shade.putdata([round(235 - 165 * min(1, max(0, (x / W - .35) / .45))) for x in range(W)])
-    return Image.composite(dark, photo, shade.resize(dark.size))
+    """The two arrows of the Super Tag mark, drawn large, as on the sign-in screen. The same for every card."""
+    card = Image.new('RGB', (W * S, H * S), BLUE)
+    for x, tones in ((-560, ((10, 95, 208), (4, 64, 154))), (0, ((24, 122, 246), (5, 92, 205))), (560, ((13, 26, 51), (9, 13, 18)))):
+        mask = Image.new('L', card.size, 0)
+        ImageDraw.Draw(mask).polygon([(round((x + px * 10.4) * S), round((py * 10.4 - 309) * S)) for px, py in ARROW], fill=255)
+        card.paste(_gradient(*tones), (0, 0), mask)
+    return card
 
 
 def _shot(path, size):
@@ -174,7 +179,7 @@ def _path(card, path):
             t, u = step / 40, 1 - step / 40
             points.append((S * (u ** 3 * start[0] + 3 * u * t * middle + t ** 3 * end[0]),
                            S * (u ** 3 * start[1] + 3 * u * u * t * start[1] + 3 * u * t * t * end[1] + t ** 3 * end[1])))
-        draw.line(points, fill=BLUE, width=5 * S, joint='curve')
+        draw.line(points, fill=SKY, width=5 * S, joint='curve')
         for step in (14, 27):
             px, py = points[step]
             draw.ellipse((px - 7 * S, py - 7 * S, px + 7 * S, py + 7 * S), fill=WHITE)
@@ -189,12 +194,18 @@ def _path(card, path):
     _phone(card, path, 806, 114, 212)
 
 
+def _phones(card, screens=()):
+    if len(screens) != 1:
+        _phone(card, screens[1] if screens else None, 716, 176, 206)
+    _phone(card, screens[0] if screens else None, 880, 74, 256)
+
+
 def _lock(draw, x, y, size):
     draw.arc(_box(x + size * .2, y, x + size * .8, y + size * .7), 180, 360, fill=WHITE, width=round(size * .12 * S))
     for left in (.2, .68):
         draw.rectangle(_box(x + size * left, y + size * .33, x + size * (left + .12), y + size * .5), fill=WHITE)
     draw.rounded_rectangle(_box(x + size * .06, y + size * .45, x + size * .94, y + size), size * .12 * S, fill=WHITE)
-    draw.ellipse(_box(x + size * .41, y + size * .62, x + size * .59, y + size * .8), fill=NIGHT)
+    draw.ellipse(_box(x + size * .41, y + size * .62, x + size * .59, y + size * .8), fill=BLUE)
 
 
 def _card(kicker, title, subtitle, art=None, sign=None):
@@ -210,23 +221,24 @@ def _card(kicker, title, subtitle, art=None, sign=None):
     elif sign == 'lock':
         _lock(draw, x, y + 1, 31)
         x += 42
-    draw.text(_box(x, y), kicker, font=_font(30), fill=WHITE if sign else SKY)
+    draw.text(_box(x, y), kicker, font=_font(30), fill=WHITE)
     y += 58
     for line in lines:
         draw.text(_box(LEFT, y), line, font=font, fill=WHITE)
         y += size * 1.16
     if subtitle:
         draw.text(_box(LEFT, y + 14), _fit(draw, subtitle, _font(30, False), TEXT_WIDTH), font=_font(30, False), fill=SOFT)
-    brand = LEFT
+    name, product, by = _font(25), 'Super Tag', _font(25, False)
+    middle = draw.textlength(product, font=name) / S + 8
+    draw.rounded_rectangle(_box(LEFT, 512, LEFT + 66 + middle + draw.textlength('do Cadu', font=by) / S + 20, 568), 18 * S, fill=WHITE)
     try:
         with Image.open(LOGO) as source:
-            logo = source.convert('RGBA')
-            logo.thumbnail(_box(58, 40), Image.LANCZOS)
-            card.paste(logo, _box(LEFT, 526), logo)
-            brand += logo.width / S + 14
+            logo = source.convert('RGBA').resize(_box(44, 44), Image.LANCZOS)
+            card.paste(logo, _box(LEFT + 14, 518), logo)
     except OSError:
         pass
-    draw.text(_box(brand, 546), 'Super Tag', font=_font(26), fill=WHITE, anchor='lm')
+    draw.text(_box(LEFT + 66, 540), product, font=name, fill=INK, anchor='lm')
+    draw.text(_box(LEFT + 66 + middle, 540), 'do Cadu', font=by, fill=(93, 102, 112), anchor='lm')
     buffer = io.BytesIO()
     card.resize((W, H), Image.LANCZOS).save(buffer, format='JPEG', quality=88, optimize=True)
     return buffer.getvalue()
@@ -236,13 +248,7 @@ def _card(kicker, title, subtitle, art=None, sign=None):
 
 def live_card(label, host, screens=()):
     """Ao vivo: the site's name and up to two of its pages, the main one in front."""
-    screens = [*screens][:2]
-
-    def art(card):
-        if len(screens) != 1:
-            _phone(card, screens[1] if screens else None, 716, 176, 206)
-        _phone(card, screens[0] if screens else None, 880, 74, 256)
-    return _card('Ao vivo', label or host, 'Quem está no site agora', art, 'live')
+    return _card('Ao vivo', label or host, 'Quem está no site agora', lambda card: _phones(card, [*screens][:2]), 'live')
 
 
 def flow_card(kicker, title, host, screen=None):
@@ -261,9 +267,14 @@ def link_test_card(host, subtitle, desktop=None, mobile=None):
     return _card('Diagnóstico de link', host, subtitle, art)
 
 
+def plans_card():
+    """The public pricing page."""
+    return _card('Planos', 'Depois do clique no anúncio', 'Cliques, páginas e conversões', _phones)
+
+
 def locked_card(title, subtitle):
-    """A link that asks for a password: the photo alone, without the name of the campaign or of the client."""
-    return _card('Acesso restrito', title, subtitle, None, 'lock')
+    """A link that asks for a password or an account: drawn pages, without the name of the campaign or of the client."""
+    return _card('Acesso restrito', title, subtitle, _phones, 'lock')
 
 
 # ------------------------------------------------------------------------------------------------- serving

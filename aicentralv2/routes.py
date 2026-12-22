@@ -1450,7 +1450,7 @@ def init_routes(app):
         else:
             next_target = safe_product_target(
                 request.values.get('next'),
-                product_url('workspace' if app.config.get('CADU_GOOGLE_NATIVE_ENABLED', False) else 'cadu'),
+                product_url('connect'),  # A Super Tag é o módulo aberto aos clientes.
             )
         is_centralx_access = centralx_host or (
             (urlparse(next_target).hostname or '').lower()
@@ -1496,6 +1496,9 @@ def init_routes(app):
             'auth_destination_icon': auth_destination[1],
             'auth_destination_statement': auth_destination[2],
         }
+        if not centralx_host and not _area_cliente():
+            from aicentralv2.cadu_connect.reports_access_preview import preview as access_preview
+            login_context['share_preview'] = access_preview(next_target)
         if 'user_id' in session:
             # Uma sessão Cadu existente deve seguir para o produto pedido.
             # Somente o CentralX exige que a conta seja da CentralComm.
@@ -1596,7 +1599,7 @@ def init_routes(app):
         payload = session.pop('login_conversion', None) or {}
         if not session.get('user_id') or not payload:
             return redirect(product_url('auth', '/login'), code=302)
-        target = safe_product_target(payload.get('next'), product_url('workspace'))
+        target = safe_product_target(payload.get('next'), product_url('connect'))
         return render_template(
             'cadu_workspace/public_login_confirmed.html', target=target,
             analytics_page_type='conversion', analytics_content_group='authentication',

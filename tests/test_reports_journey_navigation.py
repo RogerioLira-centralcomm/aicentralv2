@@ -41,6 +41,8 @@ PERIOD = f'start_date={(_END - timedelta(days=29)).isoformat()}&end_date={_END.i
     (('fb', 'cpc', None, None, 'exemplo.com.br'), 'meta_ads'),
     (('Instagram', None, 'IwAR0abc', None, 'exemplo.com.br'), 'meta_ads'),
     (('{{site_source_name}}', 'paid', None, None, 'exemplo.com.br'), 'meta_ads'),   # macro sent unfilled
+    (('{{site_source_name}}', 'bio', None, None, 'exemplo.com.br'), 'social'),
+    ((None, 'post', 'IwAR0abc', None, 'exemplo.com.br'), 'social'),
     (('linkedin', 'cpc', None, None, 'exemplo.com.br'), 'social'),
     (('newsletter', 'email', None, None, 'exemplo.com.br'), 'other'),
     ((None, 'referral', None, None, 'exemplo.com.br'), 'referral'),

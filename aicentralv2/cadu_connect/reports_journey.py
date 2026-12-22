@@ -111,19 +111,18 @@ def _host_origin(host, site_host=''):
     return 'referral'
 
 
-def _from_meta_ads(source, medium, click):
-    """Same reading as visit_platform (Fluxos): Meta by UTM, or by fbclid when no source was sent, unless the medium says no ad did it.
+def _from_meta(source, click):
+    """Same reading as visit_platform (Fluxos): Meta by UTM, or by fbclid when no source was sent.
     fbclid values start with "Iw" (Facebook) or "PA" (Instagram)."""
-    meta = source in _META_SOURCES or source.strip('{}') == _META_MACRO or (not source and click.startswith(('Iw', 'PA')))
-    return meta and medium not in UNPAID_MEDIUMS
+    return source in _META_SOURCES or source.strip('{}') == _META_MACRO or (not source and click.startswith(('Iw', 'PA')))
 
 
 def origin_group(utm_source=None, utm_medium=None, click_id=None, referrer_host=None, site_host=None):
     """Origin group of a session from its first page view. Mirrored in SQL by origin_group_sql (keep both in step)."""
     source, medium = str(utm_source or '').strip().lower(), str(utm_medium or '').strip().lower()
     click = str(click_id or '').strip()
-    if _from_meta_ads(source, medium, click):
-        return 'meta_ads'
+    if _from_meta(source, click):
+        return 'social' if medium in UNPAID_MEDIUMS else 'meta_ads'      # a post or the bio link is the network, not its ads
     if source or medium:
         if ai_agent_for(source):
             return 'ai'
@@ -173,9 +172,9 @@ def origin_group_sql(attribution='attribution', referrer='referrer_host', site_h
     medium = f"LOWER(BTRIM(COALESCE({attribution}->>'utm_medium','')))"
     click = f"BTRIM(COALESCE({attribution}->>'click_id',''))"
     referrer_bare, site_bare = _sql_bare(referrer), _sql_bare(site_host)
-    meta = (f"({source} IN ({_sql_in(_META_SOURCES)}) OR BTRIM({source},CHR(123)||CHR(125))='{_META_MACRO}' "
-            f"OR ({source}='' AND {click} ~ '^(Iw|PA)')) AND {medium} NOT IN ({_sql_in(UNPAID_MEDIUMS)})")
-    return (f"CASE WHEN {meta} THEN 'meta_ads' WHEN {source}<>'' OR {medium}<>'' THEN CASE "
+    meta = (f"{source} IN ({_sql_in(_META_SOURCES)}) OR BTRIM({source},CHR(123)||CHR(125))='{_META_MACRO}' "
+            f"OR ({source}='' AND {click} ~ '^(Iw|PA)')")
+    return (f"CASE WHEN {meta} THEN CASE WHEN {medium} IN ({_sql_in(UNPAID_MEDIUMS)}) THEN 'social' ELSE 'meta_ads' END WHEN {source}<>'' OR {medium}<>'' THEN CASE "
             f"WHEN {source} IN ({_sql_in(_AI_SOURCES)}) THEN 'ai' "
             f"WHEN {source} IN ({_sql_in(_GOOGLE_SOURCES)}) THEN CASE WHEN {medium} IN ({_sql_in(_ORGANIC_MEDIUMS)}) THEN 'organic' ELSE 'google_ads' END "
             f"WHEN {source} IN ({_sql_in(_SOCIAL_SOURCES)}) OR {medium} IN ({_sql_in(_SOCIAL_MEDIUMS)}) THEN 'social' "

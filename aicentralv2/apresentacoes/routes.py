@@ -25,6 +25,7 @@ DECKS = {
         "contato": "mailto:contato@centralcomm.media?subject=Plano%20de%20CTV",
         "pdf": "ctv-na-pratica/ctv-na-pratica-2026.pdf",
         "edicao": "Edição 2026",
+        "video": {"arquivo": "ctv-na-pratica/apresentacao.mp4", "selo": "O mercado", "titulo": "A CTV no Brasil em", "destaque": "um minuto."},
     },
     # Institucional + mídia kit numa apresentação só. Plano: docs/plans/midia-kit-institucional-2027.md.
     # O executivo padrão é o do fecho do deck de agosto/2026; o link do executivo (fase 2) troca este bloco.
@@ -34,6 +35,7 @@ DECKS = {
         "imagem": "centralcomm/abertura-poster.jpg",
         "contato": "mailto:contato@centralcomm.media?subject=Quero%20um%20plano%20de%20m%C3%ADdia",
         "edicao": "Institucional e mídia kit",
+        "video": {"arquivo": "centralcomm/apresentacao.mp4", "selo": "Apresentação", "titulo": "A Centralcomm em", "destaque": "um minuto."},
         "executivo": {
             "nome": "Alexandre Borges",
             "cargo": "CEO e Novos Negócios",
@@ -68,6 +70,30 @@ def asset(path):
     return url_for("apresentacoes.static", filename=path, v=version)
 
 
+def video_do_deck(meta, interno):
+    """Vídeo de apresentação do deck. Sem o MP4 no disco devolve None, menos para a equipe, que vê o espaço reservado.
+
+    Ao lado do MP4, com o mesmo nome, podem existir .jpg (capa) e .vtt (legendas).
+    """
+    video = meta.get("video")
+    if not video:
+        return None
+    base = os.path.splitext(video["arquivo"])[0]
+
+    def existe(path):
+        return os.path.isfile(os.path.join(bp.static_folder, path))
+
+    pronto = existe(video["arquivo"])
+    if not pronto and not interno:
+        return None
+    return {
+        **video,
+        "pronto": pronto,
+        "poster": f"{base}.jpg" if existe(f"{base}.jpg") else meta["imagem"],
+        "legendas": f"{base}.vtt" if existe(f"{base}.vtt") else None,
+    }
+
+
 @bp.get("/<slug>")
 @bp.get("/<slug>/")
 def deck(slug):
@@ -80,6 +106,7 @@ def deck(slug):
         deck=meta,
         slug=slug,
         asset=asset,
+        video=video_do_deck(meta, bool(request.args.get("interno"))),
         supertag_site=site,
         canonical=url_for("apresentacoes.deck", slug=slug, _external=True),
         og_image=url_for("apresentacoes.static", filename=meta["imagem"], _external=True),

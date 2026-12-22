@@ -22,18 +22,21 @@
     <h1 class="titulo" data-palavras>A TV da sala virou <em>streaming.</em></h1>
     <div class="colunas">
       <p data-revela style="--atraso:.5s">A TV conectada virou disputa de audiência, dados e contexto.</p>
-      <p data-revela style="--atraso:.6s">Números, plataformas, compra e cases, em nove telas.</p>
+      <p data-revela style="--atraso:.6s">Números, plataformas, compra e cases numa página só.</p>
       <p class="destaque" data-revela style="--atraso:.7s">Escala real. Público que soma. Resultado com prova.</p>
     </div>
     <div class="rodape-abertura" data-revela style="--atraso:.9s">
       <div class="acoes">
-        <a class="botao" href="#numeros">Começar {{ ico('seta-dir') }}</a>
+        <a class="botao" href="{{ '#video' if video else '#numeros' }}">Começar {{ ico('seta-dir') }}</a>
         <a class="botao vazado" href="{{ asset(deck.pdf) }}" download>{{ ico('baixar') }} PDF</a>
       </div>
       <span class="role nota">Role para começar</span>
     </div>
   </div>
 </section>
+
+{# Vídeo de apresentação (só aparece com o arquivo no disco ou com ?interno=true) #}
+{% include "apresentacoes/_video.html" %}
 
 {# 2 · Os números + matriz de pontos · marco 15 #}
 <section class="tela escura" id="numeros" data-tela="numeros" data-nome="Os números" data-marco="15" data-limite="40">

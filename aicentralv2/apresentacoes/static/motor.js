@@ -9,6 +9,9 @@
   'use strict';
   var doc = document.documentElement;
   var reduz = window.matchMedia('(prefers-reduced-motion: reduce)');
+  // Em rede lenta o aviso do <head> tira .anima antes de o motor chegar; aqui ela volta.
+  if (!reduz.matches) doc.classList.add('anima');
+  var toque = window.matchMedia('(max-width: 1024px), (pointer: coarse)');
   var telas = Array.prototype.slice.call(document.querySelectorAll('.tela'));
   var horizontais = Array.prototype.slice.call(document.querySelectorAll('[data-horizontal]'));
   var topo = document.querySelector('.topo');
@@ -104,24 +107,38 @@
   }
 
   // ---------- revelar ao aparecer ----------
-  var aoAparecer = new IntersectionObserver(function (entradas) {
-    entradas.forEach(function (entrada) {
-      if (!entrada.isIntersecting) return;
-      var el = entrada.target;
-      el.classList.add('visivel');
-      el.querySelectorAll('[data-conta]').forEach(contar);
-      aoAparecer.unobserve(el);
+  // Cada bloco se revela quando ele mesmo entra na vista (não a tela inteira): no celular as telas são mais altas que o aparelho.
+  document.querySelectorAll('ul[data-revela], ol[data-revela]').forEach(function (lista) {
+    var inicio = parseFloat(lista.style.getPropertyValue('--atraso')) || 0.15;
+    lista.removeAttribute('data-revela');
+    Array.prototype.forEach.call(lista.children, function (li, i) {
+      li.setAttribute('data-revela', '');
+      li.style.setProperty('--atraso', (inicio + i * 0.09).toFixed(2) + 's');
     });
-  }, {threshold: 0.25});
-  document.querySelectorAll('.tela:not([data-horizontal]), .cartao, [data-horizontal] .cabeca, [data-horizontal] .rodape-fixo').forEach(function (el) {
-    aoAparecer.observe(el);
   });
+  function revelar(el) {
+    if (el.classList.contains('visivel')) return;
+    el.classList.add('visivel');
+    if (el.matches('[data-conta]')) contar(el);
+    el.querySelectorAll('[data-conta]').forEach(contar);
+    aoAparecer.unobserve(el);
+  }
+  var aoAparecer = new IntersectionObserver(function (entradas) {
+    entradas.forEach(function (entrada) { if (entrada.isIntersecting) revelar(entrada.target); });
+  }, {threshold: 0.2, rootMargin: '0px 0px -7% 0px'});
+  var blocos = Array.prototype.filter.call(
+    document.querySelectorAll('[data-palavras], [data-revela], .pontos, .midia, .logos li, .setores li, .fluxo, .venn, .orbita, .painel'),
+    function (el) { return !el.closest('.cartao, .cabeca'); }
+  ).concat(Array.prototype.slice.call(document.querySelectorAll('.cartao, [data-horizontal] .cabeca, [data-horizontal] .rodape-fixo')));
+  blocos.forEach(function (el) { aoAparecer.observe(el); });
 
+  // Marco: metade da tela, ou metade do aparelho quando a tela é mais alta que ele (celular deitado).
   var aoLer = new IntersectionObserver(function (entradas) {
     entradas.forEach(function (entrada) {
-      if (entrada.isIntersecting) { marcar(entrada.target.getAttribute('data-marco')); aoLer.unobserve(entrada.target); }
+      var alvo = Math.min(entrada.boundingClientRect.height, window.innerHeight) * 0.5;
+      if (entrada.isIntersecting && entrada.intersectionRect.height >= alvo) { marcar(entrada.target.getAttribute('data-marco')); aoLer.unobserve(entrada.target); }
     });
-  }, {threshold: 0.5});
+  }, {threshold: [0, 0.1, 0.2, 0.3, 0.4, 0.5, 0.6, 0.7]});
   document.querySelectorAll('[data-marco]').forEach(function (el) { aoLer.observe(el); });
 
   // ---------- trechos horizontais: a rolagem vertical move o trilho para a esquerda ----------
@@ -130,9 +147,14 @@
       var trilho = sec.querySelector('.trilho');
       var fixo = sec.querySelector('.fixo');
       trilho.style.transform = '';
-      var distancia = Math.max(0, trilho.scrollWidth - fixo.clientWidth);
+      // Pela posição de layout: scrollWidth ignora a margem da direita e muda com o scale do cartão fora de foco.
+      var ultimo = trilho.lastElementChild;
+      var largura = ultimo.classList.contains('cartao')
+        ? ultimo.offsetLeft + ultimo.offsetWidth + parseFloat(getComputedStyle(trilho).paddingRight)
+        : trilho.scrollWidth;
+      var distancia = Math.max(0, largura - fixo.clientWidth);
       sec._distancia = distancia;
-      sec.style.height = (window.innerHeight + distancia) + 'px';
+      sec.style.height = (Math.max(window.innerHeight, fixo.offsetHeight) + distancia) + 'px';
     });
   }
   function posicaoHorizontal(sec) {
@@ -145,6 +167,13 @@
       var itens = trilho.children;
       var p = posicaoHorizontal(sec);
       trilho.style.transform = 'translate3d(' + (-p * (sec._distancia || 0)).toFixed(1) + 'px,0,0)';
+      if (toque.matches && !reduz.matches) {
+        Array.prototype.forEach.call(itens, function (item, i) {
+          var desvio = Math.max(-1, Math.min(1, i - p * (itens.length - 1)));
+          item.style.setProperty('--desvio', desvio.toFixed(3));
+          item.style.setProperty('--foco', (1 - Math.abs(desvio)).toFixed(3));
+        });
+      }
       var atual = Math.min(itens.length, Math.round(p * (itens.length - 1)) + 1);
       var contador = sec.querySelector('.contador');
       if (contador) contador.textContent = atual + ' de ' + itens.length;
@@ -178,6 +207,85 @@
       });
     });
   });
+
+  // ---------- toque: arrastar o trilho para os lados move a página, e ao soltar ele para no cartão ----------
+  // O CSS dá touch-action: pan-y ao trecho: o navegador fica com o gesto vertical e entrega o lateral para cá.
+  horizontais.forEach(function (sec) {
+    var fixo = sec.querySelector('.fixo'), setas = sec.querySelector('.setas');
+    if (setas) {
+      var dica = document.createElement('span');
+      dica.className = 'dica-arraste';
+      dica.setAttribute('aria-hidden', 'true');
+      dica.innerHTML = '<svg class="ico"><use href="#i-toque"/></svg>Arraste';
+      setas.insertBefore(dica, setas.firstChild);
+    }
+    var x0 = 0, y0 = 0, rolagem0 = 0, lateral = null, arrastado = 0;
+    fixo.addEventListener('touchstart', function (ev) {
+      if (ev.touches.length !== 1) { lateral = false; return; }
+      x0 = ev.touches[0].clientX; y0 = ev.touches[0].clientY; lateral = null; arrastado = 0;
+    }, {passive: true});
+    fixo.addEventListener('touchmove', function (ev) {
+      if (lateral === false || ev.touches.length !== 1) return;
+      var dx = ev.touches[0].clientX - x0, dy = ev.touches[0].clientY - y0;
+      if (lateral === null) {
+        if (Math.abs(dx) < 8 && Math.abs(dy) < 8) return;
+        lateral = Math.abs(dx) > Math.abs(dy);
+        if (!lateral) return;
+        x0 = ev.touches[0].clientX; dx = 0;
+        rolagem0 = window.scrollY;
+        doc.classList.add('arrastou');
+      }
+      arrastado = dx;
+      var base = topoDe(sec);
+      window.scrollTo({top: Math.max(base, Math.min(base + (sec._distancia || 0), rolagem0 - dx)), behavior: 'instant'});
+    }, {passive: true});
+    function soltar() {
+      if (lateral !== true) return;
+      lateral = null;
+      var lista = paradasDe(sec), y = window.scrollY, alvo;
+      if (arrastado < -30) alvo = lista.find(function (t) { return t > y - 4; });
+      else if (arrastado > 30) alvo = lista.slice().reverse().find(function (t) { return t < y + 4; });
+      if (alvo === undefined) alvo = lista.reduce(function (a, b) { return Math.abs(b - y) < Math.abs(a - y) ? b : a; });
+      ir(alvo);
+    }
+    fixo.addEventListener('touchend', soltar, {passive: true});
+    fixo.addEventListener('touchcancel', soltar, {passive: true});
+    // Tocar num cartão que está de lado o traz para o foco.
+    Array.prototype.forEach.call(sec.querySelector('.trilho').children, function (item, i) {
+      item.addEventListener('click', function (ev) {
+        if (!toque.matches || ev.target.closest('a, button')) return;
+        ir(paradasDe(sec)[i]);
+      });
+    });
+  });
+
+  // ---------- movimento preso à rolagem (celular e tablet) ----------
+  var sobem = Array.prototype.slice.call(document.querySelectorAll('.midia, .orbita, .painel, .venn, .fluxo, .matriz, .logos, .video-caixa'));
+  sobem.forEach(function (el) { el.setAttribute('data-sobe', ''); });
+  var abertura = document.querySelector('.abertura .conteudo');
+  var fundos = Array.prototype.slice.call(document.querySelectorAll('.com-fundo'));
+  // Posição no layout, sem o deslocamento que o próprio movimento aplica.
+  function topoLayout(el) { var t = 0; while (el) { t += el.offsetTop; el = el.offsetParent; } return t; }
+  function limitar(v) { return Math.max(0, Math.min(1, v)); }
+  function atualizarMovimento() {
+    if (!toque.matches || reduz.matches) return;
+    var alto = window.innerHeight, fim = window.scrollY >= doc.scrollHeight - alto - 4;
+    // Lê tudo antes de escrever, para não recalcular o layout a cada bloco.
+    var medidas = sobem.map(function (el) { return topoLayout(el) - window.scrollY; });
+    var faixas = fundos.map(function (el) { return el.getBoundingClientRect(); });
+    sobem.forEach(function (el, i) {
+      if (medidas[i] < -2 * alto || medidas[i] > 2 * alto) return;
+      el.style.setProperty('--entra', fim ? 1 : limitar((alto - medidas[i]) / (alto * 0.45)).toFixed(3));
+    });
+    if (abertura && window.scrollY < 2 * alto) {
+      var secao = abertura.closest('.tela');
+      var sobra = Math.max(0, secao.offsetHeight - alto);
+      abertura.style.setProperty('--sai', limitar((window.scrollY - sobra) / (alto * 0.8)).toFixed(3));
+    }
+    fundos.forEach(function (el, i) {
+      if (faixas[i].top < alto && faixas[i].bottom > 0) el.style.setProperty('--passa', limitar((alto - faixas[i].top) / (alto + faixas[i].height)).toFixed(3));
+    });
+  }
 
   // ---------- teclado ----------
   function paradas() {
@@ -219,6 +327,8 @@
   function atualizarTopo() {
     var max = Math.max(1, doc.scrollHeight - window.innerHeight);
     if (barra) barra.style.setProperty('--p', Math.min(1, window.scrollY / max).toFixed(4));
+    // No fim da página não há mais rolagem: revela o que ficou abaixo da linha.
+    if (window.scrollY >= max - 4) blocos.forEach(function (el) { var r = el.getBoundingClientRect(); if (r.top < window.innerHeight && r.bottom > 0) revelar(el); });
     if (topo) topo.classList.toggle('rolou', window.scrollY > 24);
     var meio = window.innerHeight * 0.4, achada = 0;
     telas.forEach(function (sec, i) { if (sec.getBoundingClientRect().top <= meio) achada = i; });
@@ -263,6 +373,17 @@
     }, {threshold: 0.1}).observe(video);
   });
 
+  // Vídeo de apresentação: toca com som no toque e pausa ao sair da vista. A Super Tag já mede início, 25/50/75% e fim.
+  document.querySelectorAll('video[data-apresentacao]').forEach(function (video) {
+    var tocar = video.parentElement.querySelector('.video-tocar');
+    if (tocar) tocar.addEventListener('click', function () { var p = video.play(); if (p && p.catch) p.catch(function () {}); });
+    video.addEventListener('play', function () { if (tocar) tocar.hidden = true; });
+    video.addEventListener('ended', function () { if (tocar) tocar.hidden = false; });
+    new IntersectionObserver(function (entradas) {
+      entradas.forEach(function (e) { if (!e.isIntersecting && !document.fullscreenElement && !video.webkitDisplayingFullscreen) video.pause(); });
+    }, {threshold: 0}).observe(video);
+  });
+
   // ---------- conversão ----------
   document.querySelectorAll('[data-conversao]').forEach(function (el) {
     el.addEventListener('click', function () {
@@ -273,7 +394,7 @@
 
   // ---------- laço de quadros ----------
   var pedido = false;
-  function quadro() { pedido = false; atualizarHorizontais(); atualizarTopo(); }
+  function quadro() { pedido = false; atualizarHorizontais(); atualizarMovimento(); atualizarTopo(); }
   function pedir() { if (!pedido) { pedido = true; requestAnimationFrame(quadro); } }
   var largura = window.innerWidth;
   function medir() { medirHorizontais(); pedir(); }

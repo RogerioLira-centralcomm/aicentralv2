@@ -28,13 +28,16 @@
     </div>
     <div class="rodape-abertura" data-revela style="--atraso:.9s">
       <div class="acoes">
-        <a class="botao" href="#numeros">Começar {{ ico('seta-dir') }}</a>
+        <a class="botao" href="{{ '#video' if video else '#numeros' }}">Começar {{ ico('seta-dir') }}</a>
         <a class="botao vazado" href="#fecho">{{ ico('conversa') }} Falar com a gente</a>
       </div>
       <span class="role nota">Role para começar</span>
     </div>
   </div>
 </section>
+
+{# Vídeo de apresentação (só aparece com o arquivo no disco ou com ?interno=true) #}
+{% include "apresentacoes/_video.html" %}
 
 {# 2 · Números · marco 15 #}
 <section class="tela escura" id="numeros" data-tela="numeros" data-nome="Números" data-marco="15" data-limite="40">
@@ -104,7 +107,7 @@
         <h2 class="titulo medio" data-palavras>Múltiplos <em>ambientes.</em></h2>
       </div>
       <div class="setas" aria-label="Navegar entre os canais">
-        <span class="contador" aria-live="polite">1 de 8</span>
+        <span class="contador" aria-live="polite">1 de 7</span>
         <button class="seta" type="button" data-seta="-1" aria-label="Anterior">{{ ico('seta-esq') }}</button>
         <button class="seta" type="button" data-seta="1" aria-label="Próximo">{{ ico('seta-dir') }}</button>
       </div>
@@ -147,7 +150,23 @@
         </div>
       </article>
       <article class="cartao canal" data-tela="geofencing">
-        <figure><img src="{{ asset('centralcomm/canal-geofencing.webp') }}" alt="Celular com notificação de oferta a 2 km da loja" loading="lazy"></figure>
+        <figure class="mapa-geo" role="img" aria-label="Mapa com raio de 2 km em volta da loja e aviso chegando no celular, exemplo ilustrativo">
+          <svg viewBox="0 0 440 220" preserveAspectRatio="xMidYMid slice" aria-hidden="true">
+            <rect width="440" height="220" fill="#dfe8e1"/>
+            <g fill="#f6f9f5"><rect x="-20" y="-10" width="84" height="58" rx="5"/><rect x="76" y="-10" width="96" height="58" rx="5"/><rect x="184" y="-10" width="72" height="58" rx="5"/><rect x="268" y="-10" width="100" height="58" rx="5"/><rect x="380" y="-10" width="80" height="58" rx="5"/><rect x="-20" y="60" width="84" height="44" rx="5"/><rect x="76" y="60" width="96" height="44" rx="5"/><rect x="268" y="60" width="100" height="44" rx="5"/><rect x="380" y="60" width="80" height="44" rx="5"/><rect x="-20" y="116" width="84" height="48" rx="5"/><rect x="76" y="116" width="96" height="48" rx="5"/><rect x="184" y="116" width="72" height="48" rx="5"/><rect x="380" y="116" width="80" height="48" rx="5"/><rect x="-20" y="176" width="84" height="60" rx="5"/><rect x="76" y="176" width="96" height="60" rx="5"/><rect x="184" y="176" width="72" height="60" rx="5"/><rect x="268" y="176" width="100" height="60" rx="5"/><rect x="380" y="176" width="80" height="60" rx="5"/></g>
+            <rect x="184" y="60" width="72" height="44" rx="5" fill="#bfe6c8"/><rect x="268" y="116" width="100" height="48" rx="5" fill="#bfe6c8"/>
+            <path d="M-10 170H450M178 -10V230" stroke="#fff" stroke-width="9"/><path d="M-10 214 450 20" stroke="#ffe3a3" stroke-width="8"/>
+            <circle class="raio-area" cx="130" cy="110" r="86" fill="#10b95a2b" stroke="#0a8f45" stroke-width="2" stroke-dasharray="5 5"/>
+            <circle class="raio-onda" cx="130" cy="110" r="86" fill="none" stroke="#10b95a" stroke-width="3"/>
+            <g class="gente" fill="#0f5b3a" stroke="#fff" stroke-width="2.5"><circle cx="88" cy="72" r="6"/><circle cx="178" cy="136" r="6"/><circle cx="82" cy="142" r="6"/></g>
+            <g fill="#8fa79a" stroke="#fff" stroke-width="2"><circle cx="262" cy="180" r="5"/><circle cx="30" cy="54" r="5"/><circle cx="394" cy="112" r="5"/></g>
+            <path d="M130 124c-15-17-22-26-22-36a22 22 0 0 1 44 0c0 10-7 19-22 36z" fill="#0f5b3a"/>
+            <path d="M120 84h20l2 6h-24zM121 92h18v8h-18z" fill="#9ff2a6"/>
+            <g class="aviso" font-family="Inter,Arial,sans-serif"><rect x="236" y="76" width="186" height="66" rx="14" fill="#0a1f17"/>
+              <rect x="248" y="92" width="32" height="32" rx="9" fill="#9ff2a6"/><path d="M256 104h16l1.500 5h-19zM257 111h14v7h-14z" fill="#0a1f17"/>
+              <text x="290" y="105" font-size="13" font-weight="700" fill="#fff">Oferta aqui perto</text><text x="290" y="123" font-size="12" fill="#cfe5d6">A 2 km de você</text></g>
+          </svg>
+        </figure>
         <div class="corpo">
           <h3>{{ ico('pino') }}Geofencing</h3>
           <p>A mensagem certa para quem está perto da sua loja.</p>
@@ -165,7 +184,7 @@
         </div>
       </article>
       <article class="cartao canal" data-tela="mobilidade">
-        <figure><img src="{{ asset('centralcomm/canal-mobilidade.webp') }}" alt="Carro de aplicativo envelopado com anúncio, exemplo ilustrativo" loading="lazy"></figure>
+        <figure class="alto"><img src="{{ asset('centralcomm/canal-uber.webp') }}" alt="Carro de aplicativo com painel de anúncio no teto, à noite na avenida, exemplo ilustrativo" loading="lazy"></figure>
         <div class="corpo">
           <h3>{{ ico('carro') }}Mobilidade</h3>
           <p><span class="forte">Uber e 99:</span> sua marca na corrida, do app ao carro.</p>
@@ -173,23 +192,8 @@
           <div class="plataformas-logos cor">{{ logo('uber','Uber','svg') }}{{ logo('99','99','svg') }}</div>
         </div>
       </article>
-      <article class="cartao canal" data-tela="cinema">
-        <figure class="cinema-tela" aria-hidden="true">
-          <svg viewBox="0 0 600 400"><defs><radialGradient id="luz" cx="50%" cy="30%" r="60%"><stop offset="0" stop-color="#3ddc84" stop-opacity=".55"/><stop offset="1" stop-color="#06160f" stop-opacity="0"/></radialGradient></defs>
-            <rect width="600" height="400" fill="#06160f"/><rect width="600" height="400" fill="url(#luz)"/>
-            <rect class="telao" x="110" y="50" width="380" height="170" rx="6" fill="#e9fbe9"/>
-            <text x="300" y="148" text-anchor="middle" font-size="34" font-weight="800" fill="#0f3a27" font-family="Inter,Arial,sans-serif">sua marca</text>
-            {% for fila in range(3) %}<g fill="#0c2a1d" stroke="#1d4a35">{% for c in range(9) %}<rect x="{{ 48 + c*58 + (fila%2)*14 }}" y="{{ 262 + fila*44 }}" width="44" height="34" rx="10"/>{% endfor %}</g>{% endfor %}
-          </svg>
-        </figure>
-        <div class="corpo">
-          <h3>{{ ico('play') }}Cinema</h3>
-          <p><span class="forte">Telão antes do filme:</span> atenção total, sala escura.</p>
-          <ul class="chips"><li>Pré-sessão</li><li>Praças</li><li>Lançamentos</li></ul>
-        </div>
-      </article>
     </div>
-    <p class="rodape-fixo fonte">Plataformas com que operamos hoje. Toque nas setas ou use ← →.</p>
+    <p class="rodape-fixo fonte">Plataformas com que operamos hoje. <span class="so-teclado">Toque nas setas ou use ← →.</span></p>
   </div>
 </section>
 

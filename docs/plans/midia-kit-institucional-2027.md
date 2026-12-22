@@ -169,3 +169,6 @@ Decisões tomadas na construção:
   contato@centralcomm.media.
 - Cases: valem os números sem o "mil" sobrando. O "R$150.000 CTR" e o "Governo de SC" ficaram de fora; o CFC
   aparece como CFC.
+- **Canais (2026-12-22)**: Cinema saiu, porque a Centralcomm nunca rodou; são 7 cartões. Mobilidade usa foto do conjunto Uber do site e
+  Geofencing é um mapa animado desenhado em SVG.
+- **Vídeo de até 1 min**: a tela existe nos dois links e só aparece ao cliente com `static/<deck>/apresentacao.mp4` no servidor.

@@ -128,3 +128,18 @@ def test_pricing_page_discounts_and_honest_labels(client):
         assert internal.lower() not in html.lower()
     for url in set(re.findall(r'"(/connect/a/_/[^"?]+)\?v=[0-9a-f]{10}"', html)):
         assert client.get(url).status_code == 200, url
+
+
+@pytest.mark.parametrize('slug', ['centralcomm', 'ctv-na-pratica'])
+def test_presentation_video_slot(client, slug, monkeypatch):
+    """Sem o MP4 o cliente não vê a tela e a equipe vê o espaço; com o MP4 todos veem o player."""
+    arquivo = routes.DECKS[slug]['video']['arquivo']
+    monkeypatch.setitem(routes.DECKS[slug]['video'], 'arquivo', f'{slug}/video-que-nao-existe.mp4')
+    publico = client.get(f'/connect/a/{slug}').get_data(as_text=True)
+    assert 'id="video"' not in publico and 'href="#numeros">Começar' in publico
+    equipe = client.get(f'/connect/a/{slug}?interno=true').get_data(as_text=True)
+    assert 'Espaço do vídeo' in equipe and 'data-apresentacao' not in equipe
+    monkeypatch.setitem(routes.DECKS[slug]['video'], 'arquivo', f'{slug}/abertura.mp4')
+    pronto = client.get(f'/connect/a/{slug}').get_data(as_text=True)
+    assert 'data-apresentacao' in pronto and 'Espaço do vídeo' not in pronto and 'href="#video">Começar' in pronto
+    assert arquivo.startswith(f'{slug}/')

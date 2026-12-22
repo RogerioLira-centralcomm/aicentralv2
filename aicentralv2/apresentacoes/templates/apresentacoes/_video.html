@@ -1,0 +1,24 @@
+{# Tela do vídeo de apresentação (até 1 min, com som, só toca no toque). Vem de deck.video em routes.py.
+   Sem o arquivo no disco, o cliente não vê a tela; com ?interno=true aparece o espaço reservado. #}
+{% if video %}
+<section class="tela escura video-tela" id="video" data-tela="video" data-nome="Vídeo">
+  <div class="conteudo">
+    <p class="selo" data-revela><svg class="ico" aria-hidden="true"><use href="#i-play"/></svg> {{ video.selo }}</p>
+    <h2 class="titulo medio" data-palavras>{{ video.titulo }} <em>{{ video.destaque }}</em></h2>
+    {% if video.pronto %}
+    <div class="video-caixa" data-revela style="--atraso:.3s">
+      <video data-apresentacao controls playsinline preload="metadata" poster="{{ asset(video.poster) }}" aria-label="{{ video.titulo }} {{ video.destaque }}">
+        <source src="{{ asset(video.arquivo) }}" type="video/mp4">
+        {% if video.legendas %}<track kind="captions" srclang="pt-BR" label="Português" src="{{ asset(video.legendas) }}" default>{% endif %}
+      </video>
+      <button class="video-tocar" type="button" aria-label="Assistir ao vídeo"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8 5.5v13l11-6.5z"/></svg></button>
+    </div>
+    {% else %}
+    <div class="video-caixa vazia" data-revela style="--atraso:.3s">
+      <img src="{{ asset(video.poster) }}" alt="">
+      <div class="video-aviso nota"><b>Espaço do vídeo</b><span>MP4 deitado (16:9), até 1 minuto. Só a equipe vê este aviso.</span></div>
+    </div>
+    {% endif %}
+  </div>
+</section>
+{% endif %}

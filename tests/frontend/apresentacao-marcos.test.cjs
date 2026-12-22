@@ -127,8 +127,64 @@ async function mobile(browser) {
     assert.match(result[2], /translate3d\(-\d+/, `${viewport.width}px: linha do tempo anda de lado com a rolagem`);
     assert.equal(result[3], 6, `${viewport.width}px: todos os passos acesos no fim`);
     assert.equal(result[4], '6 de 6');
+    const edges = await page.evaluate(async () => {
+      const sec = document.querySelector('#cases'), out = [];
+      for (const part of [0, 1]) {
+        window.scrollTo({top: sec.offsetTop + sec._distancia * part, behavior: 'instant'});
+        await new Promise(r => setTimeout(r, 250));
+        out.push(Math.round(sec.querySelector('.fixo').getBoundingClientRect().top));
+      }
+      return [...out, sec.querySelector('.trilho').lastElementChild.getBoundingClientRect().right <= innerWidth];
+    });
+    assert.ok(Math.abs(edges[0]) <= 1 && Math.abs(edges[1]) <= 1, `${viewport.width}px: trecho preso do primeiro ao último cartão (${edges})`);
+    assert.ok(edges[2], `${viewport.width}px: último cartão aparece inteiro`);
+    await swipe(context, page, viewport);
     await context.close();
+    await reveals(browser, viewport);
   }
+}
+
+async function swipe(context, page, viewport) {
+  // A sideways drag moves the track and settles on the next card; a vertical drag is left to the browser.
+  await page.evaluate(() => window.scrollTo({top: document.querySelector('#plataformas').offsetTop, behavior: 'instant'}));
+  await page.waitForTimeout(200);
+  const cdp = await context.newCDPSession(page);
+  const y = viewport.height * 0.6;
+  const drag = async (from, step) => {
+    await cdp.send('Input.dispatchTouchEvent', {type: 'touchStart', touchPoints: [{x: from, y}]});
+    for (let i = 1; i <= 10; i++) {
+      await cdp.send('Input.dispatchTouchEvent', {type: 'touchMove', touchPoints: [{x: from + i * step, y}]});
+      await page.waitForTimeout(16);
+    }
+    await cdp.send('Input.dispatchTouchEvent', {type: 'touchEnd', touchPoints: []});
+    await page.waitForTimeout(1200);
+    return page.evaluate(() => document.querySelector('#plataformas .contador').textContent);
+  };
+  assert.equal(await drag(viewport.width * 0.8, -14), '2 de 4', `${viewport.width}px: arrastar para a esquerda vai ao próximo cartão`);
+  assert.equal(await drag(viewport.width * 0.2, 14), '1 de 4', `${viewport.width}px: arrastar para a direita volta`);
+}
+
+async function reveals(browser, viewport) {
+  // Every block must reveal while it is on screen, and nothing may stay hidden after reading to the end.
+  const context = await browser.newContext({viewport, isMobile: true, hasTouch: true});
+  await setup(context);
+  const page = await context.newPage();
+  await page.addInitScript(() => {
+    window.__fora = [];
+    new MutationObserver(list => list.forEach(({target, oldValue}) => {
+      if (!target.classList.contains('visivel') || /visivel/.test(oldValue || '')) return;
+      const r = target.getBoundingClientRect();
+      if (r.top >= innerHeight || r.bottom <= 0) window.__fora.push(target.className);
+    })).observe(document, {subtree: true, attributes: true, attributeFilter: ['class'], attributeOldValue: true});
+  });
+  await page.goto(`${origin}/connect/a/ctv-na-pratica?interno=true`);
+  await page.waitForTimeout(500);
+  await walk(page);
+  const [outside, hidden] = await page.evaluate(() => [window.__fora,
+    [...document.querySelectorAll('[data-revela], [data-palavras], .fluxo, .venn, .pontos')].filter(el => !el.closest('.visivel')).map(el => el.textContent.trim().slice(0, 30))]);
+  assert.deepEqual(outside, [], `${viewport.width}px: nada anima fora da vista`);
+  assert.deepEqual(hidden, [], `${viewport.width}px: nada fica escondido no fim`);
+  await context.close();
 }
 
 async function keyboard(browser) {
@@ -147,7 +203,7 @@ async function keyboard(browser) {
   await page.keyboard.press('ArrowRight');
   await page.waitForTimeout(100);
   assert.equal(await page.evaluate(() => document.querySelector('#plataformas .contador').textContent), '2 de 4', 'dentro do trecho lateral, cada tecla é um cartão');
-  await page.keyboard.press('6');
+  await page.keyboard.press(String(await page.evaluate(() => [...document.querySelectorAll('.tela')].findIndex(t => t.id === 'caminho') + 1)));
   await page.waitForTimeout(100);
   assert.equal(await at(), await top('#caminho'), 'número vai direto à tela');
   await page.keyboard.press('End');

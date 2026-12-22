@@ -45,7 +45,7 @@ trechos que andam de lado).
 
 - `escura` / `clara` alternam a cada mudança de assunto.
 - Trecho que anda de lado: `<section class="tela horizontal" data-horizontal>` com `.trilho > .cartao` dentro. Use
-  no máximo dois por apresentação. No celular vira carrossel com arraste.
+  no máximo dois por apresentação. No celular e no tablet o dedo arrasta o trilho para os lados (o motor já faz).
 - Números que contam: `<span data-conta="88" data-decimais="0">88</span>` (o valor final já está no HTML).
 - Etapas que acendem com a rolagem: `<ol data-etapas>` com um `<li>` por etapa.
 
@@ -54,6 +54,8 @@ trechos que andam de lado).
 - Títulos palavra por palavra (`data-palavras`), números contando, barras crescendo, etapas acendendo: no máximo
   600 ms e uma vez só (as etapas acompanham a rolagem).
 - O conteúdo está no HTML desde o início; a animação só revela. Sem JavaScript, tudo aparece.
+- Cada bloco se revela quando ele mesmo entra na vista, nunca a tela inteira de uma vez: no celular a tela é mais alta que o aparelho.
+- No toque há movimento preso à rolagem (`--foco`, `--desvio`, `--entra`, `--sai`), só com `translate`, `scale` e `opacity`.
 - `prefers-reduced-motion`: nada se move, o vídeo não toca sozinho.
 - Nunca animar elemento com `filter` ou `backdrop-filter` (trava celular). Imagens: só `transform` e `opacity`.
 - Rolagem presa só nos trechos horizontais.
@@ -61,6 +63,8 @@ trechos que andam de lado).
 ## Mídia
 
 - Pelo menos **um vídeo** por apresentação, `muted playsinline loop`, com `poster` (primeiro quadro), botão de som.
+- **Vídeo de apresentação** (até 1 min, 16:9, com som, toca no toque): `video` em `DECKS` + `{% include "apresentacoes/_video.html" %}`. O MP4 vai em
+  `static/<deck>/apresentacao.mp4`, com `.jpg` (capa) e `.vtt` (legendas) opcionais de mesmo nome. Sem o MP4, só `?interno=true` vê o espaço.
 - Imagens em `.jpg`/`.webp` com largura máxima de 1600 px e `width`/`height` no HTML.
 - Imagem feita com IA leva o selo visível "Ilustração do formato". Imagem com marca real de terceiro só com esse
   selo, e a decisão de usá-la fica registrada no plano.

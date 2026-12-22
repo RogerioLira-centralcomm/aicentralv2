@@ -10,7 +10,11 @@
   var doc = document.documentElement;
   var reduz = window.matchMedia('(prefers-reduced-motion: reduce)');
   // Em rede lenta o aviso do <head> tira .anima antes de o motor chegar; aqui ela volta.
-  if (!reduz.matches) doc.classList.add('anima');
+  if (!reduz.matches) {
+    doc.classList.add('anima');
+    // Roda logo depois deste script: se ele falhou no meio, o conteúdo aparece parado.
+    setTimeout(function () { if (!window.__motor) doc.classList.remove('anima'); }, 0);
+  }
   var toque = window.matchMedia('(max-width: 1024px), (pointer: coarse)');
   var telas = Array.prototype.slice.call(document.querySelectorAll('.tela'));
   var horizontais = Array.prototype.slice.call(document.querySelectorAll('[data-horizontal]'));
@@ -300,7 +304,7 @@
   document.addEventListener('keydown', function (ev) {
     if (ev.defaultPrevented || ev.altKey || ev.metaKey || ev.ctrlKey) return;
     var alvoEl = ev.target;
-    if (alvoEl && (alvoEl.isContentEditable || /^(INPUT|TEXTAREA|SELECT)$/.test(alvoEl.tagName))) return;
+    if (alvoEl && (alvoEl.isContentEditable || /^(INPUT|TEXTAREA|SELECT|VIDEO)$/.test(alvoEl.tagName))) return;
     var y = posicaoAtual(), lista, destino;
     var frente = ev.key === 'ArrowDown' || ev.key === 'ArrowRight' || ev.key === 'PageDown' || (ev.key === ' ' && !ev.shiftKey);
     var tras = ev.key === 'ArrowUp' || ev.key === 'ArrowLeft' || ev.key === 'PageUp' || (ev.key === ' ' && ev.shiftKey);
@@ -376,7 +380,7 @@
   // Vídeo de apresentação: toca com som no toque e pausa ao sair da vista. A Super Tag já mede início, 25/50/75% e fim.
   document.querySelectorAll('video[data-apresentacao]').forEach(function (video) {
     var tocar = video.parentElement.querySelector('.video-tocar');
-    if (tocar) tocar.addEventListener('click', function () { var p = video.play(); if (p && p.catch) p.catch(function () {}); });
+    if (tocar) tocar.addEventListener('click', function () { video.focus({preventScroll: true}); var p = video.play(); if (p && p.catch) p.catch(function () {}); });
     video.addEventListener('play', function () { if (tocar) tocar.hidden = true; });
     video.addEventListener('ended', function () { if (tocar) tocar.hidden = false; });
     new IntersectionObserver(function (entradas) {

@@ -58,6 +58,8 @@
 .live-world__status li.is-signal{background:#ecfdf3;color:#067647}.live-world__status li.is-signal b{color:#067647}
 .live-world__status li.is-clock{background:#101828;color:#fff;font-variant-numeric:tabular-nums}
 .live-world__status:has(li)+.live-world__empty{top:auto;bottom:12px}
+/* A narrow scene has no room at the top: the names and the full screen button are there. */
+@container (max-width:680px){.live-world__empty{top:auto;bottom:8px;right:8px;left:8px;max-width:none;padding:6px 10px}}
 .live-world__full{position:absolute;right:12px;top:12px;z-index:3;border:1px solid #d0d5dd;border-radius:8px;background:rgba(255,255,255,.94);padding:5px 10px;font:inherit;font-size:12px;cursor:pointer}
 .live-world__frame.is-full{background:#eef4ff}
 .live-world__frame.is-full .live-world__canvas{height:100vh;border-radius:0;border:0}

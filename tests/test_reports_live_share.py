@@ -90,7 +90,7 @@ def public_client(monkeypatch, found=True):
     row = {'token': 'tok', 'site_id': 'site-1', 'client_id': 7, 'allowed_host': 'redebatista.com', 'label': 'Rede "Batista"',
            'expires_at': datetime(2027, 1, 20, tzinfo=timezone.utc)}
     monkeypatch.setattr(share, '_share_of', lambda token: row if found and token == 'tok' else None)
-    monkeypatch.setattr(share, 'live_snapshot', lambda site, client, minutes, screen_url=None, window=None, offset=0:
+    monkeypatch.setattr(share, 'live_snapshot', lambda site, client, minutes, screen_url=None, window=None, offset=0, converted=False:
                         calls.append((site['id'], client, minutes, window, offset)) or SNAPSHOT)
     monkeypatch.setattr(share, 'day_totals', lambda site: calls.append(('day', site['id'])) or {'sessions': 1})
     monkeypatch.setattr(share, 'site_flow', lambda site, client: calls.append(('flow', site, client)) or {'flows': []})
@@ -116,6 +116,17 @@ def test_link_reads_the_whole_screen_of_its_own_site_only(monkeypatch):
     for path in ('live?window=7d&offset=300', 'live/day?site_id=other', 'live/flow?client_id=99', 'robots?days=30'):
         assert client.get(base + path).status_code == 200
     assert calls == [('site-1', 7, 60, None, 0), ('site-1', 7, 1440, '7d', 300), ('day', 'site-1'), ('flow', 'site-1', 7), ('robots', 'site-1', 30)]
+
+
+def test_link_can_list_only_who_converted(monkeypatch):
+    client, _ = public_client(monkeypatch)
+    from aicentralv2.cadu_connect import reports_live_share as share
+    seen = []
+    monkeypatch.setattr(share, 'live_snapshot', lambda *args, converted=False, **kwargs: seen.append(converted) or SNAPSHOT)
+    base = '/connect/public/live/tok/live?window=30d'
+    assert client.get(base + '&converted=1').status_code == 200 and client.get(base).status_code == 200
+    assert client.get(base + '&converted=2').status_code == 400
+    assert seen == [True, False]
 
 
 def test_last_page_of_the_link_offers_no_next_page(monkeypatch):

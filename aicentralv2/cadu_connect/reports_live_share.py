@@ -37,13 +37,13 @@ def ready():
     return bool(_rows("SELECT to_regclass('public.cadu_reports_live_shares') IS NOT NULL AS ready")[0]['ready'])
 
 
-def visitor_snapshot(share, window, offset):
+def visitor_snapshot(share, window, offset, converted=False):
     """The Ao vivo reading for the link. The person's fixed id stays on the server (the screen does not use it), and
     robots go as totals: their list has its own panel."""
     long_window = window in LONG_WINDOWS
     snapshot = live_snapshot({'id': str(share['site_id']), 'allowed_host': share['allowed_host']}, share['client_id'],
                              1440 if long_window else WINDOWS[int(window)], screen_url=lambda query: f'screen?{query}',
-                             window=window if long_window else None, offset=offset)
+                             window=window if long_window else None, offset=offset, converted=converted)
     people = [{key: value for key, value in person.items() if key != 'visitor_id'} for person in snapshot['sessions']]
     body = {**{key: value for key, value in snapshot.items() if key != 'robots'}, 'sessions': people}
     if offset >= (PUBLIC_PAGES - 1) * PAGE_SIZE:
@@ -195,10 +195,12 @@ def register(bp):
             abort(404)
         window = request.args.get('window') or request.args.get('minutes', '60')
         offset = request.args.get('offset', '0')
-        if window not in PUBLIC_WINDOWS or offset not in PUBLIC_OFFSETS:
+        converted = request.args.get('converted', '0')
+        if converted not in ('0', '1') or window not in PUBLIC_WINDOWS or offset not in PUBLIC_OFFSETS:
             abort(400, description='Período inválido.')
         return _public(jsonify(remembered(
-            ('live-public', str(share['site_id']), window, offset), lambda: visitor_snapshot(share, window, int(offset)),
+            ('live-public', str(share['site_id']), window, offset, converted),
+            lambda: visitor_snapshot(share, window, int(offset), converted == '1'),
             **(dict(fresh=60, stale=300) if window in LONG_WINDOWS else dict(fresh=PUBLIC_CACHE_SECONDS, stale=PUBLIC_CACHE_SECONDS)))))
 
     @bp.get('/public/live/<token>/live/day')

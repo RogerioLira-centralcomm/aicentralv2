@@ -79,6 +79,20 @@ async function main() {
     assert.ok(await page.getByText('Link válido até').count(), 'diz até quando o link vale');
     assert.deepEqual(await page.locator('a[href]').evaluateAll(list => list.map(link => link.getAttribute('href'))), [], 'nenhum link');
     for (const text of ['Link público', 'Capturar', 'Ver como instalar']) assert.equal(await page.getByText(text).count(), 0, `sem "${text}"`);
+    assert.equal(await page.getByRole('tab', {name: 'Vista 3D'}).getAttribute('aria-selected'), 'true', 'abre na vista 3D');
+    assert.equal(await page.locator('.live-detail').count(), 0, 'a jornada só aparece ao clicar');
+    if (!real) {
+      await page.locator('.live-results button').first().click();
+      const journey = page.getByRole('complementary', {name: 'Jornada da pessoa'});
+      await journey.waitFor(); await page.waitForTimeout(1200);
+      const box = await journey.boundingBox();
+      assert.ok(box.y < height * .7 && box.x >= 0 && box.x + box.width <= width, `${name}: a jornada abre à vista (${Math.round(box.y)}px)`);
+      await shot(page, `live-public-${name}-journey.png`);
+      await journey.getByRole('button', {name: /Conversões/}).click();
+      await page.evaluate(() => scrollTo(0, 0));
+    }
+    await page.getByRole('tab', {name: 'Telas'}).click();
+    await page.waitForTimeout(300);
     const wide = await page.evaluate(() => document.documentElement.scrollWidth - innerWidth);
     assert.ok(wide <= 1, `${name}: sem rolagem lateral (sobra ${wide}px)`);
     if (touch && !real) {
@@ -87,7 +101,7 @@ async function main() {
       if (name === 'phone') assert.ok(board.height < height, `as telas cabem na altura do celular (${Math.round(board.height)}px)`);
     }
     if (!real) {
-      assert.ok(await page.locator('.live-screen img').first().evaluate(image => image.complete && image.naturalWidth > 0), 'o print vem do endereço do link');
+      await page.waitForFunction(() => document.querySelector('.live-screen img')?.naturalWidth > 0);   // o print vem do endereço do link
       converted = true;
       await page.locator('.live-burst').first().waitFor({timeout: 20000});
       await page.waitForTimeout(700);

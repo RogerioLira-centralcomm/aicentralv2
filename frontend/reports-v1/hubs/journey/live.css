@@ -21,7 +21,7 @@
 .live-summary__error{flex-basis:100%;color:#b42318!important}
 
 /* Columns. */
-.live-columns{display:grid;grid-template-columns:minmax(250px,300px) minmax(0,1fr) minmax(250px,300px);gap:12px;align-items:start}
+.live-columns{display:grid;grid-template-columns:minmax(230px,270px) minmax(0,1fr) minmax(250px,290px);gap:12px;align-items:start}
 .live-main{min-width:0;display:grid;gap:12px}
 .live-list,.live-signals{position:sticky;top:12px;max-height:calc(100vh - 140px);overflow-y:auto;overscroll-behavior:contain;scrollbar-width:thin;background:#fff;border:1px solid var(--live-line);border-radius:12px;padding:10px;box-sizing:border-box}
 .live-list h2,.live-signals h2{position:sticky;top:-10px;z-index:1;background:#fff;margin:0 -10px 4px;padding:8px 16px;font-size:13px;font-weight:600;color:var(--live-text);display:flex;align-items:center;gap:8px}
@@ -31,10 +31,10 @@
 .live-list ul+h2{margin-top:10px}
 @media(max-width:1280px){.live-columns{grid-template-columns:minmax(240px,290px) minmax(0,1fr)}.live-list{max-height:70vh}.live-signals{grid-column:1/-1;position:static;max-height:none}}
 /* Tablet: the site now, where things move, takes the whole width on top; people and conversions side by side below. */
-@media(max-width:1200px){.live-main{grid-column:1/-1;order:-1}.live-stage{order:-1}.live-columns{grid-template-columns:repeat(2,minmax(0,1fr))}.live-list{position:static;max-height:70vh}.live-signals{grid-column:auto;max-height:70vh}}
+@media(max-width:1200px){.live-main{grid-column:1/-1;order:-1}.live-columns{grid-template-columns:repeat(2,minmax(0,1fr))}.live-list{position:static;max-height:70vh}.live-signals{grid-column:auto;max-height:70vh}}
 /* Phone: one column; conversions right after the site, so a new one is seen sliding in, and the list last. */
 @media(max-width:760px){.live-columns{grid-template-columns:minmax(0,1fr)}.live-signals{order:-1;max-height:none}.live-list{max-height:none}
-  .live-detail,.live-stage{padding:12px}.live-detail__head{flex-wrap:wrap}.live-detail__head>div:nth-child(2){flex:1}.live-detail__actions{margin-left:0;flex-basis:100%;justify-content:flex-start}
+  .live-stage{padding:12px}
   .live-summary{gap:8px 16px}.live-summary label{margin-left:0}.live-button,.live-views button,.live-summary select,.live-list__filter select{min-height:40px}}
 
 /* A person in the list. */
@@ -55,16 +55,24 @@
 .live-robots__toggle svg:last-child{margin-left:auto;transition:transform .2s}
 .live-robots__toggle svg.is-open{transform:rotate(180deg)}
 
-/* The person being followed. The height is reserved, so following the next one does not push the board. */
-.live-detail,.live-stage{background:#fff;border:1px solid var(--live-line);border-radius:12px;padding:16px;display:grid;gap:12px;align-content:start}
-.live-focus{min-height:212px}
-.live-focus__label{font-size:12px;font-weight:500;color:var(--live-muted)}
+/* The visit someone chose, in the column of the conversions. */
+.live-stage{background:#fff;border:1px solid var(--live-line);border-radius:12px;padding:16px;display:grid;gap:12px;align-content:start}
+.live-detail{display:grid;gap:12px;align-content:start;padding:0 14px 14px;scroll-margin-top:12px}
+.live-detail__back{position:sticky;top:0;z-index:1;display:flex;align-items:center;gap:6px;margin:0 -14px;padding:12px 14px;border:0;border-bottom:1px solid var(--live-line);background:#fff;font:inherit;font-size:13px;font-weight:600;color:var(--live-text);cursor:pointer}
+.live-detail__back:hover{background:#f9fafb}
+.live-detail__back span{margin-left:auto;color:var(--live-muted);font-weight:500;font-variant-numeric:tabular-nums}
+.live-detail .live-timeline{max-height:none;overflow:visible}
+.live-detail .live-timeline__item{grid-template-columns:52px 22px minmax(0,1fr);gap:8px}
+.live-detail .live-timeline__item strong{white-space:normal}
+.live-detail .live-note{margin:0}
+.live-detail .live-button{justify-content:center}
+.live-detail h2{position:static;margin:0;padding:0;display:block}
+.live-detail h2 span{margin-left:8px;color:var(--live-green)}
 .live-detail__head{display:flex;gap:12px;align-items:flex-start;animation:live-in .3s ease-out}
 .live-detail__head>div:nth-child(2){min-width:0}
 .live-detail__head h2{font-size:16px;font-weight:600;margin:0;color:var(--live-text)}
 .live-detail__head p{margin:2px 0 0;color:var(--live-muted);font-size:13px;overflow-wrap:anywhere}
 .live-detail__head .live-session__signals{margin-top:4px}
-.live-detail__actions{margin-left:auto;display:flex;gap:8px;flex-wrap:wrap;justify-content:flex-end}
 .live-button{display:inline-flex;align-items:center;gap:6px;border:1px solid #d0d5dd;border-radius:8px;background:#fff;padding:6px 10px;font:inherit;font-size:13px;color:#344054;cursor:pointer;white-space:nowrap}
 .live-button:hover{background:#f9fafb}
 .live-button:disabled{opacity:.6;cursor:default}
@@ -75,8 +83,6 @@
 .live-stage__head>div:first-child{flex:1 1 280px}
 .live-stage__head h2{font-size:16px;font-weight:600;margin:0;color:var(--live-text)}
 .live-stage__head p{margin:2px 0 0;color:var(--live-muted);font-size:13px}
-.live-capture{display:grid;justify-items:end;gap:4px;flex:none}
-.live-capture small{font-size:12px;color:var(--live-muted);max-width:240px;text-align:right}
 .live-legend{list-style:none;margin:0;padding:0;display:flex;flex-wrap:wrap;gap:6px 16px;font-size:13px;color:var(--live-body)}
 .live-legend li{display:inline-flex;align-items:center;gap:6px}
 .live-legend b{font-weight:600;color:var(--live-text);font-variant-numeric:tabular-nums}
@@ -255,9 +261,4 @@
 .live-supervision p{margin:0;font-size:13px;color:var(--live-muted);line-height:1.4}
 .live-supervision a,.live-supervision button{justify-self:start;border:0;background:none;padding:0;font:inherit;font-size:13px;font-weight:600;color:#175cd3;cursor:pointer;text-decoration:none}
 .live-supervision a:hover,.live-supervision button:hover{text-decoration:underline}
-/* 3D and replay: the stage takes the width; the conversions go under it. */
-.live-columns.is-wide{grid-template-columns:minmax(250px,300px) minmax(0,1fr)}
-.live-columns.is-wide .live-signals{grid-column:2;position:static;max-height:none}
-.live-columns.is-wide .live-results{display:grid;grid-template-columns:repeat(auto-fill,minmax(220px,1fr));gap:8px}
-@media(max-width:760px){.live-columns.is-wide{grid-template-columns:minmax(0,1fr)}.live-columns.is-wide .live-signals{grid-column:1}}
 .live-summary__partial{flex-basis:100%;order:9;margin-top:-4px}

@@ -50,7 +50,8 @@ async function main() {
   page.setDefaultTimeout(20000);
   const errors = [];
   page.on('pageerror', error => errors.push(error.message));
-  let total = 0, people = month(0), flowFails = false;
+  let total = 0, people = month(0), flowFails = false, converted = 0;
+  const asked = [];
   await page.route('**/workspace/api/**', route => route.fulfill({json: {}}));
   await page.route('**/connect/api/v2/reports/**', route => {
     const name = new URL(route.request().url()).pathname.replace('/connect/api/v2/reports', '');
@@ -59,7 +60,13 @@ async function main() {
     if (name === '/supertag/sites') return route.fulfill({json: {sites: [{id: siteId, label: 'Site', allowed_host: 'exemplo.com.br'}]}});
     if (name.endsWith('/live/flow')) return flowFails ? route.fulfill({status: 500, json: {error: 'Falhou.'}})
       : route.fulfill({json: {flows: [{id: 'f', observed: false, nodes: [{id: 'n', type: 'page', stage: 'intent', path: '/planos'}], edges: []}]}});
-    if (name.endsWith('/live')) return route.fulfill({json: live(people, total || people.length)});
+    if (name.endsWith('/live')) {
+      const query = new URL(route.request().url()).searchParams, only = query.get('converted') === '1';
+      asked.push(query.toString());
+      const body = live(only ? people.filter(item => item.signals.length) : people, total || people.length);
+      if (converted) Object.assign(body.totals, {people_with_signal: converted, people_returning: 2022, robots: 115});
+      return route.fulfill({json: {...body, only_converted: only}});
+    }
     return route.fulfill({json: {}});
   });
   const shot = async name => { if (process.env.SCREENSHOT_DIR) await page.locator('.live-stage').screenshot({path: path.join(process.env.SCREENSHOT_DIR, name)}); };
@@ -102,6 +109,33 @@ async function main() {
   await shot('funnel-conversions.png');
 
   assert.match(await page.locator('.live-world__partial').innerText(), /223 visitas carregadas.*2\.653/, 'diz que o funil não é do período inteiro');
+  // The totals are of the whole month, and choosing them lists every visit that converted, not only the ones loaded.
+  converted = 1692;
+  await open();
+  const summary = page.locator('.live-summary');
+  assert.match(await summary.innerText(), /1\.692\s*converteram[\s\S]*2\.022\s*voltaram[\s\S]*115\s*robôs/);
+  assert.match(await page.locator('.live-supervision').innerText(), /1\.692\s*pessoas converteram\s*64% das visitas da janela/);
+  if (process.env.SCREENSHOT_DIR) await page.screenshot({path: path.join(process.env.SCREENSHOT_DIR, 'month.png')});
+  await summary.getByRole('button', {name: /converteram/}).click();
+  await summary.getByText('a lista mostra conversões 1–12 de 1.692').waitFor();
+  assert.ok(asked.at(-1).includes('converted=1') && asked.at(-1).includes('window=30d'));
+  assert.equal(await page.locator('.live-supervision').count(), 0);
+  await page.waitForTimeout(1500);
+  if (process.env.SCREENSHOT_DIR) await page.screenshot({path: path.join(process.env.SCREENSHOT_DIR, 'month-converted.png')});
+  // A chosen conversion opens in the right column, in place of the list, and goes back to it.
+  assert.equal(await page.locator('.live-detail').count(), 0, 'a jornada só aparece ao clicar');
+  const column = await page.locator('.live-signals').boundingBox();
+  await page.locator('.live-results button').first().click();
+  const journey = page.getByRole('complementary', {name: 'Jornada da pessoa'});
+  await journey.waitFor();
+  const opened = await journey.boundingBox();
+  assert.ok(Math.abs(opened.x - column.x) < 2 && opened.x > (await page.locator('.live-stage').boundingBox()).x, 'na coluna da direita');
+  assert.equal(await page.locator('.live-results').count(), 0);
+  await page.waitForTimeout(1200);
+  if (process.env.SCREENSHOT_DIR) await page.screenshot({path: path.join(process.env.SCREENSHOT_DIR, 'journey.png')});
+  await journey.getByRole('button', {name: /Conversões/}).click();
+  await page.locator('.live-results').waitFor();
+  converted = 0;
   total = 0;
   people = [];
   await open();

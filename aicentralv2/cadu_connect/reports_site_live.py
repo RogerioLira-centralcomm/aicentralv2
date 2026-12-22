@@ -165,7 +165,9 @@ def session_steps(events, site_host):
         if signal:
             step['signal'] = signal
         steps.append(step)
-    return steps[-MAX_STEPS:]
+    # A long visit is cut to its latest steps, but never loses the ones that make it a conversion.
+    latest = len(steps) - MAX_STEPS
+    return [step for index, step in enumerate(steps) if index >= latest or step.get('signal')]
 
 
 def in_app(browser):
@@ -335,18 +337,79 @@ def _neg(iso):
     return -datetime.fromisoformat(iso).timestamp()
 
 
-def live_snapshot(site, client_id, minutes, screen_url=None, window=None, offset=0):
+_CENSUS_SQL = """SELECT session_id,(ARRAY_AGG(visitor_id ORDER BY occurred_at,id))[1] AS visitor_id,MIN(occurred_at) AS started_at,
+        BOOL_OR(COALESCE(event_data->>'bot','')<>'') AS bot,BOOL_OR(event_kind = ANY(%s)) AS human,
+        COUNT(DISTINCT page_path) FILTER (WHERE event_kind='page_view') AS pages,
+        BOOL_OR(page_path ~* '^/(wp-admin|wp-login|admin|cpanel)(/|$|\\.)') AS internal,
+        (ARRAY_AGG(attribution->>'utm_source' ORDER BY (event_kind='page_view') DESC,occurred_at,id))[1] AS utm_source,
+        (ARRAY_AGG(attribution->>'utm_medium' ORDER BY (event_kind='page_view') DESC,occurred_at,id))[1] AS utm_medium,
+        (ARRAY_AGG(attribution->>'utm_campaign' ORDER BY (event_kind='page_view') DESC,occurred_at,id))[1] AS utm_campaign
+    FROM cadu_reports_supertag_events WHERE site_id=%s AND occurred_at>=%s AND occurred_at<%s AND expires_at>NOW()
+    GROUP BY session_id HAVING MAX(occurred_at)>=%s"""
+
+
+def count_window(sessions, actions, first_visits, site_host, now):
+    """Every visit of a window, by the same rules as the list (bot_kind, step_signal, mark_returning) but without its paths.
+    `first_visits`: {visitor_id: (session_id, started_at)} of each browser's first visit in the last 30 days."""
+    people, robots = [], 0
+    for row in sessions:
+        if row['internal']:
+            continue
+        silent = (not row['human'] and row['pages'] >= SUSPECT_MIN_PAGES
+                  and (now - row['started_at']).total_seconds() >= SUSPECT_AFTER_SECONDS)
+        if row['bot'] or silent:
+            robots += 1
+        else:
+            people.append(row)
+    ids = {str(row['session_id']) for row in people}
+    converted = {str(row['session_id']) for row in actions if str(row['session_id']) in ids and step_signal(
+        {'kind': row['event_kind'], 'path': row.get('page_path'), 'channel': row.get('channel'),
+         'target_host': normalize_host(row['link_host']) if row.get('link_host') else None}, site_host)}
+    returning = 0
+    for row in people:
+        first = first_visits.get(str(row['visitor_id']))
+        returning += bool(first and first[0] != str(row['session_id']) and first[1] < row['started_at'])
+    return {'sessions': len(sessions), 'people': len(people), 'robots': robots, 'returning': returning, 'converted': sorted(converted),
+            'remarketing': sum(is_remarketing(row['utm_source'], row['utm_medium'], row['utm_campaign']) for row in people)}
+
+
+def window_census(site, start, end, since, now):
+    """count_window over the database. `since` is where the list starts reading, so both see the same events."""
+    site_id = str(site['id'])
+    sessions = _rows(_CENSUS_SQL, (list(HUMAN_SIGNALS), site_id, since, end, start))
+    actions = _rows('''SELECT DISTINCT session_id,event_kind,page_path,event_data->>'link_host' AS link_host,event_data->>'channel' AS channel
+        FROM cadu_reports_supertag_events WHERE site_id=%s AND occurred_at>=%s AND occurred_at<%s AND expires_at>NOW()
+          AND event_kind IN ('conversion','form_submit','whatsapp_click','contact_click','outbound_click')''', (site_id, since, end))
+    first = _rows('''SELECT DISTINCT ON (visitor_id) visitor_id,session_id,occurred_at AS started_at FROM cadu_reports_supertag_events
+        WHERE site_id=%s AND event_kind='page_view' AND occurred_at>=%s AND expires_at>NOW()
+        ORDER BY visitor_id,occurred_at,id''', (site_id, now - timedelta(days=RETURN_DAYS)))
+    return count_window(sessions, actions, {str(row['visitor_id']): (str(row['session_id']), row['started_at']) for row in first},
+                        normalize_host(site['allowed_host']), now)
+
+
+def live_snapshot(site, client_id, minutes, screen_url=None, window=None, offset=0, converted=False):
     """Who is on the site in the last `minutes`: people and robots with their paths, and the pages they are on.
 
     `screen_url(query)` builds the address of a page's small screenshot; the public view passes its own.
+    `converted`: list only the visits of the window that converted, wherever they are in it.
     """
     now = datetime.now(timezone.utc)
     start, end, label, minutes = window_bounds(window or str(minutes), now)
     offset = max(0, int(offset or 0))
+    since = min(start, now - timedelta(hours=12)) if minutes <= 60 else start - timedelta(hours=12)
+
+    def read_census():
+        from .reports_swr import remembered
+        if minutes <= 60:
+            return window_census(site, start, end, since, now)
+        # The pages of one long window share this reading.
+        return remembered(('live-census', str(site['id']), window), lambda: window_census(site, start, end, since, now), fresh=60, stale=300)
+    census = read_census() if minutes > 60 or converted or offset else None
     # Sessions seen in the window, read whole (up to 12 hours back) so each path starts at the landing page.
-    events = _rows('''WITH recent AS (
+    events = _rows(f'''WITH recent AS (
             SELECT session_id,MAX(occurred_at) AS last_at FROM cadu_reports_supertag_events
             WHERE site_id=%s AND occurred_at>=%s AND occurred_at<%s AND expires_at>NOW()
+            {'AND session_id::text = ANY(%s)' if converted else ''}
             GROUP BY session_id ORDER BY last_at DESC LIMIT %s OFFSET %s
         )
         SELECT e.id,e.session_id,e.visitor_id,e.event_kind,e.event_name,e.page_path,e.referrer_host,e.occurred_at,
@@ -358,8 +421,7 @@ def live_snapshot(site, client_id, minutes, screen_url=None, window=None, offset
         FROM cadu_reports_supertag_events e JOIN recent r USING (session_id)
         WHERE e.site_id=%s AND e.occurred_at>=%s AND e.occurred_at<%s AND e.expires_at>NOW()
         ORDER BY e.session_id,e.occurred_at,e.id''',
-        (str(site['id']), start, end, MAX_SESSIONS, offset, str(site['id']), min(start, now - timedelta(hours=12)) if minutes <= 60
-         else start - timedelta(hours=12), end))
+        (str(site['id']), start, end, *([census['converted']] if converted else []), MAX_SESSIONS, offset, str(site['id']), since, end))
     grouped = {}
     for event in events:
         grouped.setdefault(event['session_id'], []).append(event)
@@ -389,22 +451,24 @@ def live_snapshot(site, client_id, minutes, screen_url=None, window=None, offset
     pages = page_cards(events, [row['current_path'] for row in people] + busiest, client_id, site['allowed_host'],
                        str(site['id']), screen_url)
     long_window = minutes > 60
-    # The whole window, beyond the page of sessions listed: how many visits (people and robots) it had.
-    all_sessions = _rows('''SELECT COUNT(DISTINCT session_id) AS sessions,
-            COUNT(DISTINCT session_id) FILTER (WHERE COALESCE(event_data->>'bot','')='') AS people
-        FROM cadu_reports_supertag_events WHERE site_id=%s AND occurred_at>=%s AND occurred_at<%s AND expires_at>NOW()''',
-        (str(site['id']), start, end))[0] if long_window or len(grouped) >= MAX_SESSIONS or offset else None
+    # The list holds one page of sessions: with more than that, every total is counted over the whole window.
+    if census is None and len(grouped) >= MAX_SESSIONS:
+        census = read_census()
+    totals = {'people': len(people), 'people_active': sum(row['active'] for row in people),
+              'people_with_signal': sum(bool(row['signals']) for row in people),
+              'people_remarketing': sum(row['remarketing'] for row in people),
+              'people_returning': sum(bool(row.get('returning')) for row in people),
+              'robots': len(robots), 'robots_active': sum(row['active'] for row in robots)}
+    if census:
+        totals.update(people_with_signal=len(census['converted']), people_remarketing=census['remarketing'],
+                      people_returning=census['returning'], robots=census['robots'])
     return dict(
         generated_at=now.isoformat(), window_minutes=minutes, window_label=label, window_start=start.isoformat(),
         window_end=end.isoformat(), long_window=long_window, offset=offset, page_size=MAX_SESSIONS,
-        window_totals={'sessions': int(all_sessions['sessions']), 'people': int(all_sessions['people'])} if all_sessions else None,
+        window_totals={'sessions': census['sessions'], 'people': census['people']} if census else None, only_converted=converted,
         active_seconds=ACTIVE_SECONDS,
         site={'id': str(site['id']), 'host': site['allowed_host']},
-        totals={'people': len(people), 'people_active': sum(row['active'] for row in people),
-                'people_with_signal': sum(bool(row['signals']) for row in people),
-                'people_remarketing': sum(row['remarketing'] for row in people),
-                'people_returning': sum(bool(row.get('returning')) for row in people),
-                'robots': len(robots), 'robots_active': sum(row['active'] for row in robots)},
+        totals=totals,
         pages=pages, sessions=people, robots=robots, truncated=len(grouped) >= MAX_SESSIONS)
 
 
@@ -570,15 +634,16 @@ def register(bp):
             offset = max(0, min(int(request.args.get('offset', 0)), 30000))
         except ValueError:
             offset = 0
+        converted = request.args.get('converted') == '1'
         if window in LONG_WINDOWS:
             # Long windows read a lot and change slowly: one reading per site, window and page for a minute.
             from .reports_swr import remembered
             client_id = selected['client_id']
-            return jsonify(remembered(('live', str(site['id']), window, offset),
-                                      lambda: live_snapshot(site, client_id, 1440, window=window, offset=offset),
+            return jsonify(remembered(('live', str(site['id']), window, offset, converted),
+                                      lambda: live_snapshot(site, client_id, 1440, window=window, offset=offset, converted=converted),
                                       fresh=60, stale=300))
         try:
             minutes = WINDOWS[int(window or request.args.get('minutes', 60))]
         except (TypeError, ValueError, KeyError):
             abort(400, description='Use uma janela de 5, 15, 30 ou 60 minutos, 1 dia, ontem, 1 semana ou 1 mês.')
-        return jsonify(live_snapshot(site, selected['client_id'], minutes, offset=offset))
+        return jsonify(live_snapshot(site, selected['client_id'], minutes, offset=offset, converted=converted))

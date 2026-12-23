@@ -1,4 +1,4 @@
-import React, {Suspense, lazy, useEffect, useMemo, useRef, useState} from 'react';
+import React, {Suspense, lazy, useCallback, useEffect, useMemo, useRef, useState} from 'react';
 import {ArrowLeft, CheckCircle, Cursor02, Download01, RefreshCw01, Settings01, ChevronDown, Edit05, LinkExternal01, MessageChatCircle, Phone01, PlayCircle, Zap} from '@untitledui/icons';
 import {createPortal} from 'react-dom';
 import {useReportsContext} from '../../shell/context.js';
@@ -28,6 +28,8 @@ const LiveSettings = lazy(() => import('./LiveSettings.jsx'));
  * Choosing a person opens the visit in the right column, in place of the conversions, and replays its pages and actions.
  */
 const REFRESH_MS = 10000;
+// "há 20 s" does not need every second: each turn of this clock draws the lists again.
+const CLOCK_MS = 5000, LONG_CLOCK_MS = 30000;
 const STEP_MS = 850;
 const RECENT_SECONDS = 300;
 const LONG_REFRESH_MS = 60000;
@@ -43,7 +45,8 @@ const KIND_LABELS = {page_view: 'Página', form_submit: 'Enviou formulário', co
   file_download: 'Baixou arquivo'};
 const CONTACT_LABELS = {phone: 'telefone', email: 'e-mail', whatsapp: 'WhatsApp'};
 const duration = seconds => seconds < 60 ? `${seconds} s` : `${Math.floor(seconds / 60)} min${seconds % 60 ? ` ${seconds % 60} s` : ''}`;
-const time = iso => new Date(iso).toLocaleTimeString('pt-BR', {hour: '2-digit', minute: '2-digit', second: '2-digit'});
+const TIME = new Intl.DateTimeFormat('pt-BR', {hour: '2-digit', minute: '2-digit', second: '2-digit'});
+const time = iso => TIME.format(new Date(iso));
 const ago = (iso, now) => {
   const seconds = Math.max(0, Math.round((now - new Date(iso).getTime()) / 1000));
   return seconds < 60 ? `há ${seconds} s` : seconds < 3600 ? `há ${Math.floor(seconds / 60)} min` : `há ${Math.floor(seconds / 3600)} h`;
@@ -59,12 +62,12 @@ const ORIGIN_COLOR = {
 };
 const colorOf = session => session.bot ? '#98a2b3' : ORIGIN_COLOR[session.origin] || '#475467';
 /** Day heading of a visit in the long windows: Hoje, Ontem or the date. */
+const DAY_KEY = new Intl.DateTimeFormat('pt-BR'), DAY_NAME = new Intl.DateTimeFormat('pt-BR', {weekday: 'short', day: '2-digit', month: '2-digit'});
 const dayOf = (iso, now) => {
-  const day = new Date(iso), today = new Date(now);
-  const key = value => value.toLocaleDateString('pt-BR');
+  const day = new Date(iso), today = new Date(now), key = value => DAY_KEY.format(value);
   if (key(day) === key(today)) return 'Hoje';
   if (key(day) === key(new Date(now - 86400000))) return 'Ontem';
-  return day.toLocaleDateString('pt-BR', {weekday: 'short', day: '2-digit', month: '2-digit'});
+  return DAY_NAME.format(day);
 };
 
 function useNow(ms = 1000) {
@@ -244,7 +247,7 @@ function SupervisionCards({people, pageName, site, converted, total, onSignals, 
   </section>;
 }
 
-function OriginLegend({sessions, whole}) {
+const OriginLegend = React.memo(function OriginLegend({sessions, whole}) {
   const counts = new Map(), names = new Map();
   const count = (origin, name, visits) => {counts.set(origin, (counts.get(origin) || 0) + visits); names.set(origin, name);};
   if (whole) whole.visits.forEach(([visits, origin]) => count(origin, whole.origins[origin] || origin, visits));
@@ -252,7 +255,7 @@ function OriginLegend({sessions, whole}) {
   if (!counts.size) return null;
   return <ul className="live-legend" aria-label="Visitas por origem">{[...counts.entries()].sort((a, b) => b[1] - a[1]).map(([origin, visits]) =>
     <li key={origin}><ChannelMark session={{origin}} size={20}/>{names.get(origin)} <b>{number(visits)}</b></li>)}</ul>;
-}
+});
 
 const signalTitle = step => step.signal === 'signup' ? 'Foi para a inscrição' : step.signal === 'form' ? 'Enviou formulário'
   : step.signal === 'whatsapp' ? 'Chamou no WhatsApp' : step.signal === 'contact' ? 'Clicou para contato' : step.event_name || 'Converteu';
@@ -384,7 +387,7 @@ function ShareLive({site, csrf, canEdit}) {
     description="Quem tiver o link vê o Ao vivo completo deste site, sem login e sem poder mudar nada: visitas, caminhos, conversões, replay e robôs."/>;
 }
 
-const NOBODY = [];
+const NOBODY = [], NO_PAGES = {};
 
 /** tabsSlot and summarySlot: where the public link's header wants Pessoas/Robôs and the numbers; the link has no Configurações. */
 export function Live({csrf, canEdit = false, tabsSlot = null, summarySlot = null}) {
@@ -423,7 +426,7 @@ export function Live({csrf, canEdit = false, tabsSlot = null, summarySlot = null
   const savedLook = theme.site === scope.site ? theme.value : null, look = draft || savedLook;
   const [soundMode, toggleSound] = useLiveSound(prefs, changePrefs, look?.sound || DEFAULT_THEME.sound);
   const closeSettings = () => {setSettings(false); setDraft(null);};
-  const now = useNow();
+  const now = useNow(long ? LONG_CLOCK_MS : CLOCK_MS);
   useEffect(() => {const timer = setInterval(retry, long ? LONG_REFRESH_MS : REFRESH_MS); return () => clearInterval(timer);}, [retry, long]);
   useEffect(() => {setSelected(''); setOffset(0);}, [scope.site]);
   useEffect(() => {setLimit(LIST_STEP);}, [scope.site, win, offset, origin, onlySignals]);
@@ -437,14 +440,14 @@ export function Live({csrf, canEdit = false, tabsSlot = null, summarySlot = null
   // Beside the first page: older conversions of the window and visits spread over the last week. The scene and the conversions panel use them.
   const highlights = body?.highlights || NOBODY;
   const seen = useMemo(() => (highlights.length ? [...people, ...highlights] : people), [people, highlights]);
+  const pages = body?.pages || NO_PAGES;
+  const pageName = useCallback(path => nameFrom(path, pages[pageKey(path)]?.title), [pages]);
   const fresh = useFreshSignals(body?.sessions, body?.generated_at, reading);
   if (!scope.site) return <EmptyState title="Escolha um site" description="O Ao vivo mostra quem está no site escolhido na barra lateral."/>;
   // The link was turned off or ran out while open: what was on screen goes away too.
   if (isPublicLink() && state.status === 404) return <EmptyState title="Este link expirou ou foi desativado" description="Peça um novo link a quem enviou este."/>;
   // The first answer may still be on its way (the site was just chosen): keep the loading state until it lands.
   if (!body) return state.error ? <ErrorState message={state.error} onRetry={retry}/> : <PageLoading/>;
-  const pages = body.pages || {};
-  const pageName = path => nameFrom(path, pages[pageKey(path)]?.title);
   const origins = Object.entries(people.reduce((counts, session) => ({...counts, [session.origin_label]: (counts[session.origin_label] || 0) + 1}), {}))
     .sort((a, b) => b[1] - a[1]);
   const listed = people.filter(session => (!onlySignals || session.signals.length) && (!origin || session.origin_label === origin));

@@ -101,6 +101,8 @@ async function main() {
   await page.waitForTimeout(6000);
   await shot('funnel-low.png');
 
+  // This browser paints without a graphics card: the scene must start light, or it takes the whole processor.
+  assert.ok(Number(await page.locator('.live-world__canvas canvas').getAttribute('data-quality')) >= 4, 'sem placa de vídeo a cena começa leve');
   assert.equal(await page.locator('.live-world__partial').count(), 0, 'com tudo carregado não há aviso');
   total = 2653;
   people = month(12); flowFails = true;

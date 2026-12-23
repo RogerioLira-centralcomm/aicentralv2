@@ -43,10 +43,10 @@ export function useLiveSound(prefs, change, voice) {
     document.addEventListener('keydown', release);
     return () => { document.removeEventListener('pointerup', release); document.removeEventListener('keydown', release); };
   }, [mode, unlock]);
-  const toggle = () => {
+  const toggle = useCallback(() => {
     const on = mode !== 'on';
     change({sound: on});
     if (on) unlock().then(() => speaker.hello());
-  };
+  }, [mode, change, unlock]);
   return [mode, toggle];
 }

@@ -46,17 +46,18 @@ export function visitStage(session, intent = new Set()) {
   return {reach, via, last: views.length ? pageKey(views[views.length - 1].path) : landing};
 }
 
-/** The visits of the whole window, sent by the server in groups of equal ones, as the ones buildFunnel counts. */
+/** The visits of the whole window, sent by the server in groups of equal ones, as the ones buildFunnel counts (`times` each). */
 export function windowVisits(window, intent = new Set()) {
-  return window.visits.flatMap(([count, origin, active, pages, actions]) => {
+  return window.visits.map(([times, origin, active, pages, actions]) => {
     const steps = [...pages.map(([path, engaged]) => ({kind: 'page_view', path: window.paths[path], scroll: engaged ? HALF : 0})),
       ...actions.map(([kind, path, signal]) => ({kind, path: window.paths[path], signal}))];
-    return Array(count).fill({origin: window.origins[origin] || origin, source: origin, active: Boolean(active), ...visitStage({steps}, intent)});
+    return {times, origin: window.origins[origin] || origin, source: origin, active: Boolean(active), ...visitStage({steps}, intent)};
   });
 }
 
 const ranked = counts => [...counts.entries()].sort((a, b) => b[1] - a[1] || (String(a[0]) < String(b[0]) ? -1 : 1));
-const add = (counts, key) => counts.set(key, (counts.get(key) || 0) + 1);
+const add = (counts, key, times = 1) => counts.set(key, (counts.get(key) || 0) + times);
+const sum = visits => visits.reduce((total, visit) => total + (visit.times || 1), 0);
 
 /**
  * The funnel: a visit counts in the stage it reached and in every one before it, so the stages only narrow.
@@ -64,20 +65,20 @@ const add = (counts, key) => counts.set(key, (counts.get(key) || 0) + 1);
  * `stopped` are the visits that ended in the stage; the ones still online (`here`) may go on.
  */
 export function buildFunnel(visits) {
-  const total = visits.length;
+  const total = sum(visits);
   const stages = STAGES.map((stage, index) => {
     const inside = visits.filter(visit => visit.reach >= index);
     const ended = visits.filter(visit => visit.reach === index);
     const stopped = index === LAST ? [] : ended.filter(visit => !visit.active);
     const origins = new Map(), items = new Map(), stops = new Map();
     inside.forEach(visit => {
-      add(origins, visit.origin);
-      if (index === 0) add(items, visit.origin);
-      else [].concat(visit.via[index] ?? []).forEach(key => add(items, key));
+      add(origins, visit.origin, visit.times);
+      if (index === 0) add(items, visit.origin, visit.times);
+      else [].concat(visit.via[index] ?? []).forEach(key => add(items, key, visit.times));
     });
-    stopped.forEach(visit => add(stops, visit.last));
-    return {...stage, count: inside.length, origins, items: ranked(items), stopped: stopped.length, here: ended.length - stopped.length,
-      skipped: index && index < LAST ? inside.filter(visit => visit.via[index] == null).length : 0, stops: ranked(stops)};
+    stopped.forEach(visit => add(stops, visit.last, visit.times));
+    return {...stage, count: sum(inside), origins, items: ranked(items), stopped: sum(stopped), here: sum(ended) - sum(stopped),
+      skipped: index && index < LAST ? sum(inside.filter(visit => visit.via[index] == null)) : 0, stops: ranked(stops)};
   });
   stages.forEach((stage, index) => {stage.kept = index && stages[index - 1].count ? 100 * stage.count / stages[index - 1].count : null;});
   return {total, stages, order: ranked(stages[0].origins).map(([origin]) => origin)};

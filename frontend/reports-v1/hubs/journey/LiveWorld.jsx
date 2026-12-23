@@ -1,4 +1,4 @@
-import React, {useCallback, useEffect, useMemo, useRef, useState} from 'react';
+import React, {useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore} from 'react';
 import * as THREE from 'three';
 import {OrbitControls} from 'three/examples/jsm/controls/OrbitControls.js';
 import {CSS2DRenderer} from 'three/examples/jsm/renderers/CSS2DRenderer.js';
@@ -7,7 +7,8 @@ import {apiUrl, isPublicLink} from '../../shell/useApi.js';
 import {number} from '../shared.jsx';
 import {LAST, buildFunnel, conversionLabel, placeAt, visitStage, windowVisits} from './liveFunnel.js';
 import {Crowd} from './livePeople.js';
-import {BOARD, Confetti, disposeTree, drawBoard, drawFunnel, glassLight, percent, riseOf} from './liveScenery.js';
+import {BOARD, Confetti, disposeTree, drawBoard, drawFunnel, glassLight, lighten, percent, riseOf} from './liveScenery.js';
+import {LEVELS, LIGHT, Pace, firstLevel, paintsBySoftware} from './liveQuality.js';
 import {speaker} from './liveSound.js';
 import {ENTRANCE, LANE_END, LENGTH, WIDEST, groundAt, inside, levelAt, spot, stageAt, stageX} from './liveStage.js';
 import {BLURS, SCENES, characterFor, find} from './liveTheme.js';
@@ -31,7 +32,8 @@ const REPLAY_MS = 7 * 86400000;     // the replay goes back a week at most, what
 const HOLD_SECONDS = 4;           // in a replay at 1×, a visit stays on screen at least this long (real seconds)
 const ITEMS = 4;                  // lines of each stage in the panel under the scene
 const CALM_MS = 30;               // nobody walking and the camera still: half of the frames are enough
-const SLOW_MS = 24, SAMPLE = 45;  // frames slower than this on average: draw fewer pixels
+const WARM_MS = 2500;             // opening the screen is heavy anywhere: the pace only counts after it
+const AWAY_MS = 200;              // scrolled away: the visits go on, a few steps a second
 const TOAST_MS = 5000;
 const NEWS_MS = 5 * 60000;        // a conversion older than this, by the visit's own clock, is not announced
 
@@ -51,25 +53,60 @@ function backgroundUrl(site, background) {
 /** The same funnel in words: who came, what took people forward and where they stopped. */
 const StagePanel = React.memo(function StagePanel({funnel, colors, pageName}) {
   // Two pages with the same title: add the address so they differ.
-  const pageLabel = (key, keys) => (keys.filter(other => pageName(other) === pageName(key)).length > 1 ? `${pageName(key)} · ${key}` : pageName(key));
-  const name = (stage, key) => (stage.id === 'arrived' ? key : stage.id === 'converted' ? conversionLabel(key) : pageLabel(key, stage.items.map(([item]) => item)));
+  const labels = entries => {
+    const uses = new Map();
+    entries.forEach(([key]) => uses.set(pageName(key), (uses.get(pageName(key)) || 0) + 1));
+    return key => (uses.get(pageName(key)) > 1 ? `${pageName(key)} · ${key}` : pageName(key));
+  };
   return <ol className="live-funnel" aria-label="Etapas do funil">{funnel.stages.map((stage, index) => {
     const rest = stage.items.length - ITEMS;
+    const name = stage.id === 'arrived' ? key => key : stage.id === 'converted' ? conversionLabel : labels(stage.items);
     return <li key={stage.id} className={`is-${stage.id}${stage.count ? '' : ' is-empty'}`}>
       <header><h3>{stage.label}</h3><b>{number(stage.count)}</b></header>
       <p>{stage.rule}{stage.kept != null && <> · <strong>{percent(stage.kept)}</strong> da etapa anterior</>}</p>
       {stage.items.length > 0 && <ul>{stage.items.slice(0, ITEMS).map(([key, count]) => <li key={key} title={index && index < LAST ? key : undefined}>
-        <span>{name(stage, key)}</span><b>{number(count)}</b>
+        <span>{name(key)}</span><b>{number(count)}</b>
         <i><u style={{width: `${100 * count / stage.items[0][1]}%`, background: index ? undefined : colors.get(key)}}/></i></li>)}</ul>}
       {stage.skipped > 0 && <small><b>{number(stage.skipped)}</b> {stage.skipped === 1 ? 'foi' : 'foram'} direto para uma etapa seguinte</small>}
       {rest > 0 && <small>e mais {rest}</small>}
-      {stage.stopped > 0 && <small className="live-funnel__lost"><b>{number(stage.stopped)}</b> {stage.stopped === 1 ? 'parou' : 'pararam'} aqui, mais em <em title={stage.stops[0][0]}>{pageLabel(stage.stops[0][0], stage.stops.map(([item]) => item))}</em> ({number(stage.stops[0][1])})</small>}
+      {stage.stopped > 0 && <small className="live-funnel__lost"><b>{number(stage.stopped)}</b> {stage.stopped === 1 ? 'parou' : 'pararam'} aqui, mais em <em title={stage.stops[0][0]}>{labels(stage.stops)(stage.stops[0][0])}</em> ({number(stage.stops[0][1])})</small>}
       {stage.here > 0 && index < LAST && <small><b>{number(stage.here)}</b> ainda no site</small>}
     </li>;
   })}</ol>;
 });
 
-export default function LiveWorld({sessions, whole, listed, intent, pageName, colorOf, onSelect, selectedId, live, windowStart, windowEnd, theme, site, prefs, soundMode, onToggleSound}) {
+const WHEN = new Intl.DateTimeFormat('pt-BR', {day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit'});
+const when = value => WHEN.format(value);
+
+/** A value the scene writes several times a second: only the small part that shows it is drawn again, never the whole view. */
+const signal = first => {
+  let value = first;
+  const readers = new Set();
+  return {get: () => value, set: next => {value = next; readers.forEach(read => read());}, subscribe: read => {readers.add(read); return () => readers.delete(read);}};
+};
+const useSignal = item => useSyncExternalStore(item.subscribe, item.get);
+
+/** The moment of the replay and where the people are, in words. */
+function Status({clock$, status$, live}) {
+  const clock = useSignal(clock$), status = useSignal(status$);
+  return <ul className="live-world__status" aria-live={live ? 'polite' : 'off'}>
+    {!live && clock && <li className="is-clock">{when(clock)}</li>}
+    {status.map(item => <li key={item.stage} className={item.stage === LAST ? 'is-signal' : ''}>
+      <b>{item.count}</b> em “{item.label}”<small> · {item.count === 1 || item.originCount === item.count ? item.origin : `maioria de ${item.origin}`}</small></li>)}
+  </ul>;
+}
+
+function Scrubber({clock$, range, onSeek}) {
+  const clock = useSignal(clock$);
+  const progress = clock != null && range.to > range.from ? (clock - range.from) / (range.to - range.from) : 0;
+  return <><input type="range" min="0" max="1000" value={Math.round(progress * 1000)} aria-label="Momento do replay"
+    onChange={event => onSeek(range.from + (Number(event.target.value) / 1000) * (range.to - range.from))}/>
+    <span className="live-world__clock">{clock ? when(clock) : '—'}</span></>;
+}
+
+let learned = null;                 // the level this page settled on: opening another window does not start heavy again
+
+export default React.memo(function LiveWorld({sessions, whole, listed, intent, pageName, colorOf, onSelect, selectedId, live, windowStart, windowEnd, theme, site, prefs, soundMode, onToggleSound}) {
   const box = useRef(null);
   const frameRef = useRef(null);
   const [full, setFull] = useState(false);
@@ -79,10 +116,9 @@ export default function LiveWorld({sessions, whole, listed, intent, pageName, co
     return () => document.removeEventListener('fullscreenchange', sync);
   }, []);
   const toggleFull = () => (document.fullscreenElement ? document.exitFullscreen() : frameRef.current?.requestFullscreen?.())?.catch?.(() => {});
-  const [clock, setClock] = useState(null);
+  const [clock$] = useState(() => signal(null)), [status$] = useState(() => signal([]));
   const [playing, setPlaying] = useState(true);
   const [speed, setSpeed] = useState(1);
-  const [status, setStatus] = useState([]);
   const [wins, setWins] = useState([]);
   const timers = useRef(new Set());
   useEffect(() => () => timers.current.forEach(clearTimeout), []);
@@ -133,7 +169,7 @@ export default function LiveWorld({sessions, whole, listed, intent, pageName, co
   const picture = backgroundUrl(site, background);
   const live$ = useRef({});
   Object.assign(live$.current, {people, selectedId, onSelect, range, playing, speed, funnel, colors, theme, dark: mood.dark, announce, notices: prefs.notices, light: prefs.light,
-    board: background.place === 'board' ? picture : '', clock: setClock, status: setStatus});
+    board: background.place === 'board' ? picture : '', clock: clock$.set, status: status$.set});
 
   useEffect(() => {
     const node = box.current;
@@ -142,10 +178,21 @@ export default function LiveWorld({sessions, whole, listed, intent, pageName, co
     const scene = new THREE.Scene();
     let renderer;
     // Transparent: the colours and the picture behind the scene are plain page elements, which cost nothing to draw.
-    try { renderer = new THREE.WebGLRenderer({antialias: true, alpha: true, powerPreference: 'high-performance'}); } catch { node.textContent = 'Este navegador não abriu o 3D (WebGL desligado). O funil está em números logo abaixo.'; return undefined; }
-    const sharpest = Math.min(2, window.devicePixelRatio || 1);
-    let light = live$.current.light, ratio = light ? 1 : sharpest;
-    renderer.setPixelRatio(ratio);
+    const software = paintsBySoftware();
+    try { renderer = new THREE.WebGLRenderer({antialias: !software, alpha: true, powerPreference: 'high-performance'}); } catch { node.textContent = 'Este navegador não abriu o 3D (WebGL desligado). O funil está em números logo abaixo.'; return undefined; }
+    const sharp = window.devicePixelRatio || 1, pace$ = new Pace(firstLevel({software, sharp, cores: navigator.hardwareConcurrency, memory: navigator.deviceMemory, learned}), firstLevel({software, sharp}));
+    let level = null;
+    /** What is being asked of the computer now: "Economizar bateria" never goes above its own level. */
+    const asked = () => Math.max(pace$.level, live$.current.light ? LIGHT : 0);
+    /** Applies the level: true when it changed. */
+    const settle = () => {
+      if (level === asked()) return false;
+      level = asked();
+      renderer.setPixelRatio(Math.min(sharp, LEVELS[level].ratio));
+      renderer.domElement.dataset.quality = level;
+      return true;
+    };
+    settle();
     node.appendChild(renderer.domElement);
     const labels = new CSS2DRenderer();
     labels.domElement.className = 'live-world__labels';
@@ -214,12 +261,14 @@ export default function LiveWorld({sessions, whole, listed, intent, pageName, co
         boardKey = url; board = null; boardWidth = 0;
         if (url) { board = drawBoard(url, dark, width => {boardWidth = width; fit();}); scene.add(board.group); } else fit();
       }
-      const key = JSON.stringify([look$.funnel, look$.scene, look$.color, look$.flow, next.stages.map(stage => [stage.count, stage.stopped, next.order.map(origin => [origin, stage.origins.get(origin) || 0])])]);
+      const plain = Boolean(LEVELS[level].plain);
+      const key = JSON.stringify([plain, look$.funnel, look$.scene, look$.color, look$.flow, next.stages.map(stage => [stage.count, stage.stopped, next.order.map(origin => [origin, stage.origins.get(origin) || 0])])]);
       if (drawn && key === drawnKey) return false;
       const rise = drawn?.rise;
       if (drawn) { scene.remove(drawn.group); disposeTree(drawn.group); }
-      if (['glass', 'cascade'].includes(look$.funnel)) glass ||= glassLight(renderer);
+      if (!plain && ['glass', 'cascade'].includes(look$.funnel)) glass ||= glassLight(renderer);
       drawn = {...drawFunnel(next, tints, look$, {dark, glass: glass?.texture}), rise: riseOf(look$)};
+      if (plain) lighten(drawn.group);
       drawnKey = key;
       scene.add(drawn.group);
       sky.color.set(dark ? '#c7d7fe' : '#ffffff'); sky.groundColor.set(dark ? '#293056' : '#dbe6ff'); sky.intensity = dark ? 1.9 : 2.4;
@@ -334,26 +383,23 @@ export default function LiveWorld({sessions, whole, listed, intent, pageName, co
       return moving;
     };
 
-    let frame, last = performance.now(), lastDraw = 0, replayAt = null, lastClock = 0, lastStatus = 0, said = '', pending = 0, slow = 0, sampled = 0;
+    let frame, last = performance.now(), lastDraw = 0, replayAt = null, lastClock = 0, lastStatus = 0, said = '', pending = 0;
+    const opened = performance.now();
     const seenFrom = new THREE.Matrix4();
     const loop = now => {
       frame = requestAnimationFrame(loop);
       const state = live$.current, passed = now - last;
       last = now;
-      pending = Math.min(.1, pending + passed / 1000);
+      pending = Math.min(.25, pending + passed / 1000);
+      // A slow computer gets fewer pixels and fewer drawings, never fewer people. The opening and a hidden tab
+      // say nothing about the computer.
+      if (!onScreen) { if (now - lastDraw < AWAY_MS) return; }
+      else if (passed < 3000 && now - opened > WARM_MS && pace$.tick(passed)) learned = pace$.level;
+      if (settle()) { fit(); draw(state); figures.forEach(figure => {figure.where = '';}); }
+      if (now - lastDraw < LEVELS[level].gap) return;
       controls.update();
-      if (state.light !== light) { light = state.light; ratio = light ? 1 : sharpest; renderer.setPixelRatio(ratio); fit(); }
-      if (light && now - lastDraw < CALM_MS) return;      // "Economizar bateria": half of the frames, always
       const turned = !camera.matrixWorld.equals(seenFrom);
       if (!stale && !turned && now - lastDraw < CALM_MS && lastDraw && loop.calm && state.people === source && state.theme === look$) return;
-      // A slow device gets fewer pixels, never fewer people. Pauses (another tab, a long task) do not count.
-      if (!loop.calm && !light && passed < 200) {
-        slow += passed; sampled += 1;
-        if (sampled === SAMPLE) {
-          if (slow / SAMPLE > SLOW_MS && ratio > 1) { ratio = Math.max(1, ratio * .75); renderer.setPixelRatio(ratio); fit(); }
-          slow = 0; sampled = 0;
-        }
-      }
       lastDraw = now;
       const delta = pending;
       pending = 0;
@@ -409,8 +455,6 @@ export default function LiveWorld({sessions, whole, listed, intent, pageName, co
     };
   }, [live]);
 
-  const progress = clock != null && range.to > range.from ? (clock - range.from) / (range.to - range.from) : 0;
-  const when = value => new Date(value).toLocaleString('pt-BR', {day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit'});
   const gradient = (alpha = '') => `linear-gradient(${mood.top}${alpha},${mood.bottom}${alpha})`;
   const veil = Math.round(blur.veil * 255).toString(16).padStart(2, '0');
   const soundText = {off: 'Ligar som', waiting: 'Som ligado: toque na tela', on: 'Som ligado'}[soundMode];
@@ -425,26 +469,20 @@ export default function LiveWorld({sessions, whole, listed, intent, pageName, co
         {document.fullscreenEnabled && <button type="button" onClick={toggleFull}>{full ? 'Sair da tela cheia' : 'Tela cheia'}</button>}
       </div>
       <div ref={box} className="live-world__canvas" role="img" aria-label={`Funil 3D: ${funnel.stages.map(stage => `${stage.label.toLowerCase()} ${visitsText(stage.count)}`).join(', ')}`}/>
-      <ul className="live-world__status" aria-live={live ? 'polite' : 'off'}>
-        {!live && clock && <li className="is-clock">{when(clock)}</li>}
-        {status.map(item => <li key={item.stage} className={item.stage === LAST ? 'is-signal' : ''}>
-          <b>{item.count}</b> em “{item.label}”<small> · {item.count === 1 || item.originCount === item.count ? item.origin : `maioria de ${item.origin}`}</small></li>)}
-      </ul>
+      <Status clock$={clock$} status$={status$} live={live}/>
       {wins.length > 0 && <ul className="live-world__wins" aria-live={live ? 'polite' : 'off'}>{wins.map(item => <li key={item.key}><strong>{live ? 'Nova conversão' : 'Conversão'}</strong><span>{item.kind} · {item.origin}</span></li>)}</ul>}
       {live && !people.some(person => person.active) && <p className="live-world__empty">Ninguém no site agora. Os números são das visitas da janela; para ver o movimento, escolha 1 dia, Ontem, 1 semana ou Mês.</p>}
     </div>
     {!live && <div className="live-world__player">
       <button type="button" onClick={() => setPlaying(value => !value)}>{playing ? 'Pausar' : 'Reproduzir'}</button>
-      <input type="range" min="0" max="1000" value={Math.round(progress * 1000)} aria-label="Momento do replay"
-        onChange={event => {live$.current.seek = range.from + (Number(event.target.value) / 1000) * (range.to - range.from);}}/>
-      <span className="live-world__clock">{clock ? when(clock) : '—'}</span>
+      <Scrubber clock$={clock$} range={range} onSeek={at => {live$.current.seek = at;}}/>
       <select value={speed} onChange={event => setSpeed(Number(event.target.value))} aria-label="Velocidade do replay">
         {[.5, 1, 2, 4].map(value => <option key={value} value={value}>{String(value).replace('.', ',')}×</option>)}</select>
     </div>}
-    {whole && <p className="live-world__partial" role="note">O funil conta as <b>{number(visits.length)}</b> visitas do período. {live ? <>Os bonequinhos são as <b>{number(people.length)}</b> mais recentes.</> : <>O replay mostra <b>{number(people.length)}</b> delas, de {when(range.from)} a {when(range.last)}{people.length > listed ? ', espalhadas pelos últimos dias' : ''}.</>}</p>}
+    {whole && <p className="live-world__partial" role="note">O funil conta as <b>{number(funnel.total)}</b> visitas do período. {live ? <>Os bonequinhos são as <b>{number(people.length)}</b> mais recentes.</> : <>O replay mostra <b>{number(people.length)}</b> delas, de {when(range.from)} a {when(range.last)}{people.length > listed ? ', espalhadas pelos últimos dias' : ''}.</>}</p>}
     <StagePanel funnel={funnel} colors={colors} pageName={pageName}/>
     <p className="live-world__hint">{live
       ? 'Cada bonequinho é uma pessoa no site agora, na cor da origem, na etapa mais avançada da visita. Anel verde: converteu; laranja: voltou ao site. Arraste para girar, role para aproximar, clique numa pessoa para ver a visita.'
       : `Replay de ${when(range.from)} a ${when(range.to)} em cerca de ${Math.round(REPLAY_SECONDS / speed)} s, com ${people.length} visitas. Os números são do conjunto, não do momento do replay. Clique numa pessoa para ver a visita.`}</p>
   </div>;
-}
+});

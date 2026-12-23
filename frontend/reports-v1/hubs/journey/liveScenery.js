@@ -29,6 +29,21 @@ export const disposeTree = object => object.traverse(item => {
   [].concat(item.material || []).forEach(material => {material.map?.dispose?.(); material.dispose?.();});
 });
 
+/** The same look with materials that cost little to paint, for a computer without a graphics card. */
+export function lighten(group) {
+  const made = new Map();
+  group.traverse(item => {
+    const from = item.material;
+    if (!from?.isMeshStandardMaterial) return;
+    if (!made.has(from)) {
+      const {color, emissive, emissiveIntensity, transparent, opacity, depthWrite, side} = from;
+      made.set(from, new THREE.MeshLambertMaterial({color, emissive, emissiveIntensity, transparent, opacity, depthWrite, side}));
+      from.dispose();
+    }
+    item.material = made.get(from);
+  });
+}
+
 /** Reflections for the glass, drawn once from a plain lit room. */
 export function glassLight(renderer) {
   const maker = new THREE.PMREMGenerator(renderer), room = new RoomEnvironment(), target = maker.fromScene(room, .04);

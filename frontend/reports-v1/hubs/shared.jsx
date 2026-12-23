@@ -67,8 +67,8 @@ export function siteTotals(domains = []) {
   }));
   const days = new Map();
   domains.forEach(domain => (domain.daily || []).forEach(day => {
-    const current = days.get(day.date) || {date: day.date, sessions: 0, conversions: 0};
-    current.sessions += day.sessions; current.conversions += day.conversions; days.set(day.date, current);
+    const current = days.get(day.date) || {date: day.date, sessions: 0, visitors: 0, conversions: 0};
+    current.sessions += day.sessions; current.visitors += day.visitors || 0; current.conversions += day.conversions; days.set(day.date, current);
   }));
   return {
     sessions, visitors: sum('visitors'), views: sum('views'), conversions: sum('conversions'), formSubmits: sum('form_submits'),

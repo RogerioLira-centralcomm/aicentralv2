@@ -28,7 +28,7 @@ const ago = minutes => new Date(Date.now() - minutes * 60000).toISOString();
 const day = offset => ago(offset * 1440).slice(0, 10);
 const siteRow = (id, host) => ({id, label: host, allowed_host: host, customer_id: 7, enabled: true, last_event_at: ago(5)});
 const domainRow = (id, host) => ({site_id: id, label: host, host, enabled: true, metrics: {sessions: 1000, visitors: 900, views: 1200, conversions: 100}, previous: null, change: {},
-  daily: [{date: day(2), sessions: 600, conversions: 60}, {date: day(1), sessions: 400, conversions: 40}], top_pages: [], devices: [],
+  daily: [{date: day(2), sessions: 600, visitors: 500, conversions: 60}, {date: day(1), sessions: 400, visitors: 380, conversions: 40}], top_pages: [], devices: [],
   sources: [{platform: 'meta', label: 'Meta Ads', sessions: 600, conversions: 20}, {platform: 'google', label: 'Google Ads', sessions: 300, conversions: 75}]});
 const keys = ['period', 'period_previous', 'week1', 'week2', 'week3', 'week4', 'week5', 'week6'];
 const windows = value => Object.fromEntries(keys.map(key => [key, value]));
@@ -95,10 +95,11 @@ async function main() {
   has(cards[5], '118', '96 a 141');
   has(await page.locator('.ov-pages').innerText(), '20 de 22', '/matricula', 'erro 503', '/cursos', '3,4 s');
   assert.equal(await page.locator('.ov-pages__grid i').count(), 22);
-  // Nobody at this very moment is normal on a small site: the last 6 hours stay next to the zero, above the weeks of the period.
+  // Nobody at this very moment is normal on a small site: the last 6 hours stay next to the zero, above the visitors of each day of the period.
   await page.locator('.ov-online__now').waitFor();
-  has(await page.locator('.ov-online').innerText(), 'Online agora', '0', 'pessoas online', '41 pessoas nas últimas 6 horas', 'visitas por semana de', 'Semanas de segunda a domingo');
-  await page.locator('.ov-online .apexcharts-bar-series path').first().waitFor({state: 'attached'});
+  has(await page.locator('.ov-online').innerText(), 'Online agora', '0', 'pessoas online', '41 pessoas nas últimas 6 horas', 'visitantes por dia de');
+  assert.match(await page.locator('.ov-online__chart').getAttribute('aria-label'), /com 500\./, 'visitantes, não visitas');
+  await page.locator('.ov-online .apexcharts-area-series path').first().waitFor({state: 'attached'});
   assert.ok((await page.locator('.ov-online a').getAttribute('href')).includes(`journey/live?scope_site=${SITE}`), 'abre o Ao vivo do site');
   // The last whole week against the one before (+50%) and the average of the four before it: (800 + 3 × 1000) / 4 = 950.
   const week = await page.locator('.ov-weeks').innerText();
@@ -161,9 +162,9 @@ async function main() {
   assert.equal(await page.locator('.ov-online .rs-error').count(), 0, 'a última leitura fica na tela');
   await page.close();
 
-  // Another period: the weeks on screen stay as they are until its own numbers arrive, never the old days on the new dates.
+  // Another period: the days on screen stay as they are until its own numbers arrive, never the old days on the new dates.
   page = await open();
-  await page.locator('.ov-online__note').waitFor();
+  await page.locator('.ov-online__chart svg').waitFor();
   const card = () => page.locator('.ov-online').innerText();
   const first = await card();
   let release;

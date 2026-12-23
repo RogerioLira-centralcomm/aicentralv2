@@ -1,4 +1,5 @@
 import datetime
+from zoneinfo import ZoneInfo
 import uuid
 from unittest import mock
 
@@ -362,7 +363,7 @@ def test_domains_count_conversions_by_the_panel_rule_and_by_origin(client):
         if 'AS rn' in sql:
             return [{'site_id': SITE, 'path': '/lp', 'views': 5, 'sessions': 4, 'avg_active_ms': None}, {'site_id': SITE, 'path': '/curso/12', 'views': 2, 'sessions': 2, 'avg_active_ms': None}]
         if 'AS day' in sql:
-            return []
+            return [{'site_id': SITE, 'day': today.astimezone(ZoneInfo('America/Sao_Paulo')).date(), 'sessions': 4, 'visitors': 3}]
         if 'last_event_at' in sql:
             return [{'site_id': SITE, 'sessions': 4, 'views': 5}]
         return [{'id': SITE, 'label': 'Site', 'allowed_host': 'exemplo.com.br', 'enabled': True}]
@@ -373,6 +374,7 @@ def test_domains_count_conversions_by_the_panel_rule_and_by_origin(client):
     assert seen == [['a', 'c', 'd']]
     assert site['metrics']['conversions'] == 3 and site['metrics']['conversion_rate'] == 75
     assert sum(day['conversions'] for day in site['daily']) == 3
+    assert [(day['sessions'], day['visitors']) for day in site['daily']][-2:] == [(0, 0), (4, 3)]
     assert [page['conversions'] for page in site['top_pages']] == [1, 1]     # /curso/12 does not carry /curso/34's
     assert sum(source['sessions'] for source in site['sources']) == 11      # no origin is cut before the sites are added up
     assert (site['sources'][0]['sessions'], site['sources'][0]['conversions']) == (4, 1)

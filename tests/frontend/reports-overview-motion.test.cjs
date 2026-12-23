@@ -28,7 +28,7 @@ const ago = minutes => new Date(Date.now() - minutes * 60000).toISOString();
 const day = offset => ago(offset * 1440).slice(0, 10);
 const siteRow = (id, host) => ({id, label: host, allowed_host: host, customer_id: 7, enabled: true, last_event_at: ago(5)});
 const domainRow = (id, host) => ({site_id: id, label: host, host, enabled: true, metrics: {sessions: 1000, visitors: 900, views: 1200, conversions: 100}, previous: null, change: {},
-  daily: [{date: day(2), sessions: 600, conversions: 60}, {date: day(1), sessions: 400, conversions: 40}], top_pages: [], devices: [],
+  daily: [{date: day(2), sessions: 600, visitors: 500, conversions: 60}, {date: day(1), sessions: 400, visitors: 380, conversions: 40}], top_pages: [], devices: [],
   sources: [{platform: 'meta', label: 'Meta Ads', sessions: 600, conversions: 20}, {platform: 'google', label: 'Google Ads', sessions: 300, conversions: 75}]});
 const keys = ['period', 'period_previous', 'week1', 'week2', 'week3', 'week4', 'week5', 'week6'];
 const windows = value => Object.fromEntries(keys.map(key => [key, value]));
@@ -89,7 +89,7 @@ async function main() {
   const kpi = page => page.locator('.ov-kpis__grid .ov-kpi__value').first().innerText();
   const read = text => Number(text.replaceAll('.', '').replace(',', '.'));
   // Total height of the first chart of the page, axes left out.
-  const chartHeight = page => page.locator('.ov-online .apexcharts-bar-series').first().evaluate(node => node.getBoundingClientRect().height);
+  const chartHeight = page => page.locator('.ov-online .apexcharts-area-series').first().evaluate(node => node.getBoundingClientRect().height);
   const running = (page, selector) => page.locator(selector).first().evaluate(node => node.getAnimations().map(item => item.animationName));
 
   const media = {'/metrics': {days: [mediaDay, {...mediaDay, date: day(2), clicks: 1500, cost: 2500}], totals: mediaDay, currency: 'BRL', by_platform: []}};
@@ -116,10 +116,10 @@ async function main() {
   await page.locator('.ov-alert-list li.is-high').hover();
   assert.equal(await page.locator('.ov-alert-list li.is-high .ov-alert-list__icon').evaluate(node => getComputedStyle(node).animationPlayState), 'paused');
 
-  // Live: a new reading rolls the number; the weeks of the period under it stay still.
+  // Live: a new reading rolls the number; the days of the period under it stay still.
   await page.locator('.ov-online svg').first().evaluate(node => {node.dataset.same = 'yes';});
-  const bar = () => page.locator('.ov-online .apexcharts-bar-series path').first().getAttribute('d');
-  const before = await bar();
+  const line = () => page.locator('.ov-online .apexcharts-area-series path').first().getAttribute('d');
+  const before = await line();
   page.answers['/overview/online'] = {...online, online: 40, people: 80, points: online.points.map((point, index) => ({...point, people: (index * 3) % 11}))};
   await page.evaluate(() => document.dispatchEvent(new Event('visibilitychange')));
   await page.waitForTimeout(500);
@@ -127,7 +127,7 @@ async function main() {
   await page.waitForTimeout(1600);
   assert.equal(await page.locator('.ov-online__now strong').innerText(), '40');
   assert.ok(rolling > 0 && rolling < 40, `o número ao vivo passa pelos valores do meio (${rolling})`);
-  assert.equal(await bar(), before, 'as semanas não mudam com a leitura ao vivo');
+  assert.equal(await line(), before, 'os dias não mudam com a leitura ao vivo');
   assert.equal(await page.locator('.ov-online svg[data-same]').count(), 1, 'o gráfico é o mesmo');
   assert.deepEqual(await running(page, '.ov-online__now .is-on i'), ['ovLive']);
 
@@ -149,7 +149,7 @@ async function main() {
   early2.answers['/overview/online'] = {...online, points: online.points.map((point, index) => ({...point, people: (index + 1) % 7}))};
   await early2.evaluate(() => document.dispatchEvent(new Event('visibilitychange')));
   await early2.waitForTimeout(400);
-  assert.ok(await chartHeight(early2) >= risen * .9, 'as barras não voltam ao zero');
+  assert.ok(await chartHeight(early2) >= risen * .9, 'a linha não volta ao zero');
   await early2.close();
 
   // Whoever asked the system for less motion gets everything still.

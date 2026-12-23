@@ -367,7 +367,8 @@ _DOMAIN_TOTALS_SQL = f'''
 
 _DOMAIN_DAILY_SQL = f'''
     SELECT e.site_id,(e.occurred_at AT TIME ZONE 'America/Sao_Paulo')::date AS day,
-        COUNT(DISTINCT e.session_id) FILTER (WHERE e.event_kind='page_view')::bigint AS sessions
+        COUNT(DISTINCT e.session_id) FILTER (WHERE e.event_kind='page_view')::bigint AS sessions,
+        COUNT(DISTINCT e.visitor_id) FILTER (WHERE e.event_kind='page_view')::bigint AS visitors
     FROM {EVENT_TABLE} e JOIN cadu_reports_supertag_sites s ON s.id=e.site_id
     WHERE s.client_id=%(client)s AND s.revoked_at IS NULL AND e.expires_at>NOW()
         AND e.occurred_at>=%(since)s AND e.occurred_at<%(until)s
@@ -490,6 +491,7 @@ def register(bp):
                 'last_event_at': (current.get(key) or {}).get('last_event_at'),
                 'daily': [{'date': (first_day + timedelta(days=offset)).isoformat(),
                            'sessions': int((series.get(first_day + timedelta(days=offset)) or {}).get('sessions') or 0),
+                           'visitors': int((series.get(first_day + timedelta(days=offset)) or {}).get('visitors') or 0),
                            'conversions': by_day.get((first_day + timedelta(days=offset)).isoformat(), 0)}
                           for offset in range(days)],
                 'top_pages': [{'path': row['path'], 'views': int(row['views']), 'sessions': int(row['sessions']),

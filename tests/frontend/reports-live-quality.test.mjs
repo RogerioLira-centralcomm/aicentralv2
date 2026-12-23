@@ -21,6 +21,13 @@ test('a slow computer goes lighter, even when every refresh takes most of a seco
   assert.deepEqual(run(last, 700, 50), [], 'não passa do último nível');
 });
 
+test('a screen that refreshes 30 times a second is not a slow computer', () => {
+  const pace = new Pace(0);
+  assert.deepEqual(run(pace, 33.3, 3000), [1, 2, 0], 'desenhar menos não ajudou: volta à nitidez de antes e fica');
+  assert.deepEqual(run(pace, 80, 20), [1], 'mas uma lentidão de verdade ainda conta');
+  assert.equal(run(new Pace(0), 120, 200).at(-1), LEVELS.length - 1, 'lento de verdade continua descendo');
+});
+
 test('one long pause is not a slow computer', () => {
   const pace = new Pace(0);
   assert.deepEqual([...run(pace, 16, 10), ...run(pace, 900, 1), ...run(pace, 16, 200)], []);

@@ -48,7 +48,10 @@ def icon_addresses(html, base, schemes=('http://', 'https://')):
         rel, href = _attribute(tag, 'rel').lower().split(), _attribute(tag, 'href')
         if href and ('icon' in rel or 'apple-touch-icon' in rel):
             vector = 'svg' in _attribute(tag, 'type').lower() or href.split('?')[0].lower().endswith('.svg')
-            found.append((2 if vector else 1 if 'icon' not in rel else 0, urljoin(base, href)))
+            try:
+                found.append((2 if vector else 1 if 'icon' not in rel else 0, urljoin(base, href)))
+            except ValueError:
+                continue   # a malformed address, such as an unfilled template: the other icons still count
     ordered = [address for _, address in sorted(found, key=lambda item: item[0])]
     # The default address always keeps its place among the tries.
     declared = [address for address in dict.fromkeys(ordered) if address.startswith(schemes)]

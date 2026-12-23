@@ -123,4 +123,6 @@ def test_the_registered_icon_is_found_whatever_the_order_of_the_attributes():
     assert _site_preview(html, 'https://www.sol.com/') == ('Sol', 'https://www.sol.com/img/sol-32.png?v=1')
     embedded = 'data:image/png;base64,iVBORw0KGgo='
     assert _site_preview(f'<link rel="icon" href="{embedded}">', 'https://www.sol.com/')[1] == embedded
+    broken = '<link rel="apple-touch-icon" href="https://[site_url]/t.png">'
+    assert _site_preview(html + broken, 'https://www.sol.com/')[1] == 'https://www.sol.com/img/sol-32.png?v=1'
     assert _site_preview('', 'https://www.sol.com/a')[1] == 'https://www.sol.com/favicon.ico'

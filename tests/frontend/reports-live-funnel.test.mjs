@@ -2,6 +2,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import {buildFunnel, intentPages, placeAt, stageWidth, strips, visitStage} from '../../frontend/reports-v1/hubs/journey/liveFunnel.js';
+import {LEAST, WIDEST} from '../../frontend/reports-v1/hubs/journey/liveStage.js';
 
 const view = (path, extra = {}) => ({kind: 'page_view', path, ...extra});
 const stage = (steps, intent) => visitStage({steps}, intent).reach;
@@ -59,11 +60,13 @@ test('the stages only narrow, and everyone who left or stayed is accounted for',
   assert.deepEqual(empty.stages.map(item => [item.count, item.kept]), [[0, null], [0, null], [0, null], [0, null]]);
 });
 
-test('a stage with few visits is still seen', () => {
-  assert.equal(stageWidth(223, 223, 18, 1.6), 18);
-  assert.equal(stageWidth(1, 223, 18, 1.6), 1.6);
-  assert.equal(stageWidth(0, 223, 18, 1.6), 1.6);
-  assert.equal(stageWidth(0, 0, 18, 1.6), 1.6);
+test('the board is a funnel whatever the numbers, and more visits are always wider', () => {
+  const widths = (...counts) => counts.map((count, index) => stageWidth(count, counts[0], WIDEST, LEAST[index]));
+  assert.deepEqual(widths(2, 0, 0, 0), LEAST, 'ninguém passou da chegada');
+  assert.deepEqual(widths(0, 0, 0, 0), LEAST, 'sem visitas');
+  assert.deepEqual(widths(5, 5, 5, 5), [WIDEST, WIDEST, WIDEST, WIDEST], 'todos converteram');
+  [[2, 0, 0, 0], [223, 45, 23, 0], [100, 1, 1, 1]].forEach(counts => widths(...counts).slice(1).forEach((width, index) => assert.ok(width < widths(...counts)[index])));
+  assert.ok(stageWidth(1, 223, WIDEST, LEAST[1]) > stageWidth(0, 223, WIDEST, LEAST[1]));
 });
 
 test('the replay crosses the stages in order; who converted does not walk out', () => {

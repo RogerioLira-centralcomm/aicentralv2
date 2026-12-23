@@ -76,8 +76,8 @@ export function buildFunnel(visits) {
 
 export const conversionLabel = kind => CONVERSIONS[kind] || kind;
 
-/** Width of a stage on the board: proportional to its visits, never too thin to be seen; an empty one is a thin pad. */
-export const stageWidth = (count, total, widest, thinnest) => (count && total ? Math.max(thinnest, widest * count / total) : thinnest);
+/** Width of a stage on the board: it grows with its share of the visits, from `least`, the width it keeps with nobody in it. */
+export const stageWidth = (count, total, widest, least) => least + (total ? (widest - least) * count / total : 0);
 
 /** One strip per origin across the stage, in the same order in every stage, filling its width: [{origin, from, to}]. */
 export function strips(stage, order, width) {

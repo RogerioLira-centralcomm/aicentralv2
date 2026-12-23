@@ -31,7 +31,7 @@ function take() {
   renderer.setSize(272, 160, false);
   FUNNELS.forEach(style => {
     const scene = new THREE.Scene(), {dark} = find(SCENES, style.scene);
-    const {group} = drawFunnel(SAMPLE, COLORS, {...DEFAULT_THEME, funnel: style.id, flow: style.flow}, {dark, glass: glass.texture, names: false});
+    const {group} = drawFunnel(SAMPLE, COLORS, {...DEFAULT_THEME, color: null, funnel: style.id, flow: style.flow}, {dark, glass: glass.texture, names: false});
     scene.add(group, ...lights());
     renderer.render(scene, wide);
     pictures.funnels[style.id] = renderer.domElement.toDataURL('image/png');

@@ -149,6 +149,14 @@ async function main() {
   assert.equal(await page.locator('.live-world__tag.is-lost').count(), 0);
   await shot('funnel-empty.png');
 
+  // Two visits that stopped on arrival: the other stages are empty, and the board is still a funnel.
+  people = month(0).slice(1, 3);
+  await open();
+  assert.deepEqual(await counts(), ['2', '0', '0', '0']);
+  await tidy();
+  await page.waitForTimeout(1500);
+  await shot('funnel-two.png');
+
   people = month(3);
   await page.setViewportSize({width: 900, height: 900});
   await open();

@@ -35,6 +35,8 @@ def test_unknown_choices_become_the_default():
     kept = theme.normalize({'characters': ['patients', 'students', 'students'], 'funnel': 'glass', 'color': '#FF0000', 'flow': True,
                             'confetti': False, 'extra': 1, 'background': {'kind': 'page', 'path': '/cbm', 'place': 'board'}})
     assert kept['characters'] == ['students', 'patients'] and kept['color'] == '#ff0000' and 'extra' not in kept
+    by_origin = theme.normalize({'funnel': 'glass', 'color': None, 'flow': False})
+    assert by_origin['color'] is None and by_origin['flow'] is False, 'o que foi escolhido não vira o padrão'
     assert kept['background'] == {'kind': 'page', 'path': '/cbm', 'place': 'board', 'blur': 'soft'}
 
 
@@ -139,3 +141,10 @@ def test_old_unsaved_pictures_are_taken_away(site, tmp_path):
         os.utime(file, (0, 0))
     client.put(URL, json={'theme': {}})
     assert not old.exists() and other.exists()
+
+
+def test_screen_and_server_have_the_same_default():
+    block = re.search(r'export const DEFAULT_THEME = \{(.*?)\n\};', CATALOG, re.S).group(1)
+    for field in ('funnel', 'scene', 'color', 'sound'):
+        assert re.search(rf"\b{field}: '([^']+)'", block).group(1) == theme.DEFAULT[field]
+    assert ('flow: true' in block) is theme.DEFAULT['flow']

@@ -5,7 +5,7 @@ import {RoomEnvironment} from 'three/examples/jsm/environments/RoomEnvironment.j
 import {mergeGeometries} from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import {number} from '../shared.jsx';
 import {LAST, stageWidth, strips} from './liveFunnel.js';
-import {FLOOR, LANE_END, LANE_MAX, LANE_MIN, LENGTH, STAGE_LENGTH, TAPER, THINNEST, WIDEST, halfAt, levelAt, stageX} from './liveStage.js';
+import {FLOOR, LANE_END, LANE_MAX, LANE_MIN, LEAST, LENGTH, STAGE_LENGTH, TAPER, WIDEST, halfAt, levelAt, stageX} from './liveStage.js';
 
 export const percent = value => `${value.toLocaleString('pt-BR', {maximumFractionDigits: value < 10 ? 1 : 0})}%`;
 const WALL = 1.5;
@@ -127,7 +127,7 @@ export function drawFunnel(funnel, colors, theme, {dark = false, glass = null, n
     return new THREE.MeshStandardMaterial({color: tint(origin), roughness: style.studs ? .45 : .85, transparent: faded, opacity: faded ? .72 : 1});
   };
   const order = theme.color ? ['all'] : funnel.order;
-  const widths = funnel.stages.map(stage => stageWidth(stage.count, funnel.total, WIDEST, THINNEST));
+  const widths = funnel.stages.map((stage, index) => stageWidth(stage.count, funnel.total, WIDEST, LEAST[index]));
   const parts = funnel.stages.map((stage, index) => (theme.color
     ? [{origin: 'all', from: stage.count ? -widths[index] / 2 : 0, to: stage.count ? widths[index] / 2 : 0}] : strips(stage, order, widths[index])));
   const top = x => FLOOR + levelAt(x, rise);
@@ -135,12 +135,18 @@ export function drawFunnel(funnel, colors, theme, {dark = false, glass = null, n
   funnel.stages.forEach((stage, index) => {
     const x = stageX(index), from = x - STAGE_LENGTH / 2, to = x + STAGE_LENGTH / 2, half = widths[index] / 2;
     const far = index < LAST ? widths[index + 1] / 2 : 0;
-    if (!stage.count) put('empty', see(dark ? '#344054' : '#e4e7ec', 1), block([[from, -half], [to, -half], [to, half], [from, half]], FLOOR * .5, rise));
+    // Nobody got here: the floor is still there, plain, and it joins the stage before it.
+    const plain = see(dark ? '#344054' : '#e4e7ec', 1), low = rise ? FLOOR : FLOOR * .7;
+    if (!stage.count) put('empty', plain, block([[from, -half], [to, -half], [to, half], [from, half]], FLOOR, rise));
+    if (index < LAST && !funnel.stages[index + 1].count) put('empty', plain, block([[to, -half], [to + TAPER, -far], [to + TAPER, far], [to, half]], low, rise));
     parts[index].forEach(({origin, from: a, to: b}, place) => {
       if (b <= a) return;
       put(`floor:${origin}`, floor(origin, false), block([[from, a], [to, a], [to, b], [from, b]], FLOOR, rise));
       const next = parts[index + 1]?.[place];
-      if (next && next.to > next.from) put(`taper:${origin}`, floor(origin, true), block([[to, a], [to + TAPER, next.from], [to + TAPER, next.to], [to, b]], rise ? FLOOR : FLOOR * .7, rise));
+      if (!next || !funnel.stages[index + 1].count) return;
+      // An origin that stops here closes in a point, so the narrowing has no hole.
+      const ahead = next.to > next.from ? [[to + TAPER, next.from], [to + TAPER, next.to]] : [[to + TAPER, next.from]];
+      put(`taper:${origin}`, floor(origin, true), block([[to, a], ...ahead, [to, b]], low, rise));
     });
     const last = index === LAST, wallKey = last ? 'wall:last' : 'wall';
     if (style.neon) {

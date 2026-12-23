@@ -3,7 +3,8 @@ import {LAST} from './liveFunnel.js';
 
 export const STAGE_LENGTH = 8;
 export const TAPER = 4;                  // between two stages, where the funnel narrows
-export const WIDEST = 16, THINNEST = 1.8;
+export const WIDEST = 16;
+export const LEAST = [WIDEST, 7, 4.5, 3];  // width of each stage with nobody in it: the board is a funnel whatever the numbers
 export const FLOOR = .5;
 export const LANE_END = WIDEST / 2 + 4;  // where the side lanes end and people disappear
 export const LANE_MAX = STAGE_LENGTH * .85, LANE_MIN = .5;

@@ -26,7 +26,7 @@ SCENES = ('light', 'mint', 'warm', 'dusk', 'night')
 SOUNDS = ('chimes', 'marimba', 'arcade')
 PLACES = ('backdrop', 'board')
 BLURS = ('sharp', 'soft', 'strong')
-DEFAULT = {'characters': ['people'], 'funnel': 'classic', 'scene': 'light', 'color': None, 'flow': False,
+DEFAULT = {'characters': ['people'], 'funnel': 'neon', 'scene': 'night', 'color': '#2e90fa', 'flow': True,
            'background': {'kind': 'none', 'place': 'backdrop', 'blur': 'soft'}, 'sound': 'chimes', 'confetti': True}
 _COLOR = re.compile(r'#[0-9a-f]{6}')
 _UPLOAD_ID = re.compile(r'[0-9a-f]{32}')
@@ -43,7 +43,8 @@ def ready():
 
 
 def normalize(value):
-    """A complete theme from what the screen sent or the table holds; anything unknown becomes the default."""
+    """A complete theme from what the screen sent or the table holds; anything unknown becomes the default.
+    A null colour is a choice too: one colour per origin."""
     theme = value if isinstance(value, dict) else {}
     known = lambda options, choice, fallback: choice if isinstance(choice, str) and choice in options else fallback
     chosen = theme.get('characters')
@@ -56,9 +57,10 @@ def normalize(value):
     elif picture.get('kind') == 'upload' and isinstance(upload, str) and _UPLOAD_ID.fullmatch(upload):
         background.update(kind='upload', id=upload)
     color = theme.get('color').lower() if isinstance(theme.get('color'), str) else ''
-    return {'characters': characters or list(DEFAULT['characters']), 'funnel': known(FUNNELS, theme.get('funnel'), 'classic'),
-            'scene': known(SCENES, theme.get('scene'), 'light'), 'color': color if _COLOR.fullmatch(color) else None,
-            'flow': theme.get('flow') is True, 'background': background, 'sound': known(SOUNDS, theme.get('sound'), 'chimes'),
+    return {'characters': characters or list(DEFAULT['characters']), 'funnel': known(FUNNELS, theme.get('funnel'), DEFAULT['funnel']),
+            'scene': known(SCENES, theme.get('scene'), DEFAULT['scene']),
+            'color': color if _COLOR.fullmatch(color) else None if 'color' in theme and theme['color'] is None else DEFAULT['color'],
+            'flow': theme['flow'] if isinstance(theme.get('flow'), bool) else DEFAULT['flow'], 'background': background, 'sound': known(SOUNDS, theme.get('sound'), 'chimes'),
             'confetti': theme.get('confetti') is not False}
 
 

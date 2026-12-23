@@ -44,14 +44,15 @@ export const BLURS = [
   {id: 'strong', label: 'Desfocada', px: 16, veil: .45},
 ];
 export const DEFAULT_THEME = {
-  characters: ['people'], funnel: 'classic', scene: 'light', color: null, flow: false,
+  characters: ['people'], funnel: 'neon', scene: 'night', color: '#2e90fa', flow: true,
   background: {kind: 'none', place: 'backdrop', blur: 'soft'}, sound: 'chimes', confetti: true,
 };
 
 export const find = (list, id) => list.find(item => item.id === id) || list[0];
 const known = (list, id, fallback) => (list.some(item => item.id === id) ? id : fallback);
 
-/** Any saved or partial choice as a complete one; what this version does not know falls back to the default. */
+/** Any saved or partial choice as a complete one; what this version does not know falls back to the default.
+ * `color: null` is a choice too: one colour per origin. */
 export function normalizeTheme(value) {
   const theme = value && typeof value === 'object' ? value : {};
   const characters = CHARACTERS.map(item => item.id).filter(id => Array.isArray(theme.characters) && theme.characters.includes(id));
@@ -61,8 +62,8 @@ export function normalizeTheme(value) {
   if (picture.kind === 'upload' && /^[0-9a-f]{32}$/.test(picture.id || '')) Object.assign(background, {kind: 'upload', id: picture.id});
   return {
     characters: characters.length ? characters : DEFAULT_THEME.characters, funnel: known(FUNNELS, theme.funnel, DEFAULT_THEME.funnel),
-    scene: known(SCENES, theme.scene, DEFAULT_THEME.scene), color: /^#[0-9a-f]{6}$/i.test(theme.color || '') ? theme.color.toLowerCase() : null,
-    flow: Boolean(theme.flow), background, sound: known(SOUNDS, theme.sound, DEFAULT_THEME.sound), confetti: theme.confetti !== false,
+    scene: known(SCENES, theme.scene, DEFAULT_THEME.scene), color: theme.color === null ? null : /^#[0-9a-f]{6}$/i.test(theme.color || '') ? theme.color.toLowerCase() : DEFAULT_THEME.color,
+    flow: typeof theme.flow === 'boolean' ? theme.flow : DEFAULT_THEME.flow, background, sound: known(SOUNDS, theme.sound, DEFAULT_THEME.sound), confetti: theme.confetti !== false,
   };
 }
 

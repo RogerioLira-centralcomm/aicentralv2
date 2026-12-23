@@ -121,4 +121,6 @@ def test_the_registered_icon_is_found_whatever_the_order_of_the_attributes():
     from aicentralv2.cadu_connect.reports_supertag import _site_preview
     html = '<title>Sol</title><link href="/img/sol-32.png?v=1" rel="icon" type="image/png" sizes="32x32">'
     assert _site_preview(html, 'https://www.sol.com/') == ('Sol', 'https://www.sol.com/img/sol-32.png?v=1')
+    embedded = 'data:image/png;base64,iVBORw0KGgo='
+    assert _site_preview(f'<link rel="icon" href="{embedded}">', 'https://www.sol.com/')[1] == embedded
     assert _site_preview('', 'https://www.sol.com/a')[1] == 'https://www.sol.com/favicon.ico'

@@ -96,7 +96,8 @@ def _site_preview(html, base=''):
     from .reports_site_icon import icon_addresses
     match = re.search(r'<title[^>]*>(.*?)</title>', html, re.I | re.S)
     title = re.sub(r'\s+', ' ', unescape(match.group(1))).strip()[:200] if match else ''
-    return title, icon_addresses(html, base)[0]
+    # The browser can also show an icon embedded in the page.
+    return title, icon_addresses(html, base, ('http://', 'https://', 'data:image/'))[0]
 
 
 def _html_charset(content_type):

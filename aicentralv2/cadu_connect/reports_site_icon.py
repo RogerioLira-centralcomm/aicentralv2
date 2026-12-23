@@ -41,7 +41,7 @@ def _attribute(tag, name):
     return unescape(next((value for value in match.groups() if value is not None), '')).strip() if match else ''
 
 
-def icon_addresses(html, base):
+def icon_addresses(html, base, schemes=('http://', 'https://')):
     """The icons the page declares, the ones we can resize first, and then the default address of every site."""
     found = []
     for tag in re.findall(r'<link\b[^>]*>', html, re.I):
@@ -51,7 +51,7 @@ def icon_addresses(html, base):
             found.append((2 if vector else 1 if 'icon' not in rel else 0, urljoin(base, href)))
     ordered = [address for _, address in sorted(found, key=lambda item: item[0])]
     # The default address always keeps its place among the tries.
-    declared = [address for address in dict.fromkeys(ordered) if address.startswith(('http://', 'https://'))]
+    declared = [address for address in dict.fromkeys(ordered) if address.startswith(schemes)]
     return list(dict.fromkeys([*declared[:MAX_TRIES - 1], urljoin(base, '/favicon.ico')]))
 
 

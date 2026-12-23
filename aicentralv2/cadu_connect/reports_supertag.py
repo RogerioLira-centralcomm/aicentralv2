@@ -91,11 +91,12 @@ def clean_page_title(value):
     return '' if not title or PERSONAL_IN_TITLE.search(title) else title
 
 
-def _site_preview(html):
+def _site_preview(html, base=''):
+    """(title, address of the icon the page declares, else /favicon.ico)."""
+    from .reports_site_icon import icon_addresses
     match = re.search(r'<title[^>]*>(.*?)</title>', html, re.I | re.S)
     title = re.sub(r'\s+', ' ', unescape(match.group(1))).strip()[:200] if match else ''
-    icon = re.search(r'<link[^>]+rel=["\'](?:shortcut )?icon["\'][^>]+href=["\']([^"\']+)', html, re.I)
-    return title, icon.group(1)[:1000] if icon else '/favicon.ico'
+    return title, icon_addresses(html, base)[0]
 
 
 def _html_charset(content_type):
@@ -697,8 +698,8 @@ def quick_look(url):
         abort(400, description='O site não respondeu. Confira a URL e tente novamente.')
     if page['status'] >= 400:
         abort(400, description=f"O site respondeu HTTP {page['status']}. Confira a URL e tente novamente.")
-    title, icon = _site_preview('' if page['broken'] else page['html'])
-    return {'host': page['host'], 'status': page['status'], 'title': site_name(title, page['host']) if title else '', 'favicon': urljoin(page['url'], icon)}
+    title, icon = _site_preview('' if page['broken'] else page['html'], page['url'])
+    return {'host': page['host'], 'status': page['status'], 'title': site_name(title, page['host']) if title else '', 'favicon': icon}
 
 
 def register(bp):

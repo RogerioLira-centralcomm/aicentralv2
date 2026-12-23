@@ -217,9 +217,9 @@ def site_name(title, host, brand=''):
 
 def _basics(page):
     html = page['html']
-    title, icon = supertag._site_preview(html)
+    title, icon = supertag._site_preview(html, page['url'])
     description = _meta(html, 'description') or _meta(html, 'og:description') or ''
-    return {'title': site_name(title, page['host'], _meta(html, 'og:site_name')), 'description': ' '.join(description.split())[:300], 'favicon': urljoin(page['url'], icon)[:1000]}
+    return {'title': site_name(title, page['host'], _meta(html, 'og:site_name')), 'description': ' '.join(description.split())[:300], 'favicon': icon[:1000]}
 
 
 def _read_sitemap(root, host):

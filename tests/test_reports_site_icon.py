@@ -114,3 +114,11 @@ def test_svg_check_is_quick_on_hostile_content():
     assert monotonic() - started < 1
     svg = b'\xef\xbb\xbf<?xml version="1.0"?>\n<!DOCTYPE svg PUBLIC "-//W3C//DTD SVG 1.1//EN" "x.dtd">\n<!-- a --><!-- b -->\n<svg/>'
     assert icon.as_icon(svg)[1] == 'image/svg+xml'
+
+
+def test_the_registered_icon_is_found_whatever_the_order_of_the_attributes():
+    """centralcomm.media writes href before rel and has no /favicon.ico."""
+    from aicentralv2.cadu_connect.reports_supertag import _site_preview
+    html = '<title>Sol</title><link href="/img/sol-32.png?v=1" rel="icon" type="image/png" sizes="32x32">'
+    assert _site_preview(html, 'https://www.sol.com/') == ('Sol', 'https://www.sol.com/img/sol-32.png?v=1')
+    assert _site_preview('', 'https://www.sol.com/a')[1] == 'https://www.sol.com/favicon.ico'

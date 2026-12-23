@@ -44,8 +44,9 @@ def visitor_snapshot(share, window, offset, converted=False):
     snapshot = live_snapshot({'id': str(share['site_id']), 'allowed_host': share['allowed_host']}, share['client_id'],
                              1440 if long_window else WINDOWS[int(window)], screen_url=lambda query: f'screen?{query}',
                              window=window if long_window else None, offset=offset, converted=converted)
-    people = [{key: value for key, value in person.items() if key != 'visitor_id'} for person in snapshot['sessions']]
-    body = {**{key: value for key, value in snapshot.items() if key != 'robots'}, 'sessions': people}
+    unnamed = lambda people: [{key: value for key, value in person.items() if key != 'visitor_id'} for person in people]
+    body = {**{key: value for key, value in snapshot.items() if key != 'robots'}, 'sessions': unnamed(snapshot['sessions']),
+            'highlights': unnamed(snapshot.get('highlights') or [])}
     if offset >= (PUBLIC_PAGES - 1) * PAGE_SIZE:
         body['truncated'] = False   # the last page the link serves: the screen must not offer one that would be refused
     return body

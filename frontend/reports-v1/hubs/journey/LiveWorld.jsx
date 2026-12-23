@@ -5,7 +5,7 @@ import {CSS2DRenderer} from 'three/examples/jsm/renderers/CSS2DRenderer.js';
 import {VolumeMax, VolumeX} from '@untitledui/icons';
 import {apiUrl, isPublicLink} from '../../shell/useApi.js';
 import {number} from '../shared.jsx';
-import {LAST, buildFunnel, conversionLabel, placeAt, visitStage} from './liveFunnel.js';
+import {LAST, buildFunnel, conversionLabel, placeAt, visitStage, windowVisits} from './liveFunnel.js';
 import {Crowd} from './livePeople.js';
 import {BOARD, Confetti, disposeTree, drawBoard, drawFunnel, glassLight, percent, riseOf} from './liveScenery.js';
 import {speaker} from './liveSound.js';
@@ -27,6 +27,7 @@ import './live-world.css';
  */
 const WALK = 3.2;                 // units per second
 const REPLAY_SECONDS = 90;        // whole window at 1×
+const REPLAY_MS = 7 * 86400000;     // the replay goes back a week at most, whatever the window
 const HOLD_SECONDS = 4;           // in a replay at 1×, a visit stays on screen at least this long (real seconds)
 const ITEMS = 4;                  // lines of each stage in the panel under the scene
 const CALM_MS = 30;               // nobody walking and the camera still: half of the frames are enough
@@ -68,7 +69,7 @@ const StagePanel = React.memo(function StagePanel({funnel, colors, pageName}) {
   })}</ol>;
 });
 
-export default function LiveWorld({sessions, periodTotal, intent, pageName, colorOf, onSelect, selectedId, live, windowStart, windowEnd, theme, site, prefs, soundMode, onToggleSound}) {
+export default function LiveWorld({sessions, whole, listed, intent, pageName, colorOf, onSelect, selectedId, live, windowStart, windowEnd, theme, site, prefs, soundMode, onToggleSound}) {
   const box = useRef(null);
   const frameRef = useRef(null);
   const [full, setFull] = useState(false);
@@ -91,12 +92,18 @@ export default function LiveWorld({sessions, periodTotal, intent, pageName, colo
     const timer = setTimeout(() => { timers.current.delete(timer); setWins(list => list.filter(item => item.key !== key)); }, TOAST_MS);
     timers.current.add(timer);
   }, []);
-  const people = useMemo(() => sessions.filter(session => !session.bot).map(session => ({
+  const loaded = useMemo(() => sessions.filter(session => !session.bot).map(session => ({
     id: session.session_id, active: session.active, color: colorOf(session), origin: session.origin_label,
     ring: session.signals?.length ? '#12b76a' : session.returning ? '#f79009' : null,
     won: Math.max(0, ...(session.steps || []).filter(step => step.signal).map(step => Date.parse(step.at) || 0)),
     start: Date.parse(session.started_at), end: Date.parse(session.last_seen_at), ...visitStage(session, intent),
   })).filter(person => Number.isFinite(person.start) && Number.isFinite(person.end)), [sessions, colorOf, intent]);
+  // The scene of a replay goes back a week from its latest visit; the numbers never lose the older ones.
+  const people = useMemo(() => {
+    if (live) return loaded;
+    const since = Math.max(...loaded.map(person => person.end)) - REPLAY_MS;
+    return loaded.filter(person => person.end >= since);
+  }, [loaded, live]);
   // Conversions already told, live: the ones from before the screen opened are not news, nor an old one of who came back. In a background tab nothing is drawn,
   // so nobody would reach the end of the funnel: there the sound comes with the data.
   const told = useRef(null);
@@ -110,8 +117,10 @@ export default function LiveWorld({sessions, periodTotal, intent, pageName, colo
     news.forEach(person => {told.current.add(person.id); if (prefs.notices) announce(person);});
     if (news.length) speaker.win();
   }, [people, live, prefs.notices, announce]);
-  const funnel = useMemo(() => buildFunnel(people), [people]);
-  const colors = useMemo(() => new Map(people.map(person => [person.origin, person.color])), [people]);
+  // With more visits than the ones loaded, the numbers are of the whole window and the figures are the loaded ones.
+  const visits = useMemo(() => (whole ? windowVisits(whole, intent) : loaded), [whole, loaded, intent]);
+  const funnel = useMemo(() => buildFunnel(visits), [visits]);
+  const colors = useMemo(() => new Map(visits.map(visit => [visit.origin, visit.color || colorOf({origin: visit.source})])), [visits, colorOf]);
   const range = useMemo(() => {
     if (!people.length) return {from: Date.now() - 3600000, to: Date.now(), last: Date.now(), hold: 0};
     const first = Math.min(...people.map(person => person.start));
@@ -432,10 +441,10 @@ export default function LiveWorld({sessions, periodTotal, intent, pageName, colo
       <select value={speed} onChange={event => setSpeed(Number(event.target.value))} aria-label="Velocidade do replay">
         {[.5, 1, 2, 4].map(value => <option key={value} value={value}>{String(value).replace('.', ',')}×</option>)}</select>
     </div>}
-    {periodTotal > people.length && <p className="live-world__partial" role="note">Funil das <b>{number(people.length)}</b> visitas carregadas, de {when(range.from)} a {when(range.last)}. O período inteiro tem <b>{number(periodTotal)}</b>; as outras páginas ficam no fim da lista de visitas.</p>}
+    {whole && <p className="live-world__partial" role="note">O funil conta as <b>{number(visits.length)}</b> visitas do período. {live ? <>Os bonequinhos são as <b>{number(people.length)}</b> mais recentes.</> : <>O replay mostra <b>{number(people.length)}</b> delas, de {when(range.from)} a {when(range.last)}{people.length > listed ? ', espalhadas pelos últimos dias' : ''}.</>}</p>}
     <StagePanel funnel={funnel} colors={colors} pageName={pageName}/>
     <p className="live-world__hint">{live
       ? 'Cada bonequinho é uma pessoa no site agora, na cor da origem, na etapa mais avançada da visita. Anel verde: converteu; laranja: voltou ao site. Arraste para girar, role para aproximar, clique numa pessoa para ver a visita.'
-      : `Replay de ${when(range.from)} a ${when(range.to)} em cerca de ${Math.round(REPLAY_SECONDS / speed)} s, com as ${people.length} visitas desta página da lista. Os números são do conjunto, não do momento do replay. Clique numa pessoa para ver a visita.`}</p>
+      : `Replay de ${when(range.from)} a ${when(range.to)} em cerca de ${Math.round(REPLAY_SECONDS / speed)} s, com ${people.length} visitas. Os números são do conjunto, não do momento do replay. Clique numa pessoa para ver a visita.`}</p>
   </div>;
 }

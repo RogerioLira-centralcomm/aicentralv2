@@ -46,6 +46,15 @@ export function visitStage(session, intent = new Set()) {
   return {reach, via, last: views.length ? pageKey(views[views.length - 1].path) : landing};
 }
 
+/** The visits of the whole window, sent by the server in groups of equal ones, as the ones buildFunnel counts. */
+export function windowVisits(window, intent = new Set()) {
+  return window.visits.flatMap(([count, origin, active, pages, actions]) => {
+    const steps = [...pages.map(([path, engaged]) => ({kind: 'page_view', path: window.paths[path], scroll: engaged ? HALF : 0})),
+      ...actions.map(([kind, path, signal]) => ({kind, path: window.paths[path], signal}))];
+    return Array(count).fill({origin: window.origins[origin] || origin, source: origin, active: Boolean(active), ...visitStage({steps}, intent)});
+  });
+}
+
 const ranked = counts => [...counts.entries()].sort((a, b) => b[1] - a[1] || (String(a[0]) < String(b[0]) ? -1 : 1));
 const add = (counts, key) => counts.set(key, (counts.get(key) || 0) + 1);
 

@@ -244,14 +244,14 @@ function SupervisionCards({people, pageName, site, converted, total, onSignals, 
   </section>;
 }
 
-function OriginLegend({sessions}) {
-  const counts = new Map();
-  sessions.forEach(session => counts.set(session.origin, (counts.get(session.origin) || 0) + 1));
+function OriginLegend({sessions, whole}) {
+  const counts = new Map(), names = new Map();
+  const count = (origin, name, visits) => {counts.set(origin, (counts.get(origin) || 0) + visits); names.set(origin, name);};
+  if (whole) whole.visits.forEach(([visits, origin]) => count(origin, whole.origins[origin] || origin, visits));
+  else sessions.forEach(session => count(session.origin, session.origin_label, 1));
   if (!counts.size) return null;
-  return <ul className="live-legend" aria-label="Visitas por origem">{[...counts.entries()].sort((a, b) => b[1] - a[1]).map(([origin, count]) => {
-    const session = sessions.find(item => item.origin === origin);
-    return <li key={origin}><ChannelMark session={{origin}} size={20}/>{session.origin_label} <b>{count}</b></li>;
-  })}</ul>;
+  return <ul className="live-legend" aria-label="Visitas por origem">{[...counts.entries()].sort((a, b) => b[1] - a[1]).map(([origin, visits]) =>
+    <li key={origin}><ChannelMark session={{origin}} size={20}/>{names.get(origin)} <b>{number(visits)}</b></li>)}</ul>;
 }
 
 const signalTitle = step => step.signal === 'signup' ? 'Foi para a inscrição' : step.signal === 'form' ? 'Enviou formulário'
@@ -434,6 +434,9 @@ export function Live({csrf, canEdit = false, tabsSlot = null, summarySlot = null
   if (state.body && state.body !== kept.current.body) kept.current = {reading, body: state.body};
   const body = kept.current.reading === reading ? kept.current.body : null;
   const people = body?.sessions || NOBODY, robots = body?.robots || NOBODY;
+  // Beside the first page: older conversions of the window and visits spread over the last week. The scene and the conversions panel use them.
+  const highlights = body?.highlights || NOBODY;
+  const seen = useMemo(() => (highlights.length ? [...people, ...highlights] : people), [people, highlights]);
   const fresh = useFreshSignals(body?.sessions, body?.generated_at, reading);
   if (!scope.site) return <EmptyState title="Escolha um site" description="O Ao vivo mostra quem está no site escolhido na barra lateral."/>;
   // The link was turned off or ran out while open: what was on screen goes away too.
@@ -445,7 +448,7 @@ export function Live({csrf, canEdit = false, tabsSlot = null, summarySlot = null
   const origins = Object.entries(people.reduce((counts, session) => ({...counts, [session.origin_label]: (counts[session.origin_label] || 0) + 1}), {}))
     .sort((a, b) => b[1] - a[1]);
   const listed = people.filter(session => (!onlySignals || session.signals.length) && (!origin || session.origin_label === origin));
-  const chosen = [...people, ...robots].find(item => item.session_id === selected);
+  const chosen = [...seen, ...robots].find(item => item.session_id === selected);
   const pick = setSelected;
   // Long windows: the most recent first, under day headings; minute windows keep signals first.
   const gone = listed.filter(session => !session.active);
@@ -466,8 +469,8 @@ export function Live({csrf, canEdit = false, tabsSlot = null, summarySlot = null
   const partial = Boolean(body.window_totals && (body.truncated || (body.offset || 0) > 0));
   const totalPeople = body.window_totals?.people ?? body.totals.people;
   const chooseSignals = value => {setOnlySignals(value); if (long || body.window_totals) {setOffset(0); setSelected('');}};
-  const listTotal = body.only_converted ? body.totals.people_with_signal : body.window_totals?.sessions;
-  const morePages = body.truncated, pageFrom = (body.offset || 0) + 1, pageTo = (body.offset || 0) + people.length + robots.length;
+  const listTotal = body.only_converted ? body.totals.people_with_signal : body.window_totals?.people;
+  const morePages = body.truncated, pageFrom = (body.offset || 0) + 1, pageTo = (body.offset || 0) + people.length;
   const here = listed.filter(session => session.active);
   const rows = items => <ul>{items.map(session => <SessionRow key={session.session_id} session={session} selected={session.session_id === chosen?.session_id} onSelect={pick} now={now} pageName={pageName}/>)}</ul>;
   const freshKeys = fresh.map(item => item.id);
@@ -482,7 +485,7 @@ export function Live({csrf, canEdit = false, tabsSlot = null, summarySlot = null
         <b>{number(body.totals.people_with_signal)}</b> converteram</button>
       <span><b>{number(body.totals.people_returning || 0)}</b> voltaram</span>
       {body.totals.people_remarketing > 0 && <span><b>{number(body.totals.people_remarketing)}</b> de remarketing</span>}
-      {partial && <small className="live-summary__partial">a lista mostra {body.only_converted ? 'conversões' : 'sessões'} {number(pageFrom)}–{number(pageTo)} de {number(listTotal)}</small>}
+      {partial && <small className="live-summary__partial">a lista mostra {body.only_converted ? 'conversões' : 'visitas'} {number(pageFrom)}–{number(pageTo)} de {number(listTotal)}</small>}
       <button type="button" className={`live-summary__robots${view === 'robots' ? ' is-on' : ''}`} onClick={() => setView('robots')}><b>{number(body.totals.robots)}</b> robôs agrupados</button>
       <div className="live-summary__window"><label>Janela <select value={win} onChange={event => chooseWindow(event.target.value)}>{WINDOW_OPTIONS.map(([value, label]) => <option key={value} value={value}>{label}</option>)}</select></label>
       <small>{long ? 'Atualiza a cada 1 min' : 'Atualiza a cada 10 s'}</small></div>
@@ -510,12 +513,13 @@ export function Live({csrf, canEdit = false, tabsSlot = null, summarySlot = null
         {gone.length > shownGone.length && <button type="button" className="live-list__more" onClick={() => setLimit(value => value + LIST_STEP * 2)}>
           Mostrar mais {Math.min(LIST_STEP * 2, gone.length - shownGone.length)} de {gone.length - shownGone.length}</button>}
         {(morePages || offset > 0) && <div className="live-list__pages">
-          <span>{body.only_converted ? 'Conversões' : 'Sessões'} {number(pageFrom)}–{number(pageTo)}{listTotal ? ` de ${number(listTotal)}` : ''}</span>
+          <span>{body.only_converted ? 'Conversões' : 'Visitas'} {number(pageFrom)}–{number(pageTo)}{listTotal ? ` de ${number(listTotal)}` : ''}</span>
           <div>{offset > 0 && <button type="button" onClick={() => setOffset(value => Math.max(0, value - (body.page_size || 300)))}>← Mais recentes</button>}
             {morePages && <button type="button" onClick={() => setOffset(value => value + (body.page_size || 300))}>Mais antigas →</button>}</div></div>}
         {robots.length > 0 && !onlySignals && <div className="live-robots">
           <button type="button" className="live-robots__toggle" aria-expanded={robotsOpen} onClick={() => setRobotsOpen(open => !open)}>
-            <Zap size={16}/> Robôs <span>{robots.length}</span><ChevronDown size={16} className={robotsOpen ? 'is-open' : ''}/></button>
+            <Zap size={16}/> Robôs <span>{number(body.totals.robots)}</span><ChevronDown size={16} className={robotsOpen ? 'is-open' : ''}/></button>
+          {robotsOpen && body.totals.robots > robots.length && <small className="live-note">Os {number(robots.length)} mais recentes.</small>}
           {robotsOpen && rows(robots)}
           <small className="live-note">Robôs declarados e navegadores automatizados são marcados na coleta; “sem sinais de pessoa” são sessões com 3 ou mais páginas sem rolagem, clique nem tempo ativo. Acessos ao /admin são da equipe do site e não aparecem.</small>
         </div>}
@@ -530,10 +534,10 @@ export function Live({csrf, canEdit = false, tabsSlot = null, summarySlot = null
               {!long && <div className="live-views is-small" role="tablist" aria-label="Como ver">
                 <button type="button" role="tab" aria-selected={stage === '3d'} onClick={() => setStage('3d')}>Vista 3D</button>
                 <button type="button" role="tab" aria-selected={stage === 'screens'} onClick={() => setStage('screens')}>Telas</button></div>}</div></header>
-          <OriginLegend sessions={people}/>
+          <OriginLegend sessions={people} whole={body.funnel}/>
           {long || stage === '3d'
             ? !look ? <PageLoading/> : <Suspense fallback={<PageLoading/>}>
-              <LiveWorld key={long ? `replay:${win}:${offset}` : 'live'} sessions={people} periodTotal={partial && !body.only_converted ? totalPeople : 0} intent={intent} pageName={pageName} colorOf={colorOf} onSelect={pick}
+              <LiveWorld key={long ? `replay:${win}:${offset}` : 'live'} sessions={seen} whole={body.funnel} listed={people.length} intent={intent} pageName={pageName} colorOf={colorOf} onSelect={pick}
                 selectedId={chosen?.session_id} live={!long} windowStart={body.window_start} windowEnd={body.window_end}
                 theme={look} site={scope.site} prefs={prefs} soundMode={soundMode} onToggleSound={toggleSound}/></Suspense>
             : <ScreensBoard sessions={people} pages={pages} now={now} onSelect={pick} pageName={pageName} bursts={fresh}/>}
@@ -545,7 +549,7 @@ export function Live({csrf, canEdit = false, tabsSlot = null, summarySlot = null
         <h2>{long ? 'Conversões da janela' : 'Conversões ao vivo'} <span>{number(body.totals.people_with_signal)}</span></h2>
         <p className="live-sr" role="status">{fresh.length ? `${fresh.length === 1 ? 'Nova conversão' : `${fresh.length} novas conversões`}: ${fresh.map(item => SIGNALS_SHORT[item.kind]).join(', ')}` : ''}</p>
         {partial && !onlySignals && <button type="button" className="live-button" onClick={() => chooseSignals(true)}>Ver todas as conversões</button>}
-        <RisingSignals sessions={people} now={now} onSelect={pick} pageName={pageName} fresh={freshKeys}/>
+        <RisingSignals sessions={seen} now={now} onSelect={pick} pageName={pageName} fresh={freshKeys}/>
       </aside>}
     </div>}
   </div>;

@@ -47,6 +47,11 @@ def window_bounds(key, now):
     # A few minutes past now: a browser clock slightly ahead must not hide the latest step.
     return now - timedelta(minutes=minutes), now + timedelta(minutes=5), f'{minutes} min', minutes
 MAX_SESSIONS = 300
+# Beside a page of people: the latest robots, and the visits that converted but are not on the page.
+MAX_BESIDE = 60
+# The replay covers at most the last week, with visits spread over it: on a busy site one page is only a few hours.
+REPLAY = timedelta(days=7)
+MAX_REPLAY = 240
 MAX_STEPS = 40
 # A session that loads several pages for this long with no sign of a person (heartbeat, scroll, click, leave) is suspect.
 # A single silent page is not: in-app browsers (Instagram, Facebook) often close before sending anything else.
@@ -338,53 +343,106 @@ def _neg(iso):
 
 
 _CENSUS_SQL = """SELECT session_id,(ARRAY_AGG(visitor_id ORDER BY occurred_at,id))[1] AS visitor_id,MIN(occurred_at) AS started_at,
-        BOOL_OR(COALESCE(event_data->>'bot','')<>'') AS bot,BOOL_OR(event_kind = ANY(%s)) AS human,
+        MAX(occurred_at) AS last_at,BOOL_OR(COALESCE(event_data->>'bot','')<>'') AS bot,BOOL_OR(event_kind = ANY(%s)) AS human,
         COUNT(DISTINCT page_path) FILTER (WHERE event_kind='page_view') AS pages,
         BOOL_OR(page_path ~* '^/(wp-admin|wp-login|admin|cpanel)(/|$|\\.)') AS internal,
         (ARRAY_AGG(attribution->>'utm_source' ORDER BY (event_kind='page_view') DESC,occurred_at,id))[1] AS utm_source,
         (ARRAY_AGG(attribution->>'utm_medium' ORDER BY (event_kind='page_view') DESC,occurred_at,id))[1] AS utm_medium,
-        (ARRAY_AGG(attribution->>'utm_campaign' ORDER BY (event_kind='page_view') DESC,occurred_at,id))[1] AS utm_campaign
+        (ARRAY_AGG(attribution->>'utm_campaign' ORDER BY (event_kind='page_view') DESC,occurred_at,id))[1] AS utm_campaign,
+        (ARRAY_AGG(attribution->>'click_id' ORDER BY (event_kind='page_view') DESC,occurred_at,id))[1] AS click_id,
+        (ARRAY_AGG(referrer_host ORDER BY (event_kind='page_view') DESC,occurred_at,id))[1] AS referrer_host
     FROM cadu_reports_supertag_events WHERE site_id=%s AND occurred_at>=%s AND occurred_at<%s AND expires_at>NOW()
     GROUP BY session_id HAVING MAX(occurred_at)>=%s"""
 
 
-def count_window(sessions, actions, first_visits, site_host, now):
+def count_window(sessions, actions, first_visits, site_host, now, views=()):
     """Every visit of a window, by the same rules as the list (bot_kind, step_signal, mark_returning) but without its paths.
-    `first_visits`: {visitor_id: (session_id, started_at)} of each browser's first visit in the last 30 days."""
-    people, robots = [], 0
-    for row in sessions:
+    `first_visits`: {visitor_id: (session_id, started_at)} of each browser's first visit in the last 30 days.
+    The ids come newest first: the list is a page of `people_ids`, so robots never take the place of a person."""
+    people, robots = [], []
+    for row in sorted(sessions, key=lambda row: (row['last_at'], str(row['session_id'])), reverse=True):
         if row['internal']:
             continue
         silent = (not row['human'] and row['pages'] >= SUSPECT_MIN_PAGES
                   and (now - row['started_at']).total_seconds() >= SUSPECT_AFTER_SECONDS)
-        if row['bot'] or silent:
-            robots += 1
-        else:
-            people.append(row)
-    ids = {str(row['session_id']) for row in people}
-    converted = {str(row['session_id']) for row in actions if str(row['session_id']) in ids and step_signal(
-        {'kind': row['event_kind'], 'path': row.get('page_path'), 'channel': row.get('channel'),
-         'target_host': normalize_host(row['link_host']) if row.get('link_host') else None}, site_host)}
+        (robots if row['bot'] or silent else people).append(row)
+    ids = [str(row['session_id']) for row in people]
+    known, done = set(ids), {}
+    for row in sorted(actions, key=lambda row: row['at']):
+        if str(row['session_id']) in known:
+            signal = step_signal({'kind': row['event_kind'], 'path': row.get('page_path'), 'channel': row.get('channel'),
+                                  'target_host': normalize_host(row['link_host']) if row.get('link_host') else None}, site_host)
+            done.setdefault(str(row['session_id']), []).append((row['event_kind'], page_key(row.get('page_path')), signal))
     returning = 0
     for row in people:
         first = first_visits.get(str(row['visitor_id']))
         returning += bool(first and first[0] != str(row['session_id']) and first[1] < row['started_at'])
-    return {'sessions': len(sessions), 'people': len(people), 'robots': robots, 'returning': returning, 'converted': sorted(converted),
-            'remarketing': sum(is_remarketing(row['utm_source'], row['utm_medium'], row['utm_campaign']) for row in people)}
+    return {'sessions': len(sessions), 'people': len(people), 'robots': len(robots), 'returning': returning,
+            'converted': [item for item in ids if any(signal for _, _, signal in done.get(item, ()))],
+            'remarketing': sum(is_remarketing(row['utm_source'], row['utm_medium'], row['utm_campaign']) for row in people),
+            'replayed': sum(row['last_at'] >= now - REPLAY for row in people), 'people_ids': ids, 'robot_ids': [str(row['session_id']) for row in robots], 'funnel': window_funnel(people, views, done, now)}
+
+
+def spread(items, limit):
+    """Up to `limit` of the items, evenly spaced."""
+    return items if len(items) <= limit else [items[index * len(items) // limit] for index in range(limit)]
+
+
+def window_funnel(people, views, actions, now):
+    """What the funnel of the screen needs from every visit of the window, equal visits together. The stages are decided by
+    the screen (liveFunnel.js), by the same rule it uses for the visits of the list.
+    {paths, origins: {id: name}, visits: [[how many, origin, online, [[path, engaged]], [[action, path, signal]]]]}; `path` is an index."""
+    pages = {}
+    for row in sorted(views, key=lambda row: row['first_at']):
+        seen = pages.setdefault(str(row['session_id']), {})
+        entry = seen.setdefault(page_key(row['page_path']), [False, row['last_at']])
+        entry[0], entry[1] = entry[0] or bool(row['engaged']), max(entry[1], row['last_at'])
+    paths, groups, origins = {}, {}, {}
+    index = lambda path: paths.setdefault(path, len(paths))
+    for row in people:
+        session = str(row['session_id'])
+        seen = pages.get(session, {})
+        steps = [(index(path), int(engaged)) for path, (engaged, _) in seen.items()]
+        last = max(seen, key=lambda path: seen[path][1]) if seen else None
+        if last is not None and steps[-1][0] != index(last):
+            steps.append((index(last), 0))         # the visit ended on a page it had already seen
+        origin = origin_platform(_event_origin(row))
+        origins[origin] = PLATFORM_LABELS.get(origin, origin)
+        acts = tuple(dict.fromkeys((kind, index(path), signal) for kind, path, signal in actions.get(session, ())))
+        key = (origin, int((now - row['last_at']).total_seconds() <= ACTIVE_SECONDS), tuple(steps), acts)
+        groups[key] = groups.get(key, 0) + 1
+    return {'paths': list(paths), 'origins': origins, 'visits': [[count, *key] for key, count in groups.items()]}
 
 
 def window_census(site, start, end, since, now):
     """count_window over the database. `since` is where the list starts reading, so both see the same events."""
     site_id = str(site['id'])
     sessions = _rows(_CENSUS_SQL, (list(HUMAN_SIGNALS), site_id, since, end, start))
-    actions = _rows('''SELECT DISTINCT session_id,event_kind,page_path,event_data->>'link_host' AS link_host,event_data->>'channel' AS channel
+    actions = _rows('''SELECT session_id,event_kind,page_path,event_data->>'link_host' AS link_host,event_data->>'channel' AS channel,
+            MIN(occurred_at) AS at
         FROM cadu_reports_supertag_events WHERE site_id=%s AND occurred_at>=%s AND occurred_at<%s AND expires_at>NOW()
-          AND event_kind IN ('conversion','form_submit','whatsapp_click','contact_click','outbound_click')''', (site_id, since, end))
+          AND event_kind IN ('conversion','form_submit','whatsapp_click','contact_click','outbound_click','file_download')
+        GROUP BY 1,2,3,4,5''', (site_id, since, end))
+    # Engaged: scrolled half of the page or clicked on something with a name (the rule of visitStage in liveFunnel.js).
+    views = _rows('''SELECT session_id,page_path,MIN(occurred_at) FILTER (WHERE event_kind='page_view') AS first_at,
+            MAX(occurred_at) FILTER (WHERE event_kind='page_view') AS last_at,
+            BOOL_OR(CASE WHEN event_kind='scroll_depth' THEN COALESCE(event_data->>'depth','') ~ '^([5-9][0-9]|[1-9][0-9][0-9]+)$'
+                WHEN event_kind='click' THEN BTRIM(COALESCE(event_data->>'el_label',''))<>'' AND BTRIM(event_data->>'el_label') !~* %s
+                ELSE FALSE END) AS engaged
+        FROM cadu_reports_supertag_events WHERE site_id=%s AND occurred_at>=%s AND occurred_at<%s AND expires_at>NOW()
+          AND event_kind IN ('page_view','scroll_depth','click')
+        GROUP BY session_id,page_path HAVING BOOL_OR(event_kind='page_view')''', (NOISE_CLICK.pattern, site_id, since, end))
     first = _rows('''SELECT DISTINCT ON (visitor_id) visitor_id,session_id,occurred_at AS started_at FROM cadu_reports_supertag_events
         WHERE site_id=%s AND event_kind='page_view' AND occurred_at>=%s AND expires_at>NOW()
         ORDER BY visitor_id,occurred_at,id''', (site_id, now - timedelta(days=RETURN_DAYS)))
     return count_window(sessions, actions, {str(row['visitor_id']): (str(row['session_id']), row['started_at']) for row in first},
-                        normalize_host(site['allowed_host']), now)
+                        normalize_host(site['allowed_host']), now, views)
+
+
+# The latest sessions of a window that fits in one page.
+RECENT_SQL = '''SELECT session_id FROM cadu_reports_supertag_events
+            WHERE site_id=%s AND occurred_at>=%s AND occurred_at<%s AND expires_at>NOW()
+            GROUP BY session_id ORDER BY MAX(occurred_at) DESC LIMIT %s'''
 
 
 def live_snapshot(site, client_id, minutes, screen_url=None, window=None, offset=0, converted=False):
@@ -392,6 +450,8 @@ def live_snapshot(site, client_id, minutes, screen_url=None, window=None, offset
 
     `screen_url(query)` builds the address of a page's small screenshot; the public view passes its own.
     `converted`: list only the visits of the window that converted, wherever they are in it.
+    A window with more visits than a page is listed by people (`window_census`), with the funnel of the whole window and, on
+    the first page, the conversions that are not on it and a sample of the last week for the replay (`highlights`).
     """
     now = datetime.now(timezone.utc)
     start, end, label, minutes = window_bounds(window or str(minutes), now)
@@ -404,13 +464,26 @@ def live_snapshot(site, client_id, minutes, screen_url=None, window=None, offset
         fresh, stale = (10, 20) if minutes <= 60 else (60, 300)
         return remembered(('live-census', str(site['id']), window or str(minutes)), lambda: window_census(site, start, end, since, now),
                           fresh=fresh, stale=stale)
-    census = read_census() if minutes > 60 or converted or offset else None
+    def busy():
+        found = _rows('''SELECT COUNT(*) AS total FROM (SELECT 1 FROM cadu_reports_supertag_events
+            WHERE site_id=%s AND occurred_at>=%s AND occurred_at<%s AND expires_at>NOW() GROUP BY session_id LIMIT %s) seen''',
+                      (str(site['id']), start, end, MAX_SESSIONS + 1))
+        return bool(found) and found[0]['total'] > MAX_SESSIONS
+    census = read_census() if minutes > 60 or converted or offset or busy() else None
+    listed, highlighted, wanted = [], [], []
+    if census:
+        listed = census['converted'] if converted else census['people_ids']
+        wanted = listed[offset:offset + MAX_SESSIONS]
+        if not offset and not converted:
+            shown = set(wanted)
+            highlighted = [item for item in census['converted'] if item not in shown][:MAX_BESIDE]
+            if minutes > 60:
+                shown.update(highlighted)
+                highlighted += [item for item in spread(listed[MAX_SESSIONS:census['replayed']], MAX_REPLAY) if item not in shown]
+            wanted = wanted + highlighted + census['robot_ids'][:MAX_BESIDE]
     # Sessions seen in the window, read whole (up to 12 hours back) so each path starts at the landing page.
     events = _rows(f'''WITH recent AS (
-            SELECT session_id,MAX(occurred_at) AS last_at FROM cadu_reports_supertag_events
-            WHERE site_id=%s AND occurred_at>=%s AND occurred_at<%s AND expires_at>NOW()
-            {'AND session_id::text = ANY(%s)' if converted else ''}
-            GROUP BY session_id ORDER BY last_at DESC LIMIT %s OFFSET %s
+            {'SELECT UNNEST(%s::uuid[]) AS session_id' if census else RECENT_SQL}
         )
         SELECT e.id,e.session_id,e.visitor_id,e.event_kind,e.event_name,e.page_path,e.referrer_host,e.occurred_at,
             e.viewport_width,e.attribution->>'utm_source' AS utm_source,e.attribution->>'utm_campaign' AS utm_campaign,
@@ -421,7 +494,7 @@ def live_snapshot(site, client_id, minutes, screen_url=None, window=None, offset
         FROM cadu_reports_supertag_events e JOIN recent r USING (session_id)
         WHERE e.site_id=%s AND e.occurred_at>=%s AND e.occurred_at<%s AND e.expires_at>NOW()
         ORDER BY e.session_id,e.occurred_at,e.id''',
-        (str(site['id']), start, end, *([census['converted']] if converted else []), MAX_SESSIONS, offset, str(site['id']), since, end))
+        (*([wanted] if census else [str(site['id']), start, end, MAX_SESSIONS]), str(site['id']), since, end))
     grouped = {}
     for event in events:
         grouped.setdefault(event['session_id'], []).append(event)
@@ -441,6 +514,9 @@ def live_snapshot(site, client_id, minutes, screen_url=None, window=None, offset
         _returning_cache[row['session_id']] = (now.timestamp(), row['returning'])
     for row in people:
         row['returning'] = _returning_cache[row['session_id']][1]
+    beside = set(highlighted)
+    highlights = [row for row in people if row['session_id'] in beside]
+    people = [row for row in people if row['session_id'] not in beside]
     # Screens for where people are now and for the most visited pages (the rooms of the 3D view).
     visited = {}
     for row in people:
@@ -451,9 +527,7 @@ def live_snapshot(site, client_id, minutes, screen_url=None, window=None, offset
     pages = page_cards(events, [row['current_path'] for row in people] + busiest, client_id, site['allowed_host'],
                        str(site['id']), screen_url)
     long_window = minutes > 60
-    # The list holds one page of sessions: with more than that, every total is counted over the whole window.
-    if census is None and len(grouped) >= MAX_SESSIONS:
-        census = read_census()
+    # With a census every total is of the whole window: the list holds one page of it.
     totals = {'people': len(people), 'people_active': sum(row['active'] for row in people),
               'people_with_signal': sum(bool(row['signals']) for row in people),
               'people_remarketing': sum(row['remarketing'] for row in people),
@@ -469,7 +543,9 @@ def live_snapshot(site, client_id, minutes, screen_url=None, window=None, offset
         active_seconds=ACTIVE_SECONDS,
         site={'id': str(site['id']), 'host': site['allowed_host']},
         totals=totals,
-        pages=pages, sessions=people, robots=robots, truncated=len(grouped) >= MAX_SESSIONS)
+        pages=pages, sessions=people, robots=robots, highlights=highlights, truncated=len(listed) > offset + MAX_SESSIONS,
+        # Only when the list is a part of the window; with everything loaded the screen counts from the list itself.
+        funnel=census['funnel'] if census and not converted and len(listed) > MAX_SESSIONS else None)
 
 
 FLOW_NODE_FIELDS = ('id', 'type', 'kind', 'stage', 'title', 'path', 'host', 'x', 'y', 'isEntry', 'status', 'event_name')

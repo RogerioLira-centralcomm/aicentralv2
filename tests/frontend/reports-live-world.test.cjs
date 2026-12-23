@@ -40,6 +40,9 @@ function month(converts) {
 const live = (people, total = people.length) => ({generated_at: new Date().toISOString(), window_minutes: 43200, window_label: 'Último mês', window_start: new Date(now - 30 * DAY).toISOString(), window_end: new Date(now).toISOString(),
   long_window: true, offset: 0, page_size: 300, window_totals: {sessions: total, people: total}, active_seconds: 90, site: {id: siteId, host: 'exemplo.com.br'},
   totals: {people: people.length, people_active: 0, people_with_signal: people.filter(item => item.signals.length).length, people_remarketing: 0, people_returning: 0, robots: 0, robots_active: 0},
+  // More visits than the ones loaded: the server sends the funnel of all of them, equal visits together.
+  funnel: total > people.length ? {paths: ['/', '/planos'], origins: {direct: 'Acesso direto', meta: 'Meta Ads'}, visits: [[total - 153, 'direct', 0, [[0, 0]], []], [100, 'meta', 0, [[0, 1]], []],
+    [41, 'meta', 0, [[0, 0], [1, 0]], []], [12, 'direct', 0, [[0, 0]], [['whatsapp_click', 0, 'whatsapp']]]]} : null,
   pages: {'/': {title: 'Centralcomm'}, '/planos': {title: 'Planos'}}, sessions: people, robots: [], truncated: total > people.length});
 
 async function main() {
@@ -108,7 +111,9 @@ async function main() {
   await page.waitForTimeout(3000);
   await shot('funnel-conversions.png');
 
-  assert.match(await page.locator('.live-world__partial').innerText(), /223 visitas carregadas.*2\.653/, 'diz que o funil não é do período inteiro');
+  assert.match(await page.locator('.live-world__partial').innerText(), /2\.653 visitas do período.*O replay mostra \d+ delas/, 'os números são do período; o replay, dos últimos dias');
+  assert.deepEqual(await counts(), ['2.653', '153', '12', '12'], 'o funil é do período inteiro');
+  assert.match(await page.locator('.live-legend').innerText(), /Acesso direto\s*2\.512\s*Meta Ads\s*141/, 'as origens também');
   // The totals are of the whole month, and choosing them lists every visit that converted, not only the ones loaded.
   converted = 1692;
   await open();

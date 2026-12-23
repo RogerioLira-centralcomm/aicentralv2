@@ -1,7 +1,7 @@
 // The stages of the 3D funnel of Ao vivo. Run with: node --test tests/frontend/reports-live-funnel.test.mjs
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import {buildFunnel, intentPages, placeAt, stageWidth, strips, visitStage} from '../../frontend/reports-v1/hubs/journey/liveFunnel.js';
+import {buildFunnel, intentPages, placeAt, stageWidth, strips, visitStage, windowVisits} from '../../frontend/reports-v1/hubs/journey/liveFunnel.js';
 import {LEAST, WIDEST} from '../../frontend/reports-v1/hubs/journey/liveStage.js';
 
 const view = (path, extra = {}) => ({kind: 'page_view', path, ...extra});
@@ -79,4 +79,14 @@ test('the replay crosses the stages in order; who converted does not walk out', 
   assert.deepEqual(placeAt({...buyer, end: 1000}, 1100, false, 1000), {stage: 3, leaving: false});
   assert.deepEqual(placeAt({...passer, active: true}, 5, true), {stage: 0, leaving: false});
   assert.equal(placeAt(passer, 6 * 60000, true), null);
+});
+
+test('the funnel of the window follows the same rule as the visits of the list', () => {
+  const window = {paths: ['/', '/planos', '/contato'], origins: {meta: 'Meta Ads'}, visits: [
+    [3, 'meta', 0, [[0, 0]], []], [2, 'meta', 1, [[0, 1]], []], [1, 'meta', 0, [[0, 0], [1, 0], [0, 0]], []],
+    [1, 'meta', 0, [[0, 0], [2, 0]], [['whatsapp_click', 2, 'whatsapp']]]]};
+  const {stages, order} = buildFunnel(windowVisits(window, new Set(['/planos'])));
+  assert.deepEqual(stages.map(stage => stage.count), [7, 4, 2, 1]);
+  assert.deepEqual([stages[0].stopped, stages[1].here, stages[2].stops], [3, 2, [['/', 1]]]);
+  assert.deepEqual(order, ['Meta Ads']);
 });

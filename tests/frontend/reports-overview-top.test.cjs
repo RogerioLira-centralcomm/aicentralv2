@@ -95,10 +95,10 @@ async function main() {
   has(cards[5], '118', '96 a 141');
   has(await page.locator('.ov-pages').innerText(), '20 de 22', '/matricula', 'erro 503', '/cursos', '3,4 s');
   assert.equal(await page.locator('.ov-pages__grid i').count(), 22);
-  // Nobody at this very moment is normal on a small site: the last 6 hours stay next to the zero.
+  // Nobody at this very moment is normal on a small site: the last 6 hours stay next to the zero, above the weeks of the period.
   await page.locator('.ov-online__now').waitFor();
-  has(await page.locator('.ov-online').innerText(), 'Online agora', '0', 'pessoas online', '41 pessoas em 6 horas', 'pico de 6');
-  await page.locator('.ov-online .apexcharts-area-series path').first().waitFor({state: 'attached'});
+  has(await page.locator('.ov-online').innerText(), 'Online agora', '0', 'pessoas online', '41 pessoas nas últimas 6 horas', 'visitas por semana de', 'Semanas de segunda a domingo');
+  await page.locator('.ov-online .apexcharts-bar-series path').first().waitFor({state: 'attached'});
   assert.ok((await page.locator('.ov-online a').getAttribute('href')).includes(`journey/live?scope_site=${SITE}`), 'abre o Ao vivo do site');
   // The last whole week against the one before (+50%) and the average of the four before it: (800 + 3 × 1000) / 4 = 950.
   const week = await page.locator('.ov-weeks').innerText();
@@ -157,7 +157,7 @@ async function main() {
   await page.route('**/overview/online*', route => route.fulfill({status: 502, json: {error: 'falhou'}}));
   await page.evaluate(() => document.dispatchEvent(new Event('visibilitychange')));
   await page.locator('.ov-online__stale').waitFor();
-  has(await page.locator('.ov-online').innerText(), '41 pessoas em 6 horas', 'Sem atualizar desde');
+  has(await page.locator('.ov-online').innerText(), '41 pessoas nas últimas 6 horas', 'Sem atualizar desde');
   assert.equal(await page.locator('.ov-online .rs-error').count(), 0, 'a última leitura fica na tela');
   await page.close();
 

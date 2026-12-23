@@ -14,7 +14,7 @@ import {OriginResults} from './OriginResults.jsx';
 import {OnlineNow} from './OnlineNow.jsx';
 import {PagesBoard} from './PagesBoard.jsx';
 import {OverviewSetup} from './OverviewSetup.jsx';
-import {WEEKS, average, comparable} from './weeks.js';
+import {WEEKS, average, comparable, weeksWithin} from './weeks.js';
 import './overview.css';
 
 const more = (href, label) => <AppLink className="rs-link" href={href}>{label}<ArrowRight size={14} aria-hidden="true"/></AppLink>;
@@ -341,7 +341,8 @@ export function Overview({data, connectSite}) {
     {settled && media.error && <ErrorState message={`Investimento e campanhas ficaram de fora: ${media.error}`} onRetry={media.retry}/>}
     <div className={`ov-trio${ownSites.length || !sites.body && !sites.error ? '' : ' is-pair'}`}>
       {!sites.body && !sites.error && <Section className="ov-online" title="Online agora"><LoadingState rows={6}/></Section>}
-      {ownSites.length > 0 && <OnlineNow key={customer_id} customer={customer_id} site={forecastSite} several={ownSites.length > 1}/>}
+      {ownSites.length > 0 && <OnlineNow key={customer_id} customer={customer_id} site={forecastSite} several={ownSites.length > 1} failed={!domains.loading && Boolean(domains.error)}
+        weeks={site && !domains.loading ? weeksWithin(period.start, period.end, site.daily, 'sessions') : null}/>}
       <div className="ov-alerts-wrap">
         {actionError && <div className="reports-error" role="alert">{actionError}</div>}
         <AlertsPanel incidents={alertItems} improvements={improvementItems} loading={(alerts.loading && !alerts.body) || (improvements.loading && !improvements.body)} onAct={act} busy={busy}/>

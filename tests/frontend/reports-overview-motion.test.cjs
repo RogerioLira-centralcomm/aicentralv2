@@ -89,7 +89,7 @@ async function main() {
   const kpi = page => page.locator('.ov-kpis__grid .ov-kpi__value').first().innerText();
   const read = text => Number(text.replaceAll('.', '').replace(',', '.'));
   // Total height of the first chart of the page, axes left out.
-  const chartHeight = page => page.locator('.ov-online .apexcharts-area-series').first().evaluate(node => node.getBoundingClientRect().height);
+  const chartHeight = page => page.locator('.ov-online .apexcharts-bar-series').first().evaluate(node => node.getBoundingClientRect().height);
   const running = (page, selector) => page.locator(selector).first().evaluate(node => node.getAnimations().map(item => item.animationName));
 
   const media = {'/metrics': {days: [mediaDay, {...mediaDay, date: day(2), clicks: 1500, cost: 2500}], totals: mediaDay, currency: 'BRL', by_platform: []}};
@@ -97,7 +97,7 @@ async function main() {
   await at(page, 700);
   const early = read(await kpi(page)), low = await chartHeight(page);
   await shot(page, 'entrada-1');
-  assert.match(await page.locator('.ov-online__now small').first().innerText(), /em 6 horas/, 'só o que é medida conta');
+  assert.match(await page.locator('.ov-online__now small').first().innerText(), /nas últimas 6 horas/, 'só o que é medida conta');
   assert.ok(early > 0 && early < 900, `os números sobem aos poucos (${early})`);
   await at(page, 2000);
   const middle = read(await kpi(page)), half = await chartHeight(page);
@@ -116,19 +116,18 @@ async function main() {
   await page.locator('.ov-alert-list li.is-high').hover();
   assert.equal(await page.locator('.ov-alert-list li.is-high .ov-alert-list__icon').evaluate(node => getComputedStyle(node).animationPlayState), 'paused');
 
-  // Live: a new reading rolls the number and moves the same chart instead of drawing it again.
-  assert.deepEqual(await running(page, '.ov-online .apexcharts-series-markers .apexcharts-marker'), ['rs-live-point']);
+  // Live: a new reading rolls the number; the weeks of the period under it stay still.
   await page.locator('.ov-online svg').first().evaluate(node => {node.dataset.same = 'yes';});
-  const line = () => page.locator('.ov-online .apexcharts-area-series path.apexcharts-area').first().getAttribute('d');
-  const before = await line();
+  const bar = () => page.locator('.ov-online .apexcharts-bar-series path').first().getAttribute('d');
+  const before = await bar();
   page.answers['/overview/online'] = {...online, online: 40, people: 80, points: online.points.map((point, index) => ({...point, people: (index * 3) % 11}))};
   await page.evaluate(() => document.dispatchEvent(new Event('visibilitychange')));
   await page.waitForTimeout(500);
-  const rolling = read(await page.locator('.ov-online__now strong').innerText()), moving = await line();
+  const rolling = read(await page.locator('.ov-online__now strong').innerText());
   await page.waitForTimeout(1600);
   assert.equal(await page.locator('.ov-online__now strong').innerText(), '40');
   assert.ok(rolling > 0 && rolling < 40, `o número ao vivo passa pelos valores do meio (${rolling})`);
-  assert.ok(moving !== before && moving !== await line(), 'e a linha caminha até a nova leitura');
+  assert.equal(await bar(), before, 'as semanas não mudam com a leitura ao vivo');
   assert.equal(await page.locator('.ov-online svg[data-same]').count(), 1, 'o gráfico é o mesmo');
   assert.deepEqual(await running(page, '.ov-online__now .is-on i'), ['ovLive']);
 
@@ -150,7 +149,7 @@ async function main() {
   early2.answers['/overview/online'] = {...online, points: online.points.map((point, index) => ({...point, people: (index + 1) % 7}))};
   await early2.evaluate(() => document.dispatchEvent(new Event('visibilitychange')));
   await early2.waitForTimeout(400);
-  assert.ok(await chartHeight(early2) >= risen * .9, 'a linha não volta ao zero');
+  assert.ok(await chartHeight(early2) >= risen * .9, 'as barras não voltam ao zero');
   await early2.close();
 
   // Whoever asked the system for less motion gets everything still.

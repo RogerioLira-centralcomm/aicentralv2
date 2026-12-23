@@ -54,6 +54,8 @@
 .ov-online__now small{color:var(--color-text-tertiary);font-size:12px;line-height:18px}
 .ov-online__now .ov-online__stale{color:var(--color-text-warning-primary)}
 .ov-online__chart{min-width:0}
+.ov-online__chart.is-waiting{height:200px}
+.ov-online__note{color:var(--color-text-tertiary);font-size:12px;line-height:18px}
 
 /* Data health next to the page title */
 .ov-datahealth{display:inline-flex;align-items:center;gap:6px;padding:2px 8px;border:1px solid var(--color-border-secondary);border-radius:999px;background:var(--color-bg-primary);color:var(--color-text-secondary);font:inherit;font-size:12px;font-weight:500;line-height:18px;white-space:nowrap;cursor:pointer}

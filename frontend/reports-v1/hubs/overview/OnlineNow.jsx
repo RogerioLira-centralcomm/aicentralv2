@@ -33,7 +33,7 @@ function WeeksChart({weeks, failed}) {
 /**
  * Who is on the site now, above the visits of each week of the chosen period. The number alone falls to zero between two
  * visits and looks like a failure: the people of the last hours stay under it. Counts all the client's sites, like the
- * indicators above; `site` is where Ao vivo opens. `weeks` is null while the period loads: the previous ones stay still.
+ * indicators above; `site` is where Ao vivo opens. `weeks` is null until the first reading.
  */
 export function OnlineNow({customer, site, several, weeks, failed}) {
   const [state, retry] = useApi(apiUrl('/overview/online', {customer_id: customer}));
@@ -48,11 +48,8 @@ export function OnlineNow({customer, site, several, weeks, failed}) {
   const kept = useRef(null);
   if (state.body) kept.current = state.body;
   const body = kept.current;
-  const drawn = useRef(null);
-  if (weeks) drawn.current = weeks;
-  const shown = drawn.current;
   return <Section className="ov-online" title="Online agora" id="ov-online"
-    description={`${several ? 'Nos sites' : 'No site'}, e as visitas por semana${shown?.length ? ` de ${span(shown[0].start, shown.at(-1).end)}` : ' do período'}`}
+    description={`${several ? 'Nos sites' : 'No site'}, e as visitas por semana${weeks?.length ? ` de ${span(weeks[0].start, weeks.at(-1).end)}` : ' do período'}`}
     action={<AppLink className="rs-link" href={reportUrl('journey/live', site ? {scope_site: site.id} : {})}>Abrir Ao vivo<ArrowRight size={14} aria-hidden="true"/></AppLink>}>
     {!body ? state.error ? <ErrorState message="Não foi possível ler quem está online agora." onRetry={retry}/> : <LoadingState rows={6}/>
         : <div className="ov-online__body">
@@ -62,7 +59,7 @@ export function OnlineNow({customer, site, several, weeks, failed}) {
             <small>{body.people ? <><Count text={people(body.people)}/> nas últimas {body.hours} horas</> : `Ninguém nas últimas ${body.hours} horas`}</small>
             {state.error && <small className="ov-online__stale" role="status">Sem atualizar desde {clock(body.generated_at)}</small>}
           </div>
-          <WeeksChart weeks={shown} failed={failed}/>
+          <WeeksChart weeks={weeks} failed={failed}/>
         </div>}
   </Section>;
 }

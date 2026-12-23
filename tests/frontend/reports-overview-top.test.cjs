@@ -161,6 +161,21 @@ async function main() {
   assert.equal(await page.locator('.ov-online .rs-error').count(), 0, 'a última leitura fica na tela');
   await page.close();
 
+  // Another period: the weeks on screen stay as they are until its own numbers arrive, never the old days on the new dates.
+  page = await open();
+  await page.locator('.ov-online__note').waitFor();
+  const card = () => page.locator('.ov-online').innerText();
+  const first = await card();
+  let release;
+  const held = new Promise(resolve => {release = resolve;});
+  await page.route('**/pages/domains*', async route => {await held; await route.fallback();});
+  await page.evaluate(() => {history.pushState({}, '', '/connect/app?period=last-month'); dispatchEvent(new PopStateEvent('popstate'));});
+  await page.waitForTimeout(500);
+  assert.equal(await card(), first, 'nada muda enquanto o novo período carrega');
+  release();
+  await page.waitForFunction(text => document.querySelector('.ov-online').innerText !== text, first);
+  await page.close();
+
   page = await open({'/overview/online': 'fail'});
   await page.locator('.ov-online').getByText('Não foi possível ler quem está online agora').waitFor();
   assert.equal(await page.locator('.ov-kpis__grid .ov-kpi').count(), 6, 'o resto da página continua');

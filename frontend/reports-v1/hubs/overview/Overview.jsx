@@ -286,6 +286,9 @@ export function Overview({data, connectSite}) {
   const shown = useRef({take: asked, body: domains.body});
   if (settled && shown.current.body !== domains.body) shown.current = {take: asked, body: domains.body};
   const {take} = shown.current;
+  // The weeks are made once per answer, with the period it was asked for: right after a change of period the old days are still here.
+  const weekly = useRef({});
+  if (weekly.current.body !== domains.body) weekly.current = {body: domains.body, customer: customer_id, weeks: site && weeksWithin(period.start, period.end, site.daily, 'sessions')};
   // The numbers of the site are the slowest reading: the rest shows as soon as any of it arrives, and the numbers keep their place.
   const nothing = !settled && ![compareState, alerts, pagesState, risk].some(state => state.body || state.error);
   const alertItems = useMemo(() => collectAlerts(alerts.body?.alerts, media.conflicts), [alerts.body, media.conflicts]);
@@ -342,7 +345,7 @@ export function Overview({data, connectSite}) {
     <div className={`ov-trio${ownSites.length || !sites.body && !sites.error ? '' : ' is-pair'}`}>
       {!sites.body && !sites.error && <Section className="ov-online" title="Online agora"><LoadingState rows={6}/></Section>}
       {ownSites.length > 0 && <OnlineNow key={customer_id} customer={customer_id} site={forecastSite} several={ownSites.length > 1} failed={!domains.loading && Boolean(domains.error)}
-        weeks={site && !domains.loading ? weeksWithin(period.start, period.end, site.daily, 'sessions') : null}/>}
+        weeks={weekly.current.customer === customer_id ? weekly.current.weeks : null}/>}
       <div className="ov-alerts-wrap">
         {actionError && <div className="reports-error" role="alert">{actionError}</div>}
         <AlertsPanel incidents={alertItems} improvements={improvementItems} loading={(alerts.loading && !alerts.body) || (improvements.loading && !improvements.body)} onAct={act} busy={busy}/>
